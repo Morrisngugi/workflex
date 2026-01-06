@@ -11,6 +11,17 @@
 				"$tsc"
 			],
 			"group": "build"
+		},
+		{
+			"label": "Start Backend API (dev)",
+			"type": "shell",
+			"command": "npm run dev",
+			"args": [],
+			"isBackground": true,
+			"problemMatcher": [
+				"$tsc"
+			],
+			"group": "build"
 		}
 	]
 }
