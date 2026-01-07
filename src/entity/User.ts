@@ -17,6 +17,9 @@ export class User {
   @Column({ nullable: true })
   name!: string;
 
+  @Column({ default: false })
+  requirePasswordChange!: boolean;
+
   @CreateDateColumn()
   createdAt!: Date;
 
