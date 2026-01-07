@@ -7,12 +7,20 @@ import { User } from '../entity/User';
 const router = Router();
 
 router.post('/register', async (req, res) => {
-  const { email, password, name, role } = req.body;
+  const { email, password, name, role, companyId } = req.body;
   const userRepo = getRepository(User);
   const existing = await userRepo.findOne({ where: { email } });
   if (existing) return res.status(409).json({ message: 'Email already exists' });
   const hashed = await bcrypt.hash(password, 10);
-  const user = userRepo.create({ email, password: hashed, name, role });
+  const user = userRepo.create({ 
+    email, 
+    password: hashed, 
+    name, 
+    role,
+    companyId,
+    isTemporaryPassword: true,
+    requirePasswordChange: true
+  });
   await userRepo.save(user);
   res.status(201).json({ message: 'User registered' });
 });
@@ -20,11 +28,14 @@ router.post('/register', async (req, res) => {
 router.post('/login', async (req, res) => {
   const { email, password } = req.body;
   const userRepo = getRepository(User);
-  const user = await userRepo.findOne({ where: { email } });
+  const user = await userRepo.findOne({ 
+    where: { email },
+    relations: ['company']
+  });
   if (!user) return res.status(401).json({ message: 'Invalid credentials' });
   const valid = await bcrypt.compare(password, user.password);
   if (!valid) return res.status(401).json({ message: 'Invalid credentials' });
-  const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET!, { expiresIn: '1d' });
+  const token = jwt.sign({ id: user.id, role: user.role, companyId: user.companyId }, process.env.JWT_SECRET!, { expiresIn: '1d' });
   res.json({ 
     token, 
     user: { 
@@ -32,9 +43,32 @@ router.post('/login', async (req, res) => {
       email: user.email, 
       name: user.name, 
       role: user.role,
-      requirePasswordChange: user.requirePasswordChange 
+      companyId: user.companyId,
+      companyName: user.company?.name,
+      companyLogo: user.company?.logo,
+      requirePasswordChange: user.requirePasswordChange,
+      isTemporaryPassword: user.isTemporaryPassword
     } 
   });
+});
+
+router.post('/change-password', async (req, res) => {
+  const { email, oldPassword, newPassword } = req.body;
+  const userRepo = getRepository(User);
+  const user = await userRepo.findOne({ where: { email } });
+  
+  if (!user) return res.status(404).json({ message: 'User not found' });
+  
+  const valid = await bcrypt.compare(oldPassword, user.password);
+  if (!valid) return res.status(401).json({ message: 'Current password is incorrect' });
+  
+  const hashed = await bcrypt.hash(newPassword, 10);
+  user.password = hashed;
+  user.requirePasswordChange = false;
+  user.isTemporaryPassword = false;
+  
+  await userRepo.save(user);
+  res.json({ message: 'Password changed successfully' });
 });
 
 export default router;

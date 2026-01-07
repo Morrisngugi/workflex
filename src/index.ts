@@ -4,6 +4,8 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { createConnection } from 'typeorm';
 import authRoutes from './routes/auth';
+import adminRoutes from './routes/admin';
+import hrRoutes from './routes/hr';
 import { authenticateJWT } from './middleware/auth';
 import { seedDefaultAdmin } from './services/seedAdmin';
 
@@ -13,9 +15,14 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Serve uploaded files
+app.use('/uploads', express.static('uploads'));
+
 const PORT = process.env.PORT || 4000;
 
 app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/hr', hrRoutes);
 
 createConnection().then(async () => {
   // Seed default admin on startup

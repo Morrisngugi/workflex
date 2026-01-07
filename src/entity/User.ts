@@ -1,4 +1,5 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Company } from './Company';
 
 @Entity()
 export class User {
@@ -12,13 +13,23 @@ export class User {
   password!: string;
 
   @Column({ default: 'employee' })
-  role!: 'employee' | 'manager' | 'admin';
+  role!: 'system_admin' | 'hr_manager' | 'employee';
 
   @Column({ nullable: true })
   name!: string;
 
-  @Column({ default: false })
+  @Column({ default: true })
+  isTemporaryPassword!: boolean;
+
+  @Column({ default: true })
   requirePasswordChange!: boolean;
+
+  @ManyToOne(() => Company, company => company.users, { nullable: true })
+  @JoinColumn({ name: 'companyId' })
+  company?: Company;
+
+  @Column({ nullable: true })
+  companyId?: number;
 
   @CreateDateColumn()
   createdAt!: Date;
