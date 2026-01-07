@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import { createConnection } from 'typeorm';
 import authRoutes from './routes/auth';
 import { authenticateJWT } from './middleware/auth';
+import { seedDefaultAdmin } from './services/seedAdmin';
 
 dotenv.config();
 
@@ -16,7 +17,10 @@ const PORT = process.env.PORT || 4000;
 
 app.use('/api/auth', authRoutes);
 
-createConnection().then(() => {
+createConnection().then(async () => {
+  // Seed default admin on startup
+  await seedDefaultAdmin();
+  
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });
