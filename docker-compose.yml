@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: workpay-postgres
+    environment:
+      POSTGRES_USER: workpay
+      POSTGRES_PASSWORD: workpaypass
+      POSTGRES_DB: workpay
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workpay"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - workpay-network
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: workpay-backend
+    environment:
+      PORT: 4000
+      JWT_SECRET: cxSlwoqv58M0HiVPHQz04v5mdcZ1bUHUd6QvKdEJhb7dv061xufjcY7yBGqcFdqZq1tcKjKCqG4+mg9qxGQ5Gw==
+      DATABASE_URL: postgres://workpay:workpaypass@db:5432/workpay
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./uploads:/app/uploads
+    networks:
+      - workpay-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  workpay-network:
+    driver: bridge

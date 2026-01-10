@@ -1,0 +1,82 @@
+package com.workpay.app.ui.hr
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.workpay.app.data.model.User
+import com.workpay.app.data.repository.Result
+import com.workpay.app.data.repository.WorkPayRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class HRUiState(
+    val isLoading: Boolean = false,
+    val employees: List<User> = emptyList(),
+    val error: String? = null,
+    val successMessage: String? = null
+)
+
+@HiltViewModel
+class HRViewModel @Inject constructor(
+    private val repository: WorkPayRepository
+) : ViewModel() {
+    
+    private val _uiState = MutableStateFlow(HRUiState())
+    val uiState: StateFlow<HRUiState> = _uiState.asStateFlow()
+    
+    init {
+        loadEmployees()
+    }
+    
+    fun createEmployee(name: String, email: String, password: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.createEmployee(name, email, password)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Employee created successfully"
+                    )
+                    loadEmployees()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun loadEmployees() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true)
+            
+            when (val result = repository.getEmployees()) {
+                is Result.Success -> {
+                    _uiState.value = HRUiState(
+                        isLoading = false,
+                        employees = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = HRUiState(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun clearMessages() {
+        _uiState.value = _uiState.value.copy(error = null, successMessage = null)
+    }
+}
