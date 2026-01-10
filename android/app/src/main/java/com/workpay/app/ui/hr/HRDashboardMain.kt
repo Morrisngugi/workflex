@@ -17,7 +17,6 @@ sealed class HRTab(val title: String, val icon: androidx.compose.ui.graphics.vec
     object Employees : HRTab("Employees", Icons.Default.Person)
     object Attendance : HRTab("Attendance", Icons.Default.DateRange)
     object Leaves : HRTab("Leaves", Icons.Default.Edit)
-    object Documents : HRTab("Documents", Icons.Default.Add)
     object Settings : HRTab("Settings", Icons.Default.Settings)
 }
 
@@ -61,12 +60,6 @@ fun HRDashboardMain(
                     onClick = { selectedTab = HRTab.Leaves }
                 )
                 NavigationBarItem(
-                    icon = { Icon(HRTab.Documents.icon, contentDescription = null) },
-                    label = { Text(HRTab.Documents.title) },
-                    selected = selectedTab == HRTab.Documents,
-                    onClick = { selectedTab = HRTab.Documents }
-                )
-                NavigationBarItem(
                     icon = { Icon(HRTab.Settings.icon, contentDescription = null) },
                     label = { Text(HRTab.Settings.title) },
                     selected = selectedTab == HRTab.Settings,
@@ -80,7 +73,6 @@ fun HRDashboardMain(
                 HRTab.Employees -> EmployeesScreen(viewModel)
                 HRTab.Attendance -> AttendanceScreen(viewModel)
                 HRTab.Leaves -> LeavesScreen(viewModel)
-                HRTab.Documents -> DocumentsScreen(viewModel)
                 HRTab.Settings -> SettingsScreen(viewModel)
             }
         }

@@ -78,6 +78,14 @@ fun SettingsScreen(viewModel: HRViewModel) {
         }
         
         item {
+            SettingsCard(
+                title = "Documents",
+                subtitle = "Manage employee documents",
+                icon = Icons.Default.Add
+            )
+        }
+        
+        item {
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "Account",

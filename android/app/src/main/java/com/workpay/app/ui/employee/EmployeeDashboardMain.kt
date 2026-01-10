@@ -1,0 +1,241 @@
+package com.workpay.app.ui.employee
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.workpay.app.ui.employee.attendance.EmployeeAttendanceScreen
+import com.workpay.app.ui.employee.home.HomeScreen
+import com.workpay.app.ui.employee.leaves.EmployeeLeavesScreen
+import com.workpay.app.ui.employee.profile.ProfileScreen
+
+sealed class EmployeeTab(
+    val title: String, 
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val route: String
+) {
+    object Home : EmployeeTab(
+        "Home", 
+        Icons.Filled.Home,
+        Icons.Outlined.Home,
+        "home"
+    )
+    object Attendance : EmployeeTab(
+        "Attendance", 
+        Icons.Filled.DateRange,
+        Icons.Outlined.DateRange,
+        "attendance"
+    )
+    object Leaves : EmployeeTab(
+        "Leaves", 
+        Icons.Filled.Star,
+        Icons.Outlined.Star,
+        "leaves"
+    )
+    object Profile : EmployeeTab(
+        "Profile", 
+        Icons.Filled.Person,
+        Icons.Outlined.Person,
+        "profile"
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
+@Composable
+fun EmployeeDashboardMain(
+    onLogout: () -> Unit,
+    viewModel: EmployeeViewModel = hiltViewModel()
+) {
+    var selectedTab by remember { mutableStateOf<EmployeeTab>(EmployeeTab.Home) }
+    
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { 
+                    Text(
+                        text = selectedTab.title,
+                        style = MaterialTheme.typography.titleLarge
+                    ) 
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                actions = {
+                    IconButton(onClick = onLogout) {
+                        Icon(
+                            Icons.Default.Logout, 
+                            contentDescription = "Logout",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            ImprovedBottomNavigation(
+                selectedTab = selectedTab,
+                onTabSelected = { selectedTab = it }
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(300)) with
+                            fadeOut(animationSpec = tween(300))
+                },
+                label = "tab_transition"
+            ) { tab ->
+                when (tab) {
+                    EmployeeTab.Home -> HomeScreen(viewModel)
+                    EmployeeTab.Attendance -> EmployeeAttendanceScreen(viewModel)
+                    EmployeeTab.Leaves -> EmployeeLeavesScreen(viewModel)
+                    EmployeeTab.Profile -> ProfileScreen(viewModel, onLogout)
+                }
+            }
+        }
+    }
+}
+@OptIn(ExperimentalAnimationApi::class)@Composable
+fun ImprovedBottomNavigation(
+    selectedTab: EmployeeTab,
+    onTabSelected: (EmployeeTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tabs = listOf(
+        EmployeeTab.Home,
+        EmployeeTab.Attendance,
+        EmployeeTab.Leaves,
+        EmployeeTab.Profile
+    )
+    
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 8.dp,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                clip = false
+            ),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEach { tab ->
+                BottomNavItem(
+                    tab = tab,
+                    isSelected = selectedTab == tab,
+                    onClick = { onTabSelected(tab) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun BottomNavItem(
+    tab: EmployeeTab,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val animatedScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.0f else 0.9f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "scale"
+    )
+    
+    val animatedAlpha by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0.6f,
+        animationSpec = tween(300),
+        label = "alpha"
+    )
+    
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .height(56.dp)
+            .animateContentSize(),
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            Color.Transparent
+        },
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .padding(horizontal = if (isSelected) 16.dp else 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                contentDescription = tab.title,
+                modifier = Modifier
+                    .size(24.dp),
+                tint = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = animatedAlpha)
+                }
+            )
+            
+            AnimatedVisibility(
+                visible = isSelected,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally()
+            ) {
+                Text(
+                    text = tab.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            
+            // Selected indicator dot
+            if (isSelected) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+        }
+    }
+}
