@@ -13,6 +13,8 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Switch from splash theme to normal theme
+        setTheme(R.style.Theme_WorkPay)
         super.onCreate(savedInstanceState)
         setContent {
             WorkPayTheme {
