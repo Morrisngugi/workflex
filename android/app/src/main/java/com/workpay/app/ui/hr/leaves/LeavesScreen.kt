@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workpay.app.data.model.LeaveRequest
 import com.workpay.app.ui.hr.HRViewModel
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun LeavesScreen(viewModel: HRViewModel) {
@@ -204,7 +207,7 @@ fun LeaveRequestCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(text = leave.startDate, style = MaterialTheme.typography.bodyMedium)
+                    Text(text = formatDateWithOrdinal(leave.startDate), style = MaterialTheme.typography.bodyMedium)
                 }
                 Column {
                     Text(
@@ -212,7 +215,7 @@ fun LeaveRequestCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(text = leave.endDate, style = MaterialTheme.typography.bodyMedium)
+                    Text(text = formatDateWithOrdinal(leave.endDate), style = MaterialTheme.typography.bodyMedium)
                 }
                 Column {
                     Text(
@@ -333,4 +336,29 @@ fun RejectLeaveDialog(
             }
         }
     )
+}
+
+fun formatDateWithOrdinal(dateStr: String): String {
+    return try {
+        // Try parsing as ISO datetime first (from backend with time), then fall back to date only
+        val date = try {
+            LocalDateTime.parse(dateStr, DateTimeFormatter.ISO_DATE_TIME).toLocalDate()
+        } catch (e: Exception) {
+            LocalDate.parse(dateStr, DateTimeFormatter.ISO_DATE)
+        }
+        val dayOfWeek = date.format(DateTimeFormatter.ofPattern("EEEE"))
+        val day = date.dayOfMonth
+        val ordinalSuffix = when {
+            day in 11..13 -> "th"
+            day % 10 == 1 -> "st"
+            day % 10 == 2 -> "nd"
+            day % 10 == 3 -> "rd"
+            else -> "th"
+        }
+        val month = date.format(DateTimeFormatter.ofPattern("MMM"))
+        val year = date.year
+        "$dayOfWeek ${day}${ordinalSuffix} $month $year"
+    } catch (e: Exception) {
+        dateStr
+    }
 }
