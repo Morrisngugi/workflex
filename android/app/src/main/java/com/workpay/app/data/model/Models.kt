@@ -75,3 +75,41 @@ data class CompanyWithUsers(
 data class EmployeesResponse(
     val employees: List<User>
 )
+data class LeaveRequest(
+    val id: Int,
+    val employeeId: Int? = null,
+    val employeeName: String? = null,
+    val leaveType: String,
+    val startDate: String,
+    val endDate: String,
+    val days: Int,
+    val reason: String,
+    val status: String,
+    val createdAt: String? = null
+)
+
+data class CreateLeaveRequest(
+    val type: String,
+    val startDate: String,
+    val endDate: String,
+    val reason: String
+)
+
+data class CreateLeaveResponse(
+    val message: String,
+    val leaveRequest: LeaveRequest
+)
+
+data class LeaveRequestsResponse(
+    val leaveRequests: List<LeaveRequest>
+)
+
+data class UpdateLeaveStatusRequest(
+    val status: String,
+    val rejectionReason: String? = null
+)
+
+data class UpdateLeaveStatusResponse(
+    val message: String,
+    val leaveRequest: LeaveRequest
+)

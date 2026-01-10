@@ -17,8 +17,8 @@ fun LoginScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     
-    var email by remember { mutableStateOf("admin@workpay.com") }
-    var password by remember { mutableStateOf("Admin@123") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     
     LaunchedEffect(uiState.isSuccess) {
         if (uiState.isSuccess && uiState.user != null) {

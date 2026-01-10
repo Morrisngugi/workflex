@@ -6,6 +6,7 @@ import fs from 'fs';
 import { getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { User } from '../entity/User';
+import { LeaveRequest } from '../entity/LeaveRequest';
 import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
@@ -147,6 +148,98 @@ router.get('/employees', authenticateJWT, async (req, res) => {
     res.json({ employees });
   } catch (error) {
     console.error('Error fetching employees:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get all leave requests for HR's company
+router.get('/leave-requests', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const leaveRequests = await getRepository(LeaveRequest)
+      .createQueryBuilder('leave')
+      .leftJoinAndSelect('leave.employee', 'employee')
+      .where('employee.companyId = :companyId', { companyId: requestUser.companyId })
+      .orderBy('leave.createdAt', 'DESC')
+      .getMany();
+    
+    const formattedRequests = leaveRequests.map(leave => ({
+      id: leave.id,
+      employeeId: leave.employee.id,
+      employeeName: leave.employee.name,
+      leaveType: leave.type,
+      startDate: leave.start_date,
+      endDate: leave.end_date,
+      days: Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1,
+      reason: leave.reason,
+      status: leave.status,
+      createdAt: leave.createdAt
+    }));
+    
+    res.json({ leaveRequests: formattedRequests });
+  } catch (error) {
+    console.error('Error fetching leave requests:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Approve or reject leave request
+router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, rejectionReason } = req.body;
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    if (!['Approved', 'Rejected'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid status. Must be Approved or Rejected.' });
+    }
+    
+    const leaveRequestRepo = getRepository(LeaveRequest);
+    const leaveRequest = await leaveRequestRepo.findOne({ 
+      where: { id: parseInt(id) },
+      relations: ['employee']
+    });
+    
+    if (!leaveRequest) {
+      return res.status(404).json({ message: 'Leave request not found' });
+    }
+    
+    if (leaveRequest.employee.companyId !== requestUser.companyId) {
+      return res.status(403).json({ message: 'Access denied to this leave request' });
+    }
+    
+    leaveRequest.status = status as 'Approved' | 'Rejected';
+    if (status === 'Rejected' && rejectionReason) {
+      leaveRequest.reason = `${leaveRequest.reason} | Rejection: ${rejectionReason}`;
+    }
+    
+    await leaveRequestRepo.save(leaveRequest);
+    
+    res.json({ 
+      message: `Leave request ${status.toLowerCase()} successfully`,
+      leaveRequest: {
+        id: leaveRequest.id,
+        status: leaveRequest.status
+      }
+    });
+  } catch (error) {
+    console.error('Error updating leave request:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
