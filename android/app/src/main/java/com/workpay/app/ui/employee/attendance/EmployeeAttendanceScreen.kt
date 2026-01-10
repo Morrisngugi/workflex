@@ -15,12 +15,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workpay.app.ui.employee.EmployeeViewModel
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -29,11 +33,18 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            CheckInOutCard()
+            CheckInOutCard(
+                onCheckIn = { viewModel.checkIn() },
+                onCheckOut = { viewModel.checkOut() }
+            )
         }
         
         item {
-            MonthlyStatsCard()
+            MonthlyStatsCard(
+                presentDays = uiState.presentDays,
+                absentDays = uiState.absentDays,
+                lateDays = uiState.lateDays
+            )
         }
         
         item {
@@ -45,14 +56,22 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
             )
         }
         
-        items(10) { index ->
-            AttendanceHistoryItem(index)
+        item {
+            Text(
+                text = "No attendance records available",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                modifier = Modifier.padding(16.dp)
+            )
         }
     }
 }
 
 @Composable
-fun CheckInOutCard() {
+fun CheckInOutCard(
+    onCheckIn: () -> Unit,
+    onCheckOut: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -75,7 +94,7 @@ fun CheckInOutCard() {
             Spacer(modifier = Modifier.height(16.dp))
             
             Text(
-                text = "09:30 AM",
+                text = LocalDateTime.now().format(DateTimeFormatter.ofPattern("hh:mm a")),
                 style = MaterialTheme.typography.displayMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -84,7 +103,7 @@ fun CheckInOutCard() {
             Spacer(modifier = Modifier.height(8.dp))
             
             Text(
-                text = "Last Check In",
+                text = "Current Time",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
             )
@@ -96,7 +115,7 @@ fun CheckInOutCard() {
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 Button(
-                    onClick = { /* Handle check in */ },
+                    onClick = onCheckIn,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
@@ -110,7 +129,7 @@ fun CheckInOutCard() {
                 Spacer(modifier = Modifier.width(12.dp))
                 
                 OutlinedButton(
-                    onClick = { /* Handle check out */ },
+                    onClick = onCheckOut,
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.Close, contentDescription = null)
@@ -123,7 +142,11 @@ fun CheckInOutCard() {
 }
 
 @Composable
-fun MonthlyStatsCard() {
+fun MonthlyStatsCard(
+    presentDays: Int,
+    absentDays: Int,
+    lateDays: Int
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -148,9 +171,9 @@ fun MonthlyStatsCard() {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                MonthStatItem("22", "Present", Color(0xFF4CAF50))
-                MonthStatItem("2", "Absent", Color(0xFFF44336))
-                MonthStatItem("1", "Late", Color(0xFFFF9800))
+                MonthStatItem("$presentDays", "Present", Color(0xFF4CAF50))
+                MonthStatItem("$absentDays", "Absent", Color(0xFFF44336))
+                MonthStatItem("$lateDays", "Late", Color(0xFFFF9800))
             }
         }
     }
@@ -184,89 +207,4 @@ fun MonthStatItem(value: String, label: String, color: Color) {
     }
 }
 
-@Composable
-fun AttendanceHistoryItem(index: Int) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        when (index % 3) {
-                            0 -> Color(0xFF4CAF50).copy(alpha = 0.1f)
-                            1 -> Color(0xFFF44336).copy(alpha = 0.1f)
-                            else -> Color(0xFFFF9800).copy(alpha = 0.1f)
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = when (index % 3) {
-                        0 -> Icons.Default.Check
-                        1 -> Icons.Default.Close
-                        else -> Icons.Default.Info
-                    },
-                    contentDescription = null,
-                    tint = when (index % 3) {
-                        0 -> Color(0xFF4CAF50)
-                        1 -> Color(0xFFF44336)
-                        else -> Color(0xFFFF9800)
-                    }
-                )
-            }
-            
-            Spacer(modifier = Modifier.width(16.dp))
-            
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = LocalDate.now().minusDays(index.toLong()).format(
-                        DateTimeFormatter.ofPattern("EEEE, MMM dd")
-                    ),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "09:00 AM - 05:30 PM",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-            }
-            
-            Chip(
-                text = when (index % 3) {
-                    0 -> "Present"
-                    1 -> "Absent"
-                    else -> "Late"
-                }
-            )
-        }
-    }
-}
 
-@Composable
-fun Chip(text: String) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer
-        )
-    }
-}

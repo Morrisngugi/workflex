@@ -16,12 +16,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workpay.app.ui.employee.EmployeeViewModel
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun HomeScreen(viewModel: EmployeeViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentTime = remember { LocalDateTime.now() }
     val greeting = when (currentTime.hour) {
         in 0..11 -> "Good Morning"
@@ -37,7 +39,7 @@ fun HomeScreen(viewModel: EmployeeViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            GreetingCard(greeting)
+            GreetingCard(greeting, uiState.userName)
         }
         
         item {
@@ -45,26 +47,16 @@ fun HomeScreen(viewModel: EmployeeViewModel) {
         }
         
         item {
-            TodayStatsCard()
-        }
-        
-        item {
-            Text(
-                text = "Recent Activities",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(vertical = 8.dp)
+            TodayStatsCard(
+                availableLeaves = uiState.availableLeaves,
+                presentDays = uiState.presentDays
             )
-        }
-        
-        items(5) { index ->
-            ActivityItem(index)
         }
     }
 }
 
 @Composable
-fun GreetingCard(greeting: String) {
+fun GreetingCard(greeting: String, userName: String) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -82,7 +74,7 @@ fun GreetingCard(greeting: String) {
         ) {
             Column {
                 Text(
-                    text = greeting,
+                    text = "$greeting, $userName",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -178,7 +170,10 @@ fun QuickActionButton(
 }
 
 @Composable
-fun TodayStatsCard() {
+fun TodayStatsCard(
+    availableLeaves: Int,
+    presentDays: Int
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -205,17 +200,12 @@ fun TodayStatsCard() {
             ) {
                 StatItem(
                     icon = Icons.Default.Place,
-                    value = "Present",
-                    label = "Status"
-                )
-                StatItem(
-                    icon = Icons.Default.DateRange,
-                    value = "8h 30m",
-                    label = "Working Time"
+                    value = "$presentDays",
+                    label = "Days Present"
                 )
                 StatItem(
                     icon = Icons.Default.Star,
-                    value = "12",
+                    value = "$availableLeaves",
                     label = "Leaves Left"
                 )
             }
@@ -252,50 +242,4 @@ fun StatItem(
     }
 }
 
-@Composable
-fun ActivityItem(index: Int) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-            
-            Spacer(modifier = Modifier.width(16.dp))
-            
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Checked In",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "2 hours ago",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-            }
-        }
-    }
-}
+

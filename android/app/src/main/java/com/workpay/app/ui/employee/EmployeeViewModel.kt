@@ -20,9 +20,10 @@ data class EmployeeUiState(
     val userEmail: String = "",
     val userRole: String = "Employee",
     val leaveRequests: List<LeaveRequest> = emptyList(),
-    val availableLeaves: Int = 12,
-    val usedLeaves: Int = 5,
-    val pendingLeaves: Int = 3,
+    val totalAnnualLeaves: Int = 20, // Total annual leave allowance
+    val availableLeaves: Int = 20, // Remaining leave balance
+    val usedLeaves: Int = 0, // Approved leaves (consumed)
+    val pendingLeaves: Int = 0, // Pending leaves (awaiting approval)
     val presentDays: Int = 22,
     val absentDays: Int = 2,
     val lateDays: Int = 1
@@ -68,14 +69,20 @@ class EmployeeViewModel @Inject constructor(
             when (val result = repository.getEmployeeLeaveRequests()) {
                 is Result.Success -> {
                     val leaves = result.data
-                    val pending = leaves.count { it.status == "Pending" }
-                    val approved = leaves.count { it.status == "Approved" }
+                    
+                    // Calculate days for pending and approved leaves
+                    val pendingDays = leaves.filter { it.status == "Pending" }.sumOf { it.days }
+                    val approvedDays = leaves.filter { it.status == "Approved" }.sumOf { it.days }
+                    
+                    val totalAnnual = _uiState.value.totalAnnualLeaves
+                    val available = totalAnnual - (approvedDays + pendingDays)
                     
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         leaveRequests = leaves,
-                        pendingLeaves = pending,
-                        usedLeaves = approved
+                        availableLeaves = available,
+                        usedLeaves = approvedDays,
+                        pendingLeaves = pendingDays
                     )
                 }
                 is Result.Error -> {
