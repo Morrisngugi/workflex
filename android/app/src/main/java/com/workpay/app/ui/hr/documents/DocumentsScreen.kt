@@ -22,6 +22,7 @@ data class Document(
     val size: String
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocumentsScreen(viewModel: HRViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
