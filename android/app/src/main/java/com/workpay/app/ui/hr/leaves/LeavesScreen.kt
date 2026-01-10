@@ -38,19 +38,19 @@ fun LeavesScreen(viewModel: HRViewModel) {
         ) {
             LeaveSummaryCard(
                 title = "Pending",
-                count = 2,
+                count = leaveRequests.count { it.status == "Pending" },
                 color = MaterialTheme.colorScheme.tertiary,
                 modifier = Modifier.weight(1f)
             )
             LeaveSummaryCard(
                 title = "Approved",
-                count = 1,
+                count = leaveRequests.count { it.status == "Approved" },
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f)
             )
             LeaveSummaryCard(
                 title = "Rejected",
-                count = 0,
+                count = leaveRequests.count { it.status == "Rejected" },
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f)
             )

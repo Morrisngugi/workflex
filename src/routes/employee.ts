@@ -139,8 +139,8 @@ router.get('/leave-balance', authenticateJWT, async (req, res) => {
       sickLeavesUsed,
       annualLeavesPending,
       sickLeavesPending,
-      annualLeavesAvailable: requestUser.annualLeaveBalance - annualLeavesUsed - annualLeavesPending,
-      sickLeavesAvailable: requestUser.sickLeaveBalance - sickLeavesUsed - sickLeavesPending
+      annualLeavesAvailable: requestUser.annualLeaveBalance - annualLeavesUsed,
+      sickLeavesAvailable: requestUser.sickLeaveBalance - sickLeavesUsed
     });
   } catch (error) {
     console.error('Error fetching leave balance:', error);
