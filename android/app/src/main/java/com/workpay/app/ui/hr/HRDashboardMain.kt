@@ -1,26 +1,62 @@
 package com.workpay.app.ui.hr
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.workpay.app.ui.hr.attendance.AttendanceScreen
-import com.workpay.app.ui.hr.documents.DocumentsScreen
 import com.workpay.app.ui.hr.employees.EmployeesScreen
 import com.workpay.app.ui.hr.leaves.LeavesScreen
 import com.workpay.app.ui.hr.settings.SettingsScreen
 
-sealed class HRTab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    object Employees : HRTab("Employees", Icons.Default.Person)
-    object Attendance : HRTab("Attendance", Icons.Default.DateRange)
-    object Leaves : HRTab("Leaves", Icons.Default.Edit)
-    object Settings : HRTab("Settings", Icons.Default.Settings)
+sealed class HRTab(
+    val title: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val route: String
+) {
+    object Employees : HRTab(
+        "Employees",
+        Icons.Filled.Person,
+        Icons.Outlined.Person,
+        "employees"
+    )
+    object Attendance : HRTab(
+        "Attendance",
+        Icons.Filled.DateRange,
+        Icons.Outlined.DateRange,
+        "attendance"
+    )
+    object Leaves : HRTab(
+        "Leaves",
+        Icons.Filled.Star,
+        Icons.Outlined.Star,
+        "leaves"
+    )
+    object Settings : HRTab(
+        "Settings",
+        Icons.Filled.Settings,
+        Icons.Outlined.Settings,
+        "settings"
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
 fun HRDashboardMain(
     onLogout: () -> Unit,
@@ -30,50 +66,165 @@ fun HRDashboardMain(
     
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("HR Manager - ${selectedTab.title}") },
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        text = selectedTab.title,
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
                 actions = {
                     IconButton(onClick = onLogout) {
-                        Icon(Icons.Default.Logout, "Logout")
+                        Icon(
+                            Icons.Default.Logout,
+                            contentDescription = "Logout",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             )
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    icon = { Icon(HRTab.Employees.icon, contentDescription = null) },
-                    label = { Text(HRTab.Employees.title) },
-                    selected = selectedTab == HRTab.Employees,
-                    onClick = { selectedTab = HRTab.Employees }
-                )
-                NavigationBarItem(
-                    icon = { Icon(HRTab.Attendance.icon, contentDescription = null) },
-                    label = { Text(HRTab.Attendance.title) },
-                    selected = selectedTab == HRTab.Attendance,
-                    onClick = { selectedTab = HRTab.Attendance }
-                )
-                NavigationBarItem(
-                    icon = { Icon(HRTab.Leaves.icon, contentDescription = null) },
-                    label = { Text(HRTab.Leaves.title) },
-                    selected = selectedTab == HRTab.Leaves,
-                    onClick = { selectedTab = HRTab.Leaves }
-                )
-                NavigationBarItem(
-                    icon = { Icon(HRTab.Settings.icon, contentDescription = null) },
-                    label = { Text(HRTab.Settings.title) },
-                    selected = selectedTab == HRTab.Settings,
-                    onClick = { selectedTab = HRTab.Settings }
+            ImprovedHRBottomNavigation(
+                selectedTab = selectedTab,
+                onTabSelected = { selectedTab = it }
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(300)) togetherWith
+                            fadeOut(animationSpec = tween(300))
+                },
+                label = "hr_tab_transition"
+            ) { tab ->
+                when (tab) {
+                    HRTab.Employees -> EmployeesScreen(viewModel)
+                    HRTab.Attendance -> AttendanceScreen(viewModel)
+                    HRTab.Leaves -> LeavesScreen(viewModel)
+                    HRTab.Settings -> SettingsScreen(viewModel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ImprovedHRBottomNavigation(
+    selectedTab: HRTab,
+    onTabSelected: (HRTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tabs = listOf(
+        HRTab.Employees,
+        HRTab.Attendance,
+        HRTab.Leaves,
+        HRTab.Settings
+    )
+    
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 8.dp,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                clip = false
+            ),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEach { tab ->
+                HRBottomNavItem(
+                    tab = tab,
+                    isSelected = selectedTab == tab,
+                    onClick = { onTabSelected(tab) }
                 )
             }
         }
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding)) {
-            when (selectedTab) {
-                HRTab.Employees -> EmployeesScreen(viewModel)
-                HRTab.Attendance -> AttendanceScreen(viewModel)
-                HRTab.Leaves -> LeavesScreen(viewModel)
-                HRTab.Settings -> SettingsScreen(viewModel)
+    }
+}
+
+@Composable
+fun HRBottomNavItem(
+    tab: HRTab,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val animatedAlpha by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0.6f,
+        animationSpec = tween(300),
+        label = "alpha"
+    )
+    
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .height(56.dp)
+            .animateContentSize(),
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            Color.Transparent
+        },
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .padding(horizontal = if (isSelected) 16.dp else 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                contentDescription = tab.title,
+                modifier = Modifier.size(24.dp),
+                tint = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = animatedAlpha)
+                }
+            )
+            
+            AnimatedVisibility(
+                visible = isSelected,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally()
+            ) {
+                Text(
+                    text = tab.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            
+            if (isSelected) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
             }
         }
     }
