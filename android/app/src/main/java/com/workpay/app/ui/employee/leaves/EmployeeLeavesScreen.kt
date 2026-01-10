@@ -399,7 +399,7 @@ fun LeaveRequestItem(leave: com.workpay.app.data.model.LeaveRequest) {
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "${leave.startDate} to ${leave.endDate}",
+                        text = "From ${formatDateWithOrdinal(leave.startDate)} to ${formatDateWithOrdinal(leave.endDate)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                     )
@@ -419,7 +419,7 @@ fun LeaveRequestItem(leave: com.workpay.app.data.model.LeaveRequest) {
                 }
             }
             
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             
             Row(
                 verticalAlignment = Alignment.Top
@@ -792,5 +792,44 @@ fun DatePickerModal(
             state = datePickerState,
             showModeToggle = true
         )
+    }
+}
+
+fun formatDateOnly(dateStr: String): String {
+    return try {
+        // Try parsing as ISO datetime first (from backend)
+        val date = try {
+            LocalDateTime.parse(dateStr, DateTimeFormatter.ISO_DATE_TIME).toLocalDate()
+        } catch (e: Exception) {
+            LocalDate.parse(dateStr, DateTimeFormatter.ISO_DATE)
+        }
+        date.format(DateTimeFormatter.ofPattern("EEE, MMM dd, yyyy"))
+    } catch (e: Exception) {
+        dateStr
+    }
+}
+
+fun formatDateWithOrdinal(dateStr: String): String {
+    return try {
+        // Try parsing as ISO datetime first (from backend with time), then fall back to date only
+        val date = try {
+            LocalDateTime.parse(dateStr, DateTimeFormatter.ISO_DATE_TIME).toLocalDate()
+        } catch (e: Exception) {
+            LocalDate.parse(dateStr, DateTimeFormatter.ISO_DATE)
+        }
+        val dayOfWeek = date.format(DateTimeFormatter.ofPattern("EEEE"))
+        val day = date.dayOfMonth
+        val ordinalSuffix = when {
+            day in 11..13 -> "th"
+            day % 10 == 1 -> "st"
+            day % 10 == 2 -> "nd"
+            day % 10 == 3 -> "rd"
+            else -> "th"
+        }
+        val month = date.format(DateTimeFormatter.ofPattern("MMM"))
+        val year = date.year
+        "$dayOfWeek ${day}${ordinalSuffix} $month $year"
+    } catch (e: Exception) {
+        dateStr
     }
 }
