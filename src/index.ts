@@ -6,6 +6,7 @@ import { createConnection } from 'typeorm';
 import authRoutes from './routes/auth';
 import adminRoutes from './routes/admin';
 import hrRoutes from './routes/hr';
+import employeeRoutes from './routes/employee';
 import { authenticateJWT } from './middleware/auth';
 import { seedDefaultAdmin } from './services/seedAdmin';
 
@@ -23,6 +24,7 @@ const PORT = process.env.PORT || 4000;
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/hr', hrRoutes);
+app.use('/api/employee', employeeRoutes);
 
 createConnection().then(async () => {
   // Seed default admin on startup

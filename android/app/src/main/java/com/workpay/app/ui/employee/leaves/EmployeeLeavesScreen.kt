@@ -15,13 +15,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workpay.app.ui.employee.EmployeeViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showDialog by remember { mutableStateOf(false) }
+    
+    LaunchedEffect(uiState.successMessage, uiState.error) {
+        if (uiState.successMessage != null || uiState.error != null) {
+            kotlinx.coroutines.delay(3000)
+            viewModel.clearMessages()
+        }
+    }
     
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -32,7 +41,11 @@ fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                LeaveBalanceCard()
+                LeaveBalanceCard(
+                    available = uiState.availableLeaves - uiState.usedLeaves,
+                    pending = uiState.pendingLeaves,
+                    used = uiState.usedLeaves
+                )
             }
             
             item {
@@ -55,19 +68,60 @@ fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
                 }
             }
             
-            items(8) { index ->
-                LeaveRequestItem(index)
+            if (uiState.leaveRequests.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No leave requests yet",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                }
+            } else {
+                items(uiState.leaveRequests) { leave ->
+                    LeaveRequestItem(leave)
+                }
             }
         }
         
         if (showDialog) {
-            ApplyLeaveDialog(onDismiss = { showDialog = false })
+            ApplyLeaveDialog(
+                viewModel = viewModel,
+                onDismiss = { showDialog = false }
+            )
+        }
+        
+        // Show success/error snackbar
+        if (uiState.successMessage != null) {
+            Snackbar(
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Text(uiState.successMessage!!)
+            }
+        }
+        if (uiState.error != null) {
+            Snackbar(
+                modifier = Modifier.padding(16.dp),
+                containerColor = MaterialTheme.colorScheme.error
+            ) {
+                Text(uiState.error!!)
+            }
         }
     }
 }
 
 @Composable
-fun LeaveBalanceCard() {
+fun LeaveBalanceCard(
+    available: Int = 12,
+    pending: Int = 3,
+    used: Int = 5
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -93,9 +147,9 @@ fun LeaveBalanceCard() {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                LeaveBalanceItem("12", "Available", Color(0xFF4CAF50))
-                LeaveBalanceItem("3", "Pending", Color(0xFFFF9800))
-                LeaveBalanceItem("5", "Used", Color(0xFF9C27B0))
+                LeaveBalanceItem("$available", "Available", Color(0xFF4CAF50))
+                LeaveBalanceItem("$pending", "Pending", Color(0xFFFF9800))
+                LeaveBalanceItem("$used", "Used", Color(0xFF9C27B0))
             }
         }
     }
@@ -121,14 +175,8 @@ fun LeaveBalanceItem(count: String, label: String, color: Color) {
 }
 
 @Composable
-fun LeaveRequestItem(index: Int) {
-    val status = when (index % 3) {
-        0 -> "Approved"
-        1 -> "Pending"
-        else -> "Rejected"
-    }
-    
-    val statusColor = when (status) {
+fun LeaveRequestItem(leave: com.workpay.app.data.model.LeaveRequest) {
+    val statusColor = when (leave.status) {
         "Approved" -> Color(0xFF4CAF50)
         "Pending" -> Color(0xFFFF9800)
         else -> Color(0xFFF44336)
@@ -153,7 +201,7 @@ fun LeaveRequestItem(index: Int) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Annual Leave",
+                    text = leave.leaveType,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -163,7 +211,7 @@ fun LeaveRequestItem(index: Int) {
                     color = statusColor.copy(alpha = 0.1f)
                 ) {
                     Text(
-                        text = status,
+                        text = leave.status,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
@@ -185,9 +233,7 @@ fun LeaveRequestItem(index: Int) {
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "${LocalDate.now().plusDays(index.toLong()).format(DateTimeFormatter.ofPattern("MMM dd"))} - ${
-                        LocalDate.now().plusDays((index + 3).toLong()).format(DateTimeFormatter.ofPattern("MMM dd, yyyy"))
-                    }",
+                    text = "${leave.startDate} - ${leave.endDate}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                 )
@@ -196,7 +242,7 @@ fun LeaveRequestItem(index: Int) {
             Spacer(modifier = Modifier.height(8.dp))
             
             Text(
-                text = "3 days • Personal reason for family event",
+                text = "${leave.days} days • ${leave.reason}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
@@ -206,11 +252,17 @@ fun LeaveRequestItem(index: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ApplyLeaveDialog(onDismiss: () -> Unit) {
+fun ApplyLeaveDialog(
+    viewModel: EmployeeViewModel,
+    onDismiss: () -> Unit
+) {
     var leaveType by remember { mutableStateOf("") }
     var startDate by remember { mutableStateOf("") }
     var endDate by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
+    
+    val isValid = leaveType.isNotBlank() && startDate.isNotBlank() && 
+                  endDate.isNotBlank() && reason.isNotBlank()
     
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -230,6 +282,7 @@ fun ApplyLeaveDialog(onDismiss: () -> Unit) {
                     value = leaveType,
                     onValueChange = { leaveType = it },
                     label = { Text("Leave Type") },
+                    placeholder = { Text("e.g., Sick Leave, Vacation, Personal") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -238,6 +291,7 @@ fun ApplyLeaveDialog(onDismiss: () -> Unit) {
                     value = startDate,
                     onValueChange = { startDate = it },
                     label = { Text("Start Date") },
+                    placeholder = { Text("YYYY-MM-DD") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     trailingIcon = {
@@ -249,6 +303,7 @@ fun ApplyLeaveDialog(onDismiss: () -> Unit) {
                     value = endDate,
                     onValueChange = { endDate = it },
                     label = { Text("End Date") },
+                    placeholder = { Text("YYYY-MM-DD") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     trailingIcon = {
@@ -260,6 +315,7 @@ fun ApplyLeaveDialog(onDismiss: () -> Unit) {
                     value = reason,
                     onValueChange = { reason = it },
                     label = { Text("Reason") },
+                    placeholder = { Text("Describe your reason for leave") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3,
                     maxLines = 5
@@ -267,7 +323,13 @@ fun ApplyLeaveDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
+            Button(
+                onClick = {
+                    viewModel.applyLeave(leaveType, startDate, endDate, reason)
+                    onDismiss()
+                },
+                enabled = isValid
+            ) {
                 Text("Submit")
             }
         },

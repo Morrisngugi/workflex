@@ -169,6 +169,99 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
+    // Leave Request methods
+    suspend fun createLeaveRequest(
+        type: String,
+        startDate: String,
+        endDate: String,
+        reason: String
+    ): Result<CreateLeaveResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.createLeaveRequest(
+                "Bearer $token",
+                CreateLeaveRequest(type, startDate, endDate, reason)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(response.errorBody()?.string() ?: "Failed to create leave request")
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getEmployeeLeaveRequests(): Result<List<LeaveRequest>> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getEmployeeLeaveRequests("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.leaveRequests)
+            } else {
+                Result.Error(response.errorBody()?.string() ?: "Failed to fetch leave requests")
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getHRLeaveRequests(): Result<List<LeaveRequest>> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getHRLeaveRequests("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.leaveRequests)
+            } else {
+                Result.Error(response.errorBody()?.string() ?: "Failed to fetch leave requests")
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun updateLeaveStatus(
+        leaveId: Int,
+        status: String,
+        rejectionReason: String? = null
+    ): Result<UpdateLeaveStatusResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.updateLeaveStatus(
+                "Bearer $token",
+                leaveId,
+                UpdateLeaveStatusRequest(status, rejectionReason)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(response.errorBody()?.string() ?: "Failed to update leave status")
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     suspend fun logout() {
         preferencesManager.clearAll()
     }

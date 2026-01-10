@@ -11,31 +11,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.workpay.app.data.model.LeaveRequest
 import com.workpay.app.ui.hr.HRViewModel
-
-data class LeaveRequest(
-    val id: Int,
-    val employeeName: String,
-    val leaveType: String,
-    val startDate: String,
-    val endDate: String,
-    val days: Int,
-    val reason: String,
-    val status: String
-)
 
 @Composable
 fun LeavesScreen(viewModel: HRViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     
-    // Mock leave requests data
-    val leaveRequests = remember {
-        listOf(
-            LeaveRequest(1, "John Doe", "Sick Leave", "Jan 15, 2026", "Jan 16, 2026", 2, "Fever and flu", "Pending"),
-            LeaveRequest(2, "Jane Smith", "Vacation", "Jan 20, 2026", "Jan 25, 2026", 5, "Family trip", "Pending"),
-            LeaveRequest(3, "Mike Johnson", "Personal", "Jan 12, 2026", "Jan 12, 2026", 1, "Personal matter", "Approved")
-        )
-    }
+    // Use real leave requests from the ViewModel
+    val leaveRequests = uiState.leaveRequests
     
     var selectedTab by remember { mutableStateOf("Pending") }
     
@@ -112,7 +96,19 @@ fun LeavesScreen(viewModel: HRViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(filteredRequests) { leave ->
-                    LeaveRequestCard(leave)
+                    LeaveRequestCard(
+                        leave = leave,
+                        onApprove = { leaveId ->
+                            viewModel.approveLeaveRequest(leaveId)
+                        },
+                        onReject = { leaveId ->
+                            // Rejection reason will be passed from the dialog
+                            // This is handled in the RejectLeaveDialog
+                        },
+                        onRejectWithReason = { leaveId, reason ->
+                            viewModel.rejectLeaveRequest(leaveId, reason)
+                        }
+                    )
                 }
             }
         }
@@ -150,7 +146,14 @@ fun LeaveSummaryCard(
 }
 
 @Composable
-fun LeaveRequestCard(leave: LeaveRequest) {
+fun LeaveRequestCard(
+    leave: LeaveRequest,
+    onApprove: (Int) -> Unit = {},
+    onReject: (Int) -> Unit = {},
+    onRejectWithReason: (Int, String) -> Unit = { _, _ -> }
+) {
+    var showRejectDialog by remember { mutableStateOf(false) }
+    
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -164,7 +167,7 @@ fun LeaveRequestCard(leave: LeaveRequest) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = leave.employeeName,
+                        text = leave.employeeName ?: "Employee",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
@@ -236,16 +239,22 @@ fun LeaveRequestCard(leave: LeaveRequest) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { /* Reject */ },
-                        modifier = Modifier.weight(1f)
+                        onClick = { showRejectDialog = true },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
                     ) {
                         Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Reject")
                     }
                     Button(
-                        onClick = { /* Approve */ },
-                        modifier = Modifier.weight(1f)
+                        onClick = { onApprove(leave.id) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = androidx.compose.ui.graphics.Color(0xFF4CAF50) // Success green
+                        )
                     ) {
                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -255,4 +264,73 @@ fun LeaveRequestCard(leave: LeaveRequest) {
             }
         }
     }
+    
+    if (showRejectDialog) {
+        RejectLeaveDialog(
+            leaveName = leave.employeeName ?: "Employee",
+            onDismiss = { showRejectDialog = false },
+            onConfirm = { reason ->
+                onRejectWithReason(leave.id, reason)
+                showRejectDialog = false
+            }
+        )
+    }
+
+}
+
+@Composable
+fun RejectLeaveDialog(
+    leaveName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var rejectionReason by remember { mutableStateOf("") }
+    
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Reject Leave Request",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    text = "Provide a reason for rejecting $leaveName's leave request:",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = rejectionReason,
+                    onValueChange = { rejectionReason = it },
+                    label = { Text("Rejection Reason") },
+                    placeholder = { Text("Enter reason...") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    maxLines = 5
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { 
+                    if (rejectionReason.isNotBlank()) {
+                        onConfirm(rejectionReason)
+                    }
+                },
+                enabled = rejectionReason.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error
+                )
+            ) {
+                Text("Confirm Rejection")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }

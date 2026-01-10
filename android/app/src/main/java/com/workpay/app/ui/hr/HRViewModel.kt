@@ -2,6 +2,7 @@ package com.workpay.app.ui.hr
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.workpay.app.data.model.LeaveRequest
 import com.workpay.app.data.model.User
 import com.workpay.app.data.repository.Result
 import com.workpay.app.data.repository.WorkPayRepository
@@ -15,6 +16,7 @@ import javax.inject.Inject
 data class HRUiState(
     val isLoading: Boolean = false,
     val employees: List<User> = emptyList(),
+    val leaveRequests: List<LeaveRequest> = emptyList(),
     val error: String? = null,
     val successMessage: String? = null
 )
@@ -29,6 +31,7 @@ class HRViewModel @Inject constructor(
     
     init {
         loadEmployees()
+        loadLeaveRequests()
     }
     
     fun createEmployee(name: String, email: String, password: String) {
@@ -78,5 +81,73 @@ class HRViewModel @Inject constructor(
     
     fun clearMessages() {
         _uiState.value = _uiState.value.copy(error = null, successMessage = null)
+    }
+    
+    fun loadLeaveRequests() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.getHRLeaveRequests()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        leaveRequests = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun approveLeaveRequest(leaveId: Int) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
+            
+            when (val result = repository.updateLeaveStatus(leaveId, "Approved")) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Leave request approved successfully"
+                    )
+                    loadLeaveRequests()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun rejectLeaveRequest(leaveId: Int, reason: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
+            
+            when (val result = repository.updateLeaveStatus(leaveId, "Rejected", reason)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Leave request rejected"
+                    )
+                    loadLeaveRequests()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
     }
 }

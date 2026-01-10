@@ -251,7 +251,6 @@ fun CreateEmployeeDialog(
 ) {
     var fullName by remember { mutableStateOf("") }
     var employeeNumber by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var department by remember { mutableStateOf("") }
@@ -261,9 +260,11 @@ fun CreateEmployeeDialog(
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
     
+    // Custom fields that HR can add dynamically
+    var customFields by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    
     var nameError by remember { mutableStateOf("") }
     var employeeNumberError by remember { mutableStateOf("") }
-    var usernameError by remember { mutableStateOf("") }
     var emailError by remember { mutableStateOf("") }
     var passwordError by remember { mutableStateOf("") }
     
@@ -284,16 +285,6 @@ fun CreateEmployeeDialog(
             isValid = false
         } else {
             employeeNumberError = ""
-        }
-        
-        if (username.isBlank()) {
-            usernameError = "Username is required"
-            isValid = false
-        } else if (username.length < 3) {
-            usernameError = "Username must be at least 3 characters"
-            isValid = false
-        } else {
-            usernameError = ""
         }
         
         if (email.isBlank()) {
@@ -476,22 +467,10 @@ fun CreateEmployeeDialog(
                         color = MaterialTheme.colorScheme.primary
                     )
                     
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = {
-                            username = it.lowercase().replace(" ", "")
-                            usernameError = ""
-                        },
-                        label = { Text("Username *") },
-                        modifier = Modifier.fillMaxWidth(),
-                        leadingIcon = { Icon(Icons.Default.AccountCircle, null) },
-                        isError = usernameError.isNotEmpty(),
-                        supportingText = if (usernameError.isNotEmpty()) {
-                            { Text(usernameError) }
-                        } else {
-                            { Text("Employee will use this to login") }
-                        },
-                        singleLine = true
+                    Text(
+                        text = "Employee will use their email address to login",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
                     
                     OutlinedTextField(
@@ -542,6 +521,105 @@ fun CreateEmployeeDialog(
                         isError = passwordError.isNotEmpty() && confirmPassword.isNotEmpty(),
                         singleLine = true
                     )
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    // Custom Fields Section
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Additional Fields (Optional)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        
+                        FilledTonalButton(
+                            onClick = {
+                                customFields = customFields + Pair("", "")
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Field", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    
+                    // Display custom fields
+                    customFields.forEachIndexed { index, field ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Field ${index + 1}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            customFields = customFields.filterIndexed { i, _ -> i != index }
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Remove field",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                                
+                                OutlinedTextField(
+                                    value = field.first,
+                                    onValueChange = { newValue ->
+                                        customFields = customFields.toMutableList().also {
+                                            it[index] = newValue to field.second
+                                        }
+                                    },
+                                    label = { Text("Field Name") },
+                                    placeholder = { Text("e.g., Emergency Contact, Blood Type") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                
+                                OutlinedTextField(
+                                    value = field.second,
+                                    onValueChange = { newValue ->
+                                        customFields = customFields.toMutableList().also {
+                                            it[index] = field.first to newValue
+                                        }
+                                    },
+                                    label = { Text("Field Value") },
+                                    placeholder = { Text("Enter value") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                            }
+                        }
+                    }
                     
                     // Info Card
                     Card(

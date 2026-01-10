@@ -46,4 +46,29 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Part logo: MultipartBody.Part
     ): Response<ApiResponse>
+    
+    // HR Leave endpoints
+    @GET("hr/leave-requests")
+    suspend fun getHRLeaveRequests(
+        @Header("Authorization") token: String
+    ): Response<LeaveRequestsResponse>
+    
+    @PATCH("hr/leave-requests/{id}")
+    suspend fun updateLeaveStatus(
+        @Header("Authorization") token: String,
+        @Path("id") leaveId: Int,
+        @Body request: UpdateLeaveStatusRequest
+    ): Response<UpdateLeaveStatusResponse>
+    
+    // Employee Leave endpoints
+    @POST("employee/leave-requests")
+    suspend fun createLeaveRequest(
+        @Header("Authorization") token: String,
+        @Body request: CreateLeaveRequest
+    ): Response<CreateLeaveResponse>
+    
+    @GET("employee/leave-requests")
+    suspend fun getEmployeeLeaveRequests(
+        @Header("Authorization") token: String
+    ): Response<LeaveRequestsResponse>
 }
