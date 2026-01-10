@@ -6,6 +6,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.workpay.app.ui.admin.AdminDashboardScreen
 import com.workpay.app.ui.auth.LoginScreen
+import com.workpay.app.ui.employee.EmployeeDashboardMain
 import com.workpay.app.ui.hr.HRDashboardMain
 
 sealed class Screen(val route: String) {
@@ -62,8 +63,13 @@ fun WorkPayApp() {
         }
         
         composable(Screen.EmployeeDashboard.route) {
-            // Employee dashboard placeholder
-            androidx.compose.material3.Text("Employee Dashboard Coming Soon")
+            EmployeeDashboardMain(
+                onLogout = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            )
         }
     }
 }
