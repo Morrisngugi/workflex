@@ -63,6 +63,7 @@ fun HRDashboardMain(
     viewModel: HRViewModel = hiltViewModel()
 ) {
     var selectedTab by remember { mutableStateOf<HRTab>(HRTab.Employees) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
     
     Scaffold(
         topBar = {
@@ -78,7 +79,7 @@ fun HRDashboardMain(
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 actions = {
-                    IconButton(onClick = onLogout) {
+                    IconButton(onClick = { showLogoutDialog = true }) {
                         Icon(
                             Icons.Default.Logout,
                             contentDescription = "Logout",
@@ -117,6 +118,43 @@ fun HRDashboardMain(
                 }
             }
         }
+    }
+    
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            icon = {
+                Icon(
+                    Icons.Default.Logout,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = {
+                Text("Logout")
+            },
+            text = {
+                Text("Are you sure you want to logout?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutDialog = false
+                        onLogout()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Logout")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
