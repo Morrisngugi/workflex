@@ -1,6 +1,7 @@
 package com.workpay.app.ui.employee.leaves
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,17 +14,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workpay.app.ui.employee.EmployeeViewModel
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showDialog by remember { mutableStateOf(false) }
+    var selectedStatusFilter by remember { mutableStateOf("All") }
+    var selectedTypeFilter by remember { mutableStateOf("All") }
+    
+    // Filter leave requests based on selected filters
+    val filteredLeaves = remember(uiState.leaveRequests, selectedStatusFilter, selectedTypeFilter) {
+        uiState.leaveRequests.filter { leave ->
+            val statusMatches = selectedStatusFilter == "All" || leave.status == selectedStatusFilter
+            val typeMatches = selectedTypeFilter == "All" || leave.leaveType.contains(selectedTypeFilter, ignoreCase = true)
+            statusMatches && typeMatches
+        }
+    }
+    
+    // Calculate statistics by type
+    val leavesByType = remember(uiState.leaveRequests) {
+        uiState.leaveRequests.groupBy { it.leaveType }.mapValues { entry ->
+            entry.value.sumOf { it.days }
+        }
+    }
     
     LaunchedEffect(uiState.successMessage, uiState.error) {
         if (uiState.successMessage != null || uiState.error != null) {
@@ -42,9 +65,19 @@ fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
         ) {
             item {
                 LeaveBalanceCard(
-                    available = uiState.availableLeaves - uiState.usedLeaves,
+                    available = uiState.availableLeaves,
                     pending = uiState.pendingLeaves,
-                    used = uiState.usedLeaves
+                    used = uiState.usedLeaves,
+                    leavesByType = leavesByType
+                )
+            }
+            
+            item {
+                FilterSection(
+                    selectedStatus = selectedStatusFilter,
+                    selectedType = selectedTypeFilter,
+                    onStatusChange = { selectedStatusFilter = it },
+                    onTypeChange = { selectedTypeFilter = it }
                 )
             }
             
@@ -54,11 +87,18 @@ fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Leave Requests",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column {
+                        Text(
+                            text = "Leave Requests",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${filteredLeaves.size} of ${uiState.leaveRequests.size} requests",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
                     
                     TextButton(onClick = { showDialog = true }) {
                         Icon(Icons.Default.Add, contentDescription = null)
@@ -68,7 +108,7 @@ fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
                 }
             }
             
-            if (uiState.leaveRequests.isEmpty()) {
+            if (filteredLeaves.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier
@@ -76,15 +116,27 @@ fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "No leave requests yet",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (uiState.leaveRequests.isEmpty()) 
+                                    "No leave requests yet" 
+                                else 
+                                    "No requests match your filters",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            )
+                        }
                     }
                 }
             } else {
-                items(uiState.leaveRequests) { leave ->
+                items(filteredLeaves) { leave ->
                     LeaveRequestItem(leave)
                 }
             }
@@ -120,7 +172,8 @@ fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
 fun LeaveBalanceCard(
     available: Int = 12,
     pending: Int = 3,
-    used: Int = 5
+    used: Int = 5,
+    leavesByType: Map<String, Int> = emptyMap()
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -150,6 +203,51 @@ fun LeaveBalanceCard(
                 LeaveBalanceItem("$available", "Available", Color(0xFF4CAF50))
                 LeaveBalanceItem("$pending", "Pending", Color(0xFFFF9800))
                 LeaveBalanceItem("$used", "Used", Color(0xFF9C27B0))
+            }
+            
+            if (leavesByType.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Divider(
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                Text(
+                    text = "Breakdown by Type",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                leavesByType.entries.take(3).forEach { (type, days) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                getLeaveTypeIcon(type),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = type,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                            )
+                        }
+                        Text(
+                            text = "$days days",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
             }
         }
     }
@@ -182,13 +280,15 @@ fun LeaveRequestItem(leave: com.workpay.app.data.model.LeaveRequest) {
         else -> Color(0xFFF44336)
     }
     
+    val leaveIcon = getLeaveTypeIcon(leave.leaveType)
+    
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
         shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier
@@ -200,11 +300,28 @@ fun LeaveRequestItem(leave: com.workpay.app.data.model.LeaveRequest) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = leave.leaveType,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = statusColor.copy(alpha = 0.1f)
+                    ) {
+                        Icon(
+                            leaveIcon,
+                            contentDescription = null,
+                            tint = statusColor,
+                            modifier = Modifier.padding(8.dp).size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = leave.leaveType,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -223,29 +340,67 @@ fun LeaveRequestItem(leave: com.workpay.app.data.model.LeaveRequest) {
             Spacer(modifier = Modifier.height(12.dp))
             
             Row(
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.DateRange,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "${leave.startDate} to ${leave.endDate}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                }
+                
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = "${leave.days} ${if (leave.days == 1) "day" else "days"}",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            Row(
+                verticalAlignment = Alignment.Top
             ) {
                 Icon(
-                    Icons.Default.DateRange,
+                    Icons.Default.Info,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "${leave.startDate} - ${leave.endDate}",
+                    text = leave.reason,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                 )
             }
             
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            Text(
-                text = "${leave.days} days • ${leave.reason}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-            )
+            leave.createdAt?.let { createdAt ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Applied on ${formatDateTime(createdAt)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                )
+            }
         }
     }
 }
@@ -260,6 +415,20 @@ fun ApplyLeaveDialog(
     var startDate by remember { mutableStateOf("") }
     var endDate by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    var expandedLeaveType by remember { mutableStateOf(false) }
+    
+    val leaveTypes = listOf(
+        "Sick Leave",
+        "Vacation Leave",
+        "Personal Leave",
+        "Emergency Leave",
+        "Maternity Leave",
+        "Paternity Leave",
+        "Bereavement Leave",
+        "Study Leave"
+    )
     
     val isValid = leaveType.isNotBlank() && startDate.isNotBlank() && 
                   endDate.isNotBlank() && reason.isNotBlank()
@@ -278,36 +447,87 @@ fun ApplyLeaveDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                OutlinedTextField(
-                    value = leaveType,
-                    onValueChange = { leaveType = it },
-                    label = { Text("Leave Type") },
-                    placeholder = { Text("e.g., Sick Leave, Vacation, Personal") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
+                ExposedDropdownMenuBox(
+                    expanded = expandedLeaveType,
+                    onExpandedChange = { expandedLeaveType = it }
+                ) {
+                    OutlinedTextField(
+                        value = leaveType,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Leave Type") },
+                        placeholder = { Text("Select leave type") },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedLeaveType)
+                        },
+                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor()
+                    )
+                    
+                    ExposedDropdownMenu(
+                        expanded = expandedLeaveType,
+                        onDismissRequest = { expandedLeaveType = false }
+                    ) {
+                        leaveTypes.forEach { type ->
+                            DropdownMenuItem(
+                                text = { Text(type) },
+                                onClick = {
+                                    leaveType = type
+                                    expandedLeaveType = false
+                                },
+                                contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
+                            )
+                        }
+                    }
+                }
                 
                 OutlinedTextField(
                     value = startDate,
-                    onValueChange = { startDate = it },
+                    onValueChange = { },
                     label = { Text("Start Date") },
                     placeholder = { Text("YYYY-MM-DD") },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showStartDatePicker = true },
+                    enabled = false,
+                    readOnly = true,
                     singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                        disabledBorderColor = MaterialTheme.colorScheme.outline,
+                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
                     trailingIcon = {
-                        Icon(Icons.Default.DateRange, contentDescription = null)
+                        IconButton(onClick = { showStartDatePicker = true }) {
+                            Icon(Icons.Default.DateRange, contentDescription = "Select start date")
+                        }
                     }
                 )
                 
                 OutlinedTextField(
                     value = endDate,
-                    onValueChange = { endDate = it },
+                    onValueChange = { },
                     label = { Text("End Date") },
                     placeholder = { Text("YYYY-MM-DD") },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showEndDatePicker = true },
+                    enabled = false,
+                    readOnly = true,
                     singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                        disabledBorderColor = MaterialTheme.colorScheme.outline,
+                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
                     trailingIcon = {
-                        Icon(Icons.Default.DateRange, contentDescription = null)
+                        IconButton(onClick = { showEndDatePicker = true }) {
+                            Icon(Icons.Default.DateRange, contentDescription = "Select end date")
+                        }
                     }
                 )
                 
@@ -339,4 +559,193 @@ fun ApplyLeaveDialog(
             }
         }
     )
+    
+    if (showStartDatePicker) {
+        DatePickerModal(
+            onDateSelected = { selectedDate ->
+                startDate = selectedDate
+                showStartDatePicker = false
+            },
+            onDismiss = { showStartDatePicker = false }
+        )
+    }
+    
+    if (showEndDatePicker) {
+        DatePickerModal(
+            onDateSelected = { selectedDate ->
+                endDate = selectedDate
+                showEndDatePicker = false
+            },
+            onDismiss = { showEndDatePicker = false },
+            initialDate = startDate
+        )
+    }
+}
+
+@Composable
+fun FilterSection(
+    selectedStatus: String,
+    selectedType: String,
+    onStatusChange: (String) -> Unit,
+    onTypeChange: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "Filter Requests",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium
+        )
+        
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Status",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                FilterChipGroup(
+                    options = listOf("All", "Pending", "Approved", "Rejected"),
+                    selected = selectedStatus,
+                    onSelect = onStatusChange
+                )
+            }
+            
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Type",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                FilterChipGroup(
+                    options = listOf("All", "Sick", "Vacation", "Personal"),
+                    selected = selectedType,
+                    onSelect = onTypeChange
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FilterChipGroup(
+    options: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        options.take(2).forEach { option ->
+            FilterChip(
+                selected = selected == option,
+                onClick = { onSelect(option) },
+                label = {
+                    Text(
+                        text = option,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+    if (options.size > 2) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            options.drop(2).forEach { option ->
+                FilterChip(
+                    selected = selected == option,
+                    onClick = { onSelect(option) },
+                    label = {
+                        Text(
+                            text = option,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+fun getLeaveTypeIcon(leaveType: String): ImageVector {
+    return when {
+        leaveType.contains("Sick", ignoreCase = true) -> Icons.Default.MedicalServices
+        leaveType.contains("Vacation", ignoreCase = true) -> Icons.Default.BeachAccess
+        leaveType.contains("Personal", ignoreCase = true) -> Icons.Default.Person
+        leaveType.contains("Emergency", ignoreCase = true) -> Icons.Default.Warning
+        leaveType.contains("Maternity", ignoreCase = true) || 
+        leaveType.contains("Paternity", ignoreCase = true) -> Icons.Default.ChildCare
+        else -> Icons.Default.Event
+    }
+}
+
+fun formatDateTime(dateTimeStr: String): String {
+    return try {
+        val dateTime = LocalDateTime.parse(dateTimeStr, DateTimeFormatter.ISO_DATE_TIME)
+        dateTime.format(DateTimeFormatter.ofPattern("MMM dd, yyyy 'at' hh:mm a"))
+    } catch (e: Exception) {
+        dateTimeStr
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DatePickerModal(
+    onDateSelected: (String) -> Unit,
+    onDismiss: () -> Unit,
+    initialDate: String? = null
+) {
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialDate?.let { dateStr ->
+            try {
+                val date = LocalDate.parse(dateStr, DateTimeFormatter.ISO_DATE)
+                date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            } catch (e: Exception) {
+                System.currentTimeMillis()
+            }
+        } ?: System.currentTimeMillis()
+    )
+
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        val date = Instant.ofEpochMilli(millis)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate()
+                        onDateSelected(date.format(DateTimeFormatter.ISO_DATE))
+                    }
+                }
+            ) {
+                Text("OK")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    ) {
+        DatePicker(
+            state = datePickerState,
+            showModeToggle = true
+        )
+    }
 }
