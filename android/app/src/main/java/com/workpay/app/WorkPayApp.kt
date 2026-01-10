@@ -6,7 +6,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.workpay.app.ui.admin.AdminDashboardScreen
 import com.workpay.app.ui.auth.LoginScreen
-import com.workpay.app.ui.hr.HRDashboardScreen
+import com.workpay.app.ui.hr.HRDashboardMain
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
@@ -52,7 +52,7 @@ fun WorkPayApp() {
         }
         
         composable(Screen.HRDashboard.route) {
-            HRDashboardScreen(
+            HRDashboardMain(
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
