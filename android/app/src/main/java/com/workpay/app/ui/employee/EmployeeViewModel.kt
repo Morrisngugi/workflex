@@ -20,10 +20,22 @@ data class EmployeeUiState(
     val userEmail: String = "",
     val userRole: String = "Employee",
     val leaveRequests: List<LeaveRequest> = emptyList(),
-    val totalAnnualLeaves: Int = 20, // Total annual leave allowance
-    val availableLeaves: Int = 20, // Remaining leave balance
-    val usedLeaves: Int = 0, // Approved leaves (consumed)
-    val pendingLeaves: Int = 0, // Pending leaves (awaiting approval)
+    // Annual leave fields
+    val annualLeaveTotal: Int = 21,
+    val annualLeaveAvailable: Int = 21,
+    val annualLeaveUsed: Int = 0,
+    val annualLeavePending: Int = 0,
+    // Sick leave fields
+    val sickLeaveTotal: Int = 7,
+    val sickLeaveAvailable: Int = 7,
+    val sickLeaveUsed: Int = 0,
+    val sickLeavePending: Int = 0,
+    // Legacy fields for backwards compatibility
+    val totalAnnualLeaves: Int = 21,
+    val availableLeaves: Int = 21,
+    val usedLeaves: Int = 0,
+    val pendingLeaves: Int = 0,
+    // Attendance
     val presentDays: Int = 22,
     val absentDays: Int = 2,
     val lateDays: Int = 1
@@ -39,6 +51,7 @@ class EmployeeViewModel @Inject constructor(
     
     init {
         loadEmployeeData()
+        loadLeaveBalance()
         loadLeaveRequests()
     }
     
@@ -68,28 +81,47 @@ class EmployeeViewModel @Inject constructor(
             
             when (val result = repository.getEmployeeLeaveRequests()) {
                 is Result.Success -> {
-                    val leaves = result.data
-                    
-                    // Calculate days for pending and approved leaves
-                    val pendingDays = leaves.filter { it.status == "Pending" }.sumOf { it.days }
-                    val approvedDays = leaves.filter { it.status == "Approved" }.sumOf { it.days }
-                    
-                    val totalAnnual = _uiState.value.totalAnnualLeaves
-                    val available = totalAnnual - (approvedDays + pendingDays)
-                    
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        leaveRequests = leaves,
-                        availableLeaves = available,
-                        usedLeaves = approvedDays,
-                        pendingLeaves = pendingDays
+                        leaveRequests = result.data
                     )
+                    // Reload balance after fetching requests
+                    loadLeaveBalance()
                 }
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         error = result.message
                     )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    private fun loadLeaveBalance() {
+        viewModelScope.launch {
+            when (val result = repository.getEmployeeLeaveBalance()) {
+                is Result.Success -> {
+                    val balance = result.data
+                    _uiState.value = _uiState.value.copy(
+                        annualLeaveTotal = balance.annualLeaveBalance,
+                        annualLeaveAvailable = balance.annualLeavesAvailable,
+                        annualLeaveUsed = balance.annualLeavesUsed,
+                        annualLeavePending = balance.annualLeavesPending,
+                        sickLeaveTotal = balance.sickLeaveBalance,
+                        sickLeaveAvailable = balance.sickLeavesAvailable,
+                        sickLeaveUsed = balance.sickLeavesUsed,
+                        sickLeavePending = balance.sickLeavesPending,
+                        // Update legacy fields for backwards compatibility
+                        totalAnnualLeaves = balance.annualLeaveBalance,
+                        availableLeaves = balance.annualLeavesAvailable + balance.sickLeavesAvailable,
+                        usedLeaves = balance.annualLeavesUsed + balance.sickLeavesUsed,
+                        pendingLeaves = balance.annualLeavesPending + balance.sickLeavesPending
+                    )
+                }
+                is Result.Error -> {
+                    // Keep defaults if balance fetch fails
                 }
                 else -> {}
             }

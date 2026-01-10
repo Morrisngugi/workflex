@@ -24,6 +24,12 @@ export class User {
   @Column({ default: true })
   requirePasswordChange!: boolean;
 
+  @Column({ default: 21 })
+  annualLeaveBalance!: number;
+
+  @Column({ default: 7 })
+  sickLeaveBalance!: number;
+
   @ManyToOne(() => Company, company => company.users, { nullable: true })
   @JoinColumn({ name: 'companyId' })
   company?: Company;

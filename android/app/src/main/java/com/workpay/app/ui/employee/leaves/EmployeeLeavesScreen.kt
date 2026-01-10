@@ -65,9 +65,14 @@ fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
         ) {
             item {
                 LeaveBalanceCard(
-                    available = uiState.availableLeaves,
-                    pending = uiState.pendingLeaves,
-                    used = uiState.usedLeaves,
+                    annualAvailable = uiState.annualLeaveAvailable,
+                    annualUsed = uiState.annualLeaveUsed,
+                    annualPending = uiState.annualLeavePending,
+                    annualTotal = uiState.annualLeaveTotal,
+                    sickAvailable = uiState.sickLeaveAvailable,
+                    sickUsed = uiState.sickLeaveUsed,
+                    sickPending = uiState.sickLeavePending,
+                    sickTotal = uiState.sickLeaveTotal,
                     leavesByType = leavesByType
                 )
             }
@@ -170,9 +175,14 @@ fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
 
 @Composable
 fun LeaveBalanceCard(
-    available: Int = 12,
-    pending: Int = 3,
-    used: Int = 5,
+    annualAvailable: Int = 21,
+    annualUsed: Int = 0,
+    annualPending: Int = 0,
+    annualTotal: Int = 21,
+    sickAvailable: Int = 7,
+    sickUsed: Int = 0,
+    sickPending: Int = 0,
+    sickTotal: Int = 7,
     leavesByType: Map<String, Int> = emptyMap()
 ) {
     Card(
@@ -196,13 +206,48 @@ fun LeaveBalanceCard(
             
             Spacer(modifier = Modifier.height(16.dp))
             
+            // Annual Leave Section
+            Text(
+                text = "Annual Leave (Total: $annualTotal days)",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = FontWeight.Medium
+            )
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                LeaveBalanceItem("$available", "Available", Color(0xFF4CAF50))
-                LeaveBalanceItem("$pending", "Pending", Color(0xFFFF9800))
-                LeaveBalanceItem("$used", "Used", Color(0xFF9C27B0))
+                LeaveBalanceItem("$annualAvailable", "Available", Color(0xFF4CAF50))
+                LeaveBalanceItem("$annualPending", "Pending", Color(0xFFFF9800))
+                LeaveBalanceItem("$annualUsed", "Used", Color(0xFF9C27B0))
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            Divider(
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Sick Leave Section
+            Text(
+                text = "Sick Leave (Total: $sickTotal days)",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = FontWeight.Medium
+            )
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                LeaveBalanceItem("$sickAvailable", "Available", Color(0xFF4CAF50))
+                LeaveBalanceItem("$sickPending", "Pending", Color(0xFFFF9800))
+                LeaveBalanceItem("$sickUsed", "Used", Color(0xFF9C27B0))
             }
             
             if (leavesByType.isNotEmpty()) {

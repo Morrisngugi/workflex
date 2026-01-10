@@ -216,6 +216,25 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
+    suspend fun getEmployeeLeaveBalance(): Result<LeaveBalanceResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getEmployeeLeaveBalance("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(response.errorBody()?.string() ?: "Failed to fetch leave balance")
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     suspend fun getHRLeaveRequests(): Result<List<LeaveRequest>> {
         return try {
             val token = preferencesManager.token.first()

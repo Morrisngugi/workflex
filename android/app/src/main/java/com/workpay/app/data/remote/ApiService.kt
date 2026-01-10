@@ -71,4 +71,9 @@ interface ApiService {
     suspend fun getEmployeeLeaveRequests(
         @Header("Authorization") token: String
     ): Response<LeaveRequestsResponse>
+    
+    @GET("employee/leave-balance")
+    suspend fun getEmployeeLeaveBalance(
+        @Header("Authorization") token: String
+    ): Response<LeaveBalanceResponse>
 }
