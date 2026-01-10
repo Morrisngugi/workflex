@@ -1,0 +1,49 @@
+package com.workpay.app.data.remote
+
+import com.workpay.app.data.model.*
+import okhttp3.MultipartBody
+import retrofit2.Response
+import retrofit2.http.*
+
+interface ApiService {
+    
+    @POST("auth/login")
+    suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+    
+    @POST("auth/change-password")
+    suspend fun changePassword(
+        @Header("Authorization") token: String,
+        @Body request: ChangePasswordRequest
+    ): Response<ApiResponse>
+    
+    // Admin endpoints
+    @POST("admin/companies")
+    suspend fun createCompany(
+        @Header("Authorization") token: String,
+        @Body request: CreateCompanyRequest
+    ): Response<CreateCompanyResponse>
+    
+    @GET("admin/companies")
+    suspend fun getCompanies(
+        @Header("Authorization") token: String
+    ): Response<CompaniesResponse>
+    
+    // HR endpoints
+    @POST("hr/employees")
+    suspend fun createEmployee(
+        @Header("Authorization") token: String,
+        @Body request: CreateEmployeeRequest
+    ): Response<CreateEmployeeResponse>
+    
+    @GET("hr/employees")
+    suspend fun getEmployees(
+        @Header("Authorization") token: String
+    ): Response<EmployeesResponse>
+    
+    @Multipart
+    @POST("hr/company/logo")
+    suspend fun uploadCompanyLogo(
+        @Header("Authorization") token: String,
+        @Part logo: MultipartBody.Part
+    ): Response<ApiResponse>
+}
