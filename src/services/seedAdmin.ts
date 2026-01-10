@@ -19,15 +19,14 @@ export async function seedDefaultAdmin() {
         password: hashedPassword,
         name: 'System Administrator',
         role: 'system_admin',
-        requirePasswordChange: true,
-        isTemporaryPassword: true
+        requirePasswordChange: false,
+        isTemporaryPassword: false
       });
       
       await userRepo.save(admin);
       console.log('✅ Default system admin created successfully');
       console.log('📧 Email: admin@workpay.com');
       console.log('🔑 Password: Admin@123');
-      console.log('⚠️  Please change password after first login');
     } else {
       console.log('ℹ️  System admin user already exists');
     }
