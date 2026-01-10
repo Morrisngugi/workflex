@@ -7,7 +7,9 @@ data class User(
     val role: String,
     val companyId: Int?,
     val requirePasswordChange: Boolean,
-    val isTemporaryPassword: Boolean
+    val isTemporaryPassword: Boolean,
+    val annualLeaveBalance: Int = 21,
+    val sickLeaveBalance: Int = 7
 )
 
 data class LoginRequest(
@@ -112,4 +114,15 @@ data class UpdateLeaveStatusRequest(
 data class UpdateLeaveStatusResponse(
     val message: String,
     val leaveRequest: LeaveRequest
+)
+
+data class LeaveBalanceResponse(
+    val annualLeaveBalance: Int,
+    val sickLeaveBalance: Int,
+    val annualLeavesUsed: Int,
+    val sickLeavesUsed: Int,
+    val annualLeavesPending: Int,
+    val sickLeavesPending: Int,
+    val annualLeavesAvailable: Int,
+    val sickLeavesAvailable: Int
 )

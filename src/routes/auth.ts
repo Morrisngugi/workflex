@@ -47,7 +47,9 @@ router.post('/login', async (req, res) => {
       companyName: user.company?.name,
       companyLogo: user.company?.logo,
       requirePasswordChange: user.requirePasswordChange,
-      isTemporaryPassword: user.isTemporaryPassword
+      isTemporaryPassword: user.isTemporaryPassword,
+      annualLeaveBalance: user.annualLeaveBalance,
+      sickLeaveBalance: user.sickLeaveBalance
     } 
   });
 });

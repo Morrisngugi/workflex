@@ -87,4 +87,65 @@ router.get('/leave-requests', authenticateJWT, async (req, res) => {
   }
 });
 
+// Get employee leave balance
+router.get('/leave-balance', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const leaveRequests = await getRepository(LeaveRequest)
+      .createQueryBuilder('leave')
+      .where('leave.employeeId = :employeeId', { employeeId: requestUser.id })
+      .getMany();
+
+    // Calculate used leaves
+    const approvedLeaves = leaveRequests.filter(leave => leave.status === 'Approved');
+    const pendingLeaves = leaveRequests.filter(leave => leave.status === 'Pending');
+
+    const annualLeavesUsed = approvedLeaves
+      .filter(leave => !leave.type.toLowerCase().includes('sick'))
+      .reduce((sum, leave) => {
+        const days = Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        return sum + days;
+      }, 0);
+
+    const sickLeavesUsed = approvedLeaves
+      .filter(leave => leave.type.toLowerCase().includes('sick'))
+      .reduce((sum, leave) => {
+        const days = Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        return sum + days;
+      }, 0);
+
+    const annualLeavesPending = pendingLeaves
+      .filter(leave => !leave.type.toLowerCase().includes('sick'))
+      .reduce((sum, leave) => {
+        const days = Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        return sum + days;
+      }, 0);
+
+    const sickLeavesPending = pendingLeaves
+      .filter(leave => leave.type.toLowerCase().includes('sick'))
+      .reduce((sum, leave) => {
+        const days = Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        return sum + days;
+      }, 0);
+
+    res.json({
+      annualLeaveBalance: requestUser.annualLeaveBalance,
+      sickLeaveBalance: requestUser.sickLeaveBalance,
+      annualLeavesUsed,
+      sickLeavesUsed,
+      annualLeavesPending,
+      sickLeavesPending,
+      annualLeavesAvailable: requestUser.annualLeaveBalance - annualLeavesUsed - annualLeavesPending,
+      sickLeavesAvailable: requestUser.sickLeaveBalance - sickLeavesUsed - sickLeavesPending
+    });
+  } catch (error) {
+    console.error('Error fetching leave balance:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 export default router;

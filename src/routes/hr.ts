@@ -229,6 +229,24 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
       leaveRequest.reason = `${leaveRequest.reason} | Rejection: ${rejectionReason}`;
     }
     
+    // Deduct from employee's leave balance if approved
+    if (status === 'Approved') {
+      const days = Math.ceil((new Date(leaveRequest.end_date).getTime() - new Date(leaveRequest.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+      const isSickLeave = leaveRequest.type.toLowerCase().includes('sick');
+      
+      const userRepo = getRepository(User);
+      const employee = await userRepo.findOne({ where: { id: leaveRequest.employee.id } });
+      
+      if (employee) {
+        if (isSickLeave) {
+          employee.sickLeaveBalance = Math.max(0, employee.sickLeaveBalance - days);
+        } else {
+          employee.annualLeaveBalance = Math.max(0, employee.annualLeaveBalance - days);
+        }
+        await userRepo.save(employee);
+      }
+    }
+    
     await leaveRequestRepo.save(leaveRequest);
     
     res.json({ 
