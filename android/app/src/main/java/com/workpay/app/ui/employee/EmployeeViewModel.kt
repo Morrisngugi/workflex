@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.workpay.app.data.model.LeaveRequest
 import com.workpay.app.data.model.Notification
+import com.workpay.app.data.model.Company
 import com.workpay.app.data.repository.Result
 import com.workpay.app.data.repository.WorkPayRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,6 +22,8 @@ data class EmployeeUiState(
     val userEmail: String = "",
     val userPhone: String = "",
     val userRole: String = "Employee",
+    val company: Company? = null,
+    val companyLogo: String? = null,
     val leaveRequests: List<LeaveRequest> = emptyList(),
     // Annual leave fields
     val annualLeaveTotal: Int = 21,
@@ -375,5 +378,22 @@ class EmployeeViewModel @Inject constructor(
     
     fun setError(message: String) {
         _uiState.value = _uiState.value.copy(error = message)
+    }
+    
+    fun loadCompanyInfo() {
+        viewModelScope.launch {
+            when (val result = repository.getCompanyInfo()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        company = result.data,
+                        companyLogo = result.data.logo
+                    )
+                }
+                is Result.Error -> {
+                    // Silently fail for company info - not critical
+                }
+                else -> {}
+            }
+        }
     }
 }
