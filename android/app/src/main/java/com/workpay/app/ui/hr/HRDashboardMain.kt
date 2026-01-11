@@ -17,12 +17,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.workpay.app.ui.hr.attendance.AttendanceScreen
 import com.workpay.app.ui.hr.employees.EmployeesScreen
 import com.workpay.app.ui.hr.leaves.LeavesScreen
 import com.workpay.app.ui.hr.settings.SettingsScreen
+import com.workpay.app.ui.hr.notifications.NotificationsScreen
 
 sealed class HRTab(
     val title: String,
@@ -64,10 +66,17 @@ fun HRDashboardMain(
 ) {
     var selectedTab by remember { mutableStateOf<HRTab>(HRTab.Employees) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
     
-    Scaffold(
-        topBar = {
+    if (showNotifications) {
+        NotificationsScreen(
+            viewModel = viewModel,
+            onBack = { showNotifications = false }
+        )
+    } else {
+        Scaffold(
+            topBar = {
             CenterAlignedTopAppBar(
                 title = {
                     Text(
@@ -81,28 +90,30 @@ fun HRDashboardMain(
                 ),
                 actions = {
                     // Notification icon for pending leave requests
-                    BadgedBox(
-                        badge = {
-                            if (uiState.pendingLeaveRequestsCount > 0) {
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.error
-                                ) {
+                    Box(
+                        contentAlignment = Alignment.Center
+                    ) {
+                        IconButton(
+                            onClick = { showNotifications = true }
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Notifications,
+                                    contentDescription = "Notifications",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (uiState.unreadNotificationsCount > 0) {
                                     Text(
-                                        text = uiState.pendingLeaveRequestsCount.toString(),
-                                        style = MaterialTheme.typography.labelSmall
+                                        text = uiState.unreadNotificationsCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
-                        }
-                    ) {
-                        IconButton(
-                            onClick = { selectedTab = HRTab.Leaves }
-                        ) {
-                            Icon(
-                                Icons.Default.Notifications,
-                                contentDescription = "Leave Requests",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
                         }
                     }
                     
@@ -143,7 +154,7 @@ fun HRDashboardMain(
                     HRTab.Leaves -> LeavesScreen(viewModel)
                     HRTab.Settings -> SettingsScreen(
                         viewModel = viewModel,
-                        onNavigateToLeaves = { selectedTab = HRTab.Leaves }
+                        onNavigateToNotifications = { showNotifications = true }
                     )
                 }
             }
@@ -185,6 +196,7 @@ fun HRDashboardMain(
                 }
             }
         )
+    }
     }
 }
 

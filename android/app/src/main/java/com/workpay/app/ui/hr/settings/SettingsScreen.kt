@@ -16,7 +16,7 @@ import com.workpay.app.ui.hr.HRViewModel
 @Composable
 fun SettingsScreen(
     viewModel: HRViewModel,
-    onNavigateToLeaves: () -> Unit = {}
+    onNavigateToNotifications: () -> Unit = {}
 ) {
     var showCompanyInfo by remember { mutableStateOf(false) }
     var showWorkingHours by remember { mutableStateOf(false) }
@@ -42,7 +42,7 @@ fun SettingsScreen(
             onCompanyInfoClick = { showCompanyInfo = true },
             onWorkingHoursClick = { showWorkingHours = true },
             onHolidayCalendarClick = { showHolidayCalendar = true },
-            onNotificationsClick = onNavigateToLeaves
+            onNotificationsClick = onNavigateToNotifications
         )
     }
 }

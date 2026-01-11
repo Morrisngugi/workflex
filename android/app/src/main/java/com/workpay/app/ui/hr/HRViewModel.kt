@@ -35,11 +35,16 @@ data class HRUiState(
     val isLoadingCompany: Boolean = false,
     val holidays: List<com.workpay.app.data.model.Holiday> = emptyList(),
     val isLoadingHolidays: Boolean = false,
+    val notifications: List<com.workpay.app.data.model.Notification> = emptyList(),
+    val isLoadingNotifications: Boolean = false,
     val error: String? = null,
     val successMessage: String? = null
 ) {
     val pendingLeaveRequestsCount: Int
         get() = leaveRequests.count { it.status.equals("Pending", ignoreCase = true) }
+    
+    val unreadNotificationsCount: Int
+        get() = notifications.count { !it.isRead }
 }
 
 @HiltViewModel
@@ -53,6 +58,7 @@ class HRViewModel @Inject constructor(
     init {
         loadEmployees()
         loadLeaveRequests()
+        loadNotifications()
     }
     
     fun createEmployee(name: String, email: String, password: String) {
@@ -432,6 +438,56 @@ class HRViewModel @Inject constructor(
                         isLoading = false,
                         error = result.message
                     )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun loadNotifications() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingNotifications = true, error = null)
+            
+            when (val result = repository.getHRNotifications()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingNotifications = false,
+                        notifications = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingNotifications = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun markNotificationAsRead(notificationId: Int) {
+        viewModelScope.launch {
+            when (repository.markHRNotificationAsRead(notificationId)) {
+                is Result.Success -> {
+                    loadNotifications()
+                }
+                is Result.Error -> {
+                    // Silent fail
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun markAllNotificationsAsRead() {
+        viewModelScope.launch {
+            when (repository.markAllHRNotificationsAsRead()) {
+                is Result.Success -> {
+                    loadNotifications()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(error = "Failed to mark notifications as read")
                 }
                 else -> {}
             }

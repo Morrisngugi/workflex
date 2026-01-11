@@ -42,6 +42,31 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
     
     await leaveRequestRepo.save(leaveRequest);
     
+    // Create notification for HR managers in the same company
+    if (requestUser.companyId) {
+      const hrManagers = await getRepository(User).find({
+        where: {
+          companyId: requestUser.companyId,
+          role: 'hr_manager'
+        }
+      });
+      
+      const notificationRepo = getRepository(Notification);
+      const formatDate = (date: Date) => date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      
+      for (const hrManager of hrManagers) {
+        const notification = notificationRepo.create({
+          userId: hrManager.id,
+          user: hrManager,
+          title: 'New Leave Request',
+          message: `${requestUser.name} has requested ${type} leave from ${formatDate(start)} to ${formatDate(end)}`,
+          type: 'info',
+          isRead: false
+        });
+        await notificationRepo.save(notification);
+      }
+    }
+    
     res.status(201).json({ 
       message: 'Leave request submitted successfully',
       leaveRequest: {
