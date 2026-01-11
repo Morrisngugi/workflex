@@ -20,11 +20,13 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class HRUiState(
     val isLoading: Boolean = false,
+    val userEmail: String = "",
     val employees: List<User> = emptyList(),
     val selectedEmployee: User? = null,
     val isLoadingEmployeeDetails: Boolean = false,
@@ -56,9 +58,29 @@ class HRViewModel @Inject constructor(
     val uiState: StateFlow<HRUiState> = _uiState.asStateFlow()
     
     init {
+        loadUserData()
         loadEmployees()
         loadLeaveRequests()
         loadNotifications()
+    }
+    
+    private fun loadUserData() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true)
+            try {
+                repository.getCurrentUser().collect { user ->
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        userEmail = user?.email ?: ""
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = e.message
+                )
+            }
+        }
     }
     
     fun createEmployee(name: String, email: String, password: String) {
@@ -492,5 +514,45 @@ class HRViewModel @Inject constructor(
                 else -> {}
             }
         }
+    }
+    
+    fun changePassword(email: String, oldPassword: String, newPassword: String) {
+        viewModelScope.launch {
+            // If email is empty, try to get it from preferences
+            val actualEmail = if (email.isEmpty()) {
+                repository.getCurrentUser().first()?.email ?: ""
+            } else {
+                email
+            }
+            
+            if (actualEmail.isEmpty()) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = "Unable to retrieve user email. Please try logging out and back in."
+                )
+                return@launch
+            }
+            
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            when (val result = repository.changePassword(actualEmail, oldPassword, newPassword)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Password changed successfully"
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(error = null)
     }
 }
