@@ -86,6 +86,18 @@ interface ApiService {
         @Query("date") date: String? = null
     ): Response<HRAttendanceResponse>
     
+    // Company Management endpoints
+    @GET("hr/company")
+    suspend fun getCompanyInfo(
+        @Header("Authorization") token: String
+    ): Response<CompanyResponse>
+    
+    @PUT("hr/company")
+    suspend fun updateCompanyInfo(
+        @Header("Authorization") token: String,
+        @Body request: UpdateCompanyRequest
+    ): Response<UpdateCompanyResponse>
+    
     // Employee Leave endpoints
     @POST("employee/leave-requests")
     suspend fun createLeaveRequest(
