@@ -36,6 +36,8 @@ fun HomeScreen(
         else -> "Good Evening"
     }
     
+    var showAbsentDaysDialog by remember { mutableStateOf(false) }
+    
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -58,10 +60,91 @@ fun HomeScreen(
         
         item {
             TodayStatsCard(
-                availableLeaves = uiState.availableLeaves,
-                presentDays = uiState.presentDays
+                presentDays = uiState.presentDays,
+                absentDays = uiState.absentDays,
+                annualLeaveTaken = uiState.annualLeaveUsed,
+                annualLeaveLeft = uiState.annualLeaveAvailable,
+                sickLeaveTaken = uiState.sickLeaveUsed,
+                sickLeaveLeft = uiState.sickLeaveAvailable,
+                onAbsentDaysClick = { showAbsentDaysDialog = true }
             )
         }
+    }
+    
+    if (showAbsentDaysDialog) {
+        val absentDays = uiState.attendanceHistory.filter { it.status == "Absent" }
+        
+        AlertDialog(
+            onDismissRequest = { showAbsentDaysDialog = false },
+            icon = {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = null,
+                    tint = Color(0xFFF44336)
+                )
+            },
+            title = {
+                Text("Absent Days")
+            },
+            text = {
+                if (absentDays.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No absent days recorded",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 300.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(absentDays.size) { index ->
+                            val record = absentDays[index]
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.DateRange,
+                                        contentDescription = null,
+                                        tint = Color(0xFFF44336),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = record.date,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAbsentDaysDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
     }
 }
 
@@ -195,8 +278,13 @@ fun QuickActionButton(
 
 @Composable
 fun TodayStatsCard(
-    availableLeaves: Int,
-    presentDays: Int
+    presentDays: Int,
+    absentDays: Int,
+    annualLeaveTaken: Int,
+    annualLeaveLeft: Int,
+    sickLeaveTaken: Int,
+    sickLeaveLeft: Int,
+    onAbsentDaysClick: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -212,25 +300,84 @@ fun TodayStatsCard(
                 .padding(16.dp)
         ) {
             Text(
-                text = "Today's Summary",
+                text = "This Week's Summary",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 16.dp)
             )
             
+            // Attendance Section
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 StatItem(
-                    icon = Icons.Default.Place,
+                    icon = Icons.Default.Check,
                     value = "$presentDays",
-                    label = "Days Present"
+                    label = "Days Present",
+                    color = Color(0xFF4CAF50)
+                )
+                ClickableStatItem(
+                    icon = Icons.Default.Close,
+                    value = "$absentDays",
+                    label = "Days Absent",
+                    color = Color(0xFFF44336),
+                    onClick = onAbsentDaysClick
+                )
+            }
+            
+            Divider(
+                modifier = Modifier.padding(vertical = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+            
+            // Leave Section Title
+            Text(
+                text = "Leave Balance",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+            
+            // Annual Leave
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                StatItem(
+                    icon = Icons.Default.DateRange,
+                    value = "$annualLeaveTaken",
+                    label = "Annual Taken",
+                    color = MaterialTheme.colorScheme.primary
                 )
                 StatItem(
                     icon = Icons.Default.Star,
-                    value = "$availableLeaves",
-                    label = "Leaves Left"
+                    value = "$annualLeaveLeft",
+                    label = "Annual Left",
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            // Sick Leave
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                StatItem(
+                    icon = Icons.Default.Notifications,
+                    value = "$sickLeaveTaken",
+                    label = "Sick Taken",
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                StatItem(
+                    icon = Icons.Default.Favorite,
+                    value = "$sickLeaveLeft",
+                    label = "Sick Left",
+                    color = MaterialTheme.colorScheme.secondary
                 )
             }
         }
@@ -241,7 +388,8 @@ fun TodayStatsCard(
 fun StatItem(
     icon: ImageVector,
     value: String,
-    label: String
+    label: String,
+    color: Color = MaterialTheme.colorScheme.primary
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally
@@ -249,20 +397,59 @@ fun StatItem(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = color,
             modifier = Modifier.size(24.dp)
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
         )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ClickableStatItem(
+    icon: ImageVector,
+    value: String,
+    label: String,
+    color: Color = MaterialTheme.colorScheme.primary,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        color = Color.Transparent,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
