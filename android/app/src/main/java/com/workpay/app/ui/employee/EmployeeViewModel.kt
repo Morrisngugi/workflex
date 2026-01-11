@@ -39,7 +39,8 @@ data class EmployeeUiState(
     val presentDays: Int = 5,
     val absentDays: Int = 0,
     val leaveDays: Int = 0,
-    val attendanceHistory: List<com.workpay.app.data.model.AttendanceRecord> = emptyList()
+    val attendanceHistory: List<com.workpay.app.data.model.AttendanceRecord> = emptyList(),
+    val isCheckedIn: Boolean = false
 )
 
 @HiltViewModel
@@ -55,7 +56,7 @@ class EmployeeViewModel @Inject constructor(
         loadLeaveBalance()
         loadLeaveRequests()
         loadWeeklyAttendance()
-        loadAttendanceHistory()
+        loadAttendanceHistoryWithStatus()
     }
     
     private fun loadEmployeeData() {
@@ -139,7 +140,8 @@ class EmployeeViewModel @Inject constructor(
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        successMessage = result.data.message
+                        successMessage = result.data.message,
+                        isCheckedIn = true
                     )
                     loadWeeklyAttendance()
                     loadAttendanceHistory()
@@ -163,7 +165,8 @@ class EmployeeViewModel @Inject constructor(
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        successMessage = result.data.message
+                        successMessage = result.data.message,
+                        isCheckedIn = false
                     )
                     loadWeeklyAttendance()
                     loadAttendanceHistory()
@@ -203,6 +206,26 @@ class EmployeeViewModel @Inject constructor(
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         attendanceHistory = result.data
+                    )
+                }
+                is Result.Error -> {
+                    // Silently fail for attendance history
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    private fun loadAttendanceHistoryWithStatus() {
+        viewModelScope.launch {
+            when (val result = repository.getAttendanceHistory()) {
+                is Result.Success -> {
+                    // Check if currently checked in using the backend field
+                    val isCurrentlyCheckedIn = result.data.firstOrNull()?.isCurrentlyCheckedIn == true
+                    
+                    _uiState.value = _uiState.value.copy(
+                        attendanceHistory = result.data,
+                        isCheckedIn = isCurrentlyCheckedIn
                     )
                 }
                 is Result.Error -> {

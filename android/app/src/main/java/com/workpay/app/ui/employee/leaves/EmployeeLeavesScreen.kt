@@ -366,7 +366,7 @@ fun LeaveRequestItem(leave: com.workpay.app.data.model.LeaveRequest) {
                 }
             }
             
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -407,7 +407,7 @@ fun LeaveRequestItem(leave: com.workpay.app.data.model.LeaveRequest) {
                 }
             }
             
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             
             Text(
                 text = "Reason: ${leave.reason}",
