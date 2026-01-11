@@ -466,4 +466,46 @@ router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
   }
 });
 
+// Update employee profile
+router.put('/profile', authenticateJWT, async (req, res) => {
+  try {
+    const { name, email, phone } = req.body;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const userRepo = getRepository(User);
+
+    // Check if email is being changed and if it's already taken by another user
+    if (email && email !== requestUser.email) {
+      const existingUser = await userRepo.findOne({ where: { email } });
+      if (existingUser && existingUser.id !== requestUser.id) {
+        return res.status(400).json({ message: 'Email already in use' });
+      }
+      requestUser.email = email;
+    }
+
+    if (name !== undefined) requestUser.name = name;
+    if (phone !== undefined) requestUser.phone = phone;
+
+    await userRepo.save(requestUser);
+
+    res.json({ 
+      message: 'Profile updated successfully',
+      user: {
+        id: requestUser.id,
+        name: requestUser.name,
+        email: requestUser.email,
+        phone: requestUser.phone,
+        role: requestUser.role
+      }
+    });
+  } catch (error) {
+    console.error('Error updating profile:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 export default router;

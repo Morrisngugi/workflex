@@ -83,7 +83,7 @@ router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req,
 // Create employee (HR Manager only)
 router.post('/employees', authenticateJWT, async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, phone } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -107,6 +107,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       email,
       password: hashedPassword,
       name,
+      phone,
       role: 'employee',
       companyId: requestUser.companyId,
       isTemporaryPassword: true,
@@ -119,7 +120,8 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       employee: {
         id: employee.id,
         email: employee.email,
-        name: employee.name
+        name: employee.name,
+        phone: employee.phone
       }
     });
   } catch (error) {

@@ -115,4 +115,10 @@ interface ApiService {
     suspend fun markAllNotificationsAsRead(
         @Header("Authorization") token: String
     ): Response<ApiResponse>
+    
+    @PUT("employee/profile")
+    suspend fun updateProfile(
+        @Header("Authorization") token: String,
+        @Body request: UpdateProfileRequest
+    ): Response<UpdateProfileResponse>
 }
