@@ -19,6 +19,7 @@ data class EmployeeUiState(
     val successMessage: String? = null,
     val userName: String = "",
     val userEmail: String = "",
+    val userPhone: String = "",
     val userRole: String = "Employee",
     val leaveRequests: List<LeaveRequest> = emptyList(),
     // Annual leave fields
@@ -72,7 +73,8 @@ class EmployeeViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         userName = user?.name ?: "Employee",
-                        userEmail = user?.email ?: ""
+                        userEmail = user?.email ?: "",
+                        userPhone = user?.phone ?: ""
                     )
                 }
             } catch (e: Exception) {
@@ -320,6 +322,30 @@ class EmployeeViewModel @Inject constructor(
     
     fun refreshData() {
         loadEmployeeData()
+    }
+    
+    fun updateProfile(name: String, email: String, phone: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            when (val result = repository.updateProfile(name, email, phone)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Profile updated successfully",
+                        userName = result.data.name ?: "Employee",
+                        userEmail = result.data.email,
+                        userPhone = result.data.phone ?: ""
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
     }
     
     fun clearError() {

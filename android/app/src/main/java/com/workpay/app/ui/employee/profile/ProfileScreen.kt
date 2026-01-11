@@ -22,6 +22,7 @@ import com.workpay.app.ui.employee.EmployeeViewModel
 @Composable
 fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
     var showNotificationsDialog by remember { mutableStateOf(false) }
+    var showPersonalInfoDialog by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
     
     LazyColumn(
@@ -51,19 +52,14 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                     ProfileMenuItem(
                         icon = Icons.Default.Person,
                         title = "Personal Information",
-                        subtitle = "View and edit your profile"
-                    )
-                    Divider()
-                    ProfileMenuItem(
-                        icon = Icons.Default.Email,
-                        title = "Email",
-                        subtitle = uiState.userEmail
+                        subtitle = "View and edit your profile",
+                        onClick = { showPersonalInfoDialog = true }
                     )
                     Divider()
                     ProfileMenuItem(
                         icon = Icons.Default.Phone,
                         title = "Phone",
-                        subtitle = "+1 234 567 8900"
+                        subtitle = uiState.userPhone.ifEmpty { "Not provided" }
                     )
                 }
             }
@@ -134,6 +130,145 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
+            }
+        }
+    }
+    
+    if (showPersonalInfoDialog) {
+        var editableName by remember { mutableStateOf(uiState.userName) }
+        var editableEmail by remember { mutableStateOf(uiState.userEmail) }
+        var editablePhone by remember { mutableStateOf(uiState.userPhone) }
+        
+        AlertDialog(
+            onDismissRequest = { showPersonalInfoDialog = false },
+            icon = {
+                Icon(
+                    Icons.Default.Person,
+                    contentDescription = null
+                )
+            },
+            title = {
+                Text("Personal Information")
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Name
+                    OutlinedTextField(
+                        value = editableName,
+                        onValueChange = { editableName = it },
+                        label = { Text("Full Name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    
+                    // Email
+                    OutlinedTextField(
+                        value = editableEmail,
+                        onValueChange = { editableEmail = it },
+                        label = { Text("Email Address") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    
+                    // Phone
+                    OutlinedTextField(
+                        value = editablePhone,
+                        onValueChange = { editablePhone = it },
+                        label = { Text("Phone Number") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    
+                    Divider()
+                    
+                    // Role (read-only)
+                    Column {
+                        Text(
+                            text = "Role",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = uiState.userRole.replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    
+                    // Leave Balances (read-only)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Annual Leave",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${uiState.annualLeaveTotal} days",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Sick Leave",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${uiState.sickLeaveTotal} days",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    
+                    uiState.error?.let { error ->
+                        Text(
+                            text = error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateProfile(editableName, editableEmail, editablePhone)
+                    },
+                    enabled = !uiState.isLoading
+                ) {
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Save")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { 
+                    showPersonalInfoDialog = false
+                    viewModel.clearError()
+                }) {
+                    Text("Cancel")
+                }
+            }
+        )
+        
+        LaunchedEffect(uiState.successMessage) {
+            if (uiState.successMessage == "Profile updated successfully") {
+                showPersonalInfoDialog = false
+                viewModel.clearMessages()
             }
         }
     }

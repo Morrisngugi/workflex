@@ -4,6 +4,7 @@ data class User(
     val id: Int,
     val email: String,
     val name: String?,
+    val phone: String? = null,
     val role: String,
     val companyId: Int?,
     val requirePasswordChange: Boolean,
@@ -162,4 +163,15 @@ data class Notification(
 data class NotificationsResponse(
     val notifications: List<Notification>,
     val unreadCount: Int
+)
+
+data class UpdateProfileRequest(
+    val name: String?,
+    val email: String?,
+    val phone: String?
+)
+
+data class UpdateProfileResponse(
+    val message: String,
+    val user: User
 )

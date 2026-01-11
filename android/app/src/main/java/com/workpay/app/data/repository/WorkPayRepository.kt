@@ -426,6 +426,28 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
+    suspend fun updateProfile(name: String?, email: String?, phone: String?): Result<User> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val request = UpdateProfileRequest(name, email, phone)
+            val response = apiService.updateProfile("Bearer $token", request)
+            
+            if (response.isSuccessful && response.body() != null) {
+                val updatedUser = response.body()!!.user
+                preferencesManager.saveUser(updatedUser)
+                Result.Success(updatedUser)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     suspend fun logout() {
         preferencesManager.clearAll()
     }
