@@ -86,9 +86,13 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(16.dp),
-                containerColor = MaterialTheme.colorScheme.primaryContainer
+                containerColor = Color(0xFF4CAF50),
+                contentColor = Color.White
             ) {
-                Text(uiState.successMessage!!)
+                Text(
+                    text = uiState.successMessage!!,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
         if (uiState.error != null) {
@@ -96,9 +100,13 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(16.dp),
-                containerColor = MaterialTheme.colorScheme.error
+                containerColor = Color(0xFFD32F2F),
+                contentColor = Color.White
             ) {
-                Text(uiState.error!!)
+                Text(
+                    text = uiState.error!!,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
@@ -131,7 +139,7 @@ fun CheckInOutCard(
             Spacer(modifier = Modifier.height(16.dp))
             
             Text(
-                text = LocalDateTime.now().format(DateTimeFormatter.ofPattern("hh:mm a")),
+                text = java.time.ZonedDateTime.now(java.time.ZoneId.of("Africa/Nairobi")).format(DateTimeFormatter.ofPattern("hh:mm a")),
                 style = MaterialTheme.typography.displayMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -303,6 +311,21 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         )
                     }
+                    
+                    // Display work duration
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                    ) {
+                        Text(
+                            text = calculateWorkDuration(record.checkIn, record.checkOut),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
             
@@ -333,9 +356,32 @@ fun formatDate(dateStr: String): String {
 
 fun formatTime(timeStr: String): String {
     return try {
-        val dateTime = LocalDateTime.parse(timeStr, DateTimeFormatter.ISO_DATE_TIME)
-        dateTime.format(DateTimeFormatter.ofPattern("hh:mm a"))
+        // Parse ISO datetime with UTC timezone
+        val instant = java.time.Instant.parse(timeStr)
+        // Convert to EAT timezone (Africa/Nairobi - UTC+3)
+        val eatZone = java.time.ZoneId.of("Africa/Nairobi")
+        val eatDateTime = java.time.ZonedDateTime.ofInstant(instant, eatZone)
+        eatDateTime.format(DateTimeFormatter.ofPattern("hh:mm a"))
     } catch (e: Exception) {
         timeStr
+    }
+}
+
+fun calculateWorkDuration(checkInStr: String, checkOutStr: String): String {
+    return try {
+        val checkInInstant = java.time.Instant.parse(checkInStr)
+        val checkOutInstant = java.time.Instant.parse(checkOutStr)
+        
+        val duration = java.time.Duration.between(checkInInstant, checkOutInstant)
+        val hours = duration.toHours()
+        val minutes = duration.toMinutes() % 60
+        
+        when {
+            hours > 0 && minutes > 0 -> "$hours hrs $minutes mins"
+            hours > 0 -> "$hours hrs"
+            else -> "$minutes mins"
+        }
+    } catch (e: Exception) {
+        ""
     }
 }

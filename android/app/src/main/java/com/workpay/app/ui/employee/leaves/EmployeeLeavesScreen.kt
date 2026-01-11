@@ -718,8 +718,11 @@ fun getLeaveTypeIcon(leaveType: String): ImageVector {
 
 fun formatDateTime(dateTimeStr: String): String {
     return try {
-        val dateTime = LocalDateTime.parse(dateTimeStr, DateTimeFormatter.ISO_DATE_TIME)
-        dateTime.format(DateTimeFormatter.ofPattern("MMM dd, yyyy 'at' hh:mm a"))
+        // Parse ISO datetime with UTC timezone and convert to EAT
+        val instant = java.time.Instant.parse(dateTimeStr)
+        val eatZone = java.time.ZoneId.of("Africa/Nairobi")
+        val eatDateTime = java.time.ZonedDateTime.ofInstant(instant, eatZone)
+        eatDateTime.format(DateTimeFormatter.ofPattern("MMM dd, yyyy 'at' hh:mm a"))
     } catch (e: Exception) {
         dateTimeStr
     }
