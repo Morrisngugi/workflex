@@ -158,20 +158,6 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied. Employee only.' });
     }
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
-    // Check if already checked in today
-    const existingRecord = await getRepository(AttendanceRecord)
-      .createQueryBuilder('attendance')
-      .where('attendance.userId = :userId', { userId: requestUser.id })
-      .andWhere('DATE(attendance.timestamp_in) = DATE(:today)', { today: today.toISOString().split('T')[0] })
-      .getOne();
-
-    if (existingRecord) {
-      return res.status(400).json({ message: 'Already checked in today' });
-    }
-
     const attendanceRepo = getRepository(AttendanceRecord);
     const attendance = attendanceRepo.create({
       user: requestUser,
@@ -194,23 +180,17 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
     if (!requestUser || requestUser.role !== 'employee') {
       return res.status(403).json({ message: 'Access denied. Employee only.' });
     }
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
     
-    // Find today's check-in record
+    // Find the latest check-in record without a checkout
     const attendanceRecord = await getRepository(AttendanceRecord)
       .createQueryBuilder('attendance')
       .where('attendance.userId = :userId', { userId: requestUser.id })
-      .andWhere('DATE(attendance.timestamp_in) = DATE(:today)', { today: today.toISOString().split('T')[0] })
+      .andWhere('attendance.timestamp_out IS NULL')
+      .orderBy('attendance.timestamp_in', 'DESC')
       .getOne();
 
     if (!attendanceRecord) {
-      return res.status(400).json({ message: 'No check-in record found for today' });
-    }
-
-    if (attendanceRecord.timestamp_out) {
-      return res.status(400).json({ message: 'Already checked out today' });
+      return res.status(400).json({ message: 'No active check-in found' });
     }
 
     attendanceRecord.timestamp_out = new Date();
