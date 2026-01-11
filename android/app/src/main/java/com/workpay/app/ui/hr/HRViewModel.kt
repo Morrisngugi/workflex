@@ -1,5 +1,7 @@
 package com.workpay.app.ui.hr
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.workpay.app.data.model.LeaveRequest
@@ -8,6 +10,11 @@ import com.workpay.app.data.model.HRAttendanceResponse
 import com.workpay.app.data.model.Company
 import com.workpay.app.data.repository.Result
 import com.workpay.app.data.repository.WorkPayRepository
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import java.io.File
+import java.io.FileOutputStream
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -296,6 +303,62 @@ class HRViewModel @Inject constructor(
                     )
                 }
                 else -> {}
+            }
+        }
+    }
+    
+    fun uploadCompanyLogo(context: Context, imageUri: Uri) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            try {
+                val contentResolver = context.contentResolver
+                // Get the actual MIME type from the Uri
+                val mimeType = contentResolver.getType(imageUri) ?: "image/jpeg"
+                val extension = when (mimeType) {
+                    "image/png" -> ".png"
+                    "image/gif" -> ".gif"
+                    else -> ".jpg"
+                }
+                
+                val inputStream = contentResolver.openInputStream(imageUri)
+                val file = File(context.cacheDir, "company_logo_${System.currentTimeMillis()}$extension")
+                
+                inputStream?.use { input ->
+                    FileOutputStream(file).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                
+                val requestBody = file.asRequestBody(mimeType.toMediaTypeOrNull())
+                val multipartBody = MultipartBody.Part.createFormData("logo", file.name, requestBody)
+                
+                when (val result = repository.uploadCompanyLogo(multipartBody)) {
+                    is Result.Success -> {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            successMessage = result.data.message
+                        )
+                        // Reload company info to get updated logo
+                        loadCompanyInfo()
+                        file.delete()
+                    }
+                    is Result.Error -> {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            error = result.message
+                        )
+                        file.delete()
+                    }
+                    else -> {
+                        file.delete()
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = e.message ?: "Failed to upload logo"
+                )
             }
         }
     }

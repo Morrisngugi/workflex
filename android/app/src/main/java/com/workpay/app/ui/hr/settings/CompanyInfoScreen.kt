@@ -1,5 +1,8 @@
 package com.workpay.app.ui.hr.settings
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,8 +12,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.workpay.app.BuildConfig
 import com.workpay.app.ui.hr.HRViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -20,8 +27,19 @@ fun CompanyInfoScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var companyName by remember { mutableStateOf("") }
     var isEditMode by remember { mutableStateOf(false) }
+    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+    
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let {
+            selectedImageUri = it
+            viewModel.uploadCompanyLogo(context, it)
+        }
+    }
     
     // Load company info when screen opens
     LaunchedEffect(Unit) {
@@ -209,7 +227,8 @@ fun CompanyInfoScreen(
                             )
                             if (uiState.company?.logo != null) {
                                 FilledTonalButton(
-                                    onClick = { /* TODO: Upload new logo */ }
+                                    onClick = { imagePickerLauncher.launch("image/*") },
+                                    enabled = !uiState.isLoading
                                 ) {
                                     Icon(Icons.Default.Edit, null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -218,16 +237,25 @@ fun CompanyInfoScreen(
                             }
                         }
                         
-                        if (uiState.company?.logo != null) {
-                            Text(
-                                text = "Logo uploaded",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                        val companyLogo = uiState.company?.logo
+                        if (companyLogo != null) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(120.dp)
+                            ) {
+                                AsyncImage(
+                                    model = "${BuildConfig.BASE_URL.replace("/api/", "")}$companyLogo",
+                                    contentDescription = "Company Logo",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
                         } else {
                             Button(
-                                onClick = { /* TODO: Upload logo */ },
-                                modifier = Modifier.fillMaxWidth()
+                                onClick = { imagePickerLauncher.launch("image/*") },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !uiState.isLoading
                             ) {
                                 Icon(Icons.Default.Add, null)
                                 Spacer(Modifier.width(8.dp))
