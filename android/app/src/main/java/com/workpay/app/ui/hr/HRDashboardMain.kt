@@ -64,6 +64,7 @@ fun HRDashboardMain(
 ) {
     var selectedTab by remember { mutableStateOf<HRTab>(HRTab.Employees) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    val uiState by viewModel.uiState.collectAsState()
     
     Scaffold(
         topBar = {
@@ -79,6 +80,32 @@ fun HRDashboardMain(
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 actions = {
+                    // Notification icon for pending leave requests
+                    BadgedBox(
+                        badge = {
+                            if (uiState.pendingLeaveRequestsCount > 0) {
+                                Badge(
+                                    containerColor = MaterialTheme.colorScheme.error
+                                ) {
+                                    Text(
+                                        text = uiState.pendingLeaveRequestsCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    ) {
+                        IconButton(
+                            onClick = { selectedTab = HRTab.Leaves }
+                        ) {
+                            Icon(
+                                Icons.Default.Notifications,
+                                contentDescription = "Leave Requests",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    
                     IconButton(onClick = { showLogoutDialog = true }) {
                         Icon(
                             Icons.Default.Logout,
@@ -114,7 +141,10 @@ fun HRDashboardMain(
                     HRTab.Employees -> EmployeesScreen(viewModel)
                     HRTab.Attendance -> AttendanceScreen(viewModel)
                     HRTab.Leaves -> LeavesScreen(viewModel)
-                    HRTab.Settings -> SettingsScreen(viewModel)
+                    HRTab.Settings -> SettingsScreen(
+                        viewModel = viewModel,
+                        onNavigateToLeaves = { selectedTab = HRTab.Leaves }
+                    )
                 }
             }
         }
