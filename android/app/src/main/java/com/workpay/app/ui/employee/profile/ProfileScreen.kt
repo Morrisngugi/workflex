@@ -23,6 +23,9 @@ import com.workpay.app.ui.employee.EmployeeViewModel
 fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
     var showNotificationsDialog by remember { mutableStateOf(false) }
     var showPersonalInfoDialog by remember { mutableStateOf(false) }
+    var showPhoneDialog by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var showDocumentsDialog by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
     
     LazyColumn(
@@ -59,7 +62,8 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                     ProfileMenuItem(
                         icon = Icons.Default.Phone,
                         title = "Phone",
-                        subtitle = uiState.userPhone.ifEmpty { "Not provided" }
+                        subtitle = uiState.userPhone.ifEmpty { "Not provided" },
+                        onClick = { showPhoneDialog = true }
                     )
                 }
             }
@@ -87,13 +91,15 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                     ProfileMenuItem(
                         icon = Icons.Default.Lock,
                         title = "Change Password",
-                        subtitle = "Update your password"
+                        subtitle = "Update your password",
+                        onClick = { showChangePasswordDialog = true }
                     )
                     Divider()
                     ProfileMenuItem(
                         icon = Icons.Default.Add,
                         title = "Documents",
-                        subtitle = "View and manage your documents"
+                        subtitle = "View your documents",
+                        onClick = { showDocumentsDialog = true }
                     )
                     Divider()
                     ProfileMenuItem(
@@ -106,7 +112,8 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                     ProfileMenuItem(
                         icon = Icons.Default.Info,
                         title = "About",
-                        subtitle = "Version 1.0.0"
+                        subtitle = "Version 1.0.0",
+                        showArrow = false
                     )
                 }
             }
@@ -138,6 +145,9 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
         var editableName by remember { mutableStateOf(uiState.userName) }
         var editableEmail by remember { mutableStateOf(uiState.userEmail) }
         var editablePhone by remember { mutableStateOf(uiState.userPhone) }
+        var isEditingName by remember { mutableStateOf(false) }
+        var isEditingEmail by remember { mutableStateOf(false) }
+        var isEditingPhone by remember { mutableStateOf(false) }
         
         AlertDialog(
             onDismissRequest = { showPersonalInfoDialog = false },
@@ -161,7 +171,16 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                         onValueChange = { editableName = it },
                         label = { Text("Full Name") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        readOnly = !isEditingName,
+                        trailingIcon = {
+                            IconButton(onClick = { isEditingName = !isEditingName }) {
+                                Icon(
+                                    if (isEditingName) Icons.Default.Check else Icons.Default.Edit,
+                                    contentDescription = if (isEditingName) "Done" else "Edit"
+                                )
+                            }
+                        }
                     )
                     
                     // Email
@@ -170,7 +189,16 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                         onValueChange = { editableEmail = it },
                         label = { Text("Email Address") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        readOnly = !isEditingEmail,
+                        trailingIcon = {
+                            IconButton(onClick = { isEditingEmail = !isEditingEmail }) {
+                                Icon(
+                                    if (isEditingEmail) Icons.Default.Check else Icons.Default.Edit,
+                                    contentDescription = if (isEditingEmail) "Done" else "Edit"
+                                )
+                            }
+                        }
                     )
                     
                     // Phone
@@ -179,7 +207,16 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                         onValueChange = { editablePhone = it },
                         label = { Text("Phone Number") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        readOnly = !isEditingPhone,
+                        trailingIcon = {
+                            IconButton(onClick = { isEditingPhone = !isEditingPhone }) {
+                                Icon(
+                                    if (isEditingPhone) Icons.Default.Check else Icons.Default.Edit,
+                                    contentDescription = if (isEditingPhone) "Done" else "Edit"
+                                )
+                            }
+                        }
                     )
                     
                     Divider()
@@ -458,6 +495,220 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
             }
         )
     }
+    
+    if (showPhoneDialog) {
+        var editablePhone by remember { mutableStateOf(uiState.userPhone) }
+        var isEditing by remember { mutableStateOf(false) }
+        
+        AlertDialog(
+            onDismissRequest = { showPhoneDialog = false },
+            icon = {
+                Icon(
+                    Icons.Default.Phone,
+                    contentDescription = null
+                )
+            },
+            title = {
+                Text("Phone Number")
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    OutlinedTextField(
+                        value = editablePhone,
+                        onValueChange = { editablePhone = it },
+                        label = { Text("Phone Number") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        readOnly = !isEditing,
+                        trailingIcon = {
+                            IconButton(onClick = { isEditing = !isEditing }) {
+                                Icon(
+                                    if (isEditing) Icons.Default.Check else Icons.Default.Edit,
+                                    contentDescription = if (isEditing) "Done" else "Edit"
+                                )
+                            }
+                        }
+                    )
+                    
+                    uiState.error?.let { error ->
+                        Text(
+                            text = error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateProfile(uiState.userName, uiState.userEmail, editablePhone)
+                    },
+                    enabled = !uiState.isLoading
+                ) {
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Save")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { 
+                    showPhoneDialog = false
+                    viewModel.clearError()
+                }) {
+                    Text("Cancel")
+                }
+            }
+        )
+        
+        LaunchedEffect(uiState.successMessage) {
+            if (uiState.successMessage == "Profile updated successfully") {
+                showPhoneDialog = false
+                viewModel.clearMessages()
+            }
+        }
+    }
+    
+    if (showChangePasswordDialog) {
+        var oldPassword by remember { mutableStateOf("") }
+        var newPassword by remember { mutableStateOf("") }
+        var confirmPassword by remember { mutableStateOf("") }
+        
+        AlertDialog(
+            onDismissRequest = { showChangePasswordDialog = false },
+            icon = {
+                Icon(
+                    Icons.Default.Lock,
+                    contentDescription = null
+                )
+            },
+            title = {
+                Text("Change Password")
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    OutlinedTextField(
+                        value = oldPassword,
+                        onValueChange = { oldPassword = it },
+                        label = { Text("Current Password") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    )
+                    
+                    OutlinedTextField(
+                        value = newPassword,
+                        onValueChange = { newPassword = it },
+                        label = { Text("New Password") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    )
+                    
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = { confirmPassword = it },
+                        label = { Text("Confirm New Password") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    )
+                    
+                    uiState.error?.let { error ->
+                        Text(
+                            text = error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newPassword != confirmPassword) {
+                            viewModel.clearError()
+                            // We need to set error manually here
+                        } else if (newPassword.length < 6) {
+                            viewModel.clearError()
+                            // Set error for password length
+                        } else {
+                            viewModel.changePassword(uiState.userEmail, oldPassword, newPassword)
+                        }
+                    },
+                    enabled = !uiState.isLoading && oldPassword.isNotEmpty() && newPassword.isNotEmpty() && confirmPassword.isNotEmpty()
+                ) {
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("Change Password")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { 
+                    showChangePasswordDialog = false
+                    viewModel.clearError()
+                }) {
+                    Text("Cancel")
+                }
+            }
+        )
+        
+        LaunchedEffect(uiState.successMessage) {
+            if (uiState.successMessage == "Password changed successfully") {
+                showChangePasswordDialog = false
+                viewModel.clearMessages()
+            }
+        }
+    }
+    
+    if (showDocumentsDialog) {
+        AlertDialog(
+            onDismissRequest = { showDocumentsDialog = false },
+            icon = {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = null
+                )
+            },
+            title = {
+                Text("My Documents")
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = "No documents available",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDocumentsDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -540,7 +791,8 @@ fun ProfileMenuItem(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    onClick: () -> Unit = {}
+    onClick: () -> Unit = {},
+    showArrow: Boolean = true
 ) {
     Surface(
         onClick = onClick,
@@ -582,11 +834,13 @@ fun ProfileMenuItem(
                 )
             }
             
-            Icon(
-                Icons.Default.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
-            )
+            if (showArrow) {
+                Icon(
+                    Icons.Default.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                )
+            }
         }
     }
 }

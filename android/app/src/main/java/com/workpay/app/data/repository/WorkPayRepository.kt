@@ -49,7 +49,7 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
-    suspend fun changePassword(oldPassword: String, newPassword: String): Result<ApiResponse> {
+    suspend fun changePassword(email: String, oldPassword: String, newPassword: String): Result<ApiResponse> {
         return try {
             val token = preferencesManager.token.first()
             if (token.isNullOrEmpty()) {
@@ -58,7 +58,7 @@ class WorkPayRepository @Inject constructor(
             
             val response = apiService.changePassword(
                 "Bearer $token",
-                ChangePasswordRequest(oldPassword, newPassword)
+                ChangePasswordRequest(email, oldPassword, newPassword)
             )
             
             if (response.isSuccessful && response.body() != null) {

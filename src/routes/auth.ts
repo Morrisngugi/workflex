@@ -42,6 +42,7 @@ router.post('/login', async (req, res) => {
       id: user.id, 
       email: user.email, 
       name: user.name, 
+      phone: user.phone,
       role: user.role,
       companyId: user.companyId,
       companyName: user.company?.name,
