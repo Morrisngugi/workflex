@@ -22,7 +22,12 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun HomeScreen(viewModel: EmployeeViewModel) {
+fun HomeScreen(
+    viewModel: EmployeeViewModel,
+    onNavigateToLeaves: () -> Unit = {},
+    onCheckIn: () -> Unit = {},
+    onCheckOut: () -> Unit = {}
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentTime = remember { LocalDateTime.now() }
     val greeting = when (currentTime.hour) {
@@ -43,7 +48,12 @@ fun HomeScreen(viewModel: EmployeeViewModel) {
         }
         
         item {
-            QuickActionsCard()
+            QuickActionsCard(
+                isCheckedIn = uiState.isCheckedIn,
+                onCheckIn = onCheckIn,
+                onCheckOut = onCheckOut,
+                onNavigateToLeaves = onNavigateToLeaves
+            )
         }
         
         item {
@@ -91,7 +101,12 @@ fun GreetingCard(greeting: String, userName: String) {
 }
 
 @Composable
-fun QuickActionsCard() {
+fun QuickActionsCard(
+    isCheckedIn: Boolean,
+    onCheckIn: () -> Unit,
+    onCheckOut: () -> Unit,
+    onNavigateToLeaves: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -119,17 +134,23 @@ fun QuickActionsCard() {
                 QuickActionButton(
                     icon = Icons.Default.Check,
                     label = "Check In",
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    onClick = onCheckIn,
+                    enabled = !isCheckedIn
                 )
                 QuickActionButton(
                     icon = Icons.Default.Close,
                     label = "Check Out",
-                    color = MaterialTheme.colorScheme.secondary
+                    color = MaterialTheme.colorScheme.secondary,
+                    onClick = onCheckOut,
+                    enabled = isCheckedIn
                 )
                 QuickActionButton(
                     icon = Icons.Default.DateRange,
                     label = "Leave",
-                    color = MaterialTheme.colorScheme.tertiary
+                    color = MaterialTheme.colorScheme.tertiary,
+                    onClick = onNavigateToLeaves,
+                    enabled = true
                 )
             }
         }
@@ -140,23 +161,26 @@ fun QuickActionsCard() {
 fun QuickActionButton(
     icon: ImageVector,
     label: String,
-    color: Color
+    color: Color,
+    onClick: () -> Unit,
+    enabled: Boolean = true
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         IconButton(
-            onClick = { /* Handle action */ },
+            onClick = onClick,
+            enabled = enabled,
             modifier = Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(color.copy(alpha = 0.1f))
+                .background(color.copy(alpha = if (enabled) 0.1f else 0.05f))
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = color,
+                tint = if (enabled) color else color.copy(alpha = 0.3f),
                 modifier = Modifier.size(28.dp)
             )
         }
@@ -164,7 +188,7 @@ fun QuickActionButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
         )
     }
 }
