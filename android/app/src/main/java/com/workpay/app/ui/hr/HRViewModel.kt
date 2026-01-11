@@ -8,6 +8,7 @@ import com.workpay.app.data.model.LeaveRequest
 import com.workpay.app.data.model.User
 import com.workpay.app.data.model.HRAttendanceResponse
 import com.workpay.app.data.model.Company
+import com.workpay.app.data.model.WorkingHours
 import com.workpay.app.data.repository.Result
 import com.workpay.app.data.repository.WorkPayRepository
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -284,11 +285,11 @@ class HRViewModel @Inject constructor(
         }
     }
     
-    fun updateCompanyInfo(name: String?, workingDays: List<String>?) {
+    fun updateCompanyInfo(name: String?, workingDays: List<String>?, workingHours: WorkingHours?) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             
-            when (val result = repository.updateCompanyInfo(name, workingDays)) {
+            when (val result = repository.updateCompanyInfo(name, workingDays, workingHours)) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,

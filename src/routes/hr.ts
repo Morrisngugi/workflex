@@ -9,6 +9,7 @@ import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
 import { Notification } from '../entity/Notification';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
+import { Holiday } from '../entity/Holiday';
 import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
@@ -74,7 +75,7 @@ router.get('/company', authenticateJWT, async (req, res) => {
 // Update company information (HR Manager only)
 router.put('/company', authenticateJWT, async (req, res) => {
   try {
-    const { name, workingDays } = req.body;
+    const { name, workingDays, workingHours } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -94,6 +95,7 @@ router.put('/company', authenticateJWT, async (req, res) => {
     
     if (name) company.name = name;
     if (workingDays) company.workingDays = workingDays;
+    if (workingHours) company.workingHours = workingHours;
     
     await companyRepo.save(company);
     
@@ -139,6 +141,99 @@ router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req,
     });
   } catch (error) {
     console.error('Error uploading logo:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get all holidays (default + company-specific)
+router.get('/holidays', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const holidayRepo = getRepository(Holiday);
+    const holidays = await holidayRepo.find({
+      where: [
+        { isDefault: true },
+        { companyId: requestUser.companyId }
+      ],
+      order: { date: 'ASC' }
+    });
+    
+    res.json({ holidays });
+  } catch (error) {
+    console.error('Error fetching holidays:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Add custom holiday (HR Manager only)
+router.post('/holidays', authenticateJWT, async (req, res) => {
+  try {
+    const { name, date, isRecurring } = req.body;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const holidayRepo = getRepository(Holiday);
+    const holiday = holidayRepo.create({
+      name,
+      date,
+      isRecurring: isRecurring || false,
+      isDefault: false,
+      companyId: requestUser.companyId
+    });
+    
+    await holidayRepo.save(holiday);
+    
+    res.json({ 
+      message: 'Holiday added successfully',
+      holiday
+    });
+  } catch (error) {
+    console.error('Error adding holiday:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Delete custom holiday (HR Manager only)
+router.delete('/holidays/:id', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const holidayRepo = getRepository(Holiday);
+    const holiday = await holidayRepo.findOne({ where: { id: parseInt(id) } });
+    
+    if (!holiday) {
+      return res.status(404).json({ message: 'Holiday not found' });
+    }
+    
+    if (holiday.isDefault) {
+      return res.status(403).json({ message: 'Cannot delete default holidays' });
+    }
+    
+    if (holiday.companyId !== requestUser.companyId) {
+      return res.status(403).json({ message: 'Cannot delete holidays from other companies' });
+    }
+    
+    await holidayRepo.remove(holiday);
+    
+    res.json({ message: 'Holiday deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting holiday:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

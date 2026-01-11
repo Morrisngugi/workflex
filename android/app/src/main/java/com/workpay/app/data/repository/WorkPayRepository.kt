@@ -266,7 +266,7 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
-    suspend fun updateCompanyInfo(name: String?, workingDays: List<String>?): Result<UpdateCompanyResponse> {
+    suspend fun updateCompanyInfo(name: String?, workingDays: List<String>?, workingHours: WorkingHours?): Result<UpdateCompanyResponse> {
         return try {
             val token = preferencesManager.token.first()
             if (token.isNullOrEmpty()) {
@@ -275,7 +275,7 @@ class WorkPayRepository @Inject constructor(
             
             val response = apiService.updateCompanyInfo(
                 "Bearer $token",
-                UpdateCompanyRequest(name, workingDays)
+                UpdateCompanyRequest(name, workingDays, workingHours)
             )
             
             if (response.isSuccessful && response.body() != null) {

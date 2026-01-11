@@ -38,11 +38,28 @@ data class CreateCompanyRequest(
     val hrPassword: String
 )
 
+data class DayWorkingHours(
+    val start: String,
+    val end: String,
+    val enabled: Boolean
+)
+
+data class WorkingHours(
+    val monday: DayWorkingHours? = null,
+    val tuesday: DayWorkingHours? = null,
+    val wednesday: DayWorkingHours? = null,
+    val thursday: DayWorkingHours? = null,
+    val friday: DayWorkingHours? = null,
+    val saturday: DayWorkingHours? = null,
+    val sunday: DayWorkingHours? = null
+)
+
 data class Company(
     val id: Int,
     val name: String,
     val logo: String?,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val workingHours: WorkingHours? = null
 )
 
 data class CreateCompanyResponse(
@@ -216,7 +233,8 @@ data class HRAttendanceResponse(
 // Company Management Models
 data class UpdateCompanyRequest(
     val name: String?,
-    val workingDays: List<String>?
+    val workingDays: List<String>?,
+    val workingHours: WorkingHours?
 )
 
 data class CompanyResponse(
