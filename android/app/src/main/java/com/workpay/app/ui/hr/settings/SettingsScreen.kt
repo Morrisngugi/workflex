@@ -17,6 +17,7 @@ import com.workpay.app.ui.hr.HRViewModel
 fun SettingsScreen(viewModel: HRViewModel) {
     var showCompanyInfo by remember { mutableStateOf(false) }
     var showWorkingHours by remember { mutableStateOf(false) }
+    var showHolidayCalendar by remember { mutableStateOf(false) }
     
     if (showCompanyInfo) {
         CompanyInfoScreen(
@@ -28,10 +29,16 @@ fun SettingsScreen(viewModel: HRViewModel) {
             viewModel = viewModel,
             onBack = { showWorkingHours = false }
         )
+    } else if (showHolidayCalendar) {
+        HolidayCalendarScreen(
+            viewModel = viewModel,
+            onBack = { showHolidayCalendar = false }
+        )
     } else {
         SettingsMainScreen(
             onCompanyInfoClick = { showCompanyInfo = true },
-            onWorkingHoursClick = { showWorkingHours = true }
+            onWorkingHoursClick = { showWorkingHours = true },
+            onHolidayCalendarClick = { showHolidayCalendar = true }
         )
     }
 }
@@ -39,7 +46,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
 @Composable
 private fun SettingsMainScreen(
     onCompanyInfoClick: () -> Unit,
-    onWorkingHoursClick: () -> Unit
+    onWorkingHoursClick: () -> Unit,
+    onHolidayCalendarClick: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -85,7 +93,8 @@ private fun SettingsMainScreen(
             SettingsCard(
                 title = "Holidays Calendar",
                 subtitle = "Manage public holidays",
-                icon = Icons.Default.Star
+                icon = Icons.Default.Star,
+                onClick = onHolidayCalendarClick
             )
         }
         

@@ -245,3 +245,28 @@ data class UpdateCompanyResponse(
     val message: String,
     val company: Company
 )
+
+// Holiday Models
+data class Holiday(
+    val id: Int,
+    val name: String,
+    val date: String,
+    val isRecurring: Boolean,
+    val isDefault: Boolean,
+    val companyId: Int? = null
+)
+
+data class HolidaysResponse(
+    val holidays: List<Holiday>
+)
+
+data class CreateHolidayRequest(
+    val name: String,
+    val date: String,
+    val isRecurring: Boolean = false
+)
+
+data class CreateHolidayResponse(
+    val message: String,
+    val holiday: Holiday
+)

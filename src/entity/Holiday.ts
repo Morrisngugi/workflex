@@ -9,7 +9,7 @@ export class Holiday {
   @Column()
   name!: string;
 
-  @Column({ type: 'date' })
+  @Column({ type: 'varchar' })
   date!: string;
 
   @Column({ default: false })
