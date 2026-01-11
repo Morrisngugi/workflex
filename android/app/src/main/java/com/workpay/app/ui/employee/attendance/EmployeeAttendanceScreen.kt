@@ -24,12 +24,62 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showCheckInConfirmation by remember { mutableStateOf(false) }
+    var showCheckOutConfirmation by remember { mutableStateOf(false) }
     
     LaunchedEffect(uiState.successMessage, uiState.error) {
         if (uiState.successMessage != null || uiState.error != null) {
             kotlinx.coroutines.delay(3000)
             viewModel.clearMessages()
         }
+    }
+    
+    // Check-in confirmation dialog
+    if (showCheckInConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showCheckInConfirmation = false },
+            title = { Text("Confirm Check-In") },
+            text = { Text("Are you sure you want to check in now?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCheckInConfirmation = false
+                        viewModel.checkIn()
+                    }
+                ) {
+                    Text("Confirm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCheckInConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+    
+    // Check-out confirmation dialog
+    if (showCheckOutConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showCheckOutConfirmation = false },
+            title = { Text("Confirm Check-Out") },
+            text = { Text("Are you sure you want to check out now?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCheckOutConfirmation = false
+                        viewModel.checkOut()
+                    }
+                ) {
+                    Text("Confirm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCheckOutConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
     
     Box(modifier = Modifier.fillMaxSize()) {
@@ -42,8 +92,8 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
         ) {
             item {
                 CheckInOutCard(
-                    onCheckIn = { viewModel.checkIn() },
-                    onCheckOut = { viewModel.checkOut() }
+                    onCheckIn = { showCheckInConfirmation = true },
+                    onCheckOut = { showCheckOutConfirmation = true }
                 )
             }
             
