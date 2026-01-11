@@ -75,7 +75,8 @@ fun CompanyInfoScreen(
                             onClick = {
                                 viewModel.updateCompanyInfo(
                                     name = companyName.takeIf { it.isNotBlank() },
-                                    workingDays = null
+                                    workingDays = null,
+                                    workingHours = null
                                 )
                             },
                             enabled = companyName.isNotBlank() && !uiState.isLoading

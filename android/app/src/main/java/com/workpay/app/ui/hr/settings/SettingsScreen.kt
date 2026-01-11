@@ -16,22 +16,30 @@ import com.workpay.app.ui.hr.HRViewModel
 @Composable
 fun SettingsScreen(viewModel: HRViewModel) {
     var showCompanyInfo by remember { mutableStateOf(false) }
+    var showWorkingHours by remember { mutableStateOf(false) }
     
     if (showCompanyInfo) {
         CompanyInfoScreen(
             viewModel = viewModel,
             onBack = { showCompanyInfo = false }
         )
+    } else if (showWorkingHours) {
+        WorkingHoursScreen(
+            viewModel = viewModel,
+            onBack = { showWorkingHours = false }
+        )
     } else {
         SettingsMainScreen(
-            onCompanyInfoClick = { showCompanyInfo = true }
+            onCompanyInfoClick = { showCompanyInfo = true },
+            onWorkingHoursClick = { showWorkingHours = true }
         )
     }
 }
 
 @Composable
 private fun SettingsMainScreen(
-    onCompanyInfoClick: () -> Unit
+    onCompanyInfoClick: () -> Unit,
+    onWorkingHoursClick: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -60,7 +68,8 @@ private fun SettingsMainScreen(
             SettingsCard(
                 title = "Working Hours",
                 subtitle = "Set standard working hours",
-                icon = Icons.Default.DateRange
+                icon = Icons.Default.DateRange,
+                onClick = onWorkingHoursClick
             )
         }
         
