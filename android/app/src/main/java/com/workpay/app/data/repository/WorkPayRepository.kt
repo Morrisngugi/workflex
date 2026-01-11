@@ -20,6 +20,18 @@ class WorkPayRepository @Inject constructor(
     private val preferencesManager: PreferencesManager
 ) {
     
+    private fun parseErrorMessage(errorBody: String?): String {
+        return try {
+            if (errorBody == null) return "Unknown error"
+            // Try to parse JSON error response
+            val jsonRegex = """"message"\s*:\s*"([^"]+)"""".toRegex()
+            val match = jsonRegex.find(errorBody)
+            match?.groupValues?.get(1) ?: errorBody
+        } catch (e: Exception) {
+            errorBody ?: "Unknown error"
+        }
+    }
+    
     suspend fun login(email: String, password: String): Result<LoginResponse> {
         return try {
             val response = apiService.login(LoginRequest(email, password))
@@ -30,7 +42,7 @@ class WorkPayRepository @Inject constructor(
                 preferencesManager.saveUser(loginResponse.user)
                 Result.Success(loginResponse)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Login failed")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -52,7 +64,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Password change failed")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -79,7 +91,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to create company")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -98,7 +110,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!.companies)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to fetch companies")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -124,7 +136,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to create employee")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -143,7 +155,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!.employees)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to fetch employees")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -162,7 +174,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to upload logo")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -190,7 +202,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to create leave request")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -209,7 +221,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!.leaveRequests)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to fetch leave requests")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -228,7 +240,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to fetch leave balance")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -247,7 +259,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!.leaveRequests)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to fetch leave requests")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -274,7 +286,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to update leave status")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -293,7 +305,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to check in")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -312,7 +324,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to check out")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -331,7 +343,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to fetch weekly attendance")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
@@ -350,7 +362,7 @@ class WorkPayRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!.attendanceRecords)
             } else {
-                Result.Error(response.errorBody()?.string() ?: "Failed to fetch attendance history")
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
