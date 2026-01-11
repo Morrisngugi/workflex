@@ -1,0 +1,124 @@
+package com.workpay.app.data.remote
+
+import com.workpay.app.data.model.*
+import okhttp3.MultipartBody
+import retrofit2.Response
+import retrofit2.http.*
+
+interface ApiService {
+    
+    @POST("auth/login")
+    suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+    
+    @POST("auth/change-password")
+    suspend fun changePassword(
+        @Header("Authorization") token: String,
+        @Body request: ChangePasswordRequest
+    ): Response<ApiResponse>
+    
+    // Admin endpoints
+    @POST("admin/companies")
+    suspend fun createCompany(
+        @Header("Authorization") token: String,
+        @Body request: CreateCompanyRequest
+    ): Response<CreateCompanyResponse>
+    
+    @GET("admin/companies")
+    suspend fun getCompanies(
+        @Header("Authorization") token: String
+    ): Response<CompaniesResponse>
+    
+    // HR endpoints
+    @POST("hr/employees")
+    suspend fun createEmployee(
+        @Header("Authorization") token: String,
+        @Body request: CreateEmployeeRequest
+    ): Response<CreateEmployeeResponse>
+    
+    @GET("hr/employees")
+    suspend fun getEmployees(
+        @Header("Authorization") token: String
+    ): Response<EmployeesResponse>
+    
+    @Multipart
+    @POST("hr/company/logo")
+    suspend fun uploadCompanyLogo(
+        @Header("Authorization") token: String,
+        @Part logo: MultipartBody.Part
+    ): Response<ApiResponse>
+    
+    // HR Leave endpoints
+    @GET("hr/leave-requests")
+    suspend fun getHRLeaveRequests(
+        @Header("Authorization") token: String
+    ): Response<LeaveRequestsResponse>
+    
+    @PATCH("hr/leave-requests/{id}")
+    suspend fun updateLeaveStatus(
+        @Header("Authorization") token: String,
+        @Path("id") leaveId: Int,
+        @Body request: UpdateLeaveStatusRequest
+    ): Response<UpdateLeaveStatusResponse>
+    
+    // Employee Leave endpoints
+    @POST("employee/leave-requests")
+    suspend fun createLeaveRequest(
+        @Header("Authorization") token: String,
+        @Body request: CreateLeaveRequest
+    ): Response<CreateLeaveResponse>
+    
+    @GET("employee/leave-requests")
+    suspend fun getEmployeeLeaveRequests(
+        @Header("Authorization") token: String
+    ): Response<LeaveRequestsResponse>
+    
+    @GET("employee/leave-balance")
+    suspend fun getEmployeeLeaveBalance(
+        @Header("Authorization") token: String
+    ): Response<LeaveBalanceResponse>
+    
+    // Employee Attendance endpoints
+    @POST("employee/check-in")
+    suspend fun checkIn(
+        @Header("Authorization") token: String
+    ): Response<ApiResponse>
+    
+    @POST("employee/check-out")
+    suspend fun checkOut(
+        @Header("Authorization") token: String
+    ): Response<ApiResponse>
+    
+    @GET("employee/attendance/weekly")
+    suspend fun getWeeklyAttendance(
+        @Header("Authorization") token: String
+    ): Response<WeeklyAttendanceResponse>
+    
+    @GET("employee/attendance/history")
+    suspend fun getAttendanceHistory(
+        @Header("Authorization") token: String,
+        @Query("limit") limit: Int = 30
+    ): Response<AttendanceHistoryResponse>
+    
+    // Employee Notification endpoints
+    @GET("employee/notifications")
+    suspend fun getNotifications(
+        @Header("Authorization") token: String
+    ): Response<NotificationsResponse>
+    
+    @PUT("employee/notifications/{id}/read")
+    suspend fun markNotificationAsRead(
+        @Header("Authorization") token: String,
+        @Path("id") notificationId: Int
+    ): Response<ApiResponse>
+    
+    @PUT("employee/notifications/read-all")
+    suspend fun markAllNotificationsAsRead(
+        @Header("Authorization") token: String
+    ): Response<ApiResponse>
+    
+    @PUT("employee/profile")
+    suspend fun updateProfile(
+        @Header("Authorization") token: String,
+        @Body request: UpdateProfileRequest
+    ): Response<UpdateProfileResponse>
+}

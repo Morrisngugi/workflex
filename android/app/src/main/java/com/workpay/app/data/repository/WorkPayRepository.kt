@@ -1,0 +1,457 @@
+package com.workpay.app.data.repository
+
+import com.workpay.app.data.local.PreferencesManager
+import com.workpay.app.data.model.*
+import com.workpay.app.data.remote.ApiService
+import kotlinx.coroutines.flow.first
+import okhttp3.MultipartBody
+import javax.inject.Inject
+import javax.inject.Singleton
+
+sealed class Result<out T> {
+    data class Success<T>(val data: T) : Result<T>()
+    data class Error(val message: String) : Result<Nothing>()
+    object Loading : Result<Nothing>()
+}
+
+@Singleton
+class WorkPayRepository @Inject constructor(
+    private val apiService: ApiService,
+    private val preferencesManager: PreferencesManager
+) {
+    
+    private fun parseErrorMessage(errorBody: String?): String {
+        return try {
+            if (errorBody == null) return "Unknown error"
+            // Try to parse JSON error response
+            val jsonRegex = """"message"\s*:\s*"([^"]+)"""".toRegex()
+            val match = jsonRegex.find(errorBody)
+            match?.groupValues?.get(1) ?: errorBody
+        } catch (e: Exception) {
+            errorBody ?: "Unknown error"
+        }
+    }
+    
+    suspend fun login(email: String, password: String): Result<LoginResponse> {
+        return try {
+            val response = apiService.login(LoginRequest(email, password))
+            if (response.isSuccessful && response.body() != null) {
+                val loginResponse = response.body()!!
+                // Save token and user
+                preferencesManager.saveToken(loginResponse.token)
+                preferencesManager.saveUser(loginResponse.user)
+                Result.Success(loginResponse)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun changePassword(email: String, oldPassword: String, newPassword: String): Result<ApiResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.changePassword(
+                "Bearer $token",
+                ChangePasswordRequest(email, oldPassword, newPassword)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun createCompany(
+        companyName: String,
+        hrName: String,
+        hrEmail: String,
+        hrPassword: String
+    ): Result<CreateCompanyResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.createCompany(
+                "Bearer $token",
+                CreateCompanyRequest(companyName, hrName, hrEmail, hrPassword)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getCompanies(): Result<List<CompanyWithUsers>> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getCompanies("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.companies)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun createEmployee(
+        name: String,
+        email: String,
+        password: String
+    ): Result<CreateEmployeeResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.createEmployee(
+                "Bearer $token",
+                CreateEmployeeRequest(name, email, password)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getEmployees(): Result<List<User>> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getEmployees("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.employees)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun uploadCompanyLogo(logoPart: MultipartBody.Part): Result<ApiResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.uploadCompanyLogo("Bearer $token", logoPart)
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    // Leave Request methods
+    suspend fun createLeaveRequest(
+        type: String,
+        startDate: String,
+        endDate: String,
+        reason: String
+    ): Result<CreateLeaveResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.createLeaveRequest(
+                "Bearer $token",
+                CreateLeaveRequest(type, startDate, endDate, reason)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getEmployeeLeaveRequests(): Result<List<LeaveRequest>> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getEmployeeLeaveRequests("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.leaveRequests)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getEmployeeLeaveBalance(): Result<LeaveBalanceResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getEmployeeLeaveBalance("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getHRLeaveRequests(): Result<List<LeaveRequest>> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getHRLeaveRequests("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.leaveRequests)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun updateLeaveStatus(
+        leaveId: Int,
+        status: String,
+        rejectionReason: String? = null
+    ): Result<UpdateLeaveStatusResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.updateLeaveStatus(
+                "Bearer $token",
+                leaveId,
+                UpdateLeaveStatusRequest(status, rejectionReason)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun checkIn(): Result<ApiResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.checkIn("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun checkOut(): Result<ApiResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.checkOut("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getWeeklyAttendance(): Result<WeeklyAttendanceResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getWeeklyAttendance("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getAttendanceHistory(limit: Int = 30): Result<List<AttendanceRecord>> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getAttendanceHistory("Bearer $token", limit)
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.attendanceRecords)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getNotifications(): Result<NotificationsResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getNotifications("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun markNotificationAsRead(notificationId: Int): Result<Unit> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.markNotificationAsRead("Bearer $token", notificationId)
+            
+            if (response.isSuccessful) {
+                Result.Success(Unit)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun markAllNotificationsAsRead(): Result<Unit> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.markAllNotificationsAsRead("Bearer $token")
+            
+            if (response.isSuccessful) {
+                Result.Success(Unit)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun updateProfile(name: String?, email: String?, phone: String?): Result<User> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val request = UpdateProfileRequest(name, email, phone)
+            val response = apiService.updateProfile("Bearer $token", request)
+            
+            if (response.isSuccessful && response.body() != null) {
+                val updatedUser = response.body()!!.user
+                preferencesManager.saveUser(updatedUser)
+                Result.Success(updatedUser)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun logout() {
+        preferencesManager.clearAll()
+    }
+    
+    fun getCurrentUser() = preferencesManager.user
+    fun getToken() = preferencesManager.token
+}

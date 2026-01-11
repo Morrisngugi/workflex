@@ -1,0 +1,379 @@
+package com.workpay.app.ui.employee
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.workpay.app.data.model.LeaveRequest
+import com.workpay.app.data.model.Notification
+import com.workpay.app.data.repository.Result
+import com.workpay.app.data.repository.WorkPayRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class EmployeeUiState(
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val successMessage: String? = null,
+    val userName: String = "",
+    val userEmail: String = "",
+    val userPhone: String = "",
+    val userRole: String = "Employee",
+    val leaveRequests: List<LeaveRequest> = emptyList(),
+    // Annual leave fields
+    val annualLeaveTotal: Int = 21,
+    val annualLeaveAvailable: Int = 21,
+    val annualLeaveUsed: Int = 0,
+    val annualLeavePending: Int = 0,
+    // Sick leave fields
+    val sickLeaveTotal: Int = 7,
+    val sickLeaveAvailable: Int = 7,
+    val sickLeaveUsed: Int = 0,
+    val sickLeavePending: Int = 0,
+    // Legacy fields for backwards compatibility
+    val totalAnnualLeaves: Int = 21,
+    val availableLeaves: Int = 21,
+    val usedLeaves: Int = 0,
+    val pendingLeaves: Int = 0,
+    // Attendance
+    val presentDays: Int = 5,
+    val absentDays: Int = 0,
+    val leaveDays: Int = 0,
+    val attendanceHistory: List<com.workpay.app.data.model.AttendanceRecord> = emptyList(),
+    val isCheckedIn: Boolean = false,
+    // Notifications
+    val notifications: List<Notification> = emptyList(),
+    val unreadNotificationCount: Int = 0
+)
+
+@HiltViewModel
+class EmployeeViewModel @Inject constructor(
+    private val repository: WorkPayRepository
+) : ViewModel() {
+    
+    private val _uiState = MutableStateFlow(EmployeeUiState())
+    val uiState: StateFlow<EmployeeUiState> = _uiState.asStateFlow()
+    
+    init {
+        loadEmployeeData()
+        loadLeaveBalance()
+        loadLeaveRequests()
+        loadWeeklyAttendance()
+        loadAttendanceHistoryWithStatus()
+        loadNotifications()
+    }
+    
+    private fun loadEmployeeData() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true)
+            try {
+                repository.getCurrentUser().collect { user ->
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        userName = user?.name ?: "Employee",
+                        userEmail = user?.email ?: "",
+                        userPhone = user?.phone ?: ""
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = e.message
+                )
+            }
+        }
+    }
+    
+    fun loadLeaveRequests() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.getEmployeeLeaveRequests()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        leaveRequests = result.data
+                    )
+                    // Reload balance after fetching requests
+                    loadLeaveBalance()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    private fun loadLeaveBalance() {
+        viewModelScope.launch {
+            when (val result = repository.getEmployeeLeaveBalance()) {
+                is Result.Success -> {
+                    val balance = result.data
+                    _uiState.value = _uiState.value.copy(
+                        annualLeaveTotal = balance.annualLeaveBalance,
+                        annualLeaveAvailable = balance.annualLeavesAvailable,
+                        annualLeaveUsed = balance.annualLeavesUsed,
+                        annualLeavePending = balance.annualLeavesPending,
+                        sickLeaveTotal = balance.sickLeaveBalance,
+                        sickLeaveAvailable = balance.sickLeavesAvailable,
+                        sickLeaveUsed = balance.sickLeavesUsed,
+                        sickLeavePending = balance.sickLeavesPending,
+                        // Update legacy fields for backwards compatibility
+                        totalAnnualLeaves = balance.annualLeaveBalance,
+                        availableLeaves = balance.annualLeavesAvailable + balance.sickLeavesAvailable,
+                        usedLeaves = balance.annualLeavesUsed + balance.sickLeavesUsed,
+                        pendingLeaves = balance.annualLeavesPending + balance.sickLeavesPending
+                    )
+                }
+                is Result.Error -> {
+                    // Keep defaults if balance fetch fails
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun checkIn() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
+            
+            when (val result = repository.checkIn()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = result.data.message,
+                        isCheckedIn = true
+                    )
+                    loadWeeklyAttendance()
+                    loadAttendanceHistory()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun checkOut() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
+            
+            when (val result = repository.checkOut()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = result.data.message,
+                        isCheckedIn = false
+                    )
+                    loadWeeklyAttendance()
+                    loadAttendanceHistory()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    private fun loadWeeklyAttendance() {
+        viewModelScope.launch {
+            when (val result = repository.getWeeklyAttendance()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        presentDays = result.data.presentDays,
+                        absentDays = result.data.absentDays,
+                        leaveDays = result.data.leaveDays
+                    )
+                }
+                is Result.Error -> {
+                    // Silently fail for attendance stats, don't show error to user
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    private fun loadAttendanceHistory() {
+        viewModelScope.launch {
+            when (val result = repository.getAttendanceHistory()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        attendanceHistory = result.data
+                    )
+                }
+                is Result.Error -> {
+                    // Silently fail for attendance history
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    private fun loadAttendanceHistoryWithStatus() {
+        viewModelScope.launch {
+            when (val result = repository.getAttendanceHistory()) {
+                is Result.Success -> {
+                    // Check if currently checked in using the backend field
+                    val isCurrentlyCheckedIn = result.data.firstOrNull()?.isCurrentlyCheckedIn == true
+                    
+                    _uiState.value = _uiState.value.copy(
+                        attendanceHistory = result.data,
+                        isCheckedIn = isCurrentlyCheckedIn
+                    )
+                }
+                is Result.Error -> {
+                    // Silently fail for attendance history
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun applyLeave(
+        leaveType: String,
+        startDate: String,
+        endDate: String,
+        reason: String
+    ) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
+            
+            when (val result = repository.createLeaveRequest(leaveType, startDate, endDate, reason)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Leave request submitted successfully"
+                    )
+                    loadLeaveRequests()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun loadNotifications() {
+        viewModelScope.launch {
+            when (val result = repository.getNotifications()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        notifications = result.data.notifications,
+                        unreadNotificationCount = result.data.unreadCount
+                    )
+                }
+                is Result.Error -> {
+                    // Silently fail for notifications
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun markNotificationAsRead(notificationId: Int) {
+        viewModelScope.launch {
+            when (repository.markNotificationAsRead(notificationId)) {
+                is Result.Success -> {
+                    loadNotifications()
+                }
+                is Result.Error -> {
+                    // Silently fail
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun markAllNotificationsAsRead() {
+        viewModelScope.launch {
+            when (repository.markAllNotificationsAsRead()) {
+                is Result.Success -> {
+                    loadNotifications()
+                }
+                is Result.Error -> {
+                    // Silently fail
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun clearMessages() {
+        _uiState.value = _uiState.value.copy(error = null, successMessage = null)
+    }
+    
+    fun refreshData() {
+        loadEmployeeData()
+    }
+    
+    fun updateProfile(name: String, email: String, phone: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            when (val result = repository.updateProfile(name, email, phone)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Profile updated successfully",
+                        userName = result.data.name ?: "Employee",
+                        userEmail = result.data.email,
+                        userPhone = result.data.phone ?: ""
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun changePassword(email: String, oldPassword: String, newPassword: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            when (val result = repository.changePassword(email, oldPassword, newPassword)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Password changed successfully"
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(error = null)
+    }
+    
+    fun setError(message: String) {
+        _uiState.value = _uiState.value.copy(error = message)
+    }
+}
