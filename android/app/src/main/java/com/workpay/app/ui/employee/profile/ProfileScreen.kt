@@ -581,9 +581,55 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
         var oldPassword by remember { mutableStateOf("") }
         var newPassword by remember { mutableStateOf("") }
         var confirmPassword by remember { mutableStateOf("") }
+        var localError by remember { mutableStateOf<String?>(null) }
+        
+        fun validatePassword(): Boolean {
+            return when {
+                oldPassword.isEmpty() -> {
+                    localError = "Please enter your current password"
+                    false
+                }
+                newPassword.isEmpty() -> {
+                    localError = "Please enter a new password"
+                    false
+                }
+                confirmPassword.isEmpty() -> {
+                    localError = "Please confirm your new password"
+                    false
+                }
+                newPassword.length < 6 -> {
+                    localError = "Password must be at least 6 characters long"
+                    false
+                }
+                !newPassword.any { it.isUpperCase() } -> {
+                    localError = "Password must contain at least one uppercase letter"
+                    false
+                }
+                !newPassword.any { it.isDigit() } -> {
+                    localError = "Password must contain at least one number"
+                    false
+                }
+                newPassword != confirmPassword -> {
+                    localError = "New password and confirm password do not match"
+                    false
+                }
+                oldPassword == newPassword -> {
+                    localError = "New password must be different from current password"
+                    false
+                }
+                else -> {
+                    localError = null
+                    true
+                }
+            }
+        }
         
         AlertDialog(
-            onDismissRequest = { showChangePasswordDialog = false },
+            onDismissRequest = { 
+                showChangePasswordDialog = false
+                localError = null
+                viewModel.clearError()
+            },
             icon = {
                 Icon(
                     Icons.Default.Lock,
@@ -600,7 +646,10 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                 ) {
                     OutlinedTextField(
                         value = oldPassword,
-                        onValueChange = { oldPassword = it },
+                        onValueChange = { 
+                            oldPassword = it
+                            localError = null
+                        },
                         label = { Text("Current Password") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -609,23 +658,38 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                     
                     OutlinedTextField(
                         value = newPassword,
-                        onValueChange = { newPassword = it },
+                        onValueChange = { 
+                            newPassword = it
+                            localError = null
+                        },
                         label = { Text("New Password") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        supportingText = {
+                            Text(
+                                text = "At least 6 characters, 1 uppercase, 1 number",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     )
                     
                     OutlinedTextField(
                         value = confirmPassword,
-                        onValueChange = { confirmPassword = it },
+                        onValueChange = { 
+                            confirmPassword = it
+                            localError = null
+                        },
                         label = { Text("Confirm New Password") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
                     )
                     
-                    uiState.error?.let { error ->
+                    // Show local validation error first, then backend error
+                    val displayError = localError ?: uiState.error
+                    displayError?.let { error ->
                         Text(
                             text = error,
                             color = MaterialTheme.colorScheme.error,
@@ -637,13 +701,7 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
             confirmButton = {
                 Button(
                     onClick = {
-                        if (newPassword != confirmPassword) {
-                            viewModel.clearError()
-                            // We need to set error manually here
-                        } else if (newPassword.length < 6) {
-                            viewModel.clearError()
-                            // Set error for password length
-                        } else {
+                        if (validatePassword()) {
                             viewModel.changePassword(uiState.userEmail, oldPassword, newPassword)
                         }
                     },
@@ -662,6 +720,7 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
             dismissButton = {
                 TextButton(onClick = { 
                     showChangePasswordDialog = false
+                    localError = null
                     viewModel.clearError()
                 }) {
                     Text("Cancel")
