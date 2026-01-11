@@ -84,6 +84,23 @@ interface ApiService {
         @Path("id") holidayId: Int
     ): Response<ApiResponse>
     
+    // HR Notification endpoints
+    @GET("hr/notifications")
+    suspend fun getHRNotifications(
+        @Header("Authorization") token: String
+    ): Response<NotificationsResponse>
+    
+    @PUT("hr/notifications/{id}/read")
+    suspend fun markHRNotificationAsRead(
+        @Header("Authorization") token: String,
+        @Path("id") notificationId: Int
+    ): Response<ApiResponse>
+    
+    @PUT("hr/notifications/read-all")
+    suspend fun markAllHRNotificationsAsRead(
+        @Header("Authorization") token: String
+    ): Response<ApiResponse>
+    
     // HR Leave endpoints
     @GET("hr/leave-requests")
     suspend fun getHRLeaveRequests(

@@ -726,4 +726,76 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
   }
 });
 
+// Get HR notifications
+router.get('/notifications', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const notifications = await getRepository(Notification)
+      .createQueryBuilder('notification')
+      .where('notification.userId = :userId', { userId: requestUser.id })
+      .orderBy('notification.createdAt', 'DESC')
+      .getMany();
+
+    res.json({ notifications });
+  } catch (error) {
+    console.error('Error fetching notifications:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Mark notification as read
+router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const notificationId = parseInt(req.params.id);
+    const notificationRepo = getRepository(Notification);
+    
+    const notification = await notificationRepo.findOne({ 
+      where: { id: notificationId, userId: requestUser.id } 
+    });
+
+    if (!notification) {
+      return res.status(404).json({ message: 'Notification not found' });
+    }
+
+    notification.isRead = true;
+    await notificationRepo.save(notification);
+
+    res.json({ message: 'Notification marked as read' });
+  } catch (error) {
+    console.error('Error marking notification as read:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Mark all notifications as read
+router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    await getRepository(Notification)
+      .createQueryBuilder()
+      .update()
+      .set({ isRead: true })
+      .where('userId = :userId AND isRead = :isRead', { userId: requestUser.id, isRead: false })
+      .execute();
+
+    res.json({ message: 'All notifications marked as read' });
+  } catch (error) {
+    console.error('Error marking all notifications as read:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 export default router;
