@@ -130,6 +130,40 @@ router.post('/employees', authenticateJWT, async (req, res) => {
   }
 });
 
+// Get single employee details by ID (MUST come before /employees route)
+router.get('/employees/:id', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const employee = await getRepository(User).findOne({
+      where: { 
+        id: parseInt(id), 
+        companyId: requestUser.companyId, 
+        role: 'employee' 
+      },
+      select: ['id', 'email', 'name', 'phone', 'role', 'companyId', 'requirePasswordChange', 'isTemporaryPassword', 'annualLeaveBalance', 'sickLeaveBalance', 'createdAt']
+    });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+    
+    res.json({ employee });
+  } catch (error) {
+    console.error('Error fetching employee details:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Get all employees in HR's company
 router.get('/employees', authenticateJWT, async (req, res) => {
   try {

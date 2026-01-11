@@ -162,6 +162,25 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
+    suspend fun getEmployeeById(employeeId: Int): Result<User> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getEmployeeById("Bearer $token", employeeId)
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.employee)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     suspend fun uploadCompanyLogo(logoPart: MultipartBody.Part): Result<ApiResponse> {
         return try {
             val token = preferencesManager.token.first()

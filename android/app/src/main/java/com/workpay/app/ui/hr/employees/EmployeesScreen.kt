@@ -29,41 +29,62 @@ import com.workpay.app.ui.hr.HRViewModel
 fun EmployeesScreen(viewModel: HRViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showEmployeeDetail by remember { mutableStateOf(false) }
     
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            StatsCard(
-                totalEmployees = uiState.employees.size,
-                onRefresh = { viewModel.loadEmployees() },
-                onAddEmployee = { showCreateDialog = true }
-            )
-        }
-        
-        if (uiState.isLoading) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
+                StatsCard(
+                    totalEmployees = uiState.employees.size,
+                    onRefresh = { viewModel.loadEmployees() },
+                    onAddEmployee = { showCreateDialog = true }
+                )
+            }
+            
+            if (uiState.isLoading) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else if (uiState.employees.isEmpty()) {
+                item {
+                    EmptyStateCard(onAddEmployee = { showCreateDialog = true })
+                }
+            } else {
+                items(uiState.employees) { employee ->
+                    EmployeeCard(
+                        employee = employee,
+                        onClick = {
+                            viewModel.loadEmployeeDetails(employee.id)
+                            showEmployeeDetail = true
+                        }
+                    )
                 }
             }
-        } else if (uiState.employees.isEmpty()) {
-            item {
-                EmptyStateCard(onAddEmployee = { showCreateDialog = true })
-            }
-        } else {
-            items(uiState.employees) { employee ->
-                EmployeeCard(employee)
-            }
+        }
+        
+        // Employee Detail Overlay
+        if (showEmployeeDetail) {
+            EmployeeDetailScreen(
+                employee = uiState.selectedEmployee,
+                isLoading = uiState.isLoadingEmployeeDetails,
+                onBack = {
+                    showEmployeeDetail = false
+                    viewModel.clearSelectedEmployee()
+                }
+            )
         }
     }
     
@@ -178,10 +199,12 @@ fun EmptyStateCard(onAddEmployee: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EmployeeCard(employee: User) {
+fun EmployeeCard(employee: User, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),

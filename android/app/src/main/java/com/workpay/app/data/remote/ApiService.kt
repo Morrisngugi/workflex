@@ -40,6 +40,12 @@ interface ApiService {
         @Header("Authorization") token: String
     ): Response<EmployeesResponse>
     
+    @GET("hr/employees/{id}")
+    suspend fun getEmployeeById(
+        @Header("Authorization") token: String,
+        @Path("id") employeeId: Int
+    ): Response<EmployeeResponse>
+    
     @Multipart
     @POST("hr/company/logo")
     suspend fun uploadCompanyLogo(
