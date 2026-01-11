@@ -66,6 +66,24 @@ interface ApiService {
         @Part logo: MultipartBody.Part
     ): Response<ApiResponse>
     
+    // Holiday endpoints
+    @GET("hr/holidays")
+    suspend fun getHolidays(
+        @Header("Authorization") token: String
+    ): Response<HolidaysResponse>
+    
+    @POST("hr/holidays")
+    suspend fun createHoliday(
+        @Header("Authorization") token: String,
+        @Body request: CreateHolidayRequest
+    ): Response<CreateHolidayResponse>
+    
+    @DELETE("hr/holidays/{id}")
+    suspend fun deleteHoliday(
+        @Header("Authorization") token: String,
+        @Path("id") holidayId: Int
+    ): Response<ApiResponse>
+    
     // HR Leave endpoints
     @GET("hr/leave-requests")
     suspend fun getHRLeaveRequests(

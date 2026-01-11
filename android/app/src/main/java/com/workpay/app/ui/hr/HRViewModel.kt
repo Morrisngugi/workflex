@@ -33,6 +33,8 @@ data class HRUiState(
     val isLoadingAttendance: Boolean = false,
     val company: Company? = null,
     val isLoadingCompany: Boolean = false,
+    val holidays: List<com.workpay.app.data.model.Holiday> = emptyList(),
+    val isLoadingHolidays: Boolean = false,
     val error: String? = null,
     val successMessage: String? = null
 )
@@ -360,6 +362,75 @@ class HRViewModel @Inject constructor(
                     isLoading = false,
                     error = e.message ?: "Failed to upload logo"
                 )
+            }
+        }
+    }
+    
+    // Holiday methods
+    fun loadHolidays() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingHolidays = true, error = null)
+            
+            when (val result = repository.getHolidays()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingHolidays = false,
+                        holidays = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingHolidays = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun addHoliday(name: String, date: String, isRecurring: Boolean) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.createHoliday(name, date, isRecurring)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = result.data.message
+                    )
+                    loadHolidays()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun deleteHoliday(holidayId: Int) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.deleteHoliday(holidayId)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = result.data.message
+                    )
+                    loadHolidays()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
             }
         }
     }
