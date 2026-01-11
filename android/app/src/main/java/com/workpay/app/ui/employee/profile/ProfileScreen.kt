@@ -18,8 +18,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.workpay.app.ui.employee.EmployeeViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
+    var showNotificationsDialog by remember { mutableStateOf(false) }
+    val uiState by viewModel.uiState.collectAsState()
+    
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -96,7 +100,8 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                     ProfileMenuItem(
                         icon = Icons.Default.Notifications,
                         title = "Notifications",
-                        subtitle = "Manage notifications preferences"
+                        subtitle = "Manage notifications preferences",
+                        onClick = { showNotificationsDialog = true }
                     )
                     Divider()
                     ProfileMenuItem(
@@ -128,6 +133,111 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                 )
             }
         }
+    }
+    
+    if (showNotificationsDialog) {
+        AlertDialog(
+            onDismissRequest = { showNotificationsDialog = false },
+            icon = {
+                Icon(
+                    Icons.Default.Notifications,
+                    contentDescription = null
+                )
+            },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Notifications")
+                    if (uiState.unreadNotificationCount > 0) {
+                        TextButton(onClick = { 
+                            viewModel.markAllNotificationsAsRead()
+                        }) {
+                            Text("Mark all read", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp)
+                ) {
+                    if (uiState.notifications.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No notifications",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        uiState.notifications.forEach { notification ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (notification.isRead) 
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    else 
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                ),
+                                onClick = {
+                                    if (!notification.isRead) {
+                                        viewModel.markNotificationAsRead(notification.id)
+                                    }
+                                }
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = notification.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                        if (!notification.isRead) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(8.dp)
+                                            ) {}
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = notification.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNotificationsDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
     }
 }
 

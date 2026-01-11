@@ -98,4 +98,21 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Query("limit") limit: Int = 30
     ): Response<AttendanceHistoryResponse>
+    
+    // Employee Notification endpoints
+    @GET("employee/notifications")
+    suspend fun getNotifications(
+        @Header("Authorization") token: String
+    ): Response<NotificationsResponse>
+    
+    @PUT("employee/notifications/{id}/read")
+    suspend fun markNotificationAsRead(
+        @Header("Authorization") token: String,
+        @Path("id") notificationId: Int
+    ): Response<ApiResponse>
+    
+    @PUT("employee/notifications/read-all")
+    suspend fun markAllNotificationsAsRead(
+        @Header("Authorization") token: String
+    ): Response<ApiResponse>
 }

@@ -4,6 +4,7 @@ import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Company } from '../entity/Company';
+import { Notification } from '../entity/Notification';
 import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
@@ -382,6 +383,85 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
     res.json({ attendanceRecords: formattedRecords });
   } catch (error) {
     console.error('Error fetching attendance history:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get notifications for employee
+router.get('/notifications', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const notificationRepo = getRepository(Notification);
+    const notifications = await notificationRepo.find({
+      where: { userId: requestUser.id },
+      order: { createdAt: 'DESC' }
+    });
+
+    const unreadCount = notifications.filter(n => !n.isRead).length;
+
+    res.json({ 
+      notifications,
+      unreadCount
+    });
+  } catch (error) {
+    console.error('Error fetching notifications:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Mark notification as read
+router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const notificationRepo = getRepository(Notification);
+    const notification = await notificationRepo.findOne({ where: { id: parseInt(id) } });
+
+    if (!notification) {
+      return res.status(404).json({ message: 'Notification not found' });
+    }
+
+    if (notification.userId !== requestUser.id) {
+      return res.status(403).json({ message: 'Access denied to this notification' });
+    }
+
+    notification.isRead = true;
+    await notificationRepo.save(notification);
+
+    res.json({ message: 'Notification marked as read' });
+  } catch (error) {
+    console.error('Error marking notification as read:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Mark all notifications as read
+router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const notificationRepo = getRepository(Notification);
+    await notificationRepo.update(
+      { userId: requestUser.id, isRead: false },
+      { isRead: true }
+    );
+
+    res.json({ message: 'All notifications marked as read' });
+  } catch (error) {
+    console.error('Error marking notifications as read:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

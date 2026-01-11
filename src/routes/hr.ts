@@ -7,6 +7,7 @@ import { getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
+import { Notification } from '../entity/Notification';
 import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
@@ -248,6 +249,19 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     }
     
     await leaveRequestRepo.save(leaveRequest);
+    
+    // Create notification for employee
+    const notificationRepo = getRepository(Notification);
+    const notification = notificationRepo.create({
+      userId: leaveRequest.employee.id,
+      title: `Leave Request ${status}`,
+      message: status === 'Approved' 
+        ? `Your ${leaveRequest.type} leave request from ${new Date(leaveRequest.start_date).toLocaleDateString()} to ${new Date(leaveRequest.end_date).toLocaleDateString()} has been approved.`
+        : `Your ${leaveRequest.type} leave request from ${new Date(leaveRequest.start_date).toLocaleDateString()} to ${new Date(leaveRequest.end_date).toLocaleDateString()} has been rejected.${rejectionReason ? ' Reason: ' + rejectionReason : ''}`,
+      type: status === 'Approved' ? 'success' : 'error',
+      isRead: false
+    });
+    await notificationRepo.save(notification);
     
     res.json({ 
       message: `Leave request ${status.toLowerCase()} successfully`,
