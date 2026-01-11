@@ -157,9 +157,130 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
       return res.status(404).json({ message: 'Employee not found' });
     }
     
-    res.json({ employee });
+    // Calculate approved leave days taken
+    const leaveRequestRepo = getRepository(LeaveRequest);
+    const approvedLeaves = await leaveRequestRepo
+      .createQueryBuilder('leave')
+      .leftJoinAndSelect('leave.employee', 'employee')
+      .where('employee.id = :employeeId', { employeeId: parseInt(id) })
+      .andWhere('leave.status = :status', { status: 'Approved' })
+      .getMany();
+    
+    let annualLeaveTaken = 0;
+    let sickLeaveTaken = 0;
+    
+    approvedLeaves.forEach(leave => {
+      const days = Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+      if (leave.type.toLowerCase().includes('sick')) {
+        sickLeaveTaken += days;
+      } else {
+        annualLeaveTaken += days;
+      }
+    });
+    
+    res.json({ 
+      employee: {
+        ...employee,
+        annualLeaveTaken,
+        sickLeaveTaken
+      }
+    });
   } catch (error) {
     console.error('Error fetching employee details:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Update employee (HR Manager only)
+router.put('/employees/:id', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, email, phone } = req.body;
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const userRepo = getRepository(User);
+    const employee = await userRepo.findOne({
+      where: { 
+        id: parseInt(id), 
+        companyId: requestUser.companyId, 
+        role: 'employee' 
+      }
+    });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+    
+    // Check if email is being changed and if new email already exists
+    if (email && email !== employee.email) {
+      const existing = await userRepo.findOne({ where: { email } });
+      if (existing) {
+        return res.status(409).json({ message: 'Email already exists' });
+      }
+      employee.email = email;
+    }
+    
+    // Update fields
+    if (name !== undefined) employee.name = name;
+    if (phone !== undefined) employee.phone = phone;
+    
+    await userRepo.save(employee);
+    
+    res.json({ 
+      message: 'Employee updated successfully',
+      employee: {
+        id: employee.id,
+        email: employee.email,
+        name: employee.name,
+        phone: employee.phone
+      }
+    });
+  } catch (error) {
+    console.error('Error updating employee:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Delete employee (HR Manager only)
+router.delete('/employees/:id', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const userRepo = getRepository(User);
+    const employee = await userRepo.findOne({
+      where: { 
+        id: parseInt(id), 
+        companyId: requestUser.companyId, 
+        role: 'employee' 
+      }
+    });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+    
+    await userRepo.remove(employee);
+    
+    res.json({ message: 'Employee deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting employee:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
