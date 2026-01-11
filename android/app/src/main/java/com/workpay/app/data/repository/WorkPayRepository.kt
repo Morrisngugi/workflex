@@ -228,6 +228,25 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
+    suspend fun getHRAttendance(date: String? = null): Result<HRAttendanceResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getHRAttendance("Bearer $token", date)
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     suspend fun uploadCompanyLogo(logoPart: MultipartBody.Part): Result<ApiResponse> {
         return try {
             val token = preferencesManager.token.first()

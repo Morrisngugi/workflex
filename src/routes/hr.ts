@@ -8,6 +8,7 @@ import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
 import { Notification } from '../entity/Notification';
+import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
@@ -435,6 +436,135 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     });
   } catch (error) {
     console.error('Error updating leave request:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get employee attendance for a specific date (HR Manager only)
+router.get('/attendance', authenticateJWT, async (req, res) => {
+  try {
+    const { date } = req.query;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    // Get all employees in the company
+    const employees = await getRepository(User).find({
+      where: { companyId: requestUser.companyId, role: 'employee' },
+      select: ['id', 'name', 'email']
+    });
+    
+    // Get attendance records for the specified date or today
+    const targetDate = date ? new Date(date as string) : new Date();
+    const startOfDay = new Date(targetDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(targetDate);
+    endOfDay.setHours(23, 59, 59, 999);
+    
+    const attendanceRecords = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .leftJoinAndSelect('attendance.user', 'user')
+      .where('user.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('attendance.timestamp_in >= :startOfDay', { startOfDay })
+      .andWhere('attendance.timestamp_in <= :endOfDay', { endOfDay })
+      .orderBy('attendance.timestamp_in', 'ASC')
+      .getMany();
+    
+    // Group records by employee and calculate first check-in, last check-out, and total hours
+    const attendanceMap = new Map();
+    
+    attendanceRecords.forEach((record: AttendanceRecord) => {
+      const userId = record.user.id;
+      
+      if (!attendanceMap.has(userId)) {
+        attendanceMap.set(userId, {
+          employeeId: userId,
+          employeeName: record.user.name,
+          employeeEmail: record.user.email,
+          firstCheckIn: record.timestamp_in,
+          lastCheckOut: record.timestamp_out,
+          records: []
+        });
+      }
+      
+      const empData = attendanceMap.get(userId);
+      empData.records.push(record);
+      
+      // Update first check-in if this is earlier
+      if (new Date(record.timestamp_in) < new Date(empData.firstCheckIn)) {
+        empData.firstCheckIn = record.timestamp_in;
+      }
+      
+      // Update last check-out if this is later
+      if (record.timestamp_out) {
+        if (!empData.lastCheckOut || new Date(record.timestamp_out) > new Date(empData.lastCheckOut)) {
+          empData.lastCheckOut = record.timestamp_out;
+        }
+      }
+    });
+    
+    // Calculate total hours for each employee
+    const attendanceData = Array.from(attendanceMap.values()).map((empData: any) => {
+      let totalMinutes = 0;
+      
+      empData.records.forEach((record: AttendanceRecord) => {
+        if (record.timestamp_out) {
+          const checkIn = new Date(record.timestamp_in);
+          const checkOut = new Date(record.timestamp_out);
+          const diffMs = checkOut.getTime() - checkIn.getTime();
+          totalMinutes += diffMs / (1000 * 60);
+        }
+      });
+      
+      const totalHours = Math.floor(totalMinutes / 60);
+      const remainingMinutes = Math.floor(totalMinutes % 60);
+      
+      return {
+        employeeId: empData.employeeId,
+        employeeName: empData.employeeName,
+        employeeEmail: empData.employeeEmail,
+        firstCheckIn: empData.firstCheckIn,
+        lastCheckOut: empData.lastCheckOut,
+        totalHours: `${totalHours}h ${remainingMinutes}m`,
+        totalMinutes: Math.floor(totalMinutes),
+        status: empData.lastCheckOut ? 'Checked Out' : 'Checked In'
+      };
+    });
+    
+    // Add employees with no attendance as absent
+    const presentEmployeeIds = new Set(attendanceData.map(a => a.employeeId));
+    const absentEmployees = employees
+      .filter(emp => !presentEmployeeIds.has(emp.id))
+      .map(emp => ({
+        employeeId: emp.id,
+        employeeName: emp.name,
+        employeeEmail: emp.email,
+        firstCheckIn: null,
+        lastCheckOut: null,
+        totalHours: '0h 0m',
+        totalMinutes: 0,
+        status: 'Absent'
+      }));
+    
+    const allAttendance = [...attendanceData, ...absentEmployees];
+    
+    res.json({ 
+      date: targetDate.toISOString().split('T')[0],
+      attendance: allAttendance,
+      summary: {
+        present: attendanceData.length,
+        absent: absentEmployees.length,
+        total: employees.length
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching attendance:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
