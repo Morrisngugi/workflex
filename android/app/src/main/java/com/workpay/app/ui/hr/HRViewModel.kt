@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.workpay.app.data.model.LeaveRequest
 import com.workpay.app.data.model.User
+import com.workpay.app.data.model.HRAttendanceResponse
 import com.workpay.app.data.repository.Result
 import com.workpay.app.data.repository.WorkPayRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,6 +20,8 @@ data class HRUiState(
     val selectedEmployee: User? = null,
     val isLoadingEmployeeDetails: Boolean = false,
     val leaveRequests: List<LeaveRequest> = emptyList(),
+    val attendanceData: HRAttendanceResponse? = null,
+    val isLoadingAttendance: Boolean = false,
     val error: String? = null,
     val successMessage: String? = null
 )
@@ -219,6 +222,28 @@ class HRViewModel @Inject constructor(
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun loadAttendance(date: String? = null) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingAttendance = true, error = null)
+            
+            when (val result = repository.getHRAttendance(date)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingAttendance = false,
+                        attendanceData = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingAttendance = false,
                         error = result.message
                     )
                 }

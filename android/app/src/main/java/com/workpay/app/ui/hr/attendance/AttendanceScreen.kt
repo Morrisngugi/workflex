@@ -20,6 +20,12 @@ fun AttendanceScreen(viewModel: HRViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedDate by remember { mutableStateOf(Date()) }
     val dateFormat = remember { SimpleDateFormat("EEEE, MMM dd, yyyy", Locale.getDefault()) }
+    val apiDateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
+    
+    // Load attendance data when date changes
+    LaunchedEffect(selectedDate) {
+        viewModel.loadAttendance(apiDateFormat.format(selectedDate))
+    }
     
     Column(
         modifier = Modifier
@@ -74,27 +80,28 @@ fun AttendanceScreen(viewModel: HRViewModel) {
         Spacer(modifier = Modifier.height(16.dp))
         
         // Summary cards
+        val summary = uiState.attendanceData?.summary
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AttendanceSummaryCard(
                 title = "Present",
-                count = uiState.employees.size,
+                count = summary?.present ?: 0,
                 icon = Icons.Default.Check,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f)
             )
             AttendanceSummaryCard(
                 title = "Absent",
-                count = 0,
+                count = summary?.absent ?: 0,
                 icon = Icons.Default.Close,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f)
             )
             AttendanceSummaryCard(
-                title = "Late",
-                count = 0,
+                title = "Total",
+                count = summary?.total ?: 0,
                 icon = Icons.Default.DateRange,
                 color = MaterialTheme.colorScheme.tertiary,
                 modifier = Modifier.weight(1f)
@@ -110,29 +117,57 @@ fun AttendanceScreen(viewModel: HRViewModel) {
             modifier = Modifier.padding(vertical = 8.dp)
         )
         
-        if (uiState.employees.isEmpty()) {
+        if (uiState.isLoadingAttendance) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No employees to track")
+                CircularProgressIndicator()
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(uiState.employees) { employee ->
-                    AttendanceEmployeeCard(
-                        employeeName = employee.name ?: "No Name",
-                        employeeEmail = employee.email,
-                        status = "Present", // Mock data
-                        checkIn = "09:15 AM",
-                        checkOut = "05:30 PM"
-                    )
+            val attendanceData = uiState.attendanceData
+            if (attendanceData == null || attendanceData.attendance.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("No attendance records for this date")
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(attendanceData.attendance) { attendance ->
+                        AttendanceEmployeeCard(
+                            employeeName = attendance.employeeName,
+                            employeeEmail = attendance.employeeEmail,
+                            status = attendance.status,
+                            checkIn = attendance.firstCheckIn?.let {
+                                formatTime(it)
+                            } ?: "N/A",
+                            checkOut = attendance.lastCheckOut?.let {
+                                formatTime(it)
+                            } ?: "N/A",
+                            totalHours = attendance.totalHours
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+// Helper function to format time
+private fun formatTime(timestamp: String): String {
+    return try {
+        val inputFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.getDefault())
+        inputFormat.timeZone = TimeZone.getTimeZone("UTC")
+        val date = inputFormat.parse(timestamp)
+        val outputFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
+        date?.let { outputFormat.format(it) } ?: "N/A"
+    } catch (e: Exception) {
+        "N/A"
     }
 }
 
@@ -180,7 +215,8 @@ fun AttendanceEmployeeCard(
     employeeEmail: String,
     status: String,
     checkIn: String,
-    checkOut: String
+    checkOut: String,
+    totalHours: String = "0h 0m"
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -219,11 +255,19 @@ fun AttendanceEmployeeCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
+                    if (status != "Absent") {
+                        Text(
+                            text = "Total: $totalHours",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
                 }
             }
             Surface(
                 color = when (status) {
-                    "Present" -> MaterialTheme.colorScheme.primaryContainer
+                    "Checked In" -> MaterialTheme.colorScheme.primaryContainer
+                    "Checked Out" -> MaterialTheme.colorScheme.secondaryContainer
                     "Absent" -> MaterialTheme.colorScheme.errorContainer
                     else -> MaterialTheme.colorScheme.tertiaryContainer
                 },

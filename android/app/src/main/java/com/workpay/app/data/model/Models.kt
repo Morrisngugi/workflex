@@ -189,3 +189,26 @@ data class UpdateProfileResponse(
     val message: String,
     val user: User
 )
+// HR Attendance Models
+data class EmployeeAttendance(
+    val employeeId: Int,
+    val employeeName: String,
+    val employeeEmail: String,
+    val firstCheckIn: String?,
+    val lastCheckOut: String?,
+    val totalHours: String,
+    val totalMinutes: Int,
+    val status: String
+)
+
+data class AttendanceSummary(
+    val present: Int,
+    val absent: Int,
+    val total: Int
+)
+
+data class HRAttendanceResponse(
+    val date: String,
+    val attendance: List<EmployeeAttendance>,
+    val summary: AttendanceSummary
+)

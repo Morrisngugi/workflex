@@ -79,6 +79,13 @@ interface ApiService {
         @Body request: UpdateLeaveStatusRequest
     ): Response<UpdateLeaveStatusResponse>
     
+    // HR Attendance endpoint
+    @GET("hr/attendance")
+    suspend fun getHRAttendance(
+        @Header("Authorization") token: String,
+        @Query("date") date: String? = null
+    ): Response<HRAttendanceResponse>
+    
     // Employee Leave endpoints
     @POST("employee/leave-requests")
     suspend fun createLeaveRequest(
