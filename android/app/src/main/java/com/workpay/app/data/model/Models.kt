@@ -79,6 +79,11 @@ data class CompanyWithUsers(
 data class EmployeesResponse(
     val employees: List<User>
 )
+
+data class EmployeeResponse(
+    val employee: User
+)
+
 data class LeaveRequest(
     val id: Int,
     val employeeId: Int? = null,

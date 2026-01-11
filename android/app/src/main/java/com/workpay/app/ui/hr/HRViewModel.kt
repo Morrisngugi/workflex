@@ -16,6 +16,8 @@ import javax.inject.Inject
 data class HRUiState(
     val isLoading: Boolean = false,
     val employees: List<User> = emptyList(),
+    val selectedEmployee: User? = null,
+    val isLoadingEmployeeDetails: Boolean = false,
     val leaveRequests: List<LeaveRequest> = emptyList(),
     val error: String? = null,
     val successMessage: String? = null
@@ -149,5 +151,31 @@ class HRViewModel @Inject constructor(
                 else -> {}
             }
         }
+    }
+    
+    fun loadEmployeeDetails(employeeId: Int) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingEmployeeDetails = true, error = null)
+            
+            when (val result = repository.getEmployeeById(employeeId)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingEmployeeDetails = false,
+                        selectedEmployee = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingEmployeeDetails = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun clearSelectedEmployee() {
+        _uiState.value = _uiState.value.copy(selectedEmployee = null)
     }
 }
