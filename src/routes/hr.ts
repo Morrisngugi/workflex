@@ -252,12 +252,18 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     
     // Create notification for employee
     const notificationRepo = getRepository(Notification);
+    const createdDate = new Date(leaveRequest.createdAt).toLocaleDateString('en-US', { 
+      year: 'numeric', 
+      month: 'long', 
+      day: 'numeric' 
+    });
+    
     const notification = notificationRepo.create({
       userId: leaveRequest.employee.id,
       title: `Leave Request ${status}`,
       message: status === 'Approved' 
-        ? `Your ${leaveRequest.type} leave request from ${new Date(leaveRequest.start_date).toLocaleDateString()} to ${new Date(leaveRequest.end_date).toLocaleDateString()} has been approved.`
-        : `Your ${leaveRequest.type} leave request from ${new Date(leaveRequest.start_date).toLocaleDateString()} to ${new Date(leaveRequest.end_date).toLocaleDateString()} has been rejected.${rejectionReason ? ' Reason: ' + rejectionReason : ''}`,
+        ? `Dear ${leaveRequest.employee.name}, your ${leaveRequest.type} request created on ${createdDate} has been approved.`
+        : `Dear ${leaveRequest.employee.name}, your ${leaveRequest.type} request created on ${createdDate} has been rejected. Reason: ${rejectionReason || 'No reason provided'}.`,
       type: status === 'Approved' ? 'success' : 'error',
       isRead: false
     });

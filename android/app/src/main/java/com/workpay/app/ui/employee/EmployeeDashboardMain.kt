@@ -84,20 +84,38 @@ fun EmployeeDashboardMain(
                 actions = {
                     // Notification Icon
                     IconButton(onClick = { showNotificationsDialog = true }) {
-                        BadgedBox(
-                            badge = {
-                                if (uiState.unreadNotificationCount > 0) {
-                                    Badge {
-                                        Text(text = uiState.unreadNotificationCount.toString())
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (uiState.unreadNotificationCount > 0) {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.error
+                                        ) {
+                                            Text(
+                                                text = uiState.unreadNotificationCount.toString(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
+                            ) {
+                                Icon(
+                                    Icons.Default.Notifications,
+                                    contentDescription = "Notifications",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
                             }
-                        ) {
-                            Icon(
-                                Icons.Default.Notifications,
-                                contentDescription = "Notifications",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
+                            if (uiState.unreadNotificationCount > 0) {
+                                Text(
+                                    text = "${uiState.unreadNotificationCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
                     }
                     // Logout Icon
