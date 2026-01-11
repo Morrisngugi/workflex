@@ -59,7 +59,7 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
           userId: hrManager.id,
           user: hrManager,
           title: 'New Leave Request',
-          message: `${requestUser.name} has requested ${type} leave from ${formatDate(start)} to ${formatDate(end)}`,
+          message: `${requestUser.name} has requested ${type} from ${formatDate(start)} to ${formatDate(end)}`,
           type: 'info',
           isRead: false
         });
