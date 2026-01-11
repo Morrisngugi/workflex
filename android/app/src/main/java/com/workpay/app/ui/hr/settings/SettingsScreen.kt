@@ -21,6 +21,7 @@ fun SettingsScreen(
     var showCompanyInfo by remember { mutableStateOf(false) }
     var showWorkingHours by remember { mutableStateOf(false) }
     var showHolidayCalendar by remember { mutableStateOf(false) }
+    var showComingSoon by remember { mutableStateOf(false) }
     
     if (showCompanyInfo) {
         CompanyInfoScreen(
@@ -42,7 +43,32 @@ fun SettingsScreen(
             onCompanyInfoClick = { showCompanyInfo = true },
             onWorkingHoursClick = { showWorkingHours = true },
             onHolidayCalendarClick = { showHolidayCalendar = true },
-            onNotificationsClick = onNavigateToNotifications
+            onNotificationsClick = onNavigateToNotifications,
+            onComingSoonClick = { showComingSoon = true }
+        )
+    }
+    
+    if (showComingSoon) {
+        AlertDialog(
+            onDismissRequest = { showComingSoon = false },
+            icon = {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text("Coming Soon")
+            },
+            text = {
+                Text("This feature is currently under development and will be available in a future update.")
+            },
+            confirmButton = {
+                TextButton(onClick = { showComingSoon = false }) {
+                    Text("OK")
+                }
+            }
         )
     }
 }
@@ -52,7 +78,8 @@ private fun SettingsMainScreen(
     onCompanyInfoClick: () -> Unit,
     onWorkingHoursClick: () -> Unit,
     onHolidayCalendarClick: () -> Unit,
-    onNotificationsClick: () -> Unit
+    onNotificationsClick: () -> Unit,
+    onComingSoonClick: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -90,7 +117,8 @@ private fun SettingsMainScreen(
             SettingsCard(
                 title = "Leave Policies",
                 subtitle = "Configure leave types and rules",
-                icon = Icons.Default.Edit
+                icon = Icons.Default.Edit,
+                onClick = onComingSoonClick
             )
         }
         
@@ -107,7 +135,8 @@ private fun SettingsMainScreen(
             SettingsCard(
                 title = "Departments",
                 subtitle = "Create and manage departments",
-                icon = Icons.Default.Build
+                icon = Icons.Default.Build,
+                onClick = onComingSoonClick
             )
         }
         
@@ -115,7 +144,8 @@ private fun SettingsMainScreen(
             SettingsCard(
                 title = "Payroll Settings",
                 subtitle = "Configure salary components",
-                icon = Icons.Default.AccountBox
+                icon = Icons.Default.AccountBox,
+                onClick = onComingSoonClick
             )
         }
         
@@ -123,7 +153,8 @@ private fun SettingsMainScreen(
             SettingsCard(
                 title = "Documents",
                 subtitle = "Manage employee documents",
-                icon = Icons.Default.Add
+                icon = Icons.Default.Add,
+                onClick = onComingSoonClick
             )
         }
         
@@ -140,7 +171,8 @@ private fun SettingsMainScreen(
             SettingsCard(
                 title = "My Profile",
                 subtitle = "Update your information",
-                icon = Icons.Default.Person
+                icon = Icons.Default.Person,
+                onClick = onComingSoonClick
             )
         }
         
@@ -148,7 +180,8 @@ private fun SettingsMainScreen(
             SettingsCard(
                 title = "Change Password",
                 subtitle = "Update your password",
-                icon = Icons.Default.Lock
+                icon = Icons.Default.Lock,
+                onClick = onComingSoonClick
             )
         }
         
