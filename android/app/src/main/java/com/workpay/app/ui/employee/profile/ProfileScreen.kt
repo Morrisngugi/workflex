@@ -32,7 +32,10 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            ProfileHeaderCard()
+            ProfileHeaderCard(
+                userName = uiState.userName,
+                userEmail = uiState.userEmail
+            )
         }
         
         item {
@@ -54,7 +57,7 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                     ProfileMenuItem(
                         icon = Icons.Default.Email,
                         title = "Email",
-                        subtitle = "employee@workpay.com"
+                        subtitle = uiState.userEmail
                     )
                     Divider()
                     ProfileMenuItem(
@@ -242,7 +245,17 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
 }
 
 @Composable
-fun ProfileHeaderCard() {
+fun ProfileHeaderCard(
+    userName: String,
+    userEmail: String
+) {
+    val initials = userName.split(" ")
+        .mapNotNull { it.firstOrNull()?.toString() }
+        .take(2)
+        .joinToString("")
+        .uppercase()
+        .ifEmpty { "E" }
+    
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -264,7 +277,7 @@ fun ProfileHeaderCard() {
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "JD",
+                    text = initials,
                     style = MaterialTheme.typography.displayMedium,
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.Bold
@@ -274,7 +287,7 @@ fun ProfileHeaderCard() {
             Spacer(modifier = Modifier.height(16.dp))
             
             Text(
-                text = "John Doe",
+                text = userName.ifEmpty { "Employee" },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -283,7 +296,7 @@ fun ProfileHeaderCard() {
             Spacer(modifier = Modifier.height(4.dp))
             
             Text(
-                text = "Employee ID: EMP001",
+                text = userEmail,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
             )
