@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { getRepository } from 'typeorm';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
+import { AttendanceRecord } from '../entity/AttendanceRecord';
+import { Company } from '../entity/Company';
 import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
@@ -144,6 +146,193 @@ router.get('/leave-balance', authenticateJWT, async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching leave balance:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Check in (Employee only)
+router.post('/check-in', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    // Check if already checked in today
+    const existingRecord = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .where('attendance.userId = :userId', { userId: requestUser.id })
+      .andWhere('DATE(attendance.timestamp_in) = DATE(:today)', { today: today.toISOString().split('T')[0] })
+      .getOne();
+
+    if (existingRecord) {
+      return res.status(400).json({ message: 'Already checked in today' });
+    }
+
+    const attendanceRepo = getRepository(AttendanceRecord);
+    const attendance = attendanceRepo.create({
+      user: requestUser,
+      timestamp_in: new Date(),
+      status: 'present'
+    });
+
+    await attendanceRepo.save(attendance);
+    res.json({ message: 'Checked in successfully', timestamp: attendance.timestamp_in });
+  } catch (error) {
+    console.error('Error checking in:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Check out (Employee only)
+router.post('/check-out', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    // Find today's check-in record
+    const attendanceRecord = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .where('attendance.userId = :userId', { userId: requestUser.id })
+      .andWhere('DATE(attendance.timestamp_in) = DATE(:today)', { today: today.toISOString().split('T')[0] })
+      .getOne();
+
+    if (!attendanceRecord) {
+      return res.status(400).json({ message: 'No check-in record found for today' });
+    }
+
+    if (attendanceRecord.timestamp_out) {
+      return res.status(400).json({ message: 'Already checked out today' });
+    }
+
+    attendanceRecord.timestamp_out = new Date();
+    await getRepository(AttendanceRecord).save(attendanceRecord);
+    
+    res.json({ message: 'Checked out successfully', timestamp: attendanceRecord.timestamp_out });
+  } catch (error) {
+    console.error('Error checking out:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get weekly attendance stats (Employee only)
+router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ 
+      where: { id: (req as any).user.id },
+      relations: ['company']
+    });
+    
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    // Get start of current week (Monday)
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    const diff = dayOfWeek === 0 ? -6 : 1 - dayOfWeek; // If Sunday, go back 6 days, else go to Monday
+    const weekStart = new Date(now);
+    weekStart.setDate(now.getDate() + diff);
+    weekStart.setHours(0, 0, 0, 0);
+
+    // Get end of current week (Sunday)
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekStart.getDate() + 6);
+    weekEnd.setHours(23, 59, 59, 999);
+
+    // Get attendance records for this week
+    const attendanceRecords = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .where('attendance.userId = :userId', { userId: requestUser.id })
+      .andWhere('attendance.timestamp_in >= :weekStart', { weekStart })
+      .andWhere('attendance.timestamp_in <= :weekEnd', { weekEnd })
+      .getMany();
+
+    // Get approved leaves for this week
+    const leaveRecords = await getRepository(LeaveRequest)
+      .createQueryBuilder('leave')
+      .where('leave.employeeId = :employeeId', { employeeId: requestUser.id })
+      .andWhere('leave.status = :status', { status: 'Approved' })
+      .andWhere('leave.start_date <= :weekEnd', { weekEnd })
+      .andWhere('leave.end_date >= :weekStart', { weekStart })
+      .getMany();
+
+    // Count leave days in this week
+    let leaveDays = 0;
+    leaveRecords.forEach(leave => {
+      const leaveStart = new Date(Math.max(leave.start_date.getTime(), weekStart.getTime()));
+      const leaveEnd = new Date(Math.min(leave.end_date.getTime(), weekEnd.getTime()));
+      const days = Math.ceil((leaveEnd.getTime() - leaveStart.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+      leaveDays += days;
+    });
+
+    // Get company working days
+    const company = await getRepository(Company).findOne({ where: { id: requestUser.companyId } });
+    const workingDays = company?.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    
+    // Calculate total working days in the week up to today
+    const today = new Date();
+    const endDate = today < weekEnd ? today : weekEnd;
+    let totalWorkingDays = 0;
+    for (let d = new Date(weekStart); d <= endDate; d.setDate(d.getDate() + 1)) {
+      const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
+      if (workingDays.includes(dayName)) {
+        totalWorkingDays++;
+      }
+    }
+
+    const presentDays = attendanceRecords.length;
+    const absentDays = Math.max(0, totalWorkingDays - presentDays - leaveDays);
+
+    res.json({
+      presentDays,
+      absentDays,
+      leaveDays,
+      totalWorkingDays,
+      workingDays
+    });
+  } catch (error) {
+    console.error('Error fetching weekly attendance:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get attendance history (Employee only)
+router.get('/attendance/history', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const { limit = 30 } = req.query;
+
+    const attendanceRecords = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .where('attendance.userId = :userId', { userId: requestUser.id })
+      .orderBy('attendance.timestamp_in', 'DESC')
+      .limit(Number(limit))
+      .getMany();
+
+    const formattedRecords = attendanceRecords.map(record => ({
+      id: record.id,
+      date: record.timestamp_in.toISOString().split('T')[0],
+      checkIn: record.timestamp_in.toISOString(),
+      checkOut: record.timestamp_out ? record.timestamp_out.toISOString() : null,
+      status: record.status
+    }));
+
+    res.json({ attendanceRecords: formattedRecords });
+  } catch (error) {
+    console.error('Error fetching attendance history:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

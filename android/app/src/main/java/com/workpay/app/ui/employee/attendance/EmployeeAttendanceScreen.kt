@@ -25,44 +25,81 @@ import java.time.format.DateTimeFormatter
 fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            CheckInOutCard(
-                onCheckIn = { viewModel.checkIn() },
-                onCheckOut = { viewModel.checkOut() }
-            )
+    LaunchedEffect(uiState.successMessage, uiState.error) {
+        if (uiState.successMessage != null || uiState.error != null) {
+            kotlinx.coroutines.delay(3000)
+            viewModel.clearMessages()
+        }
+    }
+    
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                CheckInOutCard(
+                    onCheckIn = { viewModel.checkIn() },
+                    onCheckOut = { viewModel.checkOut() }
+                )
+            }
+            
+            item {
+                WeeklyStatsCard(
+                    presentDays = uiState.presentDays,
+                    absentDays = uiState.absentDays,
+                    leaveDays = uiState.leaveDays
+                )
+            }
+            
+            item {
+                Text(
+                    text = "Attendance History",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
+            
+            if (uiState.attendanceHistory.isEmpty()) {
+                item {
+                    Text(
+                        text = "No attendance records available",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            } else {
+                items(uiState.attendanceHistory) { record ->
+                    AttendanceHistoryItem(record)
+                }
+            }
         }
         
-        item {
-            MonthlyStatsCard(
-                presentDays = uiState.presentDays,
-                absentDays = uiState.absentDays,
-                lateDays = uiState.lateDays
-            )
+        // Show success/error snackbar
+        if (uiState.successMessage != null) {
+            Snackbar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(uiState.successMessage!!)
+            }
         }
-        
-        item {
-            Text(
-                text = "Attendance History",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-        }
-        
-        item {
-            Text(
-                text = "No attendance records available",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                modifier = Modifier.padding(16.dp)
-            )
+        if (uiState.error != null) {
+            Snackbar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp),
+                containerColor = MaterialTheme.colorScheme.error
+            ) {
+                Text(uiState.error!!)
+            }
         }
     }
 }
@@ -142,10 +179,10 @@ fun CheckInOutCard(
 }
 
 @Composable
-fun MonthlyStatsCard(
+fun WeeklyStatsCard(
     presentDays: Int,
     absentDays: Int,
-    lateDays: Int
+    leaveDays: Int
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -161,7 +198,7 @@ fun MonthlyStatsCard(
                 .padding(16.dp)
         ) {
             Text(
-                text = "This Month",
+                text = "This Week",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 12.dp)
@@ -171,16 +208,16 @@ fun MonthlyStatsCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                MonthStatItem("$presentDays", "Present", Color(0xFF4CAF50))
-                MonthStatItem("$absentDays", "Absent", Color(0xFFF44336))
-                MonthStatItem("$lateDays", "Late", Color(0xFFFF9800))
+                WeekStatItem("$presentDays", "Present", Color(0xFF4CAF50))
+                WeekStatItem("$absentDays", "Absent", Color(0xFFF44336))
+                WeekStatItem("$leaveDays", "On Leave", Color(0xFFFF9800))
             }
         }
     }
 }
 
 @Composable
-fun MonthStatItem(value: String, label: String, color: Color) {
+fun WeekStatItem(value: String, label: String, color: Color) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -207,4 +244,98 @@ fun MonthStatItem(value: String, label: String, color: Color) {
     }
 }
 
+@Composable
+fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        shape = RoundedCornerShape(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = formatDate(record.date),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Login,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = Color(0xFF4CAF50)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = formatTime(record.checkIn),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                }
+                
+                if (record.checkOut != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Logout,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = Color(0xFFFF9800)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = formatTime(record.checkOut),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                    }
+                }
+            }
+            
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFF4CAF50).copy(alpha = 0.1f)
+            ) {
+                Text(
+                    text = record.status.capitalize(),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF4CAF50),
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
 
+fun formatDate(dateStr: String): String {
+    return try {
+        val date = LocalDate.parse(dateStr, DateTimeFormatter.ISO_DATE)
+        date.format(DateTimeFormatter.ofPattern("EEE, MMM dd, yyyy"))
+    } catch (e: Exception) {
+        dateStr
+    }
+}
+
+fun formatTime(timeStr: String): String {
+    return try {
+        val dateTime = LocalDateTime.parse(timeStr, DateTimeFormatter.ISO_DATE_TIME)
+        dateTime.format(DateTimeFormatter.ofPattern("hh:mm a"))
+    } catch (e: Exception) {
+        timeStr
+    }
+}

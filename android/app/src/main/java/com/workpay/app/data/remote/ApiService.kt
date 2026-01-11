@@ -76,4 +76,26 @@ interface ApiService {
     suspend fun getEmployeeLeaveBalance(
         @Header("Authorization") token: String
     ): Response<LeaveBalanceResponse>
+    
+    // Employee Attendance endpoints
+    @POST("employee/check-in")
+    suspend fun checkIn(
+        @Header("Authorization") token: String
+    ): Response<ApiResponse>
+    
+    @POST("employee/check-out")
+    suspend fun checkOut(
+        @Header("Authorization") token: String
+    ): Response<ApiResponse>
+    
+    @GET("employee/attendance/weekly")
+    suspend fun getWeeklyAttendance(
+        @Header("Authorization") token: String
+    ): Response<WeeklyAttendanceResponse>
+    
+    @GET("employee/attendance/history")
+    suspend fun getAttendanceHistory(
+        @Header("Authorization") token: String,
+        @Query("limit") limit: Int = 30
+    ): Response<AttendanceHistoryResponse>
 }

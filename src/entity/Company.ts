@@ -15,6 +15,9 @@ export class Company {
   @Column({ default: true })
   isActive!: boolean;
 
+  @Column('simple-array', { default: 'Monday,Tuesday,Wednesday,Thursday,Friday' })
+  workingDays!: string[];
+
   @OneToMany(() => User, user => user.company)
   users!: User[];
 
