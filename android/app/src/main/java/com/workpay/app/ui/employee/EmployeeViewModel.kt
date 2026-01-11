@@ -36,9 +36,10 @@ data class EmployeeUiState(
     val usedLeaves: Int = 0,
     val pendingLeaves: Int = 0,
     // Attendance
-    val presentDays: Int = 22,
-    val absentDays: Int = 2,
-    val lateDays: Int = 1
+    val presentDays: Int = 5,
+    val absentDays: Int = 0,
+    val leaveDays: Int = 0,
+    val attendanceHistory: List<com.workpay.app.data.model.AttendanceRecord> = emptyList()
 )
 
 @HiltViewModel
@@ -53,6 +54,8 @@ class EmployeeViewModel @Inject constructor(
         loadEmployeeData()
         loadLeaveBalance()
         loadLeaveRequests()
+        loadWeeklyAttendance()
+        loadAttendanceHistory()
     }
     
     private fun loadEmployeeData() {
@@ -130,22 +133,82 @@ class EmployeeViewModel @Inject constructor(
     
     fun checkIn() {
         viewModelScope.launch {
-            try {
-                // Implement check-in logic
-                // repository.checkIn()
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(error = e.message)
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
+            
+            when (val result = repository.checkIn()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = result.data.message
+                    )
+                    loadWeeklyAttendance()
+                    loadAttendanceHistory()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
             }
         }
     }
     
     fun checkOut() {
         viewModelScope.launch {
-            try {
-                // Implement check-out logic
-                // repository.checkOut()
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(error = e.message)
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
+            
+            when (val result = repository.checkOut()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = result.data.message
+                    )
+                    loadWeeklyAttendance()
+                    loadAttendanceHistory()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    private fun loadWeeklyAttendance() {
+        viewModelScope.launch {
+            when (val result = repository.getWeeklyAttendance()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        presentDays = result.data.presentDays,
+                        absentDays = result.data.absentDays,
+                        leaveDays = result.data.leaveDays
+                    )
+                }
+                is Result.Error -> {
+                    // Silently fail for attendance stats, don't show error to user
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    private fun loadAttendanceHistory() {
+        viewModelScope.launch {
+            when (val result = repository.getAttendanceHistory()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        attendanceHistory = result.data
+                    )
+                }
+                is Result.Error -> {
+                    // Silently fail for attendance history
+                }
+                else -> {}
             }
         }
     }

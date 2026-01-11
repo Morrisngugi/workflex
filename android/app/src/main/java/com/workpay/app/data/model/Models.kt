@@ -126,3 +126,23 @@ data class LeaveBalanceResponse(
     val annualLeavesAvailable: Int,
     val sickLeavesAvailable: Int
 )
+
+data class WeeklyAttendanceResponse(
+    val presentDays: Int,
+    val absentDays: Int,
+    val leaveDays: Int,
+    val totalWorkingDays: Int,
+    val workingDays: List<String>
+)
+
+data class AttendanceRecord(
+    val id: Int,
+    val date: String,
+    val checkIn: String,
+    val checkOut: String?,
+    val status: String
+)
+
+data class AttendanceHistoryResponse(
+    val attendanceRecords: List<AttendanceRecord>
+)
