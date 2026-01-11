@@ -92,6 +92,7 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
         ) {
             item {
                 CheckInOutCard(
+                    isCheckedIn = uiState.isCheckedIn,
                     onCheckIn = { showCheckInConfirmation = true },
                     onCheckOut = { showCheckOutConfirmation = true }
                 )
@@ -164,6 +165,7 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
 
 @Composable
 fun CheckInOutCard(
+    isCheckedIn: Boolean,
     onCheckIn: () -> Unit,
     onCheckOut: () -> Unit
 ) {
@@ -205,31 +207,32 @@ fun CheckInOutCard(
             
             Spacer(modifier = Modifier.height(20.dp))
             
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
+            // Show only one button based on check-in status
+            if (isCheckedIn) {
+                // Show Check Out button - Yellow with X icon
+                Button(
+                    onClick = onCheckOut,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFFC107) // Yellow color
+                    )
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Check Out", color = Color.Black)
+                }
+            } else {
+                // Show Check In button - Green with tick icon
                 Button(
                     onClick = onCheckIn,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
+                        containerColor = Color(0xFF4CAF50) // Green color
                     )
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Check In")
-                }
-                
-                Spacer(modifier = Modifier.width(12.dp))
-                
-                OutlinedButton(
-                    onClick = onCheckOut,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Check Out")
                 }
             }
         }
@@ -369,7 +372,7 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
                     ) {
                         Text(
-                            text = calculateWorkDuration(record.checkIn, record.checkOut),
+                            text = formatWorkDuration(record.totalHours, record.totalMinutes),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
@@ -433,5 +436,19 @@ fun calculateWorkDuration(checkInStr: String, checkOutStr: String): String {
         }
     } catch (e: Exception) {
         ""
+    }
+}
+
+fun formatWorkDuration(totalHours: Int?, totalMinutes: Int?): String {
+    if (totalHours == null && totalMinutes == null) return ""
+    
+    val hours = totalHours ?: 0
+    val minutes = totalMinutes ?: 0
+    
+    return when {
+        hours > 0 && minutes > 0 -> "$hours hrs $minutes mins"
+        hours > 0 -> "$hours hrs"
+        minutes > 0 -> "$minutes mins"
+        else -> "0 mins"
     }
 }

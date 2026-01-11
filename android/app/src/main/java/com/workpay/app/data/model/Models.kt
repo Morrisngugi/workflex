@@ -140,7 +140,10 @@ data class AttendanceRecord(
     val date: String,
     val checkIn: String,
     val checkOut: String?,
-    val status: String
+    val totalHours: Int? = null,
+    val totalMinutes: Int? = null,
+    val status: String,
+    val isCurrentlyCheckedIn: Boolean? = null
 )
 
 data class AttendanceHistoryResponse(

@@ -158,6 +158,18 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied. Employee only.' });
     }
 
+    // Check if there's an active check-in (not checked out yet)
+    const activeCheckIn = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .where('attendance.userId = :userId', { userId: requestUser.id })
+      .andWhere('attendance.timestamp_out IS NULL')
+      .orderBy('attendance.timestamp_in', 'DESC')
+      .getOne();
+
+    if (activeCheckIn) {
+      return res.status(400).json({ message: 'Already checked in. Please check out first before checking in again' });
+    }
+
     const attendanceRepo = getRepository(AttendanceRecord);
     const attendance = attendanceRepo.create({
       user: requestUser,
@@ -190,7 +202,7 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       .getOne();
 
     if (!attendanceRecord) {
-      return res.status(400).json({ message: 'No active check-in found' });
+      return res.status(400).json({ message: 'Not checked in. Please check in first before checking out' });
     }
 
     attendanceRecord.timestamp_out = new Date();
@@ -269,7 +281,13 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
       }
     }
 
-    const presentDays = attendanceRecords.length;
+    // Count unique dates for present days (multiple check-ins on same day = 1 day)
+    const uniqueDates = new Set(
+      attendanceRecords.map(record => 
+        record.timestamp_in.toISOString().split('T')[0]
+      )
+    );
+    const presentDays = uniqueDates.size;
     const absentDays = Math.max(0, totalWorkingDays - presentDays - leaveDays);
 
     res.json({
@@ -299,16 +317,67 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       .createQueryBuilder('attendance')
       .where('attendance.userId = :userId', { userId: requestUser.id })
       .orderBy('attendance.timestamp_in', 'DESC')
-      .limit(Number(limit))
       .getMany();
 
-    const formattedRecords = attendanceRecords.map(record => ({
-      id: record.id,
-      date: record.timestamp_in.toISOString().split('T')[0],
-      checkIn: record.timestamp_in.toISOString(),
-      checkOut: record.timestamp_out ? record.timestamp_out.toISOString() : null,
-      status: record.status
-    }));
+    // Group records by date and calculate total hours
+    const groupedByDate = new Map<string, any>();
+    
+    attendanceRecords.forEach(record => {
+      const date = record.timestamp_in.toISOString().split('T')[0];
+      
+      if (!groupedByDate.has(date)) {
+        groupedByDate.set(date, {
+          date,
+          checkIns: [],
+          totalMinutes: 0,
+          status: record.status,
+          firstCheckIn: record.timestamp_in,
+          lastCheckOut: record.timestamp_out,
+          hasActiveCheckIn: false
+        });
+      }
+      
+      const dayData = groupedByDate.get(date);
+      dayData.checkIns.push({
+        checkIn: record.timestamp_in,
+        checkOut: record.timestamp_out
+      });
+      
+      // Track if there's an active check-in (no checkout)
+      if (!record.timestamp_out) {
+        dayData.hasActiveCheckIn = true;
+      }
+      
+      // Calculate duration if checked out
+      if (record.timestamp_out) {
+        const duration = (record.timestamp_out.getTime() - record.timestamp_in.getTime()) / (1000 * 60);
+        dayData.totalMinutes += duration;
+        
+        // Update last checkout if this is later
+        if (!dayData.lastCheckOut || record.timestamp_out > dayData.lastCheckOut) {
+          dayData.lastCheckOut = record.timestamp_out;
+        }
+      }
+      
+      // Update first check-in if this is earlier
+      if (record.timestamp_in < dayData.firstCheckIn) {
+        dayData.firstCheckIn = record.timestamp_in;
+      }
+    });
+
+    // Convert to array and format
+    const formattedRecords = Array.from(groupedByDate.values())
+      .slice(0, Number(limit))
+      .map((dayData, index) => ({
+        id: index + 1,
+        date: dayData.date,
+        checkIn: dayData.firstCheckIn.toISOString(),
+        checkOut: dayData.lastCheckOut ? dayData.lastCheckOut.toISOString() : null,
+        totalHours: Math.floor(dayData.totalMinutes / 60),
+        totalMinutes: Math.round(dayData.totalMinutes % 60),
+        status: dayData.status,
+        isCurrentlyCheckedIn: dayData.hasActiveCheckIn
+      }));
 
     res.json({ attendanceRecords: formattedRecords });
   } catch (error) {
