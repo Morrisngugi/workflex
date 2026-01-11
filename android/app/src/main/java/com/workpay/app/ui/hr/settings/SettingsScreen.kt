@@ -18,9 +18,11 @@ fun SettingsScreen(
     viewModel: HRViewModel,
     onNavigateToNotifications: () -> Unit = {}
 ) {
+    val uiState by viewModel.uiState.collectAsState()
     var showCompanyInfo by remember { mutableStateOf(false) }
     var showWorkingHours by remember { mutableStateOf(false) }
     var showHolidayCalendar by remember { mutableStateOf(false) }
+    var showChangePassword by remember { mutableStateOf(false) }
     var showComingSoon by remember { mutableStateOf(false) }
     
     if (showCompanyInfo) {
@@ -38,12 +40,21 @@ fun SettingsScreen(
             viewModel = viewModel,
             onBack = { showHolidayCalendar = false }
         )
+    } else if (showChangePassword) {
+        ChangePasswordScreen(
+            viewModel = viewModel,
+            onBack = { 
+                showChangePassword = false
+                viewModel.clearMessages()
+            }
+        )
     } else {
         SettingsMainScreen(
             onCompanyInfoClick = { showCompanyInfo = true },
             onWorkingHoursClick = { showWorkingHours = true },
             onHolidayCalendarClick = { showHolidayCalendar = true },
             onNotificationsClick = onNavigateToNotifications,
+            onChangePasswordClick = { showChangePassword = true },
             onComingSoonClick = { showComingSoon = true }
         )
     }
@@ -79,6 +90,7 @@ private fun SettingsMainScreen(
     onWorkingHoursClick: () -> Unit,
     onHolidayCalendarClick: () -> Unit,
     onNotificationsClick: () -> Unit,
+    onChangePasswordClick: () -> Unit,
     onComingSoonClick: () -> Unit
 ) {
     LazyColumn(
@@ -181,7 +193,7 @@ private fun SettingsMainScreen(
                 title = "Change Password",
                 subtitle = "Update your password",
                 icon = Icons.Default.Lock,
-                onClick = onComingSoonClick
+                onClick = onChangePasswordClick
             )
         }
         
