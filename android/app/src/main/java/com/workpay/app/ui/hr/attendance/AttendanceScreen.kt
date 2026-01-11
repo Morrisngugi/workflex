@@ -15,10 +15,12 @@ import com.workpay.app.ui.hr.HRViewModel
 import java.text.SimpleDateFormat
 import java.util.*
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttendanceScreen(viewModel: HRViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedDate by remember { mutableStateOf(Date()) }
+    var selectedFilter by remember { mutableStateOf("Present") }
     val dateFormat = remember { SimpleDateFormat("EEEE, MMM dd, yyyy", Locale.getDefault()) }
     val apiDateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
     
@@ -90,6 +92,8 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                 count = summary?.present ?: 0,
                 icon = Icons.Default.Check,
                 color = MaterialTheme.colorScheme.primary,
+                isSelected = selectedFilter == "Present",
+                onClick = { selectedFilter = "Present" },
                 modifier = Modifier.weight(1f)
             )
             AttendanceSummaryCard(
@@ -97,13 +101,17 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                 count = summary?.absent ?: 0,
                 icon = Icons.Default.Close,
                 color = MaterialTheme.colorScheme.error,
+                isSelected = selectedFilter == "Absent",
+                onClick = { selectedFilter = "Absent" },
                 modifier = Modifier.weight(1f)
             )
             AttendanceSummaryCard(
-                title = "Total",
+                title = "All",
                 count = summary?.total ?: 0,
                 icon = Icons.Default.DateRange,
                 color = MaterialTheme.colorScheme.tertiary,
+                isSelected = selectedFilter == "All",
+                onClick = { selectedFilter = "All" },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -134,23 +142,48 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                     Text("No attendance records for this date")
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(attendanceData.attendance) { attendance ->
-                        AttendanceEmployeeCard(
-                            employeeName = attendance.employeeName,
-                            employeeEmail = attendance.employeeEmail,
-                            status = attendance.status,
-                            checkIn = attendance.firstCheckIn?.let {
-                                formatTime(it)
-                            } ?: "N/A",
-                            checkOut = attendance.lastCheckOut?.let {
-                                formatTime(it)
-                            } ?: "N/A",
-                            totalHours = attendance.totalHours
-                        )
+                // Filter attendance based on selected filter
+                val filteredAttendance = attendanceData.attendance.filter { attendance ->
+                    when (selectedFilter) {
+                        "Present" -> attendance.status != "Absent"
+                        "Absent" -> attendance.status == "Absent"
+                        "All" -> true
+                        else -> true
+                    }
+                }
+                
+                // Sort attendance when "All" is selected: Present first, then Absent
+                val sortedAttendance = if (selectedFilter == "All") {
+                    filteredAttendance.sortedBy { it.status == "Absent" }
+                } else {
+                    filteredAttendance
+                }
+                
+                if (sortedAttendance.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("No ${selectedFilter.lowercase()} employees for this date")
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(sortedAttendance) { attendance ->
+                            AttendanceEmployeeCard(
+                                employeeName = attendance.employeeName,
+                                status = attendance.status,
+                                checkIn = attendance.firstCheckIn?.let {
+                                    formatTime(it)
+                                } ?: "N/A",
+                                checkOut = attendance.lastCheckOut?.let {
+                                    formatTime(it)
+                                } ?: "N/A",
+                                totalHours = attendance.totalHours
+                            )
+                        }
                     }
                 }
             }
@@ -171,17 +204,40 @@ private fun formatTime(timestamp: String): String {
     }
 }
 
+// Helper function to format total hours from "Xh Ym" to "X hrs Y Min"
+private fun formatTotalHours(totalHours: String): String {
+    return try {
+        // Parse "8h 30m" format to "8 hrs 30 Min"
+        val parts = totalHours.split(" ")
+        if (parts.size == 2) {
+            val hours = parts[0].replace("h", "").trim()
+            val minutes = parts[1].replace("m", "").trim()
+            "$hours hrs $minutes Min"
+        } else {
+            totalHours
+        }
+    } catch (e: Exception) {
+        totalHours
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttendanceSummaryCard(
     title: String,
     count: Int,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     color: androidx.compose.ui.graphics.Color,
+    isSelected: Boolean = false,
+    onClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Card(
+    ElevatedCard(
+        onClick = onClick,
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.1f))
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = if (isSelected) color.copy(alpha = 0.2f) else color.copy(alpha = 0.1f)
+        )
     ) {
         Column(
             modifier = Modifier
@@ -212,7 +268,6 @@ fun AttendanceSummaryCard(
 @Composable
 fun AttendanceEmployeeCard(
     employeeName: String,
-    employeeEmail: String,
     status: String,
     checkIn: String,
     checkOut: String,
@@ -234,12 +289,7 @@ fun AttendanceEmployeeCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = employeeName,
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Text(
-                    text = employeeEmail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.titleMedium
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -255,13 +305,16 @@ fun AttendanceEmployeeCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
-                    if (status != "Absent") {
-                        Text(
-                            text = "Total: $totalHours",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
+                }
+                if (status != "Absent") {
+                    // Parse and reformat total hours
+                    val formattedHours = formatTotalHours(totalHours)
+                    Text(
+                        text = "Total Hrs worked: $formattedHours",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
             }
             Surface(
