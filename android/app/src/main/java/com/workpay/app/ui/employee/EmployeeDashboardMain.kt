@@ -67,6 +67,8 @@ fun EmployeeDashboardMain(
     var selectedTab by remember { mutableStateOf<EmployeeTab>(EmployeeTab.Home) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
+    var showCheckInConfirmation by remember { mutableStateOf(false) }
+    var showCheckOutConfirmation by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
     
     Scaffold(
@@ -152,13 +154,60 @@ fun EmployeeDashboardMain(
                 label = "tab_transition"
             ) { tab ->
                 when (tab) {
-                    EmployeeTab.Home -> HomeScreen(viewModel)
+                    EmployeeTab.Home -> HomeScreen(
+                        viewModel = viewModel,
+                        onNavigateToLeaves = { selectedTab = EmployeeTab.Leaves },
+                        onCheckIn = { showCheckInConfirmation = true },
+                        onCheckOut = { showCheckOutConfirmation = true }
+                    )
                     EmployeeTab.Attendance -> EmployeeAttendanceScreen(viewModel)
                     EmployeeTab.Leaves -> EmployeeLeavesScreen(viewModel)
                     EmployeeTab.Profile -> ProfileScreen(viewModel, onLogout)
                 }
             }
         }
+    }
+    
+    if (showCheckInConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showCheckInConfirmation = false },
+            title = { Text("Confirm Check-In") },
+            text = { Text("Are you sure you want to check in?") },
+            confirmButton = {
+                Button(onClick = {
+                    showCheckInConfirmation = false
+                    viewModel.checkIn()
+                }) {
+                    Text("Check In")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCheckInConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+    
+    if (showCheckOutConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showCheckOutConfirmation = false },
+            title = { Text("Confirm Check-Out") },
+            text = { Text("Are you sure you want to check out?") },
+            confirmButton = {
+                Button(onClick = {
+                    showCheckOutConfirmation = false
+                    viewModel.checkOut()
+                }) {
+                    Text("Check Out")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCheckOutConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
     
     if (showNotificationsDialog) {
