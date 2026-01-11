@@ -37,7 +37,10 @@ data class HRUiState(
     val isLoadingHolidays: Boolean = false,
     val error: String? = null,
     val successMessage: String? = null
-)
+) {
+    val pendingLeaveRequestsCount: Int
+        get() = leaveRequests.count { it.status.equals("Pending", ignoreCase = true) }
+}
 
 @HiltViewModel
 class HRViewModel @Inject constructor(

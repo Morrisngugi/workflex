@@ -14,7 +14,10 @@ import com.workpay.app.ui.hr.HRViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 
 @Composable
-fun SettingsScreen(viewModel: HRViewModel) {
+fun SettingsScreen(
+    viewModel: HRViewModel,
+    onNavigateToLeaves: () -> Unit = {}
+) {
     var showCompanyInfo by remember { mutableStateOf(false) }
     var showWorkingHours by remember { mutableStateOf(false) }
     var showHolidayCalendar by remember { mutableStateOf(false) }
@@ -38,7 +41,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
         SettingsMainScreen(
             onCompanyInfoClick = { showCompanyInfo = true },
             onWorkingHoursClick = { showWorkingHours = true },
-            onHolidayCalendarClick = { showHolidayCalendar = true }
+            onHolidayCalendarClick = { showHolidayCalendar = true },
+            onNotificationsClick = onNavigateToLeaves
         )
     }
 }
@@ -47,7 +51,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
 private fun SettingsMainScreen(
     onCompanyInfoClick: () -> Unit,
     onWorkingHoursClick: () -> Unit,
-    onHolidayCalendarClick: () -> Unit
+    onHolidayCalendarClick: () -> Unit,
+    onNotificationsClick: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -151,7 +156,8 @@ private fun SettingsMainScreen(
             SettingsCard(
                 title = "Notifications",
                 subtitle = "Manage notification preferences",
-                icon = Icons.Default.Notifications
+                icon = Icons.Default.Notifications,
+                onClick = onNotificationsClick
             )
         }
     }
