@@ -149,3 +149,17 @@ data class AttendanceRecord(
 data class AttendanceHistoryResponse(
     val attendanceRecords: List<AttendanceRecord>
 )
+
+data class Notification(
+    val id: Int,
+    val title: String,
+    val message: String,
+    val type: String,
+    val isRead: Boolean,
+    val createdAt: String
+)
+
+data class NotificationsResponse(
+    val notifications: List<Notification>,
+    val unreadCount: Int
+)

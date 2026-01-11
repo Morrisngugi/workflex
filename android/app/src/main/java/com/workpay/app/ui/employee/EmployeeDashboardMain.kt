@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.workpay.app.ui.employee.attendance.EmployeeAttendanceScreen
@@ -64,6 +65,8 @@ fun EmployeeDashboardMain(
 ) {
     var selectedTab by remember { mutableStateOf<EmployeeTab>(EmployeeTab.Home) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showNotificationsDialog by remember { mutableStateOf(false) }
+    val uiState by viewModel.uiState.collectAsState()
     
     Scaffold(
         topBar = {
@@ -79,6 +82,25 @@ fun EmployeeDashboardMain(
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 actions = {
+                    // Notification Icon
+                    IconButton(onClick = { showNotificationsDialog = true }) {
+                        BadgedBox(
+                            badge = {
+                                if (uiState.unreadNotificationCount > 0) {
+                                    Badge {
+                                        Text(text = uiState.unreadNotificationCount.toString())
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.Notifications,
+                                contentDescription = "Notifications",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    // Logout Icon
                     IconButton(onClick = { showLogoutDialog = true }) {
                         Icon(
                             Icons.Default.Logout, 
@@ -118,6 +140,111 @@ fun EmployeeDashboardMain(
                 }
             }
         }
+    }
+    
+    if (showNotificationsDialog) {
+        AlertDialog(
+            onDismissRequest = { showNotificationsDialog = false },
+            icon = {
+                Icon(
+                    Icons.Default.Notifications,
+                    contentDescription = null
+                )
+            },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Notifications")
+                    if (uiState.unreadNotificationCount > 0) {
+                        TextButton(onClick = { 
+                            viewModel.markAllNotificationsAsRead()
+                        }) {
+                            Text("Mark all read", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp)
+                ) {
+                    if (uiState.notifications.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No notifications",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        uiState.notifications.forEach { notification ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (notification.isRead) 
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    else 
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                ),
+                                onClick = {
+                                    if (!notification.isRead) {
+                                        viewModel.markNotificationAsRead(notification.id)
+                                    }
+                                }
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = notification.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                        if (!notification.isRead) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(8.dp)
+                                            ) {}
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = notification.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNotificationsDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
     }
     
     if (showLogoutDialog) {

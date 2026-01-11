@@ -3,6 +3,7 @@ package com.workpay.app.ui.employee
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.workpay.app.data.model.LeaveRequest
+import com.workpay.app.data.model.Notification
 import com.workpay.app.data.repository.Result
 import com.workpay.app.data.repository.WorkPayRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -40,7 +41,10 @@ data class EmployeeUiState(
     val absentDays: Int = 0,
     val leaveDays: Int = 0,
     val attendanceHistory: List<com.workpay.app.data.model.AttendanceRecord> = emptyList(),
-    val isCheckedIn: Boolean = false
+    val isCheckedIn: Boolean = false,
+    // Notifications
+    val notifications: List<Notification> = emptyList(),
+    val unreadNotificationCount: Int = 0
 )
 
 @HiltViewModel
@@ -57,6 +61,7 @@ class EmployeeViewModel @Inject constructor(
         loadLeaveRequests()
         loadWeeklyAttendance()
         loadAttendanceHistoryWithStatus()
+        loadNotifications()
     }
     
     private fun loadEmployeeData() {
@@ -258,6 +263,51 @@ class EmployeeViewModel @Inject constructor(
                         isLoading = false,
                         error = result.message
                     )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun loadNotifications() {
+        viewModelScope.launch {
+            when (val result = repository.getNotifications()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        notifications = result.data.notifications,
+                        unreadNotificationCount = result.data.unreadCount
+                    )
+                }
+                is Result.Error -> {
+                    // Silently fail for notifications
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun markNotificationAsRead(notificationId: Int) {
+        viewModelScope.launch {
+            when (repository.markNotificationAsRead(notificationId)) {
+                is Result.Success -> {
+                    loadNotifications()
+                }
+                is Result.Error -> {
+                    // Silently fail
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun markAllNotificationsAsRead() {
+        viewModelScope.launch {
+            when (repository.markAllNotificationsAsRead()) {
+                is Result.Success -> {
+                    loadNotifications()
+                }
+                is Result.Error -> {
+                    // Silently fail
                 }
                 else -> {}
             }
