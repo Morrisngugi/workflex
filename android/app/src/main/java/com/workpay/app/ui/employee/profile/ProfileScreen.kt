@@ -167,7 +167,7 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 400.dp)
+                        .heightIn(max = 500.dp)
                 ) {
                     if (uiState.notifications.isEmpty()) {
                         Box(
@@ -183,52 +183,133 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                             )
                         }
                     } else {
-                        uiState.notifications.forEach { notification ->
-                            Card(
+                        // Table Header
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (notification.isRead) 
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                    else 
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                                ),
-                                onClick = {
-                                    if (!notification.isRead) {
-                                        viewModel.markNotificationAsRead(notification.id)
-                                    }
-                                }
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp)
+                                Text(
+                                    text = "Status",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(0.6f)
+                                )
+                                Text(
+                                    text = "Notification",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(2f)
+                                )
+                                Text(
+                                    text = "Action",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(0.8f)
+                                )
+                            }
+                        }
+                        
+                        Divider()
+                        
+                        // Table Rows
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 400.dp)
+                        ) {
+                            items(uiState.notifications.size) { index ->
+                                val notification = uiState.notifications[index]
+                                Surface(
+                                    color = if (notification.isRead) 
+                                        Color.Transparent
+                                    else 
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.1f),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = notification.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                        if (!notification.isRead) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(8.dp)
-                                            ) {}
+                                        // Status Column
+                                        Row(
+                                            modifier = Modifier.weight(0.6f),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (!notification.isRead) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(8.dp)
+                                                ) {}
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                            }
+                                            Text(
+                                                text = if (notification.isRead) "Read" else "New",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (notification.isRead) 
+                                                    MaterialTheme.colorScheme.onSurfaceVariant 
+                                                else 
+                                                    MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        
+                                        // Notification Content Column
+                                        Column(
+                                            modifier = Modifier.weight(2f)
+                                        ) {
+                                            Text(
+                                                text = notification.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                            Text(
+                                                text = notification.message,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2
+                                            )
+                                        }
+                                        
+                                        // Action Column
+                                        Box(
+                                            modifier = Modifier.weight(0.8f),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (!notification.isRead) {
+                                                TextButton(
+                                                    onClick = { 
+                                                        viewModel.markNotificationAsRead(notification.id)
+                                                    }
+                                                ) {
+                                                    Text(
+                                                        text = "Mark Read",
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
+                                                }
+                                            } else {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = "Read",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = notification.message,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                }
+                                
+                                if (index < uiState.notifications.size - 1) {
+                                    Divider()
                                 }
                             }
                         }
