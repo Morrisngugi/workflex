@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.workpay.app.data.model.LeaveRequest
 import com.workpay.app.data.model.User
 import com.workpay.app.data.model.HRAttendanceResponse
+import com.workpay.app.data.model.Company
 import com.workpay.app.data.repository.Result
 import com.workpay.app.data.repository.WorkPayRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,6 +23,8 @@ data class HRUiState(
     val leaveRequests: List<LeaveRequest> = emptyList(),
     val attendanceData: HRAttendanceResponse? = null,
     val isLoadingAttendance: Boolean = false,
+    val company: Company? = null,
+    val isLoadingCompany: Boolean = false,
     val error: String? = null,
     val successMessage: String? = null
 )
@@ -244,6 +247,51 @@ class HRViewModel @Inject constructor(
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(
                         isLoadingAttendance = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun loadCompanyInfo() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingCompany = true, error = null)
+            
+            when (val result = repository.getCompanyInfo()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingCompany = false,
+                        company = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingCompany = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun updateCompanyInfo(name: String?, workingDays: List<String>?) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.updateCompanyInfo(name, workingDays)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        company = result.data.company,
+                        successMessage = result.data.message
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
                         error = result.message
                     )
                 }

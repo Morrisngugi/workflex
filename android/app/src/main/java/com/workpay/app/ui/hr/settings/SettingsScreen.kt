@@ -15,6 +15,24 @@ import com.workpay.app.ui.hr.HRViewModel
 
 @Composable
 fun SettingsScreen(viewModel: HRViewModel) {
+    var showCompanyInfo by remember { mutableStateOf(false) }
+    
+    if (showCompanyInfo) {
+        CompanyInfoScreen(
+            viewModel = viewModel,
+            onBack = { showCompanyInfo = false }
+        )
+    } else {
+        SettingsMainScreen(
+            onCompanyInfoClick = { showCompanyInfo = true }
+        )
+    }
+}
+
+@Composable
+private fun SettingsMainScreen(
+    onCompanyInfoClick: () -> Unit
+) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -33,7 +51,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "Company Information",
                 subtitle = "Update company details and logo",
-                icon = Icons.Default.Settings
+                icon = Icons.Default.Settings,
+                onClick = onCompanyInfoClick
             )
         }
         
@@ -125,10 +144,11 @@ fun SettingsScreen(viewModel: HRViewModel) {
 fun SettingsCard(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit = {}
 ) {
     Card(
-        onClick = { /* Navigate to detail */ },
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

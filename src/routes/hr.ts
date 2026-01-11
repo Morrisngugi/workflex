@@ -45,6 +45,68 @@ const upload = multer({
   }
 });
 
+// Get company information (HR Manager only)
+router.get('/company', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: requestUser.companyId } });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    res.json({ company });
+  } catch (error) {
+    console.error('Error fetching company:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Update company information (HR Manager only)
+router.put('/company', authenticateJWT, async (req, res) => {
+  try {
+    const { name, workingDays } = req.body;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: requestUser.companyId } });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    if (name) company.name = name;
+    if (workingDays) company.workingDays = workingDays;
+    
+    await companyRepo.save(company);
+    
+    res.json({ 
+      message: 'Company updated successfully',
+      company
+    });
+  } catch (error) {
+    console.error('Error updating company:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Upload/Update company logo (HR Manager only)
 router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req, res) => {
   try {

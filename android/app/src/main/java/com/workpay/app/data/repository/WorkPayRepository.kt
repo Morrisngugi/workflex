@@ -247,6 +247,47 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
+    suspend fun getCompanyInfo(): Result<Company> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getCompanyInfo("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.company)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun updateCompanyInfo(name: String?, workingDays: List<String>?): Result<UpdateCompanyResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.updateCompanyInfo(
+                "Bearer $token",
+                UpdateCompanyRequest(name, workingDays)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     suspend fun uploadCompanyLogo(logoPart: MultipartBody.Part): Result<ApiResponse> {
         return try {
             val token = preferencesManager.token.first()

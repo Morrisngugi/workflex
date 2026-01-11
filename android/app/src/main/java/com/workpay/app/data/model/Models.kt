@@ -212,3 +212,18 @@ data class HRAttendanceResponse(
     val attendance: List<EmployeeAttendance>,
     val summary: AttendanceSummary
 )
+
+// Company Management Models
+data class UpdateCompanyRequest(
+    val name: String?,
+    val workingDays: List<String>?
+)
+
+data class CompanyResponse(
+    val company: Company
+)
+
+data class UpdateCompanyResponse(
+    val message: String,
+    val company: Company
+)
