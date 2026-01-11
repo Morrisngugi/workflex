@@ -178,4 +178,52 @@ class HRViewModel @Inject constructor(
     fun clearSelectedEmployee() {
         _uiState.value = _uiState.value.copy(selectedEmployee = null)
     }
+    
+    fun updateEmployee(employeeId: Int, name: String, email: String, phone: String?) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.updateEmployee(employeeId, name, email, phone)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Employee updated successfully"
+                    )
+                    loadEmployees()
+                    loadEmployeeDetails(employeeId)
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun deleteEmployee(employeeId: Int) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.deleteEmployee(employeeId)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Employee deleted successfully"
+                    )
+                    loadEmployees()
+                    clearSelectedEmployee()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
 }

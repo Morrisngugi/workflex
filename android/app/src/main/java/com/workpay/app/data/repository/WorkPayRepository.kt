@@ -181,6 +181,53 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
+    suspend fun updateEmployee(
+        employeeId: Int,
+        name: String,
+        email: String,
+        phone: String?
+    ): Result<CreateEmployeeResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.updateEmployee(
+                "Bearer $token",
+                employeeId,
+                UpdateEmployeeRequest(name, email, phone)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun deleteEmployee(employeeId: Int): Result<ApiResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.deleteEmployee("Bearer $token", employeeId)
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     suspend fun uploadCompanyLogo(logoPart: MultipartBody.Part): Result<ApiResponse> {
         return try {
             val token = preferencesManager.token.first()

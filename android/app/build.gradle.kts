@@ -24,7 +24,7 @@ android {
         // Backend API configuration
         // For emulator: "http://10.0.2.2:4000/api/"
         // For physical device: use your computer's IP
-        buildConfigField("String", "BASE_URL", "\"http://10.117.129.82:4000/api/\"")
+        buildConfigField("String", "BASE_URL", "\"http://10.12.74.219:4000/api/\"")
     }
 
     buildTypes {

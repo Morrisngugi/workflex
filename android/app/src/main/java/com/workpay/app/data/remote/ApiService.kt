@@ -46,6 +46,19 @@ interface ApiService {
         @Path("id") employeeId: Int
     ): Response<EmployeeResponse>
     
+    @PUT("hr/employees/{id}")
+    suspend fun updateEmployee(
+        @Header("Authorization") token: String,
+        @Path("id") employeeId: Int,
+        @Body request: UpdateEmployeeRequest
+    ): Response<CreateEmployeeResponse>
+    
+    @DELETE("hr/employees/{id}")
+    suspend fun deleteEmployee(
+        @Header("Authorization") token: String,
+        @Path("id") employeeId: Int
+    ): Response<ApiResponse>
+    
     @Multipart
     @POST("hr/company/logo")
     suspend fun uploadCompanyLogo(

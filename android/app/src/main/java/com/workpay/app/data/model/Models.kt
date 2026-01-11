@@ -10,7 +10,9 @@ data class User(
     val requirePasswordChange: Boolean,
     val isTemporaryPassword: Boolean,
     val annualLeaveBalance: Int = 21,
-    val sickLeaveBalance: Int = 7
+    val sickLeaveBalance: Int = 7,
+    val annualLeaveTaken: Int = 0,
+    val sickLeaveTaken: Int = 0
 )
 
 data class LoginRequest(
@@ -53,6 +55,12 @@ data class CreateEmployeeRequest(
     val name: String,
     val email: String,
     val password: String
+)
+
+data class UpdateEmployeeRequest(
+    val name: String,
+    val email: String,
+    val phone: String?
 )
 
 data class CreateEmployeeResponse(

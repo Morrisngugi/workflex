@@ -22,8 +22,12 @@ import com.workpay.app.data.model.User
 fun EmployeeDetailScreen(
     employee: User?,
     isLoading: Boolean,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onEdit: (User) -> Unit,
+    onDelete: (User) -> Unit
 ) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    
     Scaffold(
         topBar = {
             TopAppBar(
@@ -31,6 +35,20 @@ fun EmployeeDetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (employee != null) {
+                        IconButton(onClick = { onEdit(employee) }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit")
+                        }
+                        IconButton(onClick = { showDeleteDialog = true }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Delete",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -89,6 +107,43 @@ fun EmployeeDetailScreen(
                 )
             }
         }
+    }
+    
+    if (showDeleteDialog && employee != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            icon = {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = {
+                Text("Delete Employee")
+            },
+            text = {
+                Text("Are you sure you want to delete ${employee.name}? This action cannot be undone.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteDialog = false
+                        onDelete(employee)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -217,9 +272,6 @@ private fun InformationCard(title: String, items: List<InfoItem>) {
 
 @Composable
 private fun LeaveBalanceCard(employee: User) {
-    val annualLeaveTaken = 21 - employee.annualLeaveBalance
-    val sickLeaveTaken = 7 - employee.sickLeaveBalance
-    
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -287,7 +339,7 @@ private fun LeaveBalanceCard(employee: User) {
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
                             )
                             Text(
-                                text = "$annualLeaveTaken days",
+                                text = "${employee.annualLeaveTaken} days",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -358,7 +410,7 @@ private fun LeaveBalanceCard(employee: User) {
                                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
                             )
                             Text(
-                                text = "$sickLeaveTaken days",
+                                text = "${employee.sickLeaveTaken} days",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
