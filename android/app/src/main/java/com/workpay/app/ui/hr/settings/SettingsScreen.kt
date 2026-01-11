@@ -1,0 +1,175 @@
+package com.workpay.app.ui.hr.settings
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.workpay.app.ui.hr.HRViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+
+@Composable
+fun SettingsScreen(viewModel: HRViewModel) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Text(
+                text = "Company Settings",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "Company Information",
+                subtitle = "Update company details and logo",
+                icon = Icons.Default.Settings
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "Working Hours",
+                subtitle = "Set standard working hours",
+                icon = Icons.Default.DateRange
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "Leave Policies",
+                subtitle = "Configure leave types and rules",
+                icon = Icons.Default.Edit
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "Holidays Calendar",
+                subtitle = "Manage public holidays",
+                icon = Icons.Default.Star
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "Departments",
+                subtitle = "Create and manage departments",
+                icon = Icons.Default.Build
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "Payroll Settings",
+                subtitle = "Configure salary components",
+                icon = Icons.Default.AccountBox
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "Documents",
+                subtitle = "Manage employee documents",
+                icon = Icons.Default.Add
+            )
+        }
+        
+        item {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Account",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "My Profile",
+                subtitle = "Update your information",
+                icon = Icons.Default.Person
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "Change Password",
+                subtitle = "Update your password",
+                icon = Icons.Default.Lock
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "Notifications",
+                subtitle = "Manage notification preferences",
+                icon = Icons.Default.Notifications
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    Card(
+        onClick = { /* Navigate to detail */ },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.width(16.dp))
+            
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            
+            Icon(
+                Icons.Default.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

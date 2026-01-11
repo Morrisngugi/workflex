@@ -1,0 +1,178 @@
+package com.workpay.app.data.model
+
+data class User(
+    val id: Int,
+    val email: String,
+    val name: String?,
+    val phone: String? = null,
+    val role: String,
+    val companyId: Int?,
+    val requirePasswordChange: Boolean,
+    val isTemporaryPassword: Boolean,
+    val annualLeaveBalance: Int = 21,
+    val sickLeaveBalance: Int = 7
+)
+
+data class LoginRequest(
+    val email: String,
+    val password: String
+)
+
+data class LoginResponse(
+    val token: String,
+    val user: User
+)
+
+data class ChangePasswordRequest(
+    val email: String,
+    val oldPassword: String,
+    val newPassword: String
+)
+
+data class CreateCompanyRequest(
+    val companyName: String,
+    val hrName: String,
+    val hrEmail: String,
+    val hrPassword: String
+)
+
+data class Company(
+    val id: Int,
+    val name: String,
+    val logo: String?,
+    val isActive: Boolean
+)
+
+data class CreateCompanyResponse(
+    val message: String,
+    val company: Company,
+    val hrManager: User
+)
+
+data class CreateEmployeeRequest(
+    val name: String,
+    val email: String,
+    val password: String
+)
+
+data class CreateEmployeeResponse(
+    val message: String,
+    val employee: User
+)
+
+data class ApiResponse(
+    val message: String
+)
+
+data class CompaniesResponse(
+    val companies: List<CompanyWithUsers>
+)
+
+data class CompanyWithUsers(
+    val id: Int,
+    val name: String,
+    val logo: String?,
+    val isActive: Boolean,
+    val users: List<User>
+)
+
+data class EmployeesResponse(
+    val employees: List<User>
+)
+data class LeaveRequest(
+    val id: Int,
+    val employeeId: Int? = null,
+    val employeeName: String? = null,
+    val leaveType: String,
+    val startDate: String,
+    val endDate: String,
+    val days: Int,
+    val reason: String,
+    val status: String,
+    val createdAt: String? = null
+)
+
+data class CreateLeaveRequest(
+    val type: String,
+    val startDate: String,
+    val endDate: String,
+    val reason: String
+)
+
+data class CreateLeaveResponse(
+    val message: String,
+    val leaveRequest: LeaveRequest
+)
+
+data class LeaveRequestsResponse(
+    val leaveRequests: List<LeaveRequest>
+)
+
+data class UpdateLeaveStatusRequest(
+    val status: String,
+    val rejectionReason: String? = null
+)
+
+data class UpdateLeaveStatusResponse(
+    val message: String,
+    val leaveRequest: LeaveRequest
+)
+
+data class LeaveBalanceResponse(
+    val annualLeaveBalance: Int,
+    val sickLeaveBalance: Int,
+    val annualLeavesUsed: Int,
+    val sickLeavesUsed: Int,
+    val annualLeavesPending: Int,
+    val sickLeavesPending: Int,
+    val annualLeavesAvailable: Int,
+    val sickLeavesAvailable: Int
+)
+
+data class WeeklyAttendanceResponse(
+    val presentDays: Int,
+    val absentDays: Int,
+    val leaveDays: Int,
+    val totalWorkingDays: Int,
+    val workingDays: List<String>
+)
+
+data class AttendanceRecord(
+    val id: Int,
+    val date: String,
+    val checkIn: String,
+    val checkOut: String?,
+    val totalHours: Int? = null,
+    val totalMinutes: Int? = null,
+    val status: String,
+    val isCurrentlyCheckedIn: Boolean? = null
+)
+
+data class AttendanceHistoryResponse(
+    val attendanceRecords: List<AttendanceRecord>
+)
+
+data class Notification(
+    val id: Int,
+    val title: String,
+    val message: String,
+    val type: String,
+    val isRead: Boolean,
+    val createdAt: String
+)
+
+data class NotificationsResponse(
+    val notifications: List<Notification>,
+    val unreadCount: Int
+)
+
+data class UpdateProfileRequest(
+    val name: String?,
+    val email: String?,
+    val phone: String?
+)
+
+data class UpdateProfileResponse(
+    val message: String,
+    val user: User
+)

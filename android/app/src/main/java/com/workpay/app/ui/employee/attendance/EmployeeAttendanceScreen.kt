@@ -1,0 +1,454 @@
+package com.workpay.app.ui.employee.attendance
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.workpay.app.ui.employee.EmployeeViewModel
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showCheckInConfirmation by remember { mutableStateOf(false) }
+    var showCheckOutConfirmation by remember { mutableStateOf(false) }
+    
+    LaunchedEffect(uiState.successMessage, uiState.error) {
+        if (uiState.successMessage != null || uiState.error != null) {
+            kotlinx.coroutines.delay(3000)
+            viewModel.clearMessages()
+        }
+    }
+    
+    // Check-in confirmation dialog
+    if (showCheckInConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showCheckInConfirmation = false },
+            title = { Text("Confirm Check-In") },
+            text = { Text("Are you sure you want to check in now?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCheckInConfirmation = false
+                        viewModel.checkIn()
+                    }
+                ) {
+                    Text("Confirm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCheckInConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+    
+    // Check-out confirmation dialog
+    if (showCheckOutConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showCheckOutConfirmation = false },
+            title = { Text("Confirm Check-Out") },
+            text = { Text("Are you sure you want to check out now?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCheckOutConfirmation = false
+                        viewModel.checkOut()
+                    }
+                ) {
+                    Text("Confirm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCheckOutConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+    
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                CheckInOutCard(
+                    isCheckedIn = uiState.isCheckedIn,
+                    onCheckIn = { showCheckInConfirmation = true },
+                    onCheckOut = { showCheckOutConfirmation = true }
+                )
+            }
+            
+            item {
+                WeeklyStatsCard(
+                    presentDays = uiState.presentDays,
+                    absentDays = uiState.absentDays,
+                    leaveDays = uiState.leaveDays
+                )
+            }
+            
+            item {
+                Text(
+                    text = "Attendance History",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
+            
+            if (uiState.attendanceHistory.isEmpty()) {
+                item {
+                    Text(
+                        text = "No attendance records available",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            } else {
+                items(uiState.attendanceHistory) { record ->
+                    AttendanceHistoryItem(record)
+                }
+            }
+        }
+        
+        // Show success/error snackbar
+        if (uiState.successMessage != null) {
+            Snackbar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp),
+                containerColor = Color(0xFF4CAF50),
+                contentColor = Color.White
+            ) {
+                Text(
+                    text = uiState.successMessage!!,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        if (uiState.error != null) {
+            Snackbar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp),
+                containerColor = Color(0xFFD32F2F),
+                contentColor = Color.White
+            ) {
+                Text(
+                    text = uiState.error!!,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CheckInOutCard(
+    isCheckedIn: Boolean,
+    onCheckIn: () -> Unit,
+    onCheckOut: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM dd, yyyy")),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            Text(
+                text = java.time.ZonedDateTime.now(java.time.ZoneId.of("Africa/Nairobi")).format(DateTimeFormatter.ofPattern("hh:mm a")),
+                style = MaterialTheme.typography.displayMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            Text(
+                text = "Current Time",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+            )
+            
+            Spacer(modifier = Modifier.height(20.dp))
+            
+            // Show only one button based on check-in status
+            if (isCheckedIn) {
+                // Show Check Out button - Yellow with X icon
+                Button(
+                    onClick = onCheckOut,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFFC107) // Yellow color
+                    )
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Check Out", color = Color.Black)
+                }
+            } else {
+                // Show Check In button - Green with tick icon
+                Button(
+                    onClick = onCheckIn,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF4CAF50) // Green color
+                    )
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Check In")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WeeklyStatsCard(
+    presentDays: Int,
+    absentDays: Int,
+    leaveDays: Int
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "This Week",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+            
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                WeekStatItem("$presentDays", "Present", Color(0xFF4CAF50))
+                WeekStatItem("$absentDays", "Absent", Color(0xFFF44336))
+                WeekStatItem("$leaveDays", "On Leave", Color(0xFFFF9800))
+            }
+        }
+    }
+}
+
+@Composable
+fun WeekStatItem(value: String, label: String, color: Color) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(color.copy(alpha = 0.1f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = color
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+        )
+    }
+}
+
+@Composable
+fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        shape = RoundedCornerShape(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = formatDate(record.date),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Login,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = Color(0xFF4CAF50)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = formatTime(record.checkIn),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                }
+                
+                if (record.checkOut != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Logout,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = Color(0xFFFF9800)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = formatTime(record.checkOut),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                    }
+                    
+                    // Display work duration
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                    ) {
+                        Text(
+                            text = formatWorkDuration(record.totalHours, record.totalMinutes),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+            
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFF4CAF50).copy(alpha = 0.1f)
+            ) {
+                Text(
+                    text = record.status.capitalize(),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF4CAF50),
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+fun formatDate(dateStr: String): String {
+    return try {
+        val date = LocalDate.parse(dateStr, DateTimeFormatter.ISO_DATE)
+        date.format(DateTimeFormatter.ofPattern("EEE, MMM dd, yyyy"))
+    } catch (e: Exception) {
+        dateStr
+    }
+}
+
+fun formatTime(timeStr: String): String {
+    return try {
+        // Parse ISO datetime with UTC timezone
+        val instant = java.time.Instant.parse(timeStr)
+        // Convert to EAT timezone (Africa/Nairobi - UTC+3)
+        val eatZone = java.time.ZoneId.of("Africa/Nairobi")
+        val eatDateTime = java.time.ZonedDateTime.ofInstant(instant, eatZone)
+        eatDateTime.format(DateTimeFormatter.ofPattern("hh:mm a"))
+    } catch (e: Exception) {
+        timeStr
+    }
+}
+
+fun calculateWorkDuration(checkInStr: String, checkOutStr: String): String {
+    return try {
+        val checkInInstant = java.time.Instant.parse(checkInStr)
+        val checkOutInstant = java.time.Instant.parse(checkOutStr)
+        
+        val duration = java.time.Duration.between(checkInInstant, checkOutInstant)
+        val hours = duration.toHours()
+        val minutes = duration.toMinutes() % 60
+        
+        when {
+            hours > 0 && minutes > 0 -> "$hours hrs $minutes mins"
+            hours > 0 -> "$hours hrs"
+            else -> "$minutes mins"
+        }
+    } catch (e: Exception) {
+        ""
+    }
+}
+
+fun formatWorkDuration(totalHours: Int?, totalMinutes: Int?): String {
+    if (totalHours == null && totalMinutes == null) return ""
+    
+    val hours = totalHours ?: 0
+    val minutes = totalMinutes ?: 0
+    
+    return when {
+        hours > 0 && minutes > 0 -> "$hours hrs $minutes mins"
+        hours > 0 -> "$hours hrs"
+        minutes > 0 -> "$minutes mins"
+        else -> "0 mins"
+    }
+}

@@ -1,0 +1,287 @@
+import { Router } from 'express';
+import bcrypt from 'bcrypt';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import { getRepository } from 'typeorm';
+import { Company } from '../entity/Company';
+import { User } from '../entity/User';
+import { LeaveRequest } from '../entity/LeaveRequest';
+import { Notification } from '../entity/Notification';
+import { authenticateJWT } from '../middleware/auth';
+
+const router = Router();
+
+// Ensure uploads directory exists
+const uploadsDir = path.join(__dirname, '../../uploads/logos');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+// Configure multer for logo upload
+const storage = multer.diskStorage({
+  destination: (req: any, file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
+    cb(null, uploadsDir);
+  },
+  filename: (req: any, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, 'company-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+const upload = multer({ 
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  fileFilter: (req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+    const allowedTypes = /jpeg|jpg|png|gif/;
+    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+    const mimetype = allowedTypes.test(file.mimetype);
+    if (extname && mimetype) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed'));
+    }
+  }
+});
+
+// Upload/Update company logo (HR Manager only)
+router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    if (!req.file) {
+      return res.status(400).json({ message: 'No file uploaded' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: requestUser.companyId } });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    company.logo = `/uploads/logos/${req.file.filename}`;
+    await companyRepo.save(company);
+    
+    res.json({ 
+      message: 'Logo uploaded successfully',
+      logoUrl: company.logo
+    });
+  } catch (error) {
+    console.error('Error uploading logo:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Create employee (HR Manager only)
+router.post('/employees', authenticateJWT, async (req, res) => {
+  try {
+    const { name, email, password, phone } = req.body;
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    // Check if employee email already exists
+    const userRepo = getRepository(User);
+    const existing = await userRepo.findOne({ where: { email } });
+    if (existing) {
+      return res.status(409).json({ message: 'Email already exists' });
+    }
+    
+    // Create employee
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const employee = userRepo.create({
+      email,
+      password: hashedPassword,
+      name,
+      phone,
+      role: 'employee',
+      companyId: requestUser.companyId,
+      isTemporaryPassword: true,
+      requirePasswordChange: true
+    });
+    await userRepo.save(employee);
+    
+    res.status(201).json({ 
+      message: 'Employee created successfully',
+      employee: {
+        id: employee.id,
+        email: employee.email,
+        name: employee.name,
+        phone: employee.phone
+      }
+    });
+  } catch (error) {
+    console.error('Error creating employee:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get all employees in HR's company
+router.get('/employees', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const employees = await getRepository(User).find({
+      where: { companyId: requestUser.companyId, role: 'employee' },
+      select: ['id', 'email', 'name', 'createdAt'],
+      order: { createdAt: 'DESC' }
+    });
+    
+    res.json({ employees });
+  } catch (error) {
+    console.error('Error fetching employees:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get all leave requests for HR's company
+router.get('/leave-requests', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const leaveRequests = await getRepository(LeaveRequest)
+      .createQueryBuilder('leave')
+      .leftJoinAndSelect('leave.employee', 'employee')
+      .where('employee.companyId = :companyId', { companyId: requestUser.companyId })
+      .orderBy('leave.createdAt', 'DESC')
+      .getMany();
+    
+    const formattedRequests = leaveRequests.map(leave => ({
+      id: leave.id,
+      employeeId: leave.employee.id,
+      employeeName: leave.employee.name,
+      leaveType: leave.type,
+      startDate: leave.start_date.toISOString().split('T')[0],
+      endDate: leave.end_date.toISOString().split('T')[0],
+      days: Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1,
+      reason: leave.reason,
+      status: leave.status,
+      createdAt: leave.createdAt
+    }));
+    
+    res.json({ leaveRequests: formattedRequests });
+  } catch (error) {
+    console.error('Error fetching leave requests:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Approve or reject leave request
+router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, rejectionReason } = req.body;
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    if (!['Approved', 'Rejected'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid status. Must be Approved or Rejected.' });
+    }
+    
+    const leaveRequestRepo = getRepository(LeaveRequest);
+    const leaveRequest = await leaveRequestRepo.findOne({ 
+      where: { id: parseInt(id) },
+      relations: ['employee']
+    });
+    
+    if (!leaveRequest) {
+      return res.status(404).json({ message: 'Leave request not found' });
+    }
+    
+    if (leaveRequest.employee.companyId !== requestUser.companyId) {
+      return res.status(403).json({ message: 'Access denied to this leave request' });
+    }
+    
+    leaveRequest.status = status as 'Approved' | 'Rejected';
+    if (status === 'Rejected' && rejectionReason) {
+      leaveRequest.reason = `${leaveRequest.reason} | Rejection: ${rejectionReason}`;
+    }
+    
+    // Deduct from employee's leave balance if approved
+    if (status === 'Approved') {
+      const days = Math.ceil((new Date(leaveRequest.end_date).getTime() - new Date(leaveRequest.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+      const isSickLeave = leaveRequest.type.toLowerCase().includes('sick');
+      
+      const userRepo = getRepository(User);
+      const employee = await userRepo.findOne({ where: { id: leaveRequest.employee.id } });
+      
+      if (employee) {
+        if (isSickLeave) {
+          employee.sickLeaveBalance = Math.max(0, employee.sickLeaveBalance - days);
+        } else {
+          employee.annualLeaveBalance = Math.max(0, employee.annualLeaveBalance - days);
+        }
+        await userRepo.save(employee);
+      }
+    }
+    
+    await leaveRequestRepo.save(leaveRequest);
+    
+    // Create notification for employee
+    const notificationRepo = getRepository(Notification);
+    const createdDate = new Date(leaveRequest.createdAt).toLocaleDateString('en-US', { 
+      year: 'numeric', 
+      month: 'long', 
+      day: 'numeric' 
+    });
+    
+    const notification = notificationRepo.create({
+      userId: leaveRequest.employee.id,
+      title: `Leave Request ${status}`,
+      message: status === 'Approved' 
+        ? `Dear ${leaveRequest.employee.name}, your ${leaveRequest.type} request created on ${createdDate} has been approved.`
+        : `Dear ${leaveRequest.employee.name}, your ${leaveRequest.type} request created on ${createdDate} has been rejected. Reason: ${rejectionReason || 'No reason provided'}.`,
+      type: status === 'Approved' ? 'success' : 'error',
+      isRead: false
+    });
+    await notificationRepo.save(notification);
+    
+    res.json({ 
+      message: `Leave request ${status.toLowerCase()} successfully`,
+      leaveRequest: {
+        id: leaveRequest.id,
+        status: leaveRequest.status
+      }
+    });
+  } catch (error) {
+    console.error('Error updating leave request:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+export default router;
