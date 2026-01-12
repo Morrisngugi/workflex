@@ -21,6 +21,29 @@ export class User {
   @Column({ nullable: true })
   phone!: string;
 
+  // Identification Documents
+  @Column({ nullable: true })
+  nationalId!: string;
+
+  @Column({ nullable: true })
+  kraPin!: string;
+
+  // Financial & Statutory Documents
+  @Column({ nullable: true })
+  nssfNumber!: string;
+
+  @Column({ nullable: true })
+  nhifNumber!: string;
+
+  @Column({ nullable: true })
+  bankAccountNumber!: string;
+
+  @Column({ nullable: true })
+  bankAccountName!: string;
+
+  @Column({ nullable: true })
+  bankName!: string;
+
   @Column({ default: true })
   isTemporaryPassword!: boolean;
 

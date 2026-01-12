@@ -120,7 +120,15 @@ class WorkPayRepository @Inject constructor(
     suspend fun createEmployee(
         name: String,
         email: String,
-        password: String
+        password: String,
+        phone: String? = null,
+        nationalId: String? = null,
+        kraPin: String? = null,
+        nssfNumber: String? = null,
+        nhifNumber: String? = null,
+        bankAccountNumber: String? = null,
+        bankAccountName: String? = null,
+        bankName: String? = null
     ): Result<CreateEmployeeResponse> {
         return try {
             val token = preferencesManager.token.first()
@@ -130,7 +138,12 @@ class WorkPayRepository @Inject constructor(
             
             val response = apiService.createEmployee(
                 "Bearer $token",
-                CreateEmployeeRequest(name, email, password)
+                CreateEmployeeRequest(
+                    name, email, password, phone,
+                    nationalId, kraPin,
+                    nssfNumber, nhifNumber,
+                    bankAccountNumber, bankAccountName, bankName
+                )
             )
             
             if (response.isSuccessful && response.body() != null) {

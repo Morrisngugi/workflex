@@ -101,8 +101,20 @@ fun EmployeesScreen(viewModel: HRViewModel) {
     if (showCreateDialog) {
         CreateEmployeeDialog(
             onDismiss = { showCreateDialog = false },
-            onCreate = { name, email, password ->
-                viewModel.createEmployee(name, email, password)
+            onCreate = { name, email, password, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName ->
+                viewModel.createEmployee(
+                    name = name,
+                    email = email,
+                    password = password,
+                    phone = phone,
+                    nationalId = nationalId,
+                    kraPin = kraPin,
+                    nssfNumber = nssfNumber,
+                    nhifNumber = nhifNumber,
+                    bankAccountNumber = bankAccountNumber,
+                    bankAccountName = bankAccountName,
+                    bankName = bankName
+                )
                 showCreateDialog = false
             }
         )
@@ -295,7 +307,7 @@ fun EmployeeCard(employee: User, onClick: () -> Unit) {
 @Composable
 fun CreateEmployeeDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, String, String) -> Unit
+    onCreate: (String, String, String, String?, String?, String?, String?, String?, String?, String?, String?) -> Unit
 ) {
     var fullName by remember { mutableStateOf("") }
     var employeeNumber by remember { mutableStateOf("") }
@@ -307,6 +319,17 @@ fun CreateEmployeeDialog(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
+    
+    // Identification Documents
+    var nationalId by remember { mutableStateOf("") }
+    var kraPin by remember { mutableStateOf("") }
+    
+    // Financial & Statutory Documents
+    var nssfNumber by remember { mutableStateOf("") }
+    var nhifNumber by remember { mutableStateOf("") }
+    var bankAccountNumber by remember { mutableStateOf("") }
+    var bankAccountName by remember { mutableStateOf("") }
+    var bankName by remember { mutableStateOf("") }
     
     // Custom fields that HR can add dynamically
     var customFields by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -504,6 +527,130 @@ fun CreateEmployeeDialog(
                         leadingIcon = { Icon(Icons.Default.Star, null) },
                         singleLine = true
                     )
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    // Identification Documents Section
+                    Text(
+                        text = "Identification Documents",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = nationalId,
+                                onValueChange = { nationalId = it },
+                                label = { Text("National ID Number") },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = { Icon(Icons.Default.AccountBox, null) },
+                                placeholder = { Text("12345678") },
+                                singleLine = true
+                            )
+                            
+                            OutlinedTextField(
+                                value = kraPin,
+                                onValueChange = { kraPin = it.uppercase() },
+                                label = { Text("KRA PIN Number") },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = { Icon(Icons.Default.AccountBox, null) },
+                                placeholder = { Text("A001234567Z") },
+                                singleLine = true
+                            )
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    // Financial & Statutory Documents Section
+                    Text(
+                        text = "Financial & Statutory Documents",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = nssfNumber,
+                                onValueChange = { nssfNumber = it },
+                                label = { Text("NSSF Number") },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = { Icon(Icons.Default.AccountBalance, null) },
+                                placeholder = { Text("NSSF registration number") },
+                                singleLine = true
+                            )
+                            
+                            OutlinedTextField(
+                                value = nhifNumber,
+                                onValueChange = { nhifNumber = it },
+                                label = { Text("NHIF/SHA Number") },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = { Icon(Icons.Default.LocalHospital, null) },
+                                placeholder = { Text("NHIF/SHA number") },
+                                singleLine = true
+                            )
+                            
+                            Text(
+                                text = "Bank Account Details",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            
+                            OutlinedTextField(
+                                value = bankAccountNumber,
+                                onValueChange = { bankAccountNumber = it },
+                                label = { Text("Account Number") },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = { Icon(Icons.Default.AccountBalance, null) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true
+                            )
+                            
+                            OutlinedTextField(
+                                value = bankAccountName,
+                                onValueChange = { bankAccountName = it },
+                                label = { Text("Account Name") },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = { Icon(Icons.Default.Person, null) },
+                                singleLine = true
+                            )
+                            
+                            OutlinedTextField(
+                                value = bankName,
+                                onValueChange = { bankName = it },
+                                label = { Text("Bank Name") },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = { Icon(Icons.Default.AccountBalance, null) },
+                                placeholder = { Text("e.g., KCB, Equity Bank") },
+                                singleLine = true
+                            )
+                        }
+                    }
                     
                     Spacer(modifier = Modifier.height(8.dp))
                     
@@ -708,7 +855,19 @@ fun CreateEmployeeDialog(
                     Button(
                         onClick = {
                             if (validateForm()) {
-                                onCreate(fullName, email, password)
+                                onCreate(
+                                    fullName,
+                                    email,
+                                    password,
+                                    phone.ifBlank { null },
+                                    nationalId.ifBlank { null },
+                                    kraPin.ifBlank { null },
+                                    nssfNumber.ifBlank { null },
+                                    nhifNumber.ifBlank { null },
+                                    bankAccountNumber.ifBlank { null },
+                                    bankAccountName.ifBlank { null },
+                                    bankName.ifBlank { null }
+                                )
                             }
                         },
                         modifier = Modifier

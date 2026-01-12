@@ -12,7 +12,16 @@ data class User(
     val annualLeaveBalance: Int = 21,
     val sickLeaveBalance: Int = 7,
     val annualLeaveTaken: Int = 0,
-    val sickLeaveTaken: Int = 0
+    val sickLeaveTaken: Int = 0,
+    // Identification Documents
+    val nationalId: String? = null,
+    val kraPin: String? = null,
+    // Financial & Statutory Documents
+    val nssfNumber: String? = null,
+    val nhifNumber: String? = null,
+    val bankAccountNumber: String? = null,
+    val bankAccountName: String? = null,
+    val bankName: String? = null
 )
 
 data class LoginRequest(
@@ -71,7 +80,17 @@ data class CreateCompanyResponse(
 data class CreateEmployeeRequest(
     val name: String,
     val email: String,
-    val password: String
+    val password: String,
+    val phone: String? = null,
+    // Identification Documents
+    val nationalId: String? = null,
+    val kraPin: String? = null,
+    // Financial & Statutory Documents
+    val nssfNumber: String? = null,
+    val nhifNumber: String? = null,
+    val bankAccountNumber: String? = null,
+    val bankAccountName: String? = null,
+    val bankName: String? = null
 )
 
 data class UpdateEmployeeRequest(

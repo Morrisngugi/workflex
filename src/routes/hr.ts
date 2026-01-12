@@ -241,7 +241,12 @@ router.delete('/holidays/:id', authenticateJWT, async (req, res) => {
 // Create employee (HR Manager only)
 router.post('/employees', authenticateJWT, async (req, res) => {
   try {
-    const { name, email, password, phone } = req.body;
+    const { 
+      name, email, password, phone,
+      nationalId, kraPin,
+      nssfNumber, nhifNumber,
+      bankAccountNumber, bankAccountName, bankName
+    } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -266,6 +271,13 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       password: hashedPassword,
       name,
       phone,
+      nationalId,
+      kraPin,
+      nssfNumber,
+      nhifNumber,
+      bankAccountNumber,
+      bankAccountName,
+      bankName,
       role: 'employee',
       companyId: requestUser.companyId,
       isTemporaryPassword: true,
