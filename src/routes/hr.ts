@@ -320,7 +320,15 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
         companyId: requestUser.companyId, 
         role: 'employee' 
       },
-      select: ['id', 'email', 'name', 'phone', 'role', 'companyId', 'requirePasswordChange', 'isTemporaryPassword', 'annualLeaveBalance', 'sickLeaveBalance', 'createdAt']
+      select: [
+        'id', 'email', 'name', 'phone', 'role', 'companyId', 
+        'requirePasswordChange', 'isTemporaryPassword', 
+        'annualLeaveBalance', 'sickLeaveBalance', 
+        'nationalId', 'kraPin',
+        'nssfNumber', 'nhifNumber',
+        'bankAccountNumber', 'bankAccountName', 'bankName',
+        'createdAt'
+      ]
     });
     
     if (!employee) {
@@ -365,7 +373,12 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
 router.put('/employees/:id', authenticateJWT, async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, email, phone } = req.body;
+    const { 
+      name, email, phone,
+      nationalId, kraPin,
+      nssfNumber, nhifNumber,
+      bankAccountNumber, bankAccountName, bankName
+    } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -398,9 +411,20 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
       employee.email = email;
     }
     
-    // Update fields
+    // Update basic fields
     if (name !== undefined) employee.name = name;
     if (phone !== undefined) employee.phone = phone;
+    
+    // Update identification documents
+    if (nationalId !== undefined) employee.nationalId = nationalId;
+    if (kraPin !== undefined) employee.kraPin = kraPin;
+    
+    // Update financial & statutory documents
+    if (nssfNumber !== undefined) employee.nssfNumber = nssfNumber;
+    if (nhifNumber !== undefined) employee.nhifNumber = nhifNumber;
+    if (bankAccountNumber !== undefined) employee.bankAccountNumber = bankAccountNumber;
+    if (bankAccountName !== undefined) employee.bankAccountName = bankAccountName;
+    if (bankName !== undefined) employee.bankName = bankName;
     
     await userRepo.save(employee);
     
@@ -410,7 +434,14 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         id: employee.id,
         email: employee.email,
         name: employee.name,
-        phone: employee.phone
+        phone: employee.phone,
+        nationalId: employee.nationalId,
+        kraPin: employee.kraPin,
+        nssfNumber: employee.nssfNumber,
+        nhifNumber: employee.nhifNumber,
+        bankAccountNumber: employee.bankAccountNumber,
+        bankAccountName: employee.bankAccountName,
+        bankName: employee.bankName
       }
     });
   } catch (error) {
@@ -469,7 +500,13 @@ router.get('/employees', authenticateJWT, async (req, res) => {
     
     const employees = await getRepository(User).find({
       where: { companyId: requestUser.companyId, role: 'employee' },
-      select: ['id', 'email', 'name', 'createdAt'],
+      select: [
+        'id', 'email', 'name', 'phone', 
+        'nationalId', 'kraPin',
+        'nssfNumber', 'nhifNumber',
+        'bankAccountNumber', 'bankAccountName', 'bankName',
+        'createdAt'
+      ],
       order: { createdAt: 'DESC' }
     });
     

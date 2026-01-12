@@ -80,18 +80,48 @@ fun EmployeeDetailScreen(
                 // Profile Header
                 ProfileHeader(employee)
                 
-                // Basic Information
-                InformationCard(
-                    title = "Basic Information",
-                    items = listOf(
-                        InfoItem("Email", employee.email, Icons.Default.Email),
-                        InfoItem("Phone", employee.phone ?: "Not provided", Icons.Default.Phone),
-                        InfoItem("Role", employee.role.replace("_", " ").capitalize(), Icons.Default.Person)
-                    )
-                )
-                
                 // Leave Balance
                 LeaveBalanceCard(employee)
+                
+                // Identification Documents
+                if (!employee.nationalId.isNullOrBlank() || !employee.kraPin.isNullOrBlank()) {
+                    InformationCard(
+                        title = "Identification Documents",
+                        items = buildList {
+                            if (!employee.nationalId.isNullOrBlank()) {
+                                add(InfoItem("National ID", employee.nationalId, Icons.Default.AccountBox))
+                            }
+                            if (!employee.kraPin.isNullOrBlank()) {
+                                add(InfoItem("KRA PIN", employee.kraPin, Icons.Default.AccountBox))
+                            }
+                        }
+                    )
+                }
+                
+                // Financial & Statutory Documents
+                if (!employee.nssfNumber.isNullOrBlank() || !employee.nhifNumber.isNullOrBlank() ||
+                    !employee.bankAccountNumber.isNullOrBlank()) {
+                    InformationCard(
+                        title = "Financial & Statutory Documents",
+                        items = buildList {
+                            if (!employee.nssfNumber.isNullOrBlank()) {
+                                add(InfoItem("NSSF Number", employee.nssfNumber, Icons.Default.AccountBalance))
+                            }
+                            if (!employee.nhifNumber.isNullOrBlank()) {
+                                add(InfoItem("NHIF/SHA Number", employee.nhifNumber, Icons.Default.LocalHospital))
+                            }
+                            if (!employee.bankAccountNumber.isNullOrBlank()) {
+                                add(InfoItem("Bank Account", employee.bankAccountNumber, Icons.Default.AccountBalance))
+                            }
+                            if (!employee.bankAccountName.isNullOrBlank()) {
+                                add(InfoItem("Account Name", employee.bankAccountName, Icons.Default.Person))
+                            }
+                            if (!employee.bankName.isNullOrBlank()) {
+                                add(InfoItem("Bank Name", employee.bankName, Icons.Default.AccountBalance))
+                            }
+                        }
+                    )
+                }
             }
         } else {
             Box(
@@ -159,41 +189,121 @@ private fun ProfileHeader(employee: User) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(24.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(80.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center
+            // Avatar and Name Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = (employee.name?.take(2) ?: "??").uppercase(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = (employee.name?.take(2) ?: "??").uppercase(),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+                
+                Spacer(modifier = Modifier.width(16.dp))
+                
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = employee.name ?: "No Name",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    
+                    Spacer(modifier = Modifier.height(4.dp))
+                    
+                    Text(
+                        text = employee.role.replace("_", " ").capitalize(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                    )
+                }
             }
             
             Spacer(modifier = Modifier.height(16.dp))
+            Divider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f))
+            Spacer(modifier = Modifier.height(16.dp))
             
-            Text(
-                text = employee.name ?: "No Name",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            
-            Spacer(modifier = Modifier.height(4.dp))
-            
-            Text(
-                text = employee.email,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-            )
+            // Quick Info Grid
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Email
+                InfoRow(
+                    icon = Icons.Default.Email,
+                    label = "Email",
+                    value = employee.email
+                )
+                
+                // Phone
+                if (!employee.phone.isNullOrBlank()) {
+                    InfoRow(
+                        icon = Icons.Default.Phone,
+                        label = "Phone",
+                        value = employee.phone
+                    )
+                }
+                
+                // KRA PIN
+                if (!employee.kraPin.isNullOrBlank()) {
+                    InfoRow(
+                        icon = Icons.Default.AccountBox,
+                        label = "KRA PIN",
+                        value = employee.kraPin
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun InfoRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+        )
+        
+        Spacer(modifier = Modifier.width(8.dp))
+        
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+            fontWeight = FontWeight.Medium
+        )
+        
+        Spacer(modifier = Modifier.width(8.dp))
+        
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 

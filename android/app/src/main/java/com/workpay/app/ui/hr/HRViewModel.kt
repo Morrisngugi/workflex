@@ -243,11 +243,28 @@ class HRViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(selectedEmployee = null)
     }
     
-    fun updateEmployee(employeeId: Int, name: String, email: String, phone: String?) {
+    fun updateEmployee(
+        employeeId: Int, 
+        name: String, 
+        email: String, 
+        phone: String?,
+        nationalId: String? = null,
+        kraPin: String? = null,
+        nssfNumber: String? = null,
+        nhifNumber: String? = null,
+        bankAccountNumber: String? = null,
+        bankAccountName: String? = null,
+        bankName: String? = null
+    ) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             
-            when (val result = repository.updateEmployee(employeeId, name, email, phone)) {
+            when (val result = repository.updateEmployee(
+                employeeId, name, email, phone,
+                nationalId, kraPin,
+                nssfNumber, nhifNumber,
+                bankAccountNumber, bankAccountName, bankName
+            )) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
