@@ -40,11 +40,65 @@ interface ApiService {
         @Header("Authorization") token: String
     ): Response<EmployeesResponse>
     
+    @GET("hr/employees/{id}")
+    suspend fun getEmployeeById(
+        @Header("Authorization") token: String,
+        @Path("id") employeeId: Int
+    ): Response<EmployeeResponse>
+    
+    @PUT("hr/employees/{id}")
+    suspend fun updateEmployee(
+        @Header("Authorization") token: String,
+        @Path("id") employeeId: Int,
+        @Body request: UpdateEmployeeRequest
+    ): Response<CreateEmployeeResponse>
+    
+    @DELETE("hr/employees/{id}")
+    suspend fun deleteEmployee(
+        @Header("Authorization") token: String,
+        @Path("id") employeeId: Int
+    ): Response<ApiResponse>
+    
     @Multipart
     @POST("hr/company/logo")
     suspend fun uploadCompanyLogo(
         @Header("Authorization") token: String,
         @Part logo: MultipartBody.Part
+    ): Response<ApiResponse>
+    
+    // Holiday endpoints
+    @GET("hr/holidays")
+    suspend fun getHolidays(
+        @Header("Authorization") token: String
+    ): Response<HolidaysResponse>
+    
+    @POST("hr/holidays")
+    suspend fun createHoliday(
+        @Header("Authorization") token: String,
+        @Body request: CreateHolidayRequest
+    ): Response<CreateHolidayResponse>
+    
+    @DELETE("hr/holidays/{id}")
+    suspend fun deleteHoliday(
+        @Header("Authorization") token: String,
+        @Path("id") holidayId: Int
+    ): Response<ApiResponse>
+    
+    // HR Notification endpoints
+    @GET("hr/notifications")
+    suspend fun getHRNotifications(
+        @Header("Authorization") token: String
+    ): Response<NotificationsResponse>
+    
+    @PUT("hr/notifications/{id}/read")
+    suspend fun markHRNotificationAsRead(
+        @Header("Authorization") token: String,
+        @Path("id") notificationId: Int
+    ): Response<ApiResponse>
+    
+    @PUT("hr/notifications/read-all")
+    suspend fun markAllHRNotificationsAsRead(
+        @Header("Authorization") token: String
     ): Response<ApiResponse>
     
     // HR Leave endpoints
@@ -59,6 +113,25 @@ interface ApiService {
         @Path("id") leaveId: Int,
         @Body request: UpdateLeaveStatusRequest
     ): Response<UpdateLeaveStatusResponse>
+    
+    // HR Attendance endpoint
+    @GET("hr/attendance")
+    suspend fun getHRAttendance(
+        @Header("Authorization") token: String,
+        @Query("date") date: String? = null
+    ): Response<HRAttendanceResponse>
+    
+    // Company Management endpoints
+    @GET("hr/company")
+    suspend fun getCompanyInfo(
+        @Header("Authorization") token: String
+    ): Response<CompanyResponse>
+    
+    @PUT("hr/company")
+    suspend fun updateCompanyInfo(
+        @Header("Authorization") token: String,
+        @Body request: UpdateCompanyRequest
+    ): Response<UpdateCompanyResponse>
     
     // Employee Leave endpoints
     @POST("employee/leave-requests")

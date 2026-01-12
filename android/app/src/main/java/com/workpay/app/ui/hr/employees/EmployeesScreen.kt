@@ -29,41 +29,72 @@ import com.workpay.app.ui.hr.HRViewModel
 fun EmployeesScreen(viewModel: HRViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showEmployeeDetail by remember { mutableStateOf(false) }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var employeeToEdit by remember { mutableStateOf<User?>(null) }
     
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            StatsCard(
-                totalEmployees = uiState.employees.size,
-                onRefresh = { viewModel.loadEmployees() },
-                onAddEmployee = { showCreateDialog = true }
-            )
-        }
-        
-        if (uiState.isLoading) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
+                StatsCard(
+                    totalEmployees = uiState.employees.size,
+                    onRefresh = { viewModel.loadEmployees() },
+                    onAddEmployee = { showCreateDialog = true }
+                )
+            }
+            
+            if (uiState.isLoading) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else if (uiState.employees.isEmpty()) {
+                item {
+                    EmptyStateCard(onAddEmployee = { showCreateDialog = true })
+                }
+            } else {
+                items(uiState.employees) { employee ->
+                    EmployeeCard(
+                        employee = employee,
+                        onClick = {
+                            viewModel.loadEmployeeDetails(employee.id)
+                            showEmployeeDetail = true
+                        }
+                    )
                 }
             }
-        } else if (uiState.employees.isEmpty()) {
-            item {
-                EmptyStateCard(onAddEmployee = { showCreateDialog = true })
-            }
-        } else {
-            items(uiState.employees) { employee ->
-                EmployeeCard(employee)
-            }
+        }
+        
+        // Employee Detail Overlay
+        if (showEmployeeDetail) {
+            EmployeeDetailScreen(
+                employee = uiState.selectedEmployee,
+                isLoading = uiState.isLoadingEmployeeDetails,
+                onBack = {
+                    showEmployeeDetail = false
+                    viewModel.clearSelectedEmployee()
+                },
+                onEdit = { employee ->
+                    employeeToEdit = employee
+                    showEditDialog = true
+                },
+                onDelete = { employee ->
+                    viewModel.deleteEmployee(employee.id)
+                    showEmployeeDetail = false
+                }
+            )
         }
     }
     
@@ -73,6 +104,21 @@ fun EmployeesScreen(viewModel: HRViewModel) {
             onCreate = { name, email, password ->
                 viewModel.createEmployee(name, email, password)
                 showCreateDialog = false
+            }
+        )
+    }
+    
+    if (showEditDialog && employeeToEdit != null) {
+        EditEmployeeDialog(
+            employee = employeeToEdit!!,
+            onDismiss = { 
+                showEditDialog = false
+                employeeToEdit = null
+            },
+            onUpdate = { name, email, phone ->
+                viewModel.updateEmployee(employeeToEdit!!.id, name, email, phone)
+                showEditDialog = false
+                employeeToEdit = null
             }
         )
     }
@@ -178,10 +224,12 @@ fun EmptyStateCard(onAddEmployee: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EmployeeCard(employee: User) {
+fun EmployeeCard(employee: User, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -688,6 +736,187 @@ fun CreateEmployeeDialog(
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = androidx.compose.ui.graphics.Color(0xFFF44336) // Danger red
                         ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Cancel",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditEmployeeDialog(
+    employee: User,
+    onDismiss: () -> Unit,
+    onUpdate: (String, String, String?) -> Unit
+) {
+    var fullName by remember { mutableStateOf(employee.name ?: "") }
+    var email by remember { mutableStateOf(employee.email) }
+    var phone by remember { mutableStateOf(employee.phone ?: "") }
+    
+    var nameError by remember { mutableStateOf("") }
+    var emailError by remember { mutableStateOf("") }
+    
+    val scrollState = rememberScrollState()
+    
+    fun validateForm(): Boolean {
+        var isValid = true
+        
+        if (fullName.isBlank()) {
+            nameError = "Full name is required"
+            isValid = false
+        } else {
+            nameError = ""
+        }
+        
+        if (email.isBlank()) {
+            emailError = "Email is required"
+            isValid = false
+        } else if (!email.contains("@")) {
+            emailError = "Invalid email format"
+            isValid = false
+        } else {
+            emailError = ""
+        }
+        
+        return isValid
+    }
+    
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Edit Employee",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Update employee details",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close")
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(24.dp))
+                
+                // Form Content
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp)
+                        .verticalScroll(scrollState),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    OutlinedTextField(
+                        value = fullName,
+                        onValueChange = {
+                            fullName = it
+                            nameError = ""
+                        },
+                        label = { Text("Full Name *") },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = { Icon(Icons.Default.Person, null) },
+                        isError = nameError.isNotEmpty(),
+                        supportingText = if (nameError.isNotEmpty()) {
+                            { Text(nameError) }
+                        } else null,
+                        singleLine = true
+                    )
+                    
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = {
+                            email = it
+                            emailError = ""
+                        },
+                        label = { Text("Email Address *") },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = { Icon(Icons.Default.Email, null) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        isError = emailError.isNotEmpty(),
+                        supportingText = if (emailError.isNotEmpty()) {
+                            { Text(emailError) }
+                        } else null,
+                        singleLine = true
+                    )
+                    
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        label = { Text("Phone Number") },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = { Icon(Icons.Default.Phone, null) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        singleLine = true
+                    )
+                }
+                
+                Spacer(modifier = Modifier.height(24.dp))
+                
+                // Action Buttons
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            if (validateForm()) {
+                                onUpdate(fullName, email, phone.ifBlank { null })
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Update Employee",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(20.dp))
