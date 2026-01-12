@@ -10,7 +10,9 @@ data class User(
     val requirePasswordChange: Boolean,
     val isTemporaryPassword: Boolean,
     val annualLeaveBalance: Int = 21,
-    val sickLeaveBalance: Int = 7
+    val sickLeaveBalance: Int = 7,
+    val annualLeaveTaken: Int = 0,
+    val sickLeaveTaken: Int = 0
 )
 
 data class LoginRequest(
@@ -36,11 +38,28 @@ data class CreateCompanyRequest(
     val hrPassword: String
 )
 
+data class DayWorkingHours(
+    val start: String,
+    val end: String,
+    val enabled: Boolean
+)
+
+data class WorkingHours(
+    val monday: DayWorkingHours? = null,
+    val tuesday: DayWorkingHours? = null,
+    val wednesday: DayWorkingHours? = null,
+    val thursday: DayWorkingHours? = null,
+    val friday: DayWorkingHours? = null,
+    val saturday: DayWorkingHours? = null,
+    val sunday: DayWorkingHours? = null
+)
+
 data class Company(
     val id: Int,
     val name: String,
     val logo: String?,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val workingHours: WorkingHours? = null
 )
 
 data class CreateCompanyResponse(
@@ -53,6 +72,12 @@ data class CreateEmployeeRequest(
     val name: String,
     val email: String,
     val password: String
+)
+
+data class UpdateEmployeeRequest(
+    val name: String,
+    val email: String,
+    val phone: String?
 )
 
 data class CreateEmployeeResponse(
@@ -79,6 +104,11 @@ data class CompanyWithUsers(
 data class EmployeesResponse(
     val employees: List<User>
 )
+
+data class EmployeeResponse(
+    val employee: User
+)
+
 data class LeaveRequest(
     val id: Int,
     val employeeId: Int? = null,
@@ -175,4 +205,68 @@ data class UpdateProfileRequest(
 data class UpdateProfileResponse(
     val message: String,
     val user: User
+)
+// HR Attendance Models
+data class EmployeeAttendance(
+    val employeeId: Int,
+    val employeeName: String,
+    val employeeEmail: String,
+    val firstCheckIn: String?,
+    val lastCheckOut: String?,
+    val totalHours: String,
+    val totalMinutes: Int,
+    val status: String
+)
+
+data class AttendanceSummary(
+    val present: Int,
+    val absent: Int,
+    val total: Int
+)
+
+data class HRAttendanceResponse(
+    val date: String,
+    val attendance: List<EmployeeAttendance>,
+    val summary: AttendanceSummary
+)
+
+// Company Management Models
+data class UpdateCompanyRequest(
+    val name: String?,
+    val workingDays: List<String>?,
+    val workingHours: WorkingHours?
+)
+
+data class CompanyResponse(
+    val company: Company
+)
+
+data class UpdateCompanyResponse(
+    val message: String,
+    val company: Company
+)
+
+// Holiday Models
+data class Holiday(
+    val id: Int,
+    val name: String,
+    val date: String,
+    val isRecurring: Boolean,
+    val isDefault: Boolean,
+    val companyId: Int? = null
+)
+
+data class HolidaysResponse(
+    val holidays: List<Holiday>
+)
+
+data class CreateHolidayRequest(
+    val name: String,
+    val date: String,
+    val isRecurring: Boolean = false
+)
+
+data class CreateHolidayResponse(
+    val message: String,
+    val holiday: Holiday
 )

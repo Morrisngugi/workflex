@@ -8,6 +8,8 @@ import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
 import { Notification } from '../entity/Notification';
+import { AttendanceRecord } from '../entity/AttendanceRecord';
+import { Holiday } from '../entity/Holiday';
 import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
@@ -44,6 +46,69 @@ const upload = multer({
   }
 });
 
+// Get company information (HR Manager only)
+router.get('/company', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: requestUser.companyId } });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    res.json({ company });
+  } catch (error) {
+    console.error('Error fetching company:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Update company information (HR Manager only)
+router.put('/company', authenticateJWT, async (req, res) => {
+  try {
+    const { name, workingDays, workingHours } = req.body;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: requestUser.companyId } });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    if (name) company.name = name;
+    if (workingDays) company.workingDays = workingDays;
+    if (workingHours) company.workingHours = workingHours;
+    
+    await companyRepo.save(company);
+    
+    res.json({ 
+      message: 'Company updated successfully',
+      company
+    });
+  } catch (error) {
+    console.error('Error updating company:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Upload/Update company logo (HR Manager only)
 router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req, res) => {
   try {
@@ -76,6 +141,99 @@ router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req,
     });
   } catch (error) {
     console.error('Error uploading logo:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get all holidays (default + company-specific)
+router.get('/holidays', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const holidayRepo = getRepository(Holiday);
+    const holidays = await holidayRepo.find({
+      where: [
+        { isDefault: true },
+        { companyId: requestUser.companyId }
+      ],
+      order: { date: 'ASC' }
+    });
+    
+    res.json({ holidays });
+  } catch (error) {
+    console.error('Error fetching holidays:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Add custom holiday (HR Manager only)
+router.post('/holidays', authenticateJWT, async (req, res) => {
+  try {
+    const { name, date, isRecurring } = req.body;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const holidayRepo = getRepository(Holiday);
+    const holiday = holidayRepo.create({
+      name,
+      date,
+      isRecurring: isRecurring || false,
+      isDefault: false,
+      companyId: requestUser.companyId
+    });
+    
+    await holidayRepo.save(holiday);
+    
+    res.json({ 
+      message: 'Holiday added successfully',
+      holiday
+    });
+  } catch (error) {
+    console.error('Error adding holiday:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Delete custom holiday (HR Manager only)
+router.delete('/holidays/:id', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const holidayRepo = getRepository(Holiday);
+    const holiday = await holidayRepo.findOne({ where: { id: parseInt(id) } });
+    
+    if (!holiday) {
+      return res.status(404).json({ message: 'Holiday not found' });
+    }
+    
+    if (holiday.isDefault) {
+      return res.status(403).json({ message: 'Cannot delete default holidays' });
+    }
+    
+    if (holiday.companyId !== requestUser.companyId) {
+      return res.status(403).json({ message: 'Cannot delete holidays from other companies' });
+    }
+    
+    await holidayRepo.remove(holiday);
+    
+    res.json({ message: 'Holiday deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting holiday:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -126,6 +284,161 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     });
   } catch (error) {
     console.error('Error creating employee:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get single employee details by ID (MUST come before /employees route)
+router.get('/employees/:id', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const employee = await getRepository(User).findOne({
+      where: { 
+        id: parseInt(id), 
+        companyId: requestUser.companyId, 
+        role: 'employee' 
+      },
+      select: ['id', 'email', 'name', 'phone', 'role', 'companyId', 'requirePasswordChange', 'isTemporaryPassword', 'annualLeaveBalance', 'sickLeaveBalance', 'createdAt']
+    });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+    
+    // Calculate approved leave days taken
+    const leaveRequestRepo = getRepository(LeaveRequest);
+    const approvedLeaves = await leaveRequestRepo
+      .createQueryBuilder('leave')
+      .leftJoinAndSelect('leave.employee', 'employee')
+      .where('employee.id = :employeeId', { employeeId: parseInt(id) })
+      .andWhere('leave.status = :status', { status: 'Approved' })
+      .getMany();
+    
+    let annualLeaveTaken = 0;
+    let sickLeaveTaken = 0;
+    
+    approvedLeaves.forEach(leave => {
+      const days = Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+      if (leave.type.toLowerCase().includes('sick')) {
+        sickLeaveTaken += days;
+      } else {
+        annualLeaveTaken += days;
+      }
+    });
+    
+    res.json({ 
+      employee: {
+        ...employee,
+        annualLeaveTaken,
+        sickLeaveTaken
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching employee details:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Update employee (HR Manager only)
+router.put('/employees/:id', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, email, phone } = req.body;
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const userRepo = getRepository(User);
+    const employee = await userRepo.findOne({
+      where: { 
+        id: parseInt(id), 
+        companyId: requestUser.companyId, 
+        role: 'employee' 
+      }
+    });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+    
+    // Check if email is being changed and if new email already exists
+    if (email && email !== employee.email) {
+      const existing = await userRepo.findOne({ where: { email } });
+      if (existing) {
+        return res.status(409).json({ message: 'Email already exists' });
+      }
+      employee.email = email;
+    }
+    
+    // Update fields
+    if (name !== undefined) employee.name = name;
+    if (phone !== undefined) employee.phone = phone;
+    
+    await userRepo.save(employee);
+    
+    res.json({ 
+      message: 'Employee updated successfully',
+      employee: {
+        id: employee.id,
+        email: employee.email,
+        name: employee.name,
+        phone: employee.phone
+      }
+    });
+  } catch (error) {
+    console.error('Error updating employee:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Delete employee (HR Manager only)
+router.delete('/employees/:id', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const userRepo = getRepository(User);
+    const employee = await userRepo.findOne({
+      where: { 
+        id: parseInt(id), 
+        companyId: requestUser.companyId, 
+        role: 'employee' 
+      }
+    });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+    
+    await userRepo.remove(employee);
+    
+    res.json({ message: 'Employee deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting employee:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -280,6 +593,207 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     });
   } catch (error) {
     console.error('Error updating leave request:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get employee attendance for a specific date (HR Manager only)
+router.get('/attendance', authenticateJWT, async (req, res) => {
+  try {
+    const { date } = req.query;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    // Get all employees in the company
+    const employees = await getRepository(User).find({
+      where: { companyId: requestUser.companyId, role: 'employee' },
+      select: ['id', 'name', 'email']
+    });
+    
+    // Get attendance records for the specified date or today
+    const targetDate = date ? new Date(date as string) : new Date();
+    const startOfDay = new Date(targetDate);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(targetDate);
+    endOfDay.setHours(23, 59, 59, 999);
+    
+    const attendanceRecords = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .leftJoinAndSelect('attendance.user', 'user')
+      .where('user.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('attendance.timestamp_in >= :startOfDay', { startOfDay })
+      .andWhere('attendance.timestamp_in <= :endOfDay', { endOfDay })
+      .orderBy('attendance.timestamp_in', 'ASC')
+      .getMany();
+    
+    // Group records by employee and calculate first check-in, last check-out, and total hours
+    const attendanceMap = new Map();
+    
+    attendanceRecords.forEach((record: AttendanceRecord) => {
+      const userId = record.user.id;
+      
+      if (!attendanceMap.has(userId)) {
+        attendanceMap.set(userId, {
+          employeeId: userId,
+          employeeName: record.user.name,
+          employeeEmail: record.user.email,
+          firstCheckIn: record.timestamp_in,
+          lastCheckOut: record.timestamp_out,
+          records: []
+        });
+      }
+      
+      const empData = attendanceMap.get(userId);
+      empData.records.push(record);
+      
+      // Update first check-in if this is earlier
+      if (new Date(record.timestamp_in) < new Date(empData.firstCheckIn)) {
+        empData.firstCheckIn = record.timestamp_in;
+      }
+      
+      // Update last check-out if this is later
+      if (record.timestamp_out) {
+        if (!empData.lastCheckOut || new Date(record.timestamp_out) > new Date(empData.lastCheckOut)) {
+          empData.lastCheckOut = record.timestamp_out;
+        }
+      }
+    });
+    
+    // Calculate total hours for each employee
+    const attendanceData = Array.from(attendanceMap.values()).map((empData: any) => {
+      let totalMinutes = 0;
+      
+      empData.records.forEach((record: AttendanceRecord) => {
+        if (record.timestamp_out) {
+          const checkIn = new Date(record.timestamp_in);
+          const checkOut = new Date(record.timestamp_out);
+          const diffMs = checkOut.getTime() - checkIn.getTime();
+          totalMinutes += diffMs / (1000 * 60);
+        }
+      });
+      
+      const totalHours = Math.floor(totalMinutes / 60);
+      const remainingMinutes = Math.floor(totalMinutes % 60);
+      
+      return {
+        employeeId: empData.employeeId,
+        employeeName: empData.employeeName,
+        employeeEmail: empData.employeeEmail,
+        firstCheckIn: empData.firstCheckIn,
+        lastCheckOut: empData.lastCheckOut,
+        totalHours: `${totalHours}h ${remainingMinutes}m`,
+        totalMinutes: Math.floor(totalMinutes),
+        status: empData.lastCheckOut ? 'Checked Out' : 'Checked In'
+      };
+    });
+    
+    // Add employees with no attendance as absent
+    const presentEmployeeIds = new Set(attendanceData.map(a => a.employeeId));
+    const absentEmployees = employees
+      .filter(emp => !presentEmployeeIds.has(emp.id))
+      .map(emp => ({
+        employeeId: emp.id,
+        employeeName: emp.name,
+        employeeEmail: emp.email,
+        firstCheckIn: null,
+        lastCheckOut: null,
+        totalHours: '0h 0m',
+        totalMinutes: 0,
+        status: 'Absent'
+      }));
+    
+    const allAttendance = [...attendanceData, ...absentEmployees];
+    
+    res.json({ 
+      date: targetDate.toISOString().split('T')[0],
+      attendance: allAttendance,
+      summary: {
+        present: attendanceData.length,
+        absent: absentEmployees.length,
+        total: employees.length
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching attendance:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get HR notifications
+router.get('/notifications', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const notifications = await getRepository(Notification)
+      .createQueryBuilder('notification')
+      .where('notification.userId = :userId', { userId: requestUser.id })
+      .orderBy('notification.createdAt', 'DESC')
+      .getMany();
+
+    res.json({ notifications });
+  } catch (error) {
+    console.error('Error fetching notifications:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Mark notification as read
+router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const notificationId = parseInt(req.params.id);
+    const notificationRepo = getRepository(Notification);
+    
+    const notification = await notificationRepo.findOne({ 
+      where: { id: notificationId, userId: requestUser.id } 
+    });
+
+    if (!notification) {
+      return res.status(404).json({ message: 'Notification not found' });
+    }
+
+    notification.isRead = true;
+    await notificationRepo.save(notification);
+
+    res.json({ message: 'Notification marked as read' });
+  } catch (error) {
+    console.error('Error marking notification as read:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Mark all notifications as read
+router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    await getRepository(Notification)
+      .createQueryBuilder()
+      .update()
+      .set({ isRead: true })
+      .where('userId = :userId AND isRead = :isRead', { userId: requestUser.id, isRead: false })
+      .execute();
+
+    res.json({ message: 'All notifications marked as read' });
+  } catch (error) {
+    console.error('Error marking all notifications as read:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

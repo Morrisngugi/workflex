@@ -9,6 +9,7 @@ import hrRoutes from './routes/hr';
 import employeeRoutes from './routes/employee';
 import { authenticateJWT } from './middleware/auth';
 import { seedDefaultAdmin } from './services/seedAdmin';
+import { seedDefaultHolidays } from './services/seedHolidays';
 
 dotenv.config();
 
@@ -29,6 +30,7 @@ app.use('/api/employee', employeeRoutes);
 createConnection().then(async () => {
   // Seed default admin on startup
   await seedDefaultAdmin();
+  await seedDefaultHolidays();
   
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);

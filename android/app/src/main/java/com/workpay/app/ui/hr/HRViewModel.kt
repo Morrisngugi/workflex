@@ -1,25 +1,53 @@
 package com.workpay.app.ui.hr
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.workpay.app.data.model.LeaveRequest
 import com.workpay.app.data.model.User
+import com.workpay.app.data.model.HRAttendanceResponse
+import com.workpay.app.data.model.Company
+import com.workpay.app.data.model.WorkingHours
 import com.workpay.app.data.repository.Result
 import com.workpay.app.data.repository.WorkPayRepository
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import java.io.File
+import java.io.FileOutputStream
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class HRUiState(
     val isLoading: Boolean = false,
+    val userEmail: String = "",
     val employees: List<User> = emptyList(),
+    val selectedEmployee: User? = null,
+    val isLoadingEmployeeDetails: Boolean = false,
     val leaveRequests: List<LeaveRequest> = emptyList(),
+    val attendanceData: HRAttendanceResponse? = null,
+    val isLoadingAttendance: Boolean = false,
+    val company: Company? = null,
+    val isLoadingCompany: Boolean = false,
+    val holidays: List<com.workpay.app.data.model.Holiday> = emptyList(),
+    val isLoadingHolidays: Boolean = false,
+    val notifications: List<com.workpay.app.data.model.Notification> = emptyList(),
+    val isLoadingNotifications: Boolean = false,
     val error: String? = null,
     val successMessage: String? = null
-)
+) {
+    val pendingLeaveRequestsCount: Int
+        get() = leaveRequests.count { it.status.equals("Pending", ignoreCase = true) }
+    
+    val unreadNotificationsCount: Int
+        get() = notifications.count { !it.isRead }
+}
 
 @HiltViewModel
 class HRViewModel @Inject constructor(
@@ -30,8 +58,29 @@ class HRViewModel @Inject constructor(
     val uiState: StateFlow<HRUiState> = _uiState.asStateFlow()
     
     init {
+        loadUserData()
         loadEmployees()
         loadLeaveRequests()
+        loadNotifications()
+    }
+    
+    private fun loadUserData() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true)
+            try {
+                repository.getCurrentUser().collect { user ->
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        userEmail = user?.email ?: ""
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = e.message
+                )
+            }
+        }
     }
     
     fun createEmployee(name: String, email: String, password: String) {
@@ -149,5 +198,361 @@ class HRViewModel @Inject constructor(
                 else -> {}
             }
         }
+    }
+    
+    fun loadEmployeeDetails(employeeId: Int) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingEmployeeDetails = true, error = null)
+            
+            when (val result = repository.getEmployeeById(employeeId)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingEmployeeDetails = false,
+                        selectedEmployee = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingEmployeeDetails = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun clearSelectedEmployee() {
+        _uiState.value = _uiState.value.copy(selectedEmployee = null)
+    }
+    
+    fun updateEmployee(employeeId: Int, name: String, email: String, phone: String?) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.updateEmployee(employeeId, name, email, phone)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Employee updated successfully"
+                    )
+                    loadEmployees()
+                    loadEmployeeDetails(employeeId)
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun deleteEmployee(employeeId: Int) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.deleteEmployee(employeeId)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Employee deleted successfully"
+                    )
+                    loadEmployees()
+                    clearSelectedEmployee()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun loadAttendance(date: String? = null) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingAttendance = true, error = null)
+            
+            when (val result = repository.getHRAttendance(date)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingAttendance = false,
+                        attendanceData = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingAttendance = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun loadCompanyInfo() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingCompany = true, error = null)
+            
+            when (val result = repository.getCompanyInfo()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingCompany = false,
+                        company = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingCompany = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun updateCompanyInfo(name: String?, workingDays: List<String>?, workingHours: WorkingHours?) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.updateCompanyInfo(name, workingDays, workingHours)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        company = result.data.company,
+                        successMessage = result.data.message
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun uploadCompanyLogo(context: Context, imageUri: Uri) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            try {
+                val contentResolver = context.contentResolver
+                // Get the actual MIME type from the Uri
+                val mimeType = contentResolver.getType(imageUri) ?: "image/jpeg"
+                val extension = when (mimeType) {
+                    "image/png" -> ".png"
+                    "image/gif" -> ".gif"
+                    else -> ".jpg"
+                }
+                
+                val inputStream = contentResolver.openInputStream(imageUri)
+                val file = File(context.cacheDir, "company_logo_${System.currentTimeMillis()}$extension")
+                
+                inputStream?.use { input ->
+                    FileOutputStream(file).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                
+                val requestBody = file.asRequestBody(mimeType.toMediaTypeOrNull())
+                val multipartBody = MultipartBody.Part.createFormData("logo", file.name, requestBody)
+                
+                when (val result = repository.uploadCompanyLogo(multipartBody)) {
+                    is Result.Success -> {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            successMessage = result.data.message
+                        )
+                        // Reload company info to get updated logo
+                        loadCompanyInfo()
+                        file.delete()
+                    }
+                    is Result.Error -> {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            error = result.message
+                        )
+                        file.delete()
+                    }
+                    else -> {
+                        file.delete()
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = e.message ?: "Failed to upload logo"
+                )
+            }
+        }
+    }
+    
+    // Holiday methods
+    fun loadHolidays() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingHolidays = true, error = null)
+            
+            when (val result = repository.getHolidays()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingHolidays = false,
+                        holidays = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingHolidays = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun addHoliday(name: String, date: String, isRecurring: Boolean) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.createHoliday(name, date, isRecurring)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = result.data.message
+                    )
+                    loadHolidays()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun deleteHoliday(holidayId: Int) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.deleteHoliday(holidayId)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = result.data.message
+                    )
+                    loadHolidays()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun loadNotifications() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingNotifications = true, error = null)
+            
+            when (val result = repository.getHRNotifications()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingNotifications = false,
+                        notifications = result.data
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingNotifications = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun markNotificationAsRead(notificationId: Int) {
+        viewModelScope.launch {
+            when (repository.markHRNotificationAsRead(notificationId)) {
+                is Result.Success -> {
+                    loadNotifications()
+                }
+                is Result.Error -> {
+                    // Silent fail
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun markAllNotificationsAsRead() {
+        viewModelScope.launch {
+            when (repository.markAllHRNotificationsAsRead()) {
+                is Result.Success -> {
+                    loadNotifications()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(error = "Failed to mark notifications as read")
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun changePassword(email: String, oldPassword: String, newPassword: String) {
+        viewModelScope.launch {
+            // If email is empty, try to get it from preferences
+            val actualEmail = if (email.isEmpty()) {
+                repository.getCurrentUser().first()?.email ?: ""
+            } else {
+                email
+            }
+            
+            if (actualEmail.isEmpty()) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = "Unable to retrieve user email. Please try logging out and back in."
+                )
+                return@launch
+            }
+            
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            when (val result = repository.changePassword(actualEmail, oldPassword, newPassword)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Password changed successfully"
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(error = null)
     }
 }

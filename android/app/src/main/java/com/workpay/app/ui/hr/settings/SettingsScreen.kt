@@ -14,7 +14,85 @@ import com.workpay.app.ui.hr.HRViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 
 @Composable
-fun SettingsScreen(viewModel: HRViewModel) {
+fun SettingsScreen(
+    viewModel: HRViewModel,
+    onNavigateToNotifications: () -> Unit = {}
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    var showCompanyInfo by remember { mutableStateOf(false) }
+    var showWorkingHours by remember { mutableStateOf(false) }
+    var showHolidayCalendar by remember { mutableStateOf(false) }
+    var showChangePassword by remember { mutableStateOf(false) }
+    var showComingSoon by remember { mutableStateOf(false) }
+    
+    if (showCompanyInfo) {
+        CompanyInfoScreen(
+            viewModel = viewModel,
+            onBack = { showCompanyInfo = false }
+        )
+    } else if (showWorkingHours) {
+        WorkingHoursScreen(
+            viewModel = viewModel,
+            onBack = { showWorkingHours = false }
+        )
+    } else if (showHolidayCalendar) {
+        HolidayCalendarScreen(
+            viewModel = viewModel,
+            onBack = { showHolidayCalendar = false }
+        )
+    } else if (showChangePassword) {
+        ChangePasswordScreen(
+            viewModel = viewModel,
+            onBack = { 
+                showChangePassword = false
+                viewModel.clearMessages()
+            }
+        )
+    } else {
+        SettingsMainScreen(
+            onCompanyInfoClick = { showCompanyInfo = true },
+            onWorkingHoursClick = { showWorkingHours = true },
+            onHolidayCalendarClick = { showHolidayCalendar = true },
+            onNotificationsClick = onNavigateToNotifications,
+            onChangePasswordClick = { showChangePassword = true },
+            onComingSoonClick = { showComingSoon = true }
+        )
+    }
+    
+    if (showComingSoon) {
+        AlertDialog(
+            onDismissRequest = { showComingSoon = false },
+            icon = {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text("Coming Soon")
+            },
+            text = {
+                Text("This feature is currently under development and will be available in a future update.")
+            },
+            confirmButton = {
+                TextButton(onClick = { showComingSoon = false }) {
+                    Text("OK")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsMainScreen(
+    onCompanyInfoClick: () -> Unit,
+    onWorkingHoursClick: () -> Unit,
+    onHolidayCalendarClick: () -> Unit,
+    onNotificationsClick: () -> Unit,
+    onChangePasswordClick: () -> Unit,
+    onComingSoonClick: () -> Unit
+) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -33,7 +111,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "Company Information",
                 subtitle = "Update company details and logo",
-                icon = Icons.Default.Settings
+                icon = Icons.Default.Settings,
+                onClick = onCompanyInfoClick
             )
         }
         
@@ -41,7 +120,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "Working Hours",
                 subtitle = "Set standard working hours",
-                icon = Icons.Default.DateRange
+                icon = Icons.Default.DateRange,
+                onClick = onWorkingHoursClick
             )
         }
         
@@ -49,7 +129,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "Leave Policies",
                 subtitle = "Configure leave types and rules",
-                icon = Icons.Default.Edit
+                icon = Icons.Default.Edit,
+                onClick = onComingSoonClick
             )
         }
         
@@ -57,7 +138,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "Holidays Calendar",
                 subtitle = "Manage public holidays",
-                icon = Icons.Default.Star
+                icon = Icons.Default.Star,
+                onClick = onHolidayCalendarClick
             )
         }
         
@@ -65,7 +147,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "Departments",
                 subtitle = "Create and manage departments",
-                icon = Icons.Default.Build
+                icon = Icons.Default.Build,
+                onClick = onComingSoonClick
             )
         }
         
@@ -73,7 +156,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "Payroll Settings",
                 subtitle = "Configure salary components",
-                icon = Icons.Default.AccountBox
+                icon = Icons.Default.AccountBox,
+                onClick = onComingSoonClick
             )
         }
         
@@ -81,7 +165,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "Documents",
                 subtitle = "Manage employee documents",
-                icon = Icons.Default.Add
+                icon = Icons.Default.Add,
+                onClick = onComingSoonClick
             )
         }
         
@@ -98,7 +183,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "My Profile",
                 subtitle = "Update your information",
-                icon = Icons.Default.Person
+                icon = Icons.Default.Person,
+                onClick = onComingSoonClick
             )
         }
         
@@ -106,7 +192,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "Change Password",
                 subtitle = "Update your password",
-                icon = Icons.Default.Lock
+                icon = Icons.Default.Lock,
+                onClick = onChangePasswordClick
             )
         }
         
@@ -114,7 +201,8 @@ fun SettingsScreen(viewModel: HRViewModel) {
             SettingsCard(
                 title = "Notifications",
                 subtitle = "Manage notification preferences",
-                icon = Icons.Default.Notifications
+                icon = Icons.Default.Notifications,
+                onClick = onNotificationsClick
             )
         }
     }
@@ -125,10 +213,11 @@ fun SettingsScreen(viewModel: HRViewModel) {
 fun SettingsCard(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit = {}
 ) {
     Card(
-        onClick = { /* Navigate to detail */ },
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
