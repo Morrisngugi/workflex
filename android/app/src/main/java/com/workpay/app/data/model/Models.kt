@@ -96,7 +96,16 @@ data class CreateEmployeeRequest(
 data class UpdateEmployeeRequest(
     val name: String,
     val email: String,
-    val phone: String?
+    val phone: String?,
+    // Identification Documents
+    val nationalId: String? = null,
+    val kraPin: String? = null,
+    // Financial & Statutory Documents
+    val nssfNumber: String? = null,
+    val nhifNumber: String? = null,
+    val bankAccountNumber: String? = null,
+    val bankAccountName: String? = null,
+    val bankName: String? = null
 )
 
 data class CreateEmployeeResponse(
