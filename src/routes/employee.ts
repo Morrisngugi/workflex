@@ -179,7 +179,10 @@ router.get('/leave-balance', authenticateJWT, async (req, res) => {
 // Check in (Employee only)
 router.post('/check-in', authenticateJWT, async (req, res) => {
   try {
-    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    const requestUser = await getRepository(User).findOne({ 
+      where: { id: (req as any).user.id },
+      relations: ['company']
+    });
     if (!requestUser || requestUser.role !== 'employee') {
       return res.status(403).json({ message: 'Access denied. Employee only.' });
     }
@@ -196,15 +199,44 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'Already checked in. Please check out first before checking in again' });
     }
 
+    const checkInTime = new Date();
+    let hoursLateOrEarly = null;
+
+    // Calculate hours late or early based on company working hours (in EAT timezone)
+    if (requestUser.company && requestUser.company.workingHours) {
+      // Convert current UTC time to EAT (UTC+3)
+      const eatTime = new Date(checkInTime.toLocaleString('en-US', { timeZone: 'Africa/Nairobi' }));
+
+      const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+      const today = dayNames[eatTime.getDay()];
+      const todayHours = (requestUser.company.workingHours as any)[today];
+
+      if (todayHours && todayHours.enabled && todayHours.start) {
+        const [startHour, startMinute] = todayHours.start.split(':').map(Number);
+        // Create expected start time in EAT
+        const expectedStartTime = new Date(eatTime);
+        expectedStartTime.setHours(startHour, startMinute, 0, 0);
+
+        const diffMs = eatTime.getTime() - expectedStartTime.getTime();
+        hoursLateOrEarly = diffMs / (1000 * 60 * 60); // Convert to hours
+      }
+    }
+
     const attendanceRepo = getRepository(AttendanceRecord);
     const attendance = attendanceRepo.create({
       user: requestUser,
-      timestamp_in: new Date(),
-      status: 'present'
+      timestamp_in: checkInTime,
+      status: 'present',
+      ...(hoursLateOrEarly !== null && { hoursLateOrEarly })
     });
 
     await attendanceRepo.save(attendance);
-    res.json({ message: 'Checked in successfully', timestamp: attendance.timestamp_in });
+    
+    res.json({ 
+      message: 'Checked in successfully', 
+      timestamp: attendance.timestamp_in,
+      hoursLateOrEarly: hoursLateOrEarly
+    });
   } catch (error) {
     console.error('Error checking in:', error);
     res.status(500).json({ message: 'Server error' });
@@ -231,10 +263,22 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'Not checked in. Please check in first before checking out' });
     }
 
-    attendanceRecord.timestamp_out = new Date();
+    const checkOutTime = new Date();
+    attendanceRecord.timestamp_out = checkOutTime;
+    
+    // Calculate hours worked
+    const checkInTime = new Date(attendanceRecord.timestamp_in);
+    const diffMs = checkOutTime.getTime() - checkInTime.getTime();
+    const hoursWorked = diffMs / (1000 * 60 * 60); // Convert to hours
+    attendanceRecord.hoursWorked = hoursWorked;
+    
     await getRepository(AttendanceRecord).save(attendanceRecord);
     
-    res.json({ message: 'Checked out successfully', timestamp: attendanceRecord.timestamp_out });
+    res.json({ 
+      message: 'Checked out successfully', 
+      timestamp: attendanceRecord.timestamp_out,
+      hoursWorked: hoursWorked
+    });
   } catch (error) {
     console.error('Error checking out:', error);
     res.status(500).json({ message: 'Server error' });

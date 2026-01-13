@@ -314,6 +314,13 @@ class HRViewModel @Inject constructor(
             
             when (val result = repository.getHRAttendance(date)) {
                 is Result.Success -> {
+                    // Log the attendance data for debugging
+                    result.data.attendance.forEach { attendance ->
+                        android.util.Log.d("HRViewModel", "Attendance: ${attendance.employeeName}, " +
+                                "hoursLateOrEarly: ${attendance.hoursLateOrEarly}, " +
+                                "hoursWorked: ${attendance.hoursWorked}, " +
+                                "status: ${attendance.status}")
+                    }
                     _uiState.value = _uiState.value.copy(
                         isLoadingAttendance = false,
                         attendanceData = result.data

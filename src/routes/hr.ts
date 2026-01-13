@@ -718,6 +718,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
     // Calculate total hours for each employee
     const attendanceData = Array.from(attendanceMap.values()).map((empData: any) => {
       let totalMinutes = 0;
+      let hoursLateOrEarly = null;
+      let hoursWorked = null;
       
       empData.records.forEach((record: AttendanceRecord) => {
         if (record.timestamp_out) {
@@ -727,6 +729,15 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
           totalMinutes += diffMs / (1000 * 60);
         }
       });
+      
+      // Get hours late/early from the first check-in
+      if (empData.records.length > 0) {
+        hoursLateOrEarly = empData.records[0].hoursLateOrEarly;
+        // If checked out, use the hoursWorked from the last record
+        if (empData.lastCheckOut && empData.records[empData.records.length - 1].hoursWorked) {
+          hoursWorked = empData.records[empData.records.length - 1].hoursWorked;
+        }
+      }
       
       const totalHours = Math.floor(totalMinutes / 60);
       const remainingMinutes = Math.floor(totalMinutes % 60);
@@ -739,6 +750,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         lastCheckOut: empData.lastCheckOut,
         totalHours: `${totalHours}h ${remainingMinutes}m`,
         totalMinutes: Math.floor(totalMinutes),
+        hoursLateOrEarly: hoursLateOrEarly,
+        hoursWorked: hoursWorked,
         status: empData.lastCheckOut ? 'Checked Out' : 'Checked In'
       };
     });
