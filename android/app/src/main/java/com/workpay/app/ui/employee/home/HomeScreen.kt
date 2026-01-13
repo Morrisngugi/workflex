@@ -52,6 +52,8 @@ fun HomeScreen(
         item {
             QuickActionsCard(
                 isCheckedIn = uiState.isCheckedIn,
+                hoursLateOrEarly = uiState.hoursLateOrEarly,
+                hoursWorked = uiState.hoursWorked,
                 onCheckIn = onCheckIn,
                 onCheckOut = onCheckOut,
                 onNavigateToLeaves = onNavigateToLeaves
@@ -186,6 +188,8 @@ fun GreetingCard(greeting: String, userName: String) {
 @Composable
 fun QuickActionsCard(
     isCheckedIn: Boolean,
+    hoursLateOrEarly: Double?,
+    hoursWorked: Double?,
     onCheckIn: () -> Unit,
     onCheckOut: () -> Unit,
     onNavigateToLeaves: () -> Unit
@@ -209,6 +213,111 @@ fun QuickActionsCard(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
+            
+            // Show attendance time info if available
+            if (isCheckedIn && hoursLateOrEarly != null) {
+                // Determine color based on lateness threshold (30 minutes = 0.5 hours)
+                val isLate = hoursLateOrEarly > 0
+                val isVeryLate = hoursLateOrEarly >= 0.5
+                
+                val backgroundColor = when {
+                    !isLate -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
+                    isVeryLate -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
+                    else -> Color(0xFFFFE0B2) // Light orange for warning
+                }
+                
+                val textColor = when {
+                    !isLate -> MaterialTheme.colorScheme.tertiary
+                    isVeryLate -> MaterialTheme.colorScheme.error
+                    else -> Color(0xFFF57C00) // Orange for warning
+                }
+                
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = backgroundColor
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (isLate) Icons.Default.Info else Icons.Default.Check,
+                            contentDescription = null,
+                            tint = textColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            val absHours = kotlin.math.abs(hoursLateOrEarly)
+                            val hoursInt = absHours.toInt()
+                            val minutes = ((absHours - hoursInt) * 60).toInt()
+                            val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
+                            val statusText = if (isLate) "Late by: $timeStr" else "Early by: $timeStr"
+                            
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textColor
+                            )
+                            Text(
+                                text = "Based on scheduled working hours",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            
+            // Show hours worked after checkout
+            if (!isCheckedIn && hoursWorked != null) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            val hoursInt = hoursWorked.toInt()
+                            val minutes = ((hoursWorked - hoursInt) * 60).toInt()
+                            
+                            Text(
+                                text = "Worked: ${hoursInt}h ${minutes}m",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Today's total work time",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
             
             Row(
                 modifier = Modifier.fillMaxWidth(),

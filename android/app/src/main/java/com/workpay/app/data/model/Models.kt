@@ -114,7 +114,10 @@ data class CreateEmployeeResponse(
 )
 
 data class ApiResponse(
-    val message: String
+    val message: String,
+    val timestamp: String? = null,
+    val hoursLateOrEarly: Double? = null,
+    val hoursWorked: Double? = null
 )
 
 data class CompaniesResponse(
@@ -203,7 +206,9 @@ data class AttendanceRecord(
     val totalHours: Int? = null,
     val totalMinutes: Int? = null,
     val status: String,
-    val isCurrentlyCheckedIn: Boolean? = null
+    val isCurrentlyCheckedIn: Boolean? = null,
+    val hoursLateOrEarly: Double? = null,
+    val hoursWorked: Double? = null
 )
 
 data class AttendanceHistoryResponse(
@@ -243,7 +248,9 @@ data class EmployeeAttendance(
     val lastCheckOut: String?,
     val totalHours: String,
     val totalMinutes: Int,
-    val status: String
+    val status: String,
+    val hoursLateOrEarly: Double? = null,
+    val hoursWorked: Double? = null
 )
 
 data class AttendanceSummary(

@@ -46,6 +46,8 @@ data class EmployeeUiState(
     val leaveDays: Int = 0,
     val attendanceHistory: List<com.workpay.app.data.model.AttendanceRecord> = emptyList(),
     val isCheckedIn: Boolean = false,
+    val hoursLateOrEarly: Double? = null,
+    val hoursWorked: Double? = null,
     // Notifications
     val notifications: List<Notification> = emptyList(),
     val unreadNotificationCount: Int = 0
@@ -151,7 +153,9 @@ class EmployeeViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         successMessage = result.data.message,
-                        isCheckedIn = true
+                        isCheckedIn = true,
+                        hoursLateOrEarly = result.data.hoursLateOrEarly,
+                        hoursWorked = null // Reset hours worked on new check-in
                     )
                     loadWeeklyAttendance()
                     loadAttendanceHistory()
@@ -176,7 +180,8 @@ class EmployeeViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         successMessage = result.data.message,
-                        isCheckedIn = false
+                        isCheckedIn = false,
+                        hoursWorked = result.data.hoursWorked
                     )
                     loadWeeklyAttendance()
                     loadAttendanceHistory()

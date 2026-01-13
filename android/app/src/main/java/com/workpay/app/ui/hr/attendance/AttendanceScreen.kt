@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workpay.app.ui.hr.HRViewModel
@@ -181,7 +182,9 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                                 checkOut = attendance.lastCheckOut?.let {
                                     formatTime(it)
                                 } ?: "N/A",
-                                totalHours = attendance.totalHours
+                                totalHours = attendance.totalHours,
+                                hoursLateOrEarly = attendance.hoursLateOrEarly,
+                                hoursWorked = attendance.hoursWorked
                             )
                         }
                     }
@@ -271,7 +274,9 @@ fun AttendanceEmployeeCard(
     status: String,
     checkIn: String,
     checkOut: String,
-    totalHours: String = "0h 0m"
+    totalHours: String = "0h 0m",
+    hoursLateOrEarly: Double? = null,
+    hoursWorked: Double? = null
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -307,14 +312,42 @@ fun AttendanceEmployeeCard(
                     )
                 }
                 if (status != "Absent") {
-                    // Parse and reformat total hours
-                    val formattedHours = formatTotalHours(totalHours)
-                    Text(
-                        text = "Total Hrs worked: $formattedHours",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
+                    // Show hours late/early after check-in
+                    hoursLateOrEarly?.let { hours ->
+                        val absHours = kotlin.math.abs(hours)
+                        val hoursInt = absHours.toInt()
+                        val minutes = ((absHours - hoursInt) * 60).toInt()
+                        val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
+                        val statusText = if (hours > 0) "Late by: $timeStr" else "Early by: $timeStr"
+                        
+                        // Color based on threshold: <30 min = warning, >=30 min = error
+                        val isLate = hours > 0
+                        val isVeryLate = hours >= 0.5
+                        val color = when {
+                            !isLate -> MaterialTheme.colorScheme.tertiary
+                            isVeryLate -> MaterialTheme.colorScheme.error
+                            else -> Color(0xFFF57C00) // Orange for warning
+                        }
+                        
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = color,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    
+                    // Show hours worked after check-out
+                    hoursWorked?.let { hours ->
+                        val hoursInt = hours.toInt()
+                        val minutes = ((hours - hoursInt) * 60).toInt()
+                        Text(
+                            text = "Worked: ${hoursInt}h ${minutes}m",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                 }
             }
             Surface(

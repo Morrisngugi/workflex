@@ -346,6 +346,32 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                     )
                 }
                 
+                // Show hours late/early after check-in
+                record.hoursLateOrEarly?.let { hours ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val absHours = kotlin.math.abs(hours)
+                    val hoursInt = absHours.toInt()
+                    val minutes = ((absHours - hoursInt) * 60).toInt()
+                    val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
+                    val statusText = if (hours > 0) "Late by: $timeStr" else "Early by: $timeStr"
+                    
+                    // Color based on threshold: <30 min = warning, >=30 min = error
+                    val isLate = hours > 0
+                    val isVeryLate = hours >= 0.5
+                    val textColor = when {
+                        !isLate -> Color(0xFF00897B) // Teal for early
+                        isVeryLate -> Color(0xFFD32F2F) // Red for very late
+                        else -> Color(0xFFF57C00) // Orange for warning
+                    }
+                    
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = textColor,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                
                 if (record.checkOut != null) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Row(
@@ -365,19 +391,34 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                         )
                     }
                     
-                    // Display work duration
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                    ) {
+                    // Show hours worked after check-out
+                    record.hoursWorked?.let { hours ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val hoursInt = hours.toInt()
+                        val minutes = ((hours - hoursInt) * 60).toInt()
                         Text(
-                            text = formatWorkDuration(record.totalHours, record.totalMinutes),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            text = "Worked: ${hoursInt}h ${minutes}m",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
+                    }
+                    
+                    // Display work duration (legacy)
+                    if (record.hoursWorked == null && ((record.totalHours ?: 0) > 0 || (record.totalMinutes ?: 0) > 0)) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                        ) {
+                            Text(
+                                text = formatWorkDuration(record.totalHours, record.totalMinutes),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
