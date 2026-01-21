@@ -234,7 +234,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     
     res.json({ 
       message: 'Checked in successfully', 
-      timestamp: attendance.timestamp_in,
+      checkInTime: attendance.timestamp_in,
       hoursLateOrEarly: hoursLateOrEarly
     });
   } catch (error) {
