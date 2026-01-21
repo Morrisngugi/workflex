@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { getRepository } from 'typeorm';
+import { ILike } from 'typeorm';
 import { User } from '../entity/User';
 
 const router = Router();
@@ -9,11 +10,11 @@ const router = Router();
 router.post('/register', async (req, res) => {
   const { email, password, name, role, companyId } = req.body;
   const userRepo = getRepository(User);
-  const existing = await userRepo.findOne({ where: { email } });
+  const existing = await userRepo.findOne({ where: { email: ILike(email.trim()) } });
   if (existing) return res.status(409).json({ message: 'Email already exists' });
   const hashed = await bcrypt.hash(password, 10);
   const user = userRepo.create({ 
-    email, 
+    email: email.trim(), 
     password: hashed, 
     name, 
     role,
@@ -29,7 +30,7 @@ router.post('/login', async (req, res) => {
   const { email, password } = req.body;
   const userRepo = getRepository(User);
   const user = await userRepo.findOne({ 
-    where: { email },
+    where: { email: ILike(email.trim()) },
     relations: ['company']
   });
   if (!user) return res.status(401).json({ message: 'Invalid credentials' });
@@ -58,7 +59,7 @@ router.post('/login', async (req, res) => {
 router.post('/change-password', async (req, res) => {
   const { email, oldPassword, newPassword } = req.body;
   const userRepo = getRepository(User);
-  const user = await userRepo.findOne({ where: { email } });
+  const user = await userRepo.findOne({ where: { email: ILike(email.trim()) } });
   
   if (!user) return res.status(404).json({ message: 'User not found' });
   
