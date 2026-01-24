@@ -305,3 +305,19 @@ data class CreateHolidayResponse(
     val message: String,
     val holiday: Holiday
 )
+
+// Payroll Models
+data class PayrollSettingsResponse(
+    val payrollSetting: com.workpay.app.ui.hr.settings.PayrollSettings
+)
+
+data class UpdatePayrollSettingsRequest(
+    val payPeriod: String,
+    val payDay: Int,
+    val currency: String,
+    val taxYearStart: String
+)
+
+data class PayrollDeductionsResponse(
+    val deductions: List<com.workpay.app.ui.hr.settings.PayrollDeduction>
+)

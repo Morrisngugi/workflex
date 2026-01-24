@@ -194,4 +194,37 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Body request: UpdateProfileRequest
     ): Response<UpdateProfileResponse>
+    
+    // Payroll endpoints
+    @GET("payroll/settings/{companyId}")
+    suspend fun getPayrollSettings(
+        @Header("Authorization") token: String,
+        @Path("companyId") companyId: Int
+    ): Response<PayrollSettingsResponse>
+    
+    @PUT("payroll/settings/{companyId}")
+    suspend fun updatePayrollSettings(
+        @Header("Authorization") token: String,
+        @Path("companyId") companyId: Int,
+        @Body request: UpdatePayrollSettingsRequest
+    ): Response<PayrollSettingsResponse>
+    
+    @GET("payroll/deductions/{companyId}")
+    suspend fun getPayrollDeductions(
+        @Header("Authorization") token: String,
+        @Path("companyId") companyId: Int
+    ): Response<PayrollDeductionsResponse>
+    
+    @PATCH("payroll/deductions/{companyId}/{deductionId}/toggle")
+    suspend fun toggleDeduction(
+        @Header("Authorization") token: String,
+        @Path("companyId") companyId: Int,
+        @Path("deductionId") deductionId: Int
+    ): Response<ApiResponse>
+    
+    @POST("payroll/init-defaults/{companyId}")
+    suspend fun initializeDefaultDeductions(
+        @Header("Authorization") token: String,
+        @Path("companyId") companyId: Int
+    ): Response<ApiResponse>
 }
