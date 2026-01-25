@@ -127,7 +127,7 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                 showEditDialog = false
                 employeeToEdit = null
             },
-            onUpdate = { name, email, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName ->
+            onUpdate = { name, email, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName, grossSalary ->
                 viewModel.updateEmployee(
                     employeeToEdit!!.id,
                     name = name,
@@ -139,7 +139,8 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                     nhifNumber = nhifNumber,
                     bankAccountNumber = bankAccountNumber,
                     bankAccountName = bankAccountName,
-                    bankName = bankName
+                    bankName = bankName,
+                    grossSalary = grossSalary
                 )
                 showEditDialog = false
                 employeeToEdit = null
@@ -928,7 +929,7 @@ fun CreateEmployeeDialog(
 fun EditEmployeeDialog(
     employee: User,
     onDismiss: () -> Unit,
-    onUpdate: (String, String, String?, String?, String?, String?, String?, String?, String?, String?) -> Unit
+    onUpdate: (String, String, String?, String?, String?, String?, String?, String?, String?, String?, Double?) -> Unit
 ) {
     var fullName by remember { mutableStateOf(employee.name ?: "") }
     var email by remember { mutableStateOf(employee.email) }
@@ -944,6 +945,9 @@ fun EditEmployeeDialog(
     var bankAccountNumber by remember { mutableStateOf(employee.bankAccountNumber ?: "") }
     var bankAccountName by remember { mutableStateOf(employee.bankAccountName ?: "") }
     var bankName by remember { mutableStateOf(employee.bankName ?: "") }
+    
+    // Salary
+    var grossSalary by remember { mutableStateOf(employee.grossSalary?.toString() ?: "") }
     
     var nameError by remember { mutableStateOf("") }
     var emailError by remember { mutableStateOf("") }
@@ -1189,6 +1193,46 @@ fun EditEmployeeDialog(
                             )
                         }
                     }
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    // Salary Information
+                    Text(
+                        text = "Salary Information",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = grossSalary,
+                                onValueChange = { value ->
+                                    // Only allow numbers and decimal point
+                                    if (value.isEmpty() || value.matches(Regex("^\\d*\\.?\\d*$"))) {
+                                        grossSalary = value
+                                    }
+                                },
+                                label = { Text("Gross Salary (Monthly)") },
+                                placeholder = { Text("e.g., 50000.00") },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = { Icon(Icons.Default.AccountBalance, null) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                supportingText = { Text("Used for PAYE and payroll calculations") },
+                                singleLine = true
+                            )
+                        }
+                    }
                 }
                 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -1211,7 +1255,8 @@ fun EditEmployeeDialog(
                                     nhifNumber.ifBlank { null },
                                     bankAccountNumber.ifBlank { null },
                                     bankAccountName.ifBlank { null },
-                                    bankName.ifBlank { null }
+                                    bankName.ifBlank { null },
+                                    grossSalary.toDoubleOrNull()
                                 )
                             }
                         },

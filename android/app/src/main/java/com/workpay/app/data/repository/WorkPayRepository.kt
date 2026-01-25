@@ -205,7 +205,8 @@ class WorkPayRepository @Inject constructor(
         nhifNumber: String? = null,
         bankAccountNumber: String? = null,
         bankAccountName: String? = null,
-        bankName: String? = null
+        bankName: String? = null,
+        grossSalary: Double? = null
     ): Result<CreateEmployeeResponse> {
         return try {
             val token = preferencesManager.token.first()
@@ -220,7 +221,8 @@ class WorkPayRepository @Inject constructor(
                     name, email, phone,
                     nationalId, kraPin,
                     nssfNumber, nhifNumber,
-                    bankAccountNumber, bankAccountName, bankName
+                    bankAccountNumber, bankAccountName, bankName,
+                    grossSalary
                 )
             )
             

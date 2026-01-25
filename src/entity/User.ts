@@ -44,6 +44,9 @@ export class User {
   @Column({ nullable: true })
   bankName!: string;
 
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  grossSalary?: number;
+
   @Column({ default: true })
   isTemporaryPassword!: boolean;
 
