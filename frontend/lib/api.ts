@@ -1,0 +1,223 @@
+import {
+  User,
+  Company,
+  AttendanceRecord,
+  LeaveRequest,
+  Holiday,
+  PayrollSetting,
+  PayrollDeductionConfig,
+  LoginRequest,
+  LoginResponse,
+  CreateEmployeeRequest,
+  UpdateEmployeeRequest,
+  AttendanceStats,
+} from "./types";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+
+class ApiClient {
+  private baseUrl: string;
+  private token: string | null = null;
+
+  constructor(baseUrl: string) {
+    this.baseUrl = baseUrl;
+    // Try to load token from localStorage on client side
+    if (typeof window !== "undefined") {
+      this.token = localStorage.getItem("token");
+    }
+  }
+
+  setToken(token: string) {
+    this.token = token;
+    if (typeof window !== "undefined") {
+      localStorage.setItem("token", token);
+    }
+  }
+
+  clearToken() {
+    this.token = null;
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("token");
+    }
+  }
+
+  private async fetch<T>(
+    endpoint: string,
+    options: RequestInit = {}
+  ): Promise<T> {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...(options.headers as Record<string, string>),
+    };
+
+    if (this.token) {
+      headers["Authorization"] = `Bearer ${this.token}`;
+    }
+
+    const response = await fetch(`${this.baseUrl}${endpoint}`, {
+      ...options,
+      headers,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({
+        message: "An error occurred",
+      }));
+      throw new Error(error.message || `HTTP error ${response.status}`);
+    }
+
+    return response.json();
+  }
+
+  // Auth endpoints
+  async login(credentials: LoginRequest): Promise<LoginResponse> {
+    return this.fetch<LoginResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(credentials),
+    });
+  }
+
+  async getProfile(): Promise<User> {
+    return this.fetch<User>("/auth/profile");
+  }
+
+  // Employee endpoints (HR)
+  async getEmployees(): Promise<User[]> {
+    return this.fetch<User[]>("/hr/employees");
+  }
+
+  async getEmployee(id: number): Promise<User> {
+    return this.fetch<User>(`/hr/employees/${id}`);
+  }
+
+  async createEmployee(data: CreateEmployeeRequest): Promise<User> {
+    return this.fetch<User>("/hr/employees", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateEmployee(id: number, data: UpdateEmployeeRequest): Promise<User> {
+    return this.fetch<User>(`/hr/employees/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteEmployee(id: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/hr/employees/${id}`, {
+      method: "DELETE",
+    });
+  }
+
+  // Company endpoints
+  async getCompany(): Promise<Company> {
+    return this.fetch<Company>("/hr/company");
+  }
+
+  async updateCompany(data: Partial<Company>): Promise<Company> {
+    return this.fetch<Company>("/hr/company", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Attendance endpoints
+  async getAttendanceRecords(date?: string): Promise<AttendanceRecord[]> {
+    const query = date ? `?date=${date}` : "";
+    return this.fetch<AttendanceRecord[]>(`/hr/attendance${query}`);
+  }
+
+  async getTodayAttendanceStats(): Promise<AttendanceStats> {
+    return this.fetch<AttendanceStats>("/hr/attendance/today/stats");
+  }
+
+  async markAttendance(
+    userId: number,
+    data: { status: string; notes?: string }
+  ): Promise<AttendanceRecord> {
+    return this.fetch<AttendanceRecord>(`/hr/attendance/${userId}`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Leave endpoints
+  async getLeaveRequests(): Promise<LeaveRequest[]> {
+    return this.fetch<LeaveRequest[]>("/hr/leave-requests");
+  }
+
+  async reviewLeaveRequest(
+    id: number,
+    status: "approved" | "rejected"
+  ): Promise<LeaveRequest> {
+    return this.fetch<LeaveRequest>(`/hr/leave-requests/${id}/review`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  // Holiday endpoints
+  async getHolidays(): Promise<Holiday[]> {
+    return this.fetch<Holiday[]>("/hr/holidays");
+  }
+
+  async createHoliday(data: {
+    name: string;
+    date: string;
+    isRecurring: boolean;
+  }): Promise<Holiday> {
+    return this.fetch<Holiday>("/hr/holidays", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteHoliday(id: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/hr/holidays/${id}`, {
+      method: "DELETE",
+    });
+  }
+
+  // Payroll settings
+  async getPayrollSettings(): Promise<PayrollSetting> {
+    return this.fetch<PayrollSetting>("/payroll/settings");
+  }
+
+  async updatePayrollSettings(
+    data: Partial<PayrollSetting>
+  ): Promise<PayrollSetting> {
+    return this.fetch<PayrollSetting>("/payroll/settings", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Deduction configs
+  async getDeductionConfigs(): Promise<PayrollDeductionConfig[]> {
+    return this.fetch<PayrollDeductionConfig[]>("/payroll/deductions/configs");
+  }
+
+  async updateDeductionConfig(
+    id: number,
+    data: Partial<PayrollDeductionConfig>
+  ): Promise<PayrollDeductionConfig> {
+    return this.fetch<PayrollDeductionConfig>(
+      `/payroll/deductions/configs/${id}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }
+    );
+  }
+
+  // Payroll calculation
+  async calculatePayroll(userId: number, grossSalary: number): Promise<any> {
+    return this.fetch<any>("/payroll/calculate", {
+      method: "POST",
+      body: JSON.stringify({ userId, grossSalary }),
+    });
+  }
+}
+
+export const apiClient = new ApiClient(API_URL);
