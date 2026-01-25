@@ -115,6 +115,18 @@ class ApiClient {
     return this.fetch<Company>("/hr/company");
   }
 
+  async getCompanies(): Promise<Company[]> {
+    const response = await this.fetch<{ companies: Company[] }>("/admin/companies");
+    return response.companies;
+  }
+
+  async createCompany(data: Partial<Company>): Promise<Company> {
+    return this.fetch<Company>("/admin/companies", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
   async updateCompany(data: Partial<Company>): Promise<Company> {
     return this.fetch<Company>("/hr/company", {
       method: "PUT",

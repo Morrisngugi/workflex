@@ -12,13 +12,18 @@ interface MenuItem {
   icon: string;
 }
 
-const menuItems: MenuItem[] = [
+const hrMenuItems: MenuItem[] = [
   { name: "Dashboard", href: "/dashboard", icon: "📊" },
   { name: "Employees", href: "/dashboard/employees", icon: "👥" },
   { name: "Attendance", href: "/dashboard/attendance", icon: "📅" },
   { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️" },
   { name: "Payroll", href: "/dashboard/payroll", icon: "💰" },
   { name: "Holidays", href: "/dashboard/holidays", icon: "🎉" },
+  { name: "Settings", href: "/dashboard/settings", icon: "⚙️" },
+];
+
+const systemAdminMenuItems: MenuItem[] = [
+  { name: "Companies", href: "/dashboard/companies", icon: "🏢" },
   { name: "Settings", href: "/dashboard/settings", icon: "⚙️" },
 ];
 
@@ -32,6 +37,8 @@ export default function DashboardLayout({
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const menuItems = user?.role === "system_admin" ? systemAdminMenuItems : hrMenuItems;
+
   useEffect(() => {
     // Check authentication
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
@@ -44,7 +51,7 @@ export default function DashboardLayout({
 
     try {
       const userData = JSON.parse(userStr);
-      if (userData.role !== "admin" && userData.role !== "hr_manager") {
+      if (userData.role !== "admin" && userData.role !== "system_admin" && userData.role !== "hr_manager") {
         router.push("/login");
         return;
       }
@@ -91,7 +98,7 @@ export default function DashboardLayout({
                 href={item.href}
                 className={`flex items-center px-4 py-3 rounded-lg transition ${
                   isActive
-                    ? "bg-blue-50 text-blue-700 font-medium"
+                    ? "bg-gradient-to-r from-[#ffe55c]/20 to-[#e6b42b]/20 text-[#9d6a0d] font-medium border-l-4 border-[#e6b42b]"
                     : "text-gray-700 hover:bg-gray-100"
                 }`}
               >

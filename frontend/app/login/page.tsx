@@ -79,7 +79,9 @@ export default function LoginPage() {
       }
 
       // Redirect based on role
-      if (response.user.role === "admin" || response.user.role === "hr_manager") {
+      if (response.user.role === "system_admin") {
+        router.push("/dashboard/companies");
+      } else if (response.user.role === "admin" || response.user.role === "hr_manager") {
         router.push("/dashboard");
       } else {
         setError("Access denied. Admin or HR Manager role required.");
@@ -94,65 +96,24 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex">
-      {/* Left Side - Branding */}
-      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 p-12 flex-col justify-between">
-        <div>
-          <h1 className="text-4xl font-bold text-white mb-4">WorkPay</h1>
-          <p className="text-blue-100 text-lg">
-            Complete HR & Payroll Management System
-          </p>
-        </div>
-        
-        <div className="space-y-6">
-          <div className="flex items-start space-x-4">
-            <div className="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center text-2xl backdrop-blur-sm">
-              👥
-            </div>
-            <div>
-              <h3 className="text-white font-semibold text-lg">Employee Management</h3>
-              <p className="text-blue-100 text-sm">Manage your workforce efficiently</p>
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0a0a0a] via-[#211800] to-[#333333] p-4">
+      {/* Login Card */}
+      <div className="w-full max-w-md">
+        <div className="bg-white rounded-2xl shadow-2xl p-8">
+          {/* Logo */}
+          <div className="flex justify-center mb-8">
+            <div className="w-24 h-24 flex items-center justify-center">
+              <img 
+                src="/splashscreen.jpeg" 
+                alt="WorkPay Logo" 
+                className="w-full h-full object-contain rounded-xl"
+              />
             </div>
           </div>
-          
-          <div className="flex items-start space-x-4">
-            <div className="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center text-2xl backdrop-blur-sm">
-              💰
-            </div>
-            <div>
-              <h3 className="text-white font-semibold text-lg">Payroll Processing</h3>
-              <p className="text-blue-100 text-sm">Automated PAYE calculations & payslips</p>
-            </div>
-          </div>
-          
-          <div className="flex items-start space-x-4">
-            <div className="w-12 h-12 bg-white/10 rounded-lg flex items-center justify-center text-2xl backdrop-blur-sm">
-              📊
-            </div>
-            <div>
-              <h3 className="text-white font-semibold text-lg">Analytics & Reports</h3>
-              <p className="text-blue-100 text-sm">Real-time insights and reporting</p>
-            </div>
-          </div>
-        </div>
-        
-        <p className="text-blue-100 text-sm">
-          © 2026 WorkPay. All rights reserved.
-        </p>
-      </div>
 
-      {/* Right Side - Login Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-gray-50">
-        <div className="w-full max-w-md">
-          <div className="mb-8">
-            <div className="flex items-center justify-center lg:justify-start mb-6">
-              <div className="w-12 h-12 bg-blue-600 rounded-lg flex items-center justify-center text-white text-2xl font-bold shadow-lg">
-                W
-              </div>
-              <span className="ml-3 text-2xl font-bold text-gray-900 lg:hidden">WorkPay</span>
-            </div>
-            <h2 className="text-3xl font-bold text-gray-900 mb-2">Welcome back</h2>
-            <p className="text-gray-600">Sign in to your account to continue</p>
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">WorkPay</h1>
+            <p className="text-gray-600">Sign in to your account</p>
           </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
@@ -171,7 +132,7 @@ export default function LoginPage() {
                   },
                 })}
                 autoComplete="email"
-                className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900 placeholder:text-gray-400"
+                className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900 placeholder:text-gray-400"
                 placeholder="Enter your email"
               />
               {errors.email && (
@@ -202,7 +163,7 @@ export default function LoginPage() {
                   onKeyDown={handleKeyPress}
                   onKeyUp={handleKeyPress}
                   autoComplete="current-password"
-                  className="w-full px-4 py-3 pr-12 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900 placeholder:text-gray-400"
+                  className="w-full px-4 py-3 pr-12 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900 placeholder:text-gray-400"
                   placeholder="Enter your password"
                 />
                 <button
@@ -241,25 +202,28 @@ export default function LoginPage() {
               )}
             </div>
 
+            {/* Forgot Password & Remember Me */}
             <div className="flex items-center justify-between">
               <label className="flex items-center cursor-pointer group">
                 <input
                   type="checkbox"
                   {...register("rememberMe")}
-                  className="w-4 h-4 text-blue-600 bg-white border-gray-300 rounded focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
+                  className="w-4 h-4 text-[#e6b42b] bg-white border-gray-300 rounded focus:ring-2 focus:ring-[#e6b42b] transition cursor-pointer"
                 />
                 <span className="ml-2 text-sm text-gray-700 group-hover:text-gray-900 transition">
                   Remember me
                 </span>
               </label>
-              <button
-                type="button"
-                onClick={() => alert("Password reset functionality coming soon!")}
-                className="text-sm text-blue-600 hover:text-blue-700 font-medium transition"
-              >
-                Forgot password?
-              </button>
             </div>
+
+            {/* Forgot Password Button */}
+            <button
+              type="button"
+              onClick={() => alert("Password reset functionality coming soon!")}
+              className="w-full text-sm text-[#e6b42b] hover:text-[#ffe55c] font-medium transition text-center py-2 hover:bg-[#ffe55c]/10 rounded-lg"
+            >
+              Forgot your password?
+            </button>
 
             {error && (
               <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded">
@@ -283,7 +247,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg hover:bg-blue-700 focus:ring-4 focus:ring-blue-300 disabled:opacity-50 disabled:cursor-not-allowed transition font-semibold shadow-lg shadow-blue-500/30"
+              className="w-full bg-gradient-to-r from-[#9d6a0d] via-[#e6b42b] to-[#9d6a0d] text-white py-3 px-4 rounded-lg hover:from-[#e6b42b] hover:via-[#ffe55c] hover:to-[#e6b42b] focus:ring-4 focus:ring-[#e6b42b]/30 disabled:opacity-50 disabled:cursor-not-allowed transition font-semibold shadow-lg shadow-[#e6b42b]/30"
             >
               {loading ? (
                 <span className="flex items-center justify-center">
@@ -299,17 +263,19 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="mt-8 p-4 bg-blue-50 border border-blue-100 rounded-lg">
-            <p className="text-sm text-gray-700 font-medium mb-1">Demo Credentials</p>
-            <div className="space-y-1">
-              <p className="text-sm text-gray-600">Email: <span className="font-mono">admin@workpay.com</span></p>
-              <p className="text-sm text-gray-600">Password: <span className="font-mono">admin123</span></p>
+          {/* Demo Credentials */}
+          <div className="mt-6 p-4 bg-[#ffe55c]/10 border border-[#e6b42b]/30 rounded-lg">
+            <p className="text-xs text-gray-600 font-medium mb-2 text-center">Demo Credentials</p>
+            <div className="space-y-1 text-center">
+              <p className="text-xs text-gray-600">Email: <span className="font-mono text-[#9d6a0d]">admin@workpay.com</span></p>
+              <p className="text-xs text-gray-600">Password: <span className="font-mono text-[#9d6a0d]">Admin@123</span></p>
             </div>
           </div>
 
+          {/* Footer */}
           <div className="mt-6 text-center">
             <p className="text-xs text-gray-500">
-              Protected by industry-standard encryption
+              © 2026 WorkPay. All rights reserved.
             </p>
           </div>
         </div>

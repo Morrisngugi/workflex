@@ -64,7 +64,7 @@ export default function EmployeesPage() {
         <h1 className="text-4xl font-extrabold text-gray-900">Employees Directory</h1>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-5 py-2.5 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 transition duration-150 ease-in-out transform hover:scale-105"
+          className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition duration-150 ease-in-out transform hover:scale-105"
         >
           + Add Employee
         </button>
@@ -93,10 +93,10 @@ export default function EmployeesPage() {
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
             {employees.map((employee) => (
-              <tr key={employee.id} className="hover:bg-blue-50/50 transition duration-150">
+              <tr key={employee.id} className="hover:bg-[#ffe55c]/10 transition duration-150">
                 <td className="px-6 py-4 whitespace-nowrap">
                   <div className="flex items-center">
-                    <div className="w-10 h-10 rounded-full bg-blue-500 text-white flex items-center justify-center font-medium shadow-sm">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-medium shadow-sm">
                       {employee.firstName[0]}{employee.lastName[0]}
                     </div>
                     <div className="ml-4">
@@ -112,7 +112,7 @@ export default function EmployeesPage() {
                 <td className="px-6 py-4 whitespace-nowrap">
                   <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full capitalize ${
                     employee.role === 'admin' || employee.role === 'hr_manager' 
-                      ? 'bg-indigo-100 text-indigo-800' 
+                      ? 'bg-gradient-to-r from-[#ffe55c]/30 to-[#e6b42b]/30 text-[#9d6a0d] border border-[#e6b42b]/50' 
                       : 'bg-green-100 text-green-800'
                   }`}>
                     {employee.role?.replace("_", " ")}
@@ -126,7 +126,7 @@ export default function EmployeesPage() {
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                   <button
                     onClick={() => setSelectedEmployee(employee)}
-                    className="text-blue-600 hover:text-blue-800 mr-4 transition duration-150"
+                    className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"
                   >
                     View
                   </button>
@@ -232,7 +232,7 @@ function CreateEmployeeModal({
                     message: "First name must be at least 2 characters",
                   },
                 })}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900"
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
               />
               {errors.firstName && (
                 <p className="mt-1 text-sm text-red-600">{errors.firstName.message}</p>
@@ -251,7 +251,7 @@ function CreateEmployeeModal({
                     message: "Last name must be at least 2 characters",
                   },
                 })}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900"
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
               />
               {errors.lastName && (
                 <p className="mt-1 text-sm text-red-600">{errors.lastName.message}</p>
@@ -272,7 +272,7 @@ function CreateEmployeeModal({
                   message: "Please enter a valid email address",
                 },
               })}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900"
+              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
             />
             {errors.email && (
               <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
@@ -292,7 +292,7 @@ function CreateEmployeeModal({
                   message: "Password must be at least 6 characters",
                 },
               })}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900"
+              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
             />
             {errors.password && (
               <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
@@ -307,7 +307,7 @@ function CreateEmployeeModal({
               <input
                 type="text"
                 {...register("nationalId")}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900"
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
               />
             </div>
             <div>
@@ -317,7 +317,7 @@ function CreateEmployeeModal({
               <input
                 type="text"
                 {...register("kraPin")}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900"
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
               />
             </div>
           </div>
@@ -330,7 +330,7 @@ function CreateEmployeeModal({
               <input
                 type="text"
                 {...register("nssfNumber")}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900"
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
               />
             </div>
             <div>
@@ -340,7 +340,7 @@ function CreateEmployeeModal({
               <input
                 type="text"
                 {...register("nhifNumber")}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900"
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
               />
             </div>
           </div>
@@ -355,7 +355,7 @@ function CreateEmployeeModal({
               {...register("grossSalary", {
                 valueAsNumber: true,
               })}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-900"
+              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
             />
           </div>
 
@@ -371,7 +371,7 @@ function CreateEmployeeModal({
             <button
               type="submit"
               disabled={loading}
-              className="px-5 py-2.5 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 transition transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+              className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
             >
               {loading ? (
                 <span className="flex items-center">
