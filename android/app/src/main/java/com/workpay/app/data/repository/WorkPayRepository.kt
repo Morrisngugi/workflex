@@ -120,7 +120,15 @@ class WorkPayRepository @Inject constructor(
     suspend fun createEmployee(
         name: String,
         email: String,
-        password: String
+        password: String,
+        phone: String? = null,
+        nationalId: String? = null,
+        kraPin: String? = null,
+        nssfNumber: String? = null,
+        nhifNumber: String? = null,
+        bankAccountNumber: String? = null,
+        bankAccountName: String? = null,
+        bankName: String? = null
     ): Result<CreateEmployeeResponse> {
         return try {
             val token = preferencesManager.token.first()
@@ -130,7 +138,12 @@ class WorkPayRepository @Inject constructor(
             
             val response = apiService.createEmployee(
                 "Bearer $token",
-                CreateEmployeeRequest(name, email, password)
+                CreateEmployeeRequest(
+                    name, email, password, phone,
+                    nationalId, kraPin,
+                    nssfNumber, nhifNumber,
+                    bankAccountNumber, bankAccountName, bankName
+                )
             )
             
             if (response.isSuccessful && response.body() != null) {
@@ -185,7 +198,15 @@ class WorkPayRepository @Inject constructor(
         employeeId: Int,
         name: String,
         email: String,
-        phone: String?
+        phone: String?,
+        nationalId: String? = null,
+        kraPin: String? = null,
+        nssfNumber: String? = null,
+        nhifNumber: String? = null,
+        bankAccountNumber: String? = null,
+        bankAccountName: String? = null,
+        bankName: String? = null,
+        grossSalary: Double? = null
     ): Result<CreateEmployeeResponse> {
         return try {
             val token = preferencesManager.token.first()
@@ -196,7 +217,13 @@ class WorkPayRepository @Inject constructor(
             val response = apiService.updateEmployee(
                 "Bearer $token",
                 employeeId,
-                UpdateEmployeeRequest(name, email, phone)
+                UpdateEmployeeRequest(
+                    name, email, phone,
+                    nationalId, kraPin,
+                    nssfNumber, nhifNumber,
+                    bankAccountNumber, bankAccountName, bankName,
+                    grossSalary
+                )
             )
             
             if (response.isSuccessful && response.body() != null) {
@@ -699,4 +726,122 @@ class WorkPayRepository @Inject constructor(
     
     fun getCurrentUser() = preferencesManager.user
     fun getToken() = preferencesManager.token
+    
+    // Payroll methods
+    suspend fun getPayrollSettings(): Result<com.workpay.app.ui.hr.settings.PayrollSettings> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val user = preferencesManager.user.first()
+            val companyId = user?.companyId ?: return Result.Error("Company ID not found")
+            
+            val response = apiService.getPayrollSettings("Bearer $token", companyId)
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.payrollSetting)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun updatePayrollSettings(settings: com.workpay.app.ui.hr.settings.PayrollSettings): Result<com.workpay.app.ui.hr.settings.PayrollSettings> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val user = preferencesManager.user.first()
+            val companyId = user?.companyId ?: return Result.Error("Company ID not found")
+            
+            val request = UpdatePayrollSettingsRequest(
+                payPeriod = settings.payPeriod,
+                payDay = settings.payDay,
+                currency = settings.currency,
+                taxYearStart = settings.taxYearStart
+            )
+            
+            val response = apiService.updatePayrollSettings("Bearer $token", companyId, request)
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.payrollSetting)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun getPayrollDeductions(): Result<List<com.workpay.app.ui.hr.settings.PayrollDeduction>> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val user = preferencesManager.user.first()
+            val companyId = user?.companyId ?: return Result.Error("Company ID not found")
+            
+            val response = apiService.getPayrollDeductions("Bearer $token", companyId)
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!.deductions)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun toggleDeduction(deductionId: Int): Result<ApiResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val user = preferencesManager.user.first()
+            val companyId = user?.companyId ?: return Result.Error("Company ID not found")
+            
+            val response = apiService.toggleDeduction("Bearer $token", companyId, deductionId)
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun initializeDefaultDeductions(): Result<ApiResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val user = preferencesManager.user.first()
+            val companyId = user?.companyId ?: return Result.Error("Company ID not found")
+            
+            val response = apiService.initializeDefaultDeductions("Bearer $token", companyId)
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
 }

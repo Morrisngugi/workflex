@@ -241,7 +241,12 @@ router.delete('/holidays/:id', authenticateJWT, async (req, res) => {
 // Create employee (HR Manager only)
 router.post('/employees', authenticateJWT, async (req, res) => {
   try {
-    const { name, email, password, phone } = req.body;
+    const { 
+      name, email, password, phone,
+      nationalId, kraPin,
+      nssfNumber, nhifNumber,
+      bankAccountNumber, bankAccountName, bankName
+    } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -266,6 +271,13 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       password: hashedPassword,
       name,
       phone,
+      nationalId,
+      kraPin,
+      nssfNumber,
+      nhifNumber,
+      bankAccountNumber,
+      bankAccountName,
+      bankName,
       role: 'employee',
       companyId: requestUser.companyId,
       isTemporaryPassword: true,
@@ -308,7 +320,16 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
         companyId: requestUser.companyId, 
         role: 'employee' 
       },
-      select: ['id', 'email', 'name', 'phone', 'role', 'companyId', 'requirePasswordChange', 'isTemporaryPassword', 'annualLeaveBalance', 'sickLeaveBalance', 'createdAt']
+      select: [
+        'id', 'email', 'name', 'phone', 'role', 'companyId', 
+        'requirePasswordChange', 'isTemporaryPassword', 
+        'annualLeaveBalance', 'sickLeaveBalance', 
+        'nationalId', 'kraPin',
+        'nssfNumber', 'nhifNumber',
+        'bankAccountNumber', 'bankAccountName', 'bankName',
+        'grossSalary',
+        'createdAt'
+      ]
     });
     
     if (!employee) {
@@ -353,7 +374,13 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
 router.put('/employees/:id', authenticateJWT, async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, email, phone } = req.body;
+    const { 
+      name, email, phone,
+      nationalId, kraPin,
+      nssfNumber, nhifNumber,
+      bankAccountNumber, bankAccountName, bankName,
+      grossSalary
+    } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -386,9 +413,23 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
       employee.email = email;
     }
     
-    // Update fields
+    // Update basic fields
     if (name !== undefined) employee.name = name;
     if (phone !== undefined) employee.phone = phone;
+    
+    // Update identification documents
+    if (nationalId !== undefined) employee.nationalId = nationalId;
+    if (kraPin !== undefined) employee.kraPin = kraPin;
+    
+    // Update financial & statutory documents
+    if (nssfNumber !== undefined) employee.nssfNumber = nssfNumber;
+    if (nhifNumber !== undefined) employee.nhifNumber = nhifNumber;
+    if (bankAccountNumber !== undefined) employee.bankAccountNumber = bankAccountNumber;
+    if (bankAccountName !== undefined) employee.bankAccountName = bankAccountName;
+    if (bankName !== undefined) employee.bankName = bankName;
+    
+    // Update salary
+    if (grossSalary !== undefined) employee.grossSalary = grossSalary;
     
     await userRepo.save(employee);
     
@@ -398,7 +439,15 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         id: employee.id,
         email: employee.email,
         name: employee.name,
-        phone: employee.phone
+        phone: employee.phone,
+        nationalId: employee.nationalId,
+        kraPin: employee.kraPin,
+        nssfNumber: employee.nssfNumber,
+        grossSalary: employee.grossSalary,
+        nhifNumber: employee.nhifNumber,
+        bankAccountNumber: employee.bankAccountNumber,
+        bankAccountName: employee.bankAccountName,
+        bankName: employee.bankName
       }
     });
   } catch (error) {
@@ -457,7 +506,13 @@ router.get('/employees', authenticateJWT, async (req, res) => {
     
     const employees = await getRepository(User).find({
       where: { companyId: requestUser.companyId, role: 'employee' },
-      select: ['id', 'email', 'name', 'createdAt'],
+      select: [
+        'id', 'email', 'name', 'phone', 
+        'nationalId', 'kraPin',
+        'nssfNumber', 'nhifNumber',
+        'bankAccountNumber', 'bankAccountName', 'bankName',
+        'createdAt'
+      ],
       order: { createdAt: 'DESC' }
     });
     
@@ -669,6 +724,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
     // Calculate total hours for each employee
     const attendanceData = Array.from(attendanceMap.values()).map((empData: any) => {
       let totalMinutes = 0;
+      let hoursLateOrEarly = null;
+      let hoursWorked = null;
       
       empData.records.forEach((record: AttendanceRecord) => {
         if (record.timestamp_out) {
@@ -678,6 +735,15 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
           totalMinutes += diffMs / (1000 * 60);
         }
       });
+      
+      // Get hours late/early from the first check-in
+      if (empData.records.length > 0) {
+        hoursLateOrEarly = empData.records[0].hoursLateOrEarly;
+        // If checked out, use the hoursWorked from the last record
+        if (empData.lastCheckOut && empData.records[empData.records.length - 1].hoursWorked) {
+          hoursWorked = empData.records[empData.records.length - 1].hoursWorked;
+        }
+      }
       
       const totalHours = Math.floor(totalMinutes / 60);
       const remainingMinutes = Math.floor(totalMinutes % 60);
@@ -690,6 +756,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         lastCheckOut: empData.lastCheckOut,
         totalHours: `${totalHours}h ${remainingMinutes}m`,
         totalMinutes: Math.floor(totalMinutes),
+        hoursLateOrEarly: hoursLateOrEarly,
+        hoursWorked: hoursWorked,
         status: empData.lastCheckOut ? 'Checked Out' : 'Checked In'
       };
     });
