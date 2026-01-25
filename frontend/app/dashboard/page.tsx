@@ -1,0 +1,172 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { apiClient } from "@/lib/api";
+import { User, AttendanceStats, LeaveRequest } from "@/lib/types";
+
+export default function DashboardPage() {
+  const [employees, setEmployees] = useState<User[]>([]);
+  const [attendanceStats, setAttendanceStats] = useState<AttendanceStats | null>(null);
+  const [pendingLeaves, setPendingLeaves] = useState<LeaveRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    try {
+      const [employeesData, statsData, leavesData] = await Promise.all([
+        apiClient.getEmployees(),
+        apiClient.getTodayAttendanceStats().catch(() => null),
+        apiClient.getLeaveRequests().catch(() => []),
+      ]);
+
+      setEmployees(employeesData);
+      setAttendanceStats(statsData);
+      setPendingLeaves(leavesData.filter((l) => l.status === "pending"));
+    } catch (error) {
+      console.error("Failed to load dashboard data:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-lg text-gray-600">Loading dashboard...</div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <h1 className="text-3xl font-bold text-gray-900 mb-8">Dashboard</h1>
+
+      {/* Stats Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <StatCard
+          title="Total Employees"
+          value={employees.length}
+          icon="👥"
+          color="bg-blue-500"
+        />
+        <StatCard
+          title="Present Today"
+          value={attendanceStats?.present || 0}
+          icon="✅"
+          color="bg-green-500"
+          subtitle={attendanceStats ? `${attendanceStats.presentPercentage}%` : undefined}
+        />
+        <StatCard
+          title="Absent Today"
+          value={attendanceStats?.absent || 0}
+          icon="❌"
+          color="bg-red-500"
+        />
+        <StatCard
+          title="Pending Leaves"
+          value={pendingLeaves.length}
+          icon="🏖️"
+          color="bg-yellow-500"
+        />
+      </div>
+
+      {/* Recent Activity */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Pending Leave Requests */}
+        <div className="bg-white rounded-lg shadow p-6">
+          <h2 className="text-xl font-semibold text-gray-900 mb-4">
+            Pending Leave Requests
+          </h2>
+          {pendingLeaves.length === 0 ? (
+            <p className="text-gray-600">No pending leave requests</p>
+          ) : (
+            <div className="space-y-3">
+              {pendingLeaves.slice(0, 5).map((leave) => (
+                <div
+                  key={leave.id}
+                  className="flex justify-between items-center p-3 bg-gray-50 rounded-lg"
+                >
+                  <div>
+                    <p className="font-medium text-gray-900">
+                      {leave.user?.firstName} {leave.user?.lastName}
+                    </p>
+                    <p className="text-sm text-gray-600">
+                      {leave.leaveType} - {new Date(leave.startDate).toLocaleDateString()} to{" "}
+                      {new Date(leave.endDate).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <span className="text-yellow-600 text-sm font-medium">
+                    Pending
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Recent Employees */}
+        <div className="bg-white rounded-lg shadow p-6">
+          <h2 className="text-xl font-semibold text-gray-900 mb-4">
+            Recent Employees
+          </h2>
+          {employees.length === 0 ? (
+            <p className="text-gray-600">No employees yet</p>
+          ) : (
+            <div className="space-y-3">
+              {employees.slice(0, 5).map((employee) => (
+                <div
+                  key={employee.id}
+                  className="flex justify-between items-center p-3 bg-gray-50 rounded-lg"
+                >
+                  <div>
+                    <p className="font-medium text-gray-900">
+                      {employee.firstName} {employee.lastName}
+                    </p>
+                    <p className="text-sm text-gray-600">{employee.email}</p>
+                  </div>
+                  <span className="text-blue-600 text-sm font-medium capitalize">
+                    {employee.role?.replace("_", " ")}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatCard({
+  title,
+  value,
+  icon,
+  color,
+  subtitle,
+}: {
+  title: string;
+  value: number;
+  icon: string;
+  color: string;
+  subtitle?: string;
+}) {
+  return (
+    <div className="bg-white rounded-lg shadow p-6">
+      <div className="flex items-center justify-between mb-2">
+        <div className={`w-12 h-12 ${color} rounded-lg flex items-center justify-center text-2xl`}>
+          {icon}
+        </div>
+      </div>
+      <h3 className="text-gray-600 text-sm font-medium mb-1">{title}</h3>
+      <div className="flex items-baseline">
+        <p className="text-3xl font-bold text-gray-900">{value}</p>
+        {subtitle && (
+          <p className="ml-2 text-sm text-gray-600">{subtitle}</p>
+        )}
+      </div>
+    </div>
+  );
+}
