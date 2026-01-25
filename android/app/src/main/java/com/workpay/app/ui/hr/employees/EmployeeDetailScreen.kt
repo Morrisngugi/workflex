@@ -473,7 +473,7 @@ private fun LeaveBalanceCard(employee: User) {
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
                             )
                             Text(
-                                text = "${employee.annualLeaveBalance} days",
+                                text = "${employee.annualLeaveBalance - employee.annualLeaveTaken} days",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -544,7 +544,7 @@ private fun LeaveBalanceCard(employee: User) {
                                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
                             )
                             Text(
-                                text = "${employee.sickLeaveBalance} days",
+                                text = "${employee.sickLeaveBalance - employee.sickLeaveTaken} days",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
