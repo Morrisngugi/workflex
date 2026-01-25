@@ -82,38 +82,71 @@ fun AttendanceScreen(viewModel: HRViewModel) {
         
         Spacer(modifier = Modifier.height(16.dp))
         
+        // Check if the selected date is a working day
+        val dayOfWeek = remember(selectedDate) {
+            SimpleDateFormat("EEEE", Locale.getDefault()).format(selectedDate).lowercase()
+        }
+        
+        // Check if the day is enabled in working hours
+        val isWorkingDay = remember(dayOfWeek, uiState.company) {
+            val workingHours = uiState.company?.workingHours
+            when (dayOfWeek) {
+                "monday" -> workingHours?.monday?.enabled ?: true
+                "tuesday" -> workingHours?.tuesday?.enabled ?: true
+                "wednesday" -> workingHours?.wednesday?.enabled ?: true
+                "thursday" -> workingHours?.thursday?.enabled ?: true
+                "friday" -> workingHours?.friday?.enabled ?: true
+                "saturday" -> workingHours?.saturday?.enabled ?: false
+                "sunday" -> workingHours?.sunday?.enabled ?: false
+                else -> true
+            }
+        }
+        
         // Summary cards
         val summary = uiState.attendanceData?.summary
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        if (isWorkingDay) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AttendanceSummaryCard(
+                    title = "Present",
+                    count = summary?.present ?: 0,
+                    icon = Icons.Default.Check,
+                    color = MaterialTheme.colorScheme.primary,
+                    isSelected = selectedFilter == "Present",
+                    onClick = { selectedFilter = "Present" },
+                    modifier = Modifier.weight(1f)
+                )
+                AttendanceSummaryCard(
+                    title = "Absent",
+                    count = summary?.absent ?: 0,
+                    icon = Icons.Default.Close,
+                    color = MaterialTheme.colorScheme.error,
+                    isSelected = selectedFilter == "Absent",
+                    onClick = { selectedFilter = "Absent" },
+                    modifier = Modifier.weight(1f)
+                )
+                AttendanceSummaryCard(
+                    title = "All",
+                    count = summary?.total ?: 0,
+                    icon = Icons.Default.DateRange,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    isSelected = selectedFilter == "All",
+                    onClick = { selectedFilter = "All" },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else {
+            // Show only total employees counter on non-working days
             AttendanceSummaryCard(
-                title = "Present",
-                count = summary?.present ?: 0,
-                icon = Icons.Default.Check,
-                color = MaterialTheme.colorScheme.primary,
-                isSelected = selectedFilter == "Present",
-                onClick = { selectedFilter = "Present" },
-                modifier = Modifier.weight(1f)
-            )
-            AttendanceSummaryCard(
-                title = "Absent",
-                count = summary?.absent ?: 0,
-                icon = Icons.Default.Close,
-                color = MaterialTheme.colorScheme.error,
-                isSelected = selectedFilter == "Absent",
-                onClick = { selectedFilter = "Absent" },
-                modifier = Modifier.weight(1f)
-            )
-            AttendanceSummaryCard(
-                title = "All",
+                title = "All Employees",
                 count = summary?.total ?: 0,
                 icon = Icons.Default.DateRange,
                 color = MaterialTheme.colorScheme.tertiary,
-                isSelected = selectedFilter == "All",
-                onClick = { selectedFilter = "All" },
-                modifier = Modifier.weight(1f)
+                isSelected = true,
+                onClick = { },
+                modifier = Modifier.fillMaxWidth()
             )
         }
         
@@ -126,7 +159,34 @@ fun AttendanceScreen(viewModel: HRViewModel) {
             modifier = Modifier.padding(vertical = 8.dp)
         )
         
-        if (uiState.isLoadingAttendance) {
+        if (!isWorkingDay) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Icon(
+                        Icons.Default.DateRange,
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp),
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    )
+                    Text(
+                        text = "Today is not a working day",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${dayOfWeek.replaceFirstChar { it.uppercase() }} is not configured as a working day",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                }
+            }
+        } else if (uiState.isLoadingAttendance) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
