@@ -13,7 +13,7 @@ export interface User {
   bankAccountName?: string;
   bankName?: string;
   grossSalary?: number;
-  role: "admin" | "hr_manager" | "employee";
+  role: "admin" | "hr_manager" | "employee" | "system_admin";
   companyId?: number;
   annualLeaveBalance: number;
   sickLeaveBalance: number;

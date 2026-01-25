@@ -1,10 +1,17 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  
+  /* Brand Colors from Logo */
+  --brand-dark: #211800;
+  --brand-darker: #0a0a0a;
+  --brand-grey: #444444;
+  --brand-grey-light: #eeeeee;
+  --brand-gold-dark: #9d6a0d;
+  --brand-gold: #e6b42b;
+  --brand-gold-light: #ffe55c;
 }
 
 @media (prefers-color-scheme: dark) {

@@ -50,7 +50,7 @@ export default function DashboardPage() {
           title="Total Employees"
           value={employees.length}
           icon="👥"
-          color="bg-blue-500"
+          color="bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d]"
         />
         <StatCard
           title="Present Today"
@@ -127,7 +127,7 @@ export default function DashboardPage() {
                     </p>
                     <p className="text-sm text-gray-600">{employee.email}</p>
                   </div>
-                  <span className="text-blue-600 text-sm font-medium capitalize">
+                  <span className="text-[#e6b42b] text-sm font-medium capitalize">
                     {employee.role?.replace("_", " ")}
                   </span>
                 </div>
