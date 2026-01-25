@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workpay.app.ui.hr.HRViewModel
@@ -81,38 +82,71 @@ fun AttendanceScreen(viewModel: HRViewModel) {
         
         Spacer(modifier = Modifier.height(16.dp))
         
+        // Check if the selected date is a working day
+        val dayOfWeek = remember(selectedDate) {
+            SimpleDateFormat("EEEE", Locale.getDefault()).format(selectedDate).lowercase()
+        }
+        
+        // Check if the day is enabled in working hours
+        val isWorkingDay = remember(dayOfWeek, uiState.company) {
+            val workingHours = uiState.company?.workingHours
+            when (dayOfWeek) {
+                "monday" -> workingHours?.monday?.enabled ?: true
+                "tuesday" -> workingHours?.tuesday?.enabled ?: true
+                "wednesday" -> workingHours?.wednesday?.enabled ?: true
+                "thursday" -> workingHours?.thursday?.enabled ?: true
+                "friday" -> workingHours?.friday?.enabled ?: true
+                "saturday" -> workingHours?.saturday?.enabled ?: false
+                "sunday" -> workingHours?.sunday?.enabled ?: false
+                else -> true
+            }
+        }
+        
         // Summary cards
         val summary = uiState.attendanceData?.summary
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        if (isWorkingDay) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AttendanceSummaryCard(
+                    title = "Present",
+                    count = summary?.present ?: 0,
+                    icon = Icons.Default.Check,
+                    color = MaterialTheme.colorScheme.primary,
+                    isSelected = selectedFilter == "Present",
+                    onClick = { selectedFilter = "Present" },
+                    modifier = Modifier.weight(1f)
+                )
+                AttendanceSummaryCard(
+                    title = "Absent",
+                    count = summary?.absent ?: 0,
+                    icon = Icons.Default.Close,
+                    color = MaterialTheme.colorScheme.error,
+                    isSelected = selectedFilter == "Absent",
+                    onClick = { selectedFilter = "Absent" },
+                    modifier = Modifier.weight(1f)
+                )
+                AttendanceSummaryCard(
+                    title = "All",
+                    count = summary?.total ?: 0,
+                    icon = Icons.Default.DateRange,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    isSelected = selectedFilter == "All",
+                    onClick = { selectedFilter = "All" },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else {
+            // Show only total employees counter on non-working days
             AttendanceSummaryCard(
-                title = "Present",
-                count = summary?.present ?: 0,
-                icon = Icons.Default.Check,
-                color = MaterialTheme.colorScheme.primary,
-                isSelected = selectedFilter == "Present",
-                onClick = { selectedFilter = "Present" },
-                modifier = Modifier.weight(1f)
-            )
-            AttendanceSummaryCard(
-                title = "Absent",
-                count = summary?.absent ?: 0,
-                icon = Icons.Default.Close,
-                color = MaterialTheme.colorScheme.error,
-                isSelected = selectedFilter == "Absent",
-                onClick = { selectedFilter = "Absent" },
-                modifier = Modifier.weight(1f)
-            )
-            AttendanceSummaryCard(
-                title = "All",
+                title = "All Employees",
                 count = summary?.total ?: 0,
                 icon = Icons.Default.DateRange,
                 color = MaterialTheme.colorScheme.tertiary,
-                isSelected = selectedFilter == "All",
-                onClick = { selectedFilter = "All" },
-                modifier = Modifier.weight(1f)
+                isSelected = true,
+                onClick = { },
+                modifier = Modifier.fillMaxWidth()
             )
         }
         
@@ -125,7 +159,34 @@ fun AttendanceScreen(viewModel: HRViewModel) {
             modifier = Modifier.padding(vertical = 8.dp)
         )
         
-        if (uiState.isLoadingAttendance) {
+        if (!isWorkingDay) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Icon(
+                        Icons.Default.DateRange,
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp),
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    )
+                    Text(
+                        text = "Today is not a working day",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${dayOfWeek.replaceFirstChar { it.uppercase() }} is not configured as a working day",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                }
+            }
+        } else if (uiState.isLoadingAttendance) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -181,7 +242,9 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                                 checkOut = attendance.lastCheckOut?.let {
                                     formatTime(it)
                                 } ?: "N/A",
-                                totalHours = attendance.totalHours
+                                totalHours = attendance.totalHours,
+                                hoursLateOrEarly = attendance.hoursLateOrEarly,
+                                hoursWorked = attendance.hoursWorked
                             )
                         }
                     }
@@ -271,7 +334,9 @@ fun AttendanceEmployeeCard(
     status: String,
     checkIn: String,
     checkOut: String,
-    totalHours: String = "0h 0m"
+    totalHours: String = "0h 0m",
+    hoursLateOrEarly: Double? = null,
+    hoursWorked: Double? = null
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -307,14 +372,42 @@ fun AttendanceEmployeeCard(
                     )
                 }
                 if (status != "Absent") {
-                    // Parse and reformat total hours
-                    val formattedHours = formatTotalHours(totalHours)
-                    Text(
-                        text = "Total Hrs worked: $formattedHours",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
+                    // Show hours late/early after check-in
+                    hoursLateOrEarly?.let { hours ->
+                        val absHours = kotlin.math.abs(hours)
+                        val hoursInt = absHours.toInt()
+                        val minutes = ((absHours - hoursInt) * 60).toInt()
+                        val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
+                        val statusText = if (hours > 0) "Late by: $timeStr" else "Early by: $timeStr"
+                        
+                        // Color based on threshold: <30 min = warning, >=30 min = error
+                        val isLate = hours > 0
+                        val isVeryLate = hours >= 0.5
+                        val color = when {
+                            !isLate -> MaterialTheme.colorScheme.tertiary
+                            isVeryLate -> MaterialTheme.colorScheme.error
+                            else -> Color(0xFFF57C00) // Orange for warning
+                        }
+                        
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = color,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    
+                    // Show hours worked after check-out
+                    hoursWorked?.let { hours ->
+                        val hoursInt = hours.toInt()
+                        val minutes = ((hours - hoursInt) * 60).toInt()
+                        Text(
+                            text = "Worked: ${hoursInt}h ${minutes}m",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                 }
             }
             Surface(

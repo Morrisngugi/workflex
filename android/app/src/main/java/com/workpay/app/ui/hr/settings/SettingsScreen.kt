@@ -23,6 +23,7 @@ fun SettingsScreen(
     var showWorkingHours by remember { mutableStateOf(false) }
     var showHolidayCalendar by remember { mutableStateOf(false) }
     var showChangePassword by remember { mutableStateOf(false) }
+    var showPayrollSettings by remember { mutableStateOf(false) }
     var showComingSoon by remember { mutableStateOf(false) }
     
     if (showCompanyInfo) {
@@ -48,6 +49,11 @@ fun SettingsScreen(
                 viewModel.clearMessages()
             }
         )
+    } else if (showPayrollSettings) {
+        PayrollSettingsScreen(
+            viewModel = viewModel,
+            onBack = { showPayrollSettings = false }
+        )
     } else {
         SettingsMainScreen(
             onCompanyInfoClick = { showCompanyInfo = true },
@@ -55,6 +61,7 @@ fun SettingsScreen(
             onHolidayCalendarClick = { showHolidayCalendar = true },
             onNotificationsClick = onNavigateToNotifications,
             onChangePasswordClick = { showChangePassword = true },
+            onPayrollSettingsClick = { showPayrollSettings = true },
             onComingSoonClick = { showComingSoon = true }
         )
     }
@@ -91,6 +98,7 @@ private fun SettingsMainScreen(
     onHolidayCalendarClick: () -> Unit,
     onNotificationsClick: () -> Unit,
     onChangePasswordClick: () -> Unit,
+    onPayrollSettingsClick: () -> Unit,
     onComingSoonClick: () -> Unit
 ) {
     LazyColumn(
@@ -157,7 +165,7 @@ private fun SettingsMainScreen(
                 title = "Payroll Settings",
                 subtitle = "Configure salary components",
                 icon = Icons.Default.AccountBox,
-                onClick = onComingSoonClick
+                onClick = onPayrollSettingsClick
             )
         }
         

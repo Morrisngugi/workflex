@@ -24,6 +24,12 @@ export class AttendanceRecord {
   @Column({ default: 'present' })
   status!: string;
 
+  @Column('float', { nullable: true, name: 'hourslateorearly' })
+  hoursLateOrEarly?: number; // Positive = late, Negative = early
+
+  @Column('float', { nullable: true, name: 'hoursworked' })
+  hoursWorked?: number; // Total hours worked after checkout
+
   @CreateDateColumn()
   createdAt!: Date;
 }

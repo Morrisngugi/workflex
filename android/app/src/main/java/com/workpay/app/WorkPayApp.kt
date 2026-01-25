@@ -1,13 +1,21 @@
 package com.workpay.app
 
 import androidx.compose.runtime.*
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.workpay.app.data.local.PreferencesManager
 import com.workpay.app.ui.admin.AdminDashboardScreen
 import com.workpay.app.ui.auth.LoginScreen
 import com.workpay.app.ui.employee.EmployeeDashboardMain
 import com.workpay.app.ui.hr.HRDashboardMain
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
@@ -16,14 +24,64 @@ sealed class Screen(val route: String) {
     object EmployeeDashboard : Screen("employee_dashboard")
 }
 
+@HiltViewModel
+class AuthCheckViewModel @Inject constructor(
+    private val preferencesManager: PreferencesManager
+) : ViewModel() {
+    
+    private val _authState = mutableStateOf<AuthState>(AuthState.Loading)
+    val authState: State<AuthState> = _authState
+    
+    init {
+        checkAuthStatus()
+    }
+    
+    private fun checkAuthStatus() {
+        viewModelScope.launch {
+            val user = preferencesManager.user.first()
+            val token = preferencesManager.token.first()
+            
+            _authState.value = if (user != null && !token.isNullOrEmpty()) {
+                AuthState.Authenticated(user.role)
+            } else {
+                AuthState.Unauthenticated
+            }
+        }
+    }
+    
+    sealed class AuthState {
+        object Loading : AuthState()
+        object Unauthenticated : AuthState()
+        data class Authenticated(val role: String) : AuthState()
+    }
+}
+
 @Composable
 fun WorkPayApp() {
     val navController = rememberNavController()
+    val viewModel: AuthCheckViewModel = hiltViewModel()
+    val authState by viewModel.authState
     
-    NavHost(
-        navController = navController,
-        startDestination = Screen.Login.route
-    ) {
+    // Determine start destination based on auth state
+    val startDestination = when (val state = authState) {
+        is AuthCheckViewModel.AuthState.Loading -> Screen.Login.route
+        is AuthCheckViewModel.AuthState.Unauthenticated -> Screen.Login.route
+        is AuthCheckViewModel.AuthState.Authenticated -> {
+            when (state.role) {
+                "system_admin" -> Screen.AdminDashboard.route
+                "hr_manager" -> Screen.HRDashboard.route
+                "employee" -> Screen.EmployeeDashboard.route
+                else -> Screen.Login.route
+            }
+        }
+    }
+    
+    // Only show navigation once auth check is complete
+    if (authState !is AuthCheckViewModel.AuthState.Loading) {
+        NavHost(
+            navController = navController,
+            startDestination = startDestination
+        ) {
         composable(Screen.Login.route) {
             LoginScreen(
                 onLoginSuccess = { role ->
@@ -70,6 +128,7 @@ fun WorkPayApp() {
                     }
                 }
             )
+        }
         }
     }
 }

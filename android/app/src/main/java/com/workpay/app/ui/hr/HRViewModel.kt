@@ -57,6 +57,18 @@ class HRViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(HRUiState())
     val uiState: StateFlow<HRUiState> = _uiState.asStateFlow()
     
+    private val _payrollSettings = MutableStateFlow<com.workpay.app.ui.hr.settings.PayrollSettings?>(null)
+    val payrollSettings: StateFlow<com.workpay.app.ui.hr.settings.PayrollSettings?> = _payrollSettings.asStateFlow()
+    
+    private val _payrollDeductions = MutableStateFlow<List<com.workpay.app.ui.hr.settings.PayrollDeduction>>(emptyList())
+    val payrollDeductions: StateFlow<List<com.workpay.app.ui.hr.settings.PayrollDeduction>> = _payrollDeductions.asStateFlow()
+    
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+    
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+    
     init {
         loadUserData()
         loadEmployees()
@@ -83,11 +95,28 @@ class HRViewModel @Inject constructor(
         }
     }
     
-    fun createEmployee(name: String, email: String, password: String) {
+    fun createEmployee(
+        name: String, 
+        email: String, 
+        password: String,
+        phone: String? = null,
+        nationalId: String? = null,
+        kraPin: String? = null,
+        nssfNumber: String? = null,
+        nhifNumber: String? = null,
+        bankAccountNumber: String? = null,
+        bankAccountName: String? = null,
+        bankName: String? = null
+    ) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             
-            when (val result = repository.createEmployee(name, email, password)) {
+            when (val result = repository.createEmployee(
+                name, email, password, phone,
+                nationalId, kraPin,
+                nssfNumber, nhifNumber,
+                bankAccountNumber, bankAccountName, bankName
+            )) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
@@ -226,11 +255,30 @@ class HRViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(selectedEmployee = null)
     }
     
-    fun updateEmployee(employeeId: Int, name: String, email: String, phone: String?) {
+    fun updateEmployee(
+        employeeId: Int, 
+        name: String, 
+        email: String, 
+        phone: String?,
+        nationalId: String? = null,
+        kraPin: String? = null,
+        nssfNumber: String? = null,
+        nhifNumber: String? = null,
+        bankAccountNumber: String? = null,
+        bankAccountName: String? = null,
+        bankName: String? = null,
+        grossSalary: Double? = null
+    ) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             
-            when (val result = repository.updateEmployee(employeeId, name, email, phone)) {
+            when (val result = repository.updateEmployee(
+                employeeId, name, email, phone,
+                nationalId, kraPin,
+                nssfNumber, nhifNumber,
+                bankAccountNumber, bankAccountName, bankName,
+                grossSalary
+            )) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
@@ -280,6 +328,13 @@ class HRViewModel @Inject constructor(
             
             when (val result = repository.getHRAttendance(date)) {
                 is Result.Success -> {
+                    // Log the attendance data for debugging
+                    result.data.attendance.forEach { attendance ->
+                        android.util.Log.d("HRViewModel", "Attendance: ${attendance.employeeName}, " +
+                                "hoursLateOrEarly: ${attendance.hoursLateOrEarly}, " +
+                                "hoursWorked: ${attendance.hoursWorked}, " +
+                                "status: ${attendance.status}")
+                    }
                     _uiState.value = _uiState.value.copy(
                         isLoadingAttendance = false,
                         attendanceData = result.data
@@ -554,5 +609,130 @@ class HRViewModel @Inject constructor(
     
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
+    }
+    
+    fun loadPayrollSettings() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            try {
+                val result = repository.getPayrollSettings()
+                when (result) {
+                    is Result.Success -> {
+                        _payrollSettings.value = result.data
+                        _isLoading.value = false
+                    }
+                    is Result.Error -> {
+                        _errorMessage.value = result.message
+                        _isLoading.value = false
+                    }
+                    else -> {
+                        _isLoading.value = false
+                    }
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = e.message ?: "Failed to load payroll settings"
+                _isLoading.value = false
+            }
+        }
+    }
+    
+    fun loadPayrollDeductions() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            try {
+                val result = repository.getPayrollDeductions()
+                when (result) {
+                    is Result.Success -> {
+                        _payrollDeductions.value = result.data
+                        _isLoading.value = false
+                    }
+                    is Result.Error -> {
+                        _errorMessage.value = result.message
+                        _isLoading.value = false
+                    }
+                    else -> {
+                        _isLoading.value = false
+                    }
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = e.message ?: "Failed to load payroll deductions"
+                _isLoading.value = false
+            }
+        }
+    }
+    
+    fun updatePayrollSettings(settings: com.workpay.app.ui.hr.settings.PayrollSettings) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            try {
+                val result = repository.updatePayrollSettings(settings)
+                when (result) {
+                    is Result.Success -> {
+                        _payrollSettings.value = result.data
+                        _uiState.value = _uiState.value.copy(successMessage = "Payroll settings updated successfully")
+                        _isLoading.value = false
+                    }
+                    is Result.Error -> {
+                        _errorMessage.value = result.message
+                        _isLoading.value = false
+                    }
+                    else -> {
+                        _isLoading.value = false
+                    }
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = e.message ?: "Failed to update payroll settings"
+                _isLoading.value = false
+            }
+        }
+    }
+    
+    fun toggleDeduction(deductionId: Int) {
+        viewModelScope.launch {
+            try {
+                val result = repository.toggleDeduction(deductionId)
+                when (result) {
+                    is Result.Success -> {
+                        loadPayrollDeductions()
+                    }
+                    is Result.Error -> {
+                        _errorMessage.value = result.message
+                    }
+                    else -> {}
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = e.message ?: "Failed to toggle deduction"
+            }
+        }
+    }
+    
+    fun initializeDefaultDeductions() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            try {
+                val result = repository.initializeDefaultDeductions()
+                when (result) {
+                    is Result.Success -> {
+                        _uiState.value = _uiState.value.copy(successMessage = "Default deductions initialized successfully")
+                        loadPayrollDeductions()
+                        _isLoading.value = false
+                    }
+                    is Result.Error -> {
+                        _errorMessage.value = result.message
+                        _isLoading.value = false
+                    }
+                    else -> {
+                        _isLoading.value = false
+                    }
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = e.message ?: "Failed to initialize default deductions"
+                _isLoading.value = false
+            }
+        }
     }
 }

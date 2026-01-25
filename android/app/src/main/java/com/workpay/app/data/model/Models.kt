@@ -12,7 +12,18 @@ data class User(
     val annualLeaveBalance: Int = 21,
     val sickLeaveBalance: Int = 7,
     val annualLeaveTaken: Int = 0,
-    val sickLeaveTaken: Int = 0
+    val sickLeaveTaken: Int = 0,
+    // Identification Documents
+    val nationalId: String? = null,
+    val kraPin: String? = null,
+    // Financial & Statutory Documents
+    val nssfNumber: String? = null,
+    val nhifNumber: String? = null,
+    val bankAccountNumber: String? = null,
+    val bankAccountName: String? = null,
+    val bankName: String? = null,
+    // Salary
+    val grossSalary: Double? = null
 )
 
 data class LoginRequest(
@@ -71,13 +82,34 @@ data class CreateCompanyResponse(
 data class CreateEmployeeRequest(
     val name: String,
     val email: String,
-    val password: String
+    val password: String,
+    val phone: String? = null,
+    // Identification Documents
+    val nationalId: String? = null,
+    val kraPin: String? = null,
+    // Financial & Statutory Documents
+    val nssfNumber: String? = null,
+    val nhifNumber: String? = null,
+    val bankAccountNumber: String? = null,
+    val bankAccountName: String? = null,
+    val bankName: String? = null
 )
 
 data class UpdateEmployeeRequest(
     val name: String,
     val email: String,
-    val phone: String?
+    val phone: String?,
+    // Identification Documents
+    val nationalId: String? = null,
+    val kraPin: String? = null,
+    // Financial & Statutory Documents
+    val nssfNumber: String? = null,
+    val nhifNumber: String? = null,
+    val bankAccountNumber: String? = null,
+    val bankAccountName: String? = null,
+    val bankName: String? = null,
+    // Salary
+    val grossSalary: Double? = null
 )
 
 data class CreateEmployeeResponse(
@@ -86,7 +118,10 @@ data class CreateEmployeeResponse(
 )
 
 data class ApiResponse(
-    val message: String
+    val message: String,
+    val timestamp: String? = null,
+    val hoursLateOrEarly: Double? = null,
+    val hoursWorked: Double? = null
 )
 
 data class CompaniesResponse(
@@ -175,7 +210,9 @@ data class AttendanceRecord(
     val totalHours: Int? = null,
     val totalMinutes: Int? = null,
     val status: String,
-    val isCurrentlyCheckedIn: Boolean? = null
+    val isCurrentlyCheckedIn: Boolean? = null,
+    val hoursLateOrEarly: Double? = null,
+    val hoursWorked: Double? = null
 )
 
 data class AttendanceHistoryResponse(
@@ -215,7 +252,9 @@ data class EmployeeAttendance(
     val lastCheckOut: String?,
     val totalHours: String,
     val totalMinutes: Int,
-    val status: String
+    val status: String,
+    val hoursLateOrEarly: Double? = null,
+    val hoursWorked: Double? = null
 )
 
 data class AttendanceSummary(
@@ -269,4 +308,20 @@ data class CreateHolidayRequest(
 data class CreateHolidayResponse(
     val message: String,
     val holiday: Holiday
+)
+
+// Payroll Models
+data class PayrollSettingsResponse(
+    val payrollSetting: com.workpay.app.ui.hr.settings.PayrollSettings
+)
+
+data class UpdatePayrollSettingsRequest(
+    val payPeriod: String,
+    val payDay: Int,
+    val currency: String,
+    val taxYearStart: String
+)
+
+data class PayrollDeductionsResponse(
+    val deductions: List<com.workpay.app.ui.hr.settings.PayrollDeduction>
 )
