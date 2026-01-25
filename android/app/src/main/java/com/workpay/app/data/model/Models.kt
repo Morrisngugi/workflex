@@ -21,7 +21,9 @@ data class User(
     val nhifNumber: String? = null,
     val bankAccountNumber: String? = null,
     val bankAccountName: String? = null,
-    val bankName: String? = null
+    val bankName: String? = null,
+    // Salary
+    val grossSalary: Double? = null
 )
 
 data class LoginRequest(
@@ -105,7 +107,9 @@ data class UpdateEmployeeRequest(
     val nhifNumber: String? = null,
     val bankAccountNumber: String? = null,
     val bankAccountName: String? = null,
-    val bankName: String? = null
+    val bankName: String? = null,
+    // Salary
+    val grossSalary: Double? = null
 )
 
 data class CreateEmployeeResponse(

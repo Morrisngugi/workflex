@@ -24,7 +24,7 @@ android {
         // Backend API configuration
         // For emulator: "http://10.0.2.2:4000/api/"
         // For physical device: use your computer's IP
-        buildConfigField("String", "BASE_URL", "\"http://192.168.1.54:4000/api/\"")
+        buildConfigField("String", "BASE_URL", "\"http://192.168.100.15:4000/api/\"")
         
         // Increase connection timeout for remote device
         buildConfigField("long", "CONNECT_TIMEOUT_MS", "60000L")

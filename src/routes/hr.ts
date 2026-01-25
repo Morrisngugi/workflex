@@ -327,6 +327,7 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
         'nationalId', 'kraPin',
         'nssfNumber', 'nhifNumber',
         'bankAccountNumber', 'bankAccountName', 'bankName',
+        'grossSalary',
         'createdAt'
       ]
     });
@@ -377,7 +378,8 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
       name, email, phone,
       nationalId, kraPin,
       nssfNumber, nhifNumber,
-      bankAccountNumber, bankAccountName, bankName
+      bankAccountNumber, bankAccountName, bankName,
+      grossSalary
     } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -426,6 +428,9 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     if (bankAccountName !== undefined) employee.bankAccountName = bankAccountName;
     if (bankName !== undefined) employee.bankName = bankName;
     
+    // Update salary
+    if (grossSalary !== undefined) employee.grossSalary = grossSalary;
+    
     await userRepo.save(employee);
     
     res.json({ 
@@ -438,6 +443,7 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         nationalId: employee.nationalId,
         kraPin: employee.kraPin,
         nssfNumber: employee.nssfNumber,
+        grossSalary: employee.grossSalary,
         nhifNumber: employee.nhifNumber,
         bankAccountNumber: employee.bankAccountNumber,
         bankAccountName: employee.bankAccountName,

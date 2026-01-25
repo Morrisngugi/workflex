@@ -100,7 +100,7 @@ fun EmployeeDetailScreen(
                 
                 // Financial & Statutory Documents
                 if (!employee.nssfNumber.isNullOrBlank() || !employee.nhifNumber.isNullOrBlank() ||
-                    !employee.bankAccountNumber.isNullOrBlank()) {
+                    !employee.bankAccountNumber.isNullOrBlank() || employee.grossSalary != null) {
                     InformationCard(
                         title = "Financial & Statutory Documents",
                         items = buildList {
@@ -109,6 +109,9 @@ fun EmployeeDetailScreen(
                             }
                             if (!employee.nhifNumber.isNullOrBlank()) {
                                 add(InfoItem("NHIF/SHA Number", employee.nhifNumber, Icons.Default.LocalHospital))
+                            }
+                            if (employee.grossSalary != null) {
+                                add(InfoItem("Gross Salary", "KES ${String.format("%,.2f", employee.grossSalary)}", Icons.Default.AccountBalance))
                             }
                             if (!employee.bankAccountNumber.isNullOrBlank()) {
                                 add(InfoItem("Bank Account", employee.bankAccountNumber, Icons.Default.AccountBalance))

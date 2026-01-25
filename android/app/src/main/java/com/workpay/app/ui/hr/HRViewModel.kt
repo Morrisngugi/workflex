@@ -266,7 +266,8 @@ class HRViewModel @Inject constructor(
         nhifNumber: String? = null,
         bankAccountNumber: String? = null,
         bankAccountName: String? = null,
-        bankName: String? = null
+        bankName: String? = null,
+        grossSalary: Double? = null
     ) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
@@ -275,7 +276,8 @@ class HRViewModel @Inject constructor(
                 employeeId, name, email, phone,
                 nationalId, kraPin,
                 nssfNumber, nhifNumber,
-                bankAccountNumber, bankAccountName, bankName
+                bankAccountNumber, bankAccountName, bankName,
+                grossSalary
             )) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
