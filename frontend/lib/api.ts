@@ -117,9 +117,21 @@ class ApiClient {
     });
   }
 
+  // Payroll endpoints
+  async getPayrollSettings(companyId: number): Promise<any> {
+    const response = await this.fetch<{ payrollSetting: any }>(`/payroll/settings/${companyId}`);
+    return response.payrollSetting;
+  }
+
+  async getPayrollDeductions(companyId: number): Promise<any[]> {
+    const response = await this.fetch<{ deductions: any[] }>(`/payroll/deductions/${companyId}`);
+    return response.deductions;
+  }
+
   // Company endpoints
   async getCompany(): Promise<Company> {
-    return this.fetch<Company>("/hr/company");
+    const response = await this.fetch<{ company: Company }>("/hr/company");
+    return response.company;
   }
 
   async getCompanies(): Promise<Company[]> {
@@ -199,8 +211,9 @@ class ApiClient {
   }
 
   // Payroll settings
-  async getPayrollSettings(): Promise<PayrollSetting> {
-    return this.fetch<PayrollSetting>("/payroll/settings");
+  async getPayrollSettings(companyId: number): Promise<PayrollSetting> {
+    const response = await this.fetch<{ payrollSetting: PayrollSetting }>(`/payroll/settings/${companyId}`);
+    return response.payrollSetting;
   }
 
   async updatePayrollSettings(

@@ -3,8 +3,8 @@
 export interface User {
   id: number;
   email: string;
-  firstName: string;
-  lastName: string;
+  name: string;
+  phone?: string;
   nationalId?: string;
   kraPin?: string;
   nssfNumber?: string;
@@ -55,6 +55,60 @@ export interface WorkingHours {
   friday: DaySchedule;
   saturday: DaySchedule;
   sunday: DaySchedule;
+}
+
+export interface PayrollSetting {
+  id: number;
+  companyId: number;
+  payePersonalRelief: number;
+  payeInsuranceReliefRate: number;
+  payeInsuranceReliefCap: number;
+  nssfLowerEarningsLimit: number;
+  nssfUpperEarningsLimit: number;
+  nssfEmployeeRate: number;
+  nssfEmployerRate: number;
+  nssfMaxEmployeeDeduction: number;
+  nssfMaxEmployerDeduction: number;
+  shifRate: number;
+  housingLevyEmployeeRate: number;
+  housingLevyEmployerRate: number;
+  payPeriod: string;
+  payDay: number;
+  currency: string;
+  taxYearStart: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeductionTier {
+  id: number;
+  deductionConfigId: number;
+  tierName: string;
+  minAmount: number;
+  maxAmount: number | null;
+  rate: number;
+  fixedAmount: number | null;
+  order: number;
+  isActive: boolean;
+}
+
+export interface PayrollDeductionConfig {
+  id: number;
+  deductionType: string;
+  name: string;
+  description: string;
+  calculationType: string;
+  appliedTo: string;
+  rate: number | null;
+  fixedAmount: number | null;
+  maximumDeduction: number | null;
+  isActive: boolean;
+  remittedTo: string;
+  remittanceDeadline: string;
+  companyId: number | null;
+  tiers?: DeductionTier[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface DaySchedule {
@@ -144,8 +198,8 @@ export interface LoginResponse {
 export interface CreateEmployeeRequest {
   email: string;
   password: string;
-  firstName: string;
-  lastName: string;
+  name: string;
+  phone?: string;
   nationalId?: string;
   kraPin?: string;
   nssfNumber?: string;
@@ -160,8 +214,8 @@ export interface CreateEmployeeRequest {
 }
 
 export interface UpdateEmployeeRequest {
-  firstName?: string;
-  lastName?: string;
+  name?: string;
+  phone?: string;
   nationalId?: string;
   kraPin?: string;
   nssfNumber?: string;
