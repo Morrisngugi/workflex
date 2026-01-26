@@ -75,7 +75,23 @@ router.get('/company', authenticateJWT, async (req, res) => {
 // Update company information (HR Manager only)
 router.put('/company', authenticateJWT, async (req, res) => {
   try {
-    const { name, workingDays, workingHours } = req.body;
+    const { 
+      name, 
+      email, 
+      phone, 
+      kraPin, 
+      address, 
+      city, 
+      postalCode, 
+      registrationNumber,
+      industry,
+      website,
+      businessType,
+      incorporationDate,
+      numberOfEmployees,
+      workingDays, 
+      workingHours 
+    } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -92,10 +108,54 @@ router.put('/company', authenticateJWT, async (req, res) => {
     if (!company) {
       return res.status(404).json({ message: 'Company not found' });
     }
+
+    // Check for unique field conflicts (excluding current company)
+    if (email && email !== company.email) {
+      const existingEmail = await companyRepo.findOne({ where: { email } });
+      if (existingEmail && existingEmail.id !== company.id) {
+        return res.status(409).json({ 
+          message: `Email "${email}" is already registered to another company`,
+          field: 'email'
+        });
+      }
+      company.email = email;
+    }
+
+    if (phone && phone !== company.phone) {
+      const existingPhone = await companyRepo.findOne({ where: { phone } });
+      if (existingPhone && existingPhone.id !== company.id) {
+        return res.status(409).json({ 
+          message: `Phone number "${phone}" is already registered to another company`,
+          field: 'phone'
+        });
+      }
+      company.phone = phone;
+    }
+
+    if (kraPin && kraPin !== company.kraPin) {
+      const existingKraPin = await companyRepo.findOne({ where: { kraPin } });
+      if (existingKraPin && existingKraPin.id !== company.id) {
+        return res.status(409).json({ 
+          message: `KRA PIN "${kraPin}" is already registered to another company`,
+          field: 'kraPin'
+        });
+      }
+      company.kraPin = kraPin;
+    }
     
-    if (name) company.name = name;
-    if (workingDays) company.workingDays = workingDays;
-    if (workingHours) company.workingHours = workingHours;
+    // Update other fields
+    if (name !== undefined) company.name = name;
+    if (address !== undefined) company.address = address;
+    if (city !== undefined) company.city = city;
+    if (postalCode !== undefined) company.postalCode = postalCode;
+    if (registrationNumber !== undefined) company.registrationNumber = registrationNumber;
+    if (industry !== undefined) company.industry = industry;
+    if (website !== undefined) company.website = website;
+    if (businessType !== undefined) company.businessType = businessType;
+    if (incorporationDate !== undefined) company.incorporationDate = incorporationDate ? new Date(incorporationDate) : undefined;
+    if (numberOfEmployees !== undefined) company.numberOfEmployees = numberOfEmployees;
+    if (workingDays !== undefined) company.workingDays = workingDays;
+    if (workingHours !== undefined) company.workingHours = workingHours;
     
     await companyRepo.save(company);
     

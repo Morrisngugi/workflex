@@ -21,19 +21,28 @@ export interface User {
   sickLeaveTaken: number;
   createdAt: string;
   updatedAt: string;
+  temporaryPassword?: string; // Only in API response for newly created users
 }
 
 export interface Company {
   id: number;
   name: string;
-  address: string;
-  phone: string;
-  email: string;
-  taxPin?: string;
-  nssfNumber?: string;
-  nhifNumber?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  kraPin?: string;
+  city?: string;
+  postalCode?: string;
+  registrationNumber?: string;
+  industry?: string;
+  website?: string;
+  businessType?: string;
+  incorporationDate?: string;
+  numberOfEmployees?: number;
   logo?: string;
-  workingHours: WorkingHours;
+  isActive?: boolean;
+  workingDays?: string[];
+  workingHours?: WorkingHours;
   createdAt: string;
   updatedAt: string;
 }
