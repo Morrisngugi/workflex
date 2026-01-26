@@ -93,11 +93,16 @@ router.get('/deductions/:companyId', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied' });
     }
 
-    const deductions = await getRepository(PayrollDeductionConfig).find({
-      where: { companyId: Number(companyId) },
-      relations: ['tiers'],
-      order: { createdAt: 'ASC' },
-    });
+    // Fetch both company-specific deductions and global deductions (where companyId is null)
+    const deductionRepo = getRepository(PayrollDeductionConfig);
+    const deductions = await deductionRepo
+      .createQueryBuilder('deduction')
+      .leftJoinAndSelect('deduction.tiers', 'tiers')
+      .where('deduction.companyId = :companyId', { companyId: Number(companyId) })
+      .orWhere('deduction.companyId IS NULL')
+      .orderBy('deduction.createdAt', 'ASC')
+      .addOrderBy('tiers.order', 'ASC')
+      .getMany();
 
     res.json({ deductions });
   } catch (error) {
