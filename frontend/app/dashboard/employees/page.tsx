@@ -60,14 +60,25 @@ export default function EmployeesPage() {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-4xl font-extrabold text-gray-900">Employees Directory</h1>
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition duration-150 ease-in-out transform hover:scale-105"
-        >
-          + Add Employee
-        </button>
+      <div className="mb-8 mt-8 grid grid-cols-3 items-center">
+        <div></div>
+        <div className="text-center">
+          <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
+            Employees Directory
+          </h1>
+          <p className="text-gray-600 mt-2">Manage your team members</p>
+        </div>
+        <div className="flex justify-end">
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            Add Employee
+          </button>
+        </div>
       </div>
 
       <div className="bg-white rounded-xl shadow-xl overflow-hidden border border-gray-200">
@@ -92,16 +103,19 @@ export default function EmployeesPage() {
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
-            {employees.map((employee) => (
+            {employees.map((employee) => {
+              const name = (employee as any).name || `${employee.firstName || ''} ${employee.lastName || ''}`.trim();
+              const initials = name.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase() || 'NA';
+              return (
               <tr key={employee.id} className="hover:bg-[#ffe55c]/10 transition duration-150">
                 <td className="px-6 py-4 whitespace-nowrap">
                   <div className="flex items-center">
                     <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-medium shadow-sm">
-                      {employee.firstName[0]}{employee.lastName[0]}
+                      {initials}
                     </div>
                     <div className="ml-4">
                       <div className="text-sm font-medium text-gray-900">
-                        {employee.firstName} {employee.lastName}
+                        {name}
                       </div>
                     </div>
                   </div>
@@ -110,12 +124,12 @@ export default function EmployeesPage() {
                   <div className="text-sm text-gray-700">{employee.email}</div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
-                  <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full capitalize ${
+                  <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
                     employee.role === 'admin' || employee.role === 'hr_manager' 
                       ? 'bg-gradient-to-r from-[#ffe55c]/30 to-[#e6b42b]/30 text-[#9d6a0d] border border-[#e6b42b]/50' 
                       : 'bg-green-100 text-green-800'
                   }`}>
-                    {employee.role?.replace("_", " ")}
+                    {employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
                   </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
@@ -138,7 +152,8 @@ export default function EmployeesPage() {
                   </button>
                 </td>
               </tr>
-            ))}
+            );
+            })}
           </tbody>
         </table>
         {employees.length === 0 && (

@@ -712,6 +712,62 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
   }
 });
 
+// Get today's attendance statistics (HR Manager only)
+router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    // Get all employees in the company
+    const totalEmployees = await getRepository(User).count({
+      where: { companyId: requestUser.companyId, role: 'employee' }
+    });
+    
+    // Get today's attendance records
+    const today = new Date();
+    const startOfDay = new Date(today);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(today);
+    endOfDay.setHours(23, 59, 59, 999);
+    
+    const attendanceRecords = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .leftJoinAndSelect('attendance.user', 'user')
+      .where('user.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('attendance.timestamp_in >= :startOfDay', { startOfDay })
+      .andWhere('attendance.timestamp_in <= :endOfDay', { endOfDay })
+      .getMany();
+    
+    // Count unique employees who checked in
+    const presentEmployeeIds = new Set(attendanceRecords.map(record => record.user.id));
+    const present = presentEmployeeIds.size;
+    const absent = totalEmployees - present;
+    
+    // Count late arrivals (hoursLateOrEarly > 0)
+    const lateCount = attendanceRecords.filter(record => 
+      record.hoursLateOrEarly && record.hoursLateOrEarly > 0
+    ).length;
+    
+    res.json({
+      total: totalEmployees,
+      present,
+      absent,
+      late: lateCount,
+      onTime: present - lateCount
+    });
+  } catch (error) {
+    console.error('Error fetching attendance stats:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Get employee attendance for a specific date (HR Manager only)
 router.get('/attendance', authenticateJWT, async (req, res) => {
   try {

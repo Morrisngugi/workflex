@@ -1,0 +1,276 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { apiClient } from "@/lib/api";
+import { LeaveRequest } from "@/lib/types";
+
+interface LeaveRequestData {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  days: number;
+  reason: string;
+  status: string;
+  createdAt: string;
+}
+
+export default function LeaveRequestsPage() {
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequestData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<string>("all");
+
+  useEffect(() => {
+    loadLeaveRequests();
+  }, []);
+
+  const loadLeaveRequests = async () => {
+    try {
+      setLoading(true);
+      const response: any = await apiClient.getLeaveRequests();
+      setLeaveRequests(response.leaveRequests || []);
+    } catch (error) {
+      console.error("Failed to load leave requests:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReview = async (id: number, status: "approved" | "rejected") => {
+    const confirmMessage =
+      status === "approved"
+        ? "Are you sure you want to approve this leave request?"
+        : "Are you sure you want to reject this leave request?";
+
+    if (!confirm(confirmMessage)) return;
+
+    try {
+      await apiClient.reviewLeaveRequest(id, status);
+      await loadLeaveRequests();
+    } catch (error: any) {
+      alert(error.message || "Failed to update leave request");
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status.toLowerCase()) {
+      case "approved":
+        return "bg-green-100 text-green-800";
+      case "rejected":
+        return "bg-red-100 text-red-800";
+      case "pending":
+        return "bg-yellow-100 text-yellow-800";
+      default:
+        return "bg-gray-100 text-gray-800";
+    }
+  };
+
+  const getLeaveTypeColor = (type: string) => {
+    switch (type.toLowerCase()) {
+      case "annual":
+        return "bg-blue-100 text-blue-800";
+      case "sick":
+        return "bg-purple-100 text-purple-800";
+      default:
+        return "bg-gray-100 text-gray-800";
+    }
+  };
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+  };
+
+  const filteredRequests = leaveRequests.filter((request) => {
+    if (filter === "all") return true;
+    return request.status.toLowerCase() === filter;
+  });
+
+  const pendingCount = leaveRequests.filter(
+    (r) => r.status.toLowerCase() === "pending"
+  ).length;
+  const approvedCount = leaveRequests.filter(
+    (r) => r.status.toLowerCase() === "approved"
+  ).length;
+  const rejectedCount = leaveRequests.filter(
+    (r) => r.status.toLowerCase() === "rejected"
+  ).length;
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-lg text-gray-600">Loading leave requests...</div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-8 mt-8 grid grid-cols-3 items-center">
+        <div></div>
+        <div className="text-center">
+          <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
+            Leave Requests
+          </h1>
+          <p className="text-gray-600 mt-2">Review and manage leave applications</p>
+        </div>
+        <div className="flex justify-end"></div>
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        <div
+          className={`bg-white rounded-lg shadow p-6 cursor-pointer transition-all ${
+            filter === "all" ? "ring-2 ring-[#e6b42b]" : "hover:shadow-lg"
+          }`}
+          onClick={() => setFilter("all")}
+        >
+          <div className="text-sm text-gray-600 mb-1">All Requests</div>
+          <div className="text-3xl font-bold text-gray-900">
+            {leaveRequests.length}
+          </div>
+        </div>
+        <div
+          className={`bg-white rounded-lg shadow p-6 cursor-pointer transition-all ${
+            filter === "pending" ? "ring-2 ring-[#e6b42b]" : "hover:shadow-lg"
+          }`}
+          onClick={() => setFilter("pending")}
+        >
+          <div className="text-sm text-gray-600 mb-1">Pending</div>
+          <div className="text-3xl font-bold text-yellow-600">
+            {pendingCount}
+          </div>
+        </div>
+        <div
+          className={`bg-white rounded-lg shadow p-6 cursor-pointer transition-all ${
+            filter === "approved" ? "ring-2 ring-[#e6b42b]" : "hover:shadow-lg"
+          }`}
+          onClick={() => setFilter("approved")}
+        >
+          <div className="text-sm text-gray-600 mb-1">Approved</div>
+          <div className="text-3xl font-bold text-green-600">
+            {approvedCount}
+          </div>
+        </div>
+        <div
+          className={`bg-white rounded-lg shadow p-6 cursor-pointer transition-all ${
+            filter === "rejected" ? "ring-2 ring-[#e6b42b]" : "hover:shadow-lg"
+          }`}
+          onClick={() => setFilter("rejected")}
+        >
+          <div className="text-sm text-gray-600 mb-1">Rejected</div>
+          <div className="text-3xl font-bold text-red-600">{rejectedCount}</div>
+        </div>
+      </div>
+
+      {/* Leave Requests Table */}
+      <div className="bg-white rounded-lg shadow overflow-hidden">
+        <table className="min-w-full divide-y divide-gray-200">
+          <thead className="bg-gray-50">
+            <tr>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Employee
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Leave Type
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Start Date
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                End Date
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Days
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Reason
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Status
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody className="bg-white divide-y divide-gray-200">
+            {filteredRequests.map((request) => (
+              <tr key={request.id} className="hover:bg-gray-50">
+                <td className="px-6 py-4 whitespace-nowrap">
+                  <div className="text-sm font-medium text-gray-900">
+                    {request.employeeName}
+                  </div>
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap">
+                  <span
+                    className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getLeaveTypeColor(
+                      request.leaveType
+                    )}`}
+                  >
+                    {request.leaveType}
+                  </span>
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  {formatDate(request.startDate)}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  {formatDate(request.endDate)}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  {request.days} {request.days === 1 ? "day" : "days"}
+                </td>
+                <td className="px-6 py-4 text-sm text-gray-900 max-w-xs">
+                  <div className="truncate" title={request.reason}>
+                    {request.reason}
+                  </div>
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap">
+                  <span
+                    className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusColor(
+                      request.status
+                    )}`}
+                  >
+                    {request.status}
+                  </span>
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                  {request.status.toLowerCase() === "pending" && (
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleReview(request.id, "approved")}
+                        className="text-green-600 hover:text-green-900"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        onClick={() => handleReview(request.id, "rejected")}
+                        className="text-red-600 hover:text-red-900"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                  {request.status.toLowerCase() !== "pending" && (
+                    <span className="text-gray-400">-</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {filteredRequests.length === 0 && (
+          <div className="text-center py-12 text-gray-500">
+            No {filter !== "all" ? filter : ""} leave requests found.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -83,7 +83,8 @@ class ApiClient {
 
   // Employee endpoints (HR)
   async getEmployees(): Promise<User[]> {
-    return this.fetch<User[]>("/hr/employees");
+    const response = await this.fetch<{ employees: User[] }>("/hr/employees");
+    return response.employees;
   }
 
   async getEmployee(id: number): Promise<User> {
@@ -135,9 +136,9 @@ class ApiClient {
   }
 
   // Attendance endpoints
-  async getAttendanceRecords(date?: string): Promise<AttendanceRecord[]> {
+  async getAttendanceRecords(date?: string): Promise<any> {
     const query = date ? `?date=${date}` : "";
-    return this.fetch<AttendanceRecord[]>(`/hr/attendance${query}`);
+    return this.fetch<any>(`/hr/attendance${query}`);
   }
 
   async getTodayAttendanceStats(): Promise<AttendanceStats> {
