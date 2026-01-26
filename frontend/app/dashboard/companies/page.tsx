@@ -128,88 +128,27 @@ export default function CompaniesPage() {
       <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-br from-[#ffe55c]/10 to-[#e6b42b]/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
       <div className="absolute bottom-0 left-0 w-80 h-80 bg-gradient-to-tr from-[#9d6a0d]/5 to-[#e6b42b]/5 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2"></div>
       
-      {/* Top Navigation Bar */}
-      <div className="relative z-10 -mx-8 -mt-8 mb-6">
-        {/* Nav Background with Gradient */}
-        <div className="absolute inset-0 bg-gradient-to-r from-white via-[#ffe55c]/5 to-white"></div>
-        <div className="absolute inset-0 backdrop-blur-md bg-white/70"></div>
-        
-        {/* Nav Content */}
-        <div className="relative px-8 pt-6 pb-5 border-b border-gray-200/50 shadow-md">
-          <div className="flex justify-between items-center max-w-7xl mx-auto">
-            {/* Left Section - Action Button */}
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center gap-2"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                Add Company
-              </button>
-            </div>
-
-            {/* Right Section - User Menu */}
-            <div className="relative">
-              <button
-                onClick={() => setShowUserMenu(!showUserMenu)}
-                className="flex items-center gap-2.5 hover:bg-white/80 rounded-lg px-3 py-2 transition-all duration-200 border border-transparent hover:border-gray-200 hover:shadow-md"
-              >
-                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#e6b42b] via-[#9d6a0d] to-[#e6b42b] text-white flex items-center justify-center font-bold shadow-md ring-2 ring-white text-sm">
-                  {user?.firstName?.[0]}{user?.lastName?.[0]}
-                </div>
-                <div className="text-left">
-                  <div className="text-sm font-semibold text-gray-900">
-                    {user?.firstName} {user?.lastName}
-                  </div>
-                  <div className="text-xs text-gray-500 capitalize font-medium">{user?.role?.replace('_', ' ')}</div>
-                </div>
-                <svg
-                  className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              {/* Dropdown Menu */}
-              {showUserMenu && (
-                <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden z-20 animate-in fade-in slide-in-from-top-2 duration-200">
-                  <div className="px-5 py-4 bg-gradient-to-r from-[#ffe55c]/10 to-[#e6b42b]/10 border-b border-gray-200">
-                    <div className="text-sm font-semibold text-gray-900">
-                      {user?.firstName} {user?.lastName}
-                    </div>
-                    <div className="text-xs text-gray-600 mt-1">{user?.email}</div>
-                    <div className="mt-2 inline-block px-3 py-1 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white text-xs font-medium rounded-full">
-                      {user?.role?.replace('_', ' ')}
-                    </div>
-                  </div>
-                  <button
-                    onClick={handleLogout}
-                    className="w-full text-left px-5 py-3 text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-3 font-medium"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                    </svg>
-                    Logout
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Page Content */}
       <div className="px-8 relative z-10">
-        <div className="mb-8 text-center">
-          <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
-            Companies
-          </h1>
-          <p className="text-gray-600 mt-2">Manage and setup company accounts</p>
+        <div className="mb-8 mt-8 grid grid-cols-3 items-center">
+          <div></div>
+          <div className="text-center">
+            <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
+              Companies
+            </h1>
+            <p className="text-gray-600 mt-2">Manage and setup company accounts</p>
+          </div>
+          <div className="flex justify-end">
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center gap-2"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Add Company
+            </button>
+          </div>
         </div>
 
       {companies.length === 0 ? (
