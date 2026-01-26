@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { apiClient } from "@/lib/api";
@@ -36,8 +36,21 @@ export default function DashboardLayout({
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const menuItems = user?.role === "system_admin" ? systemAdminMenuItems : hrMenuItems;
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   useEffect(() => {
     // Check authentication
@@ -65,9 +78,11 @@ export default function DashboardLayout({
   }, [router]);
 
   const handleLogout = () => {
+    console.log('Logging out...');
     apiClient.clearToken();
     if (typeof window !== "undefined") {
       localStorage.removeItem("user");
+      localStorage.removeItem("token");
     }
     router.push("/login");
   };
@@ -84,7 +99,7 @@ export default function DashboardLayout({
     <div className="min-h-screen bg-gray-50">
       {/* Sidebar */}
       <aside className="fixed left-0 top-0 h-full w-64 bg-white border-r border-gray-200 flex flex-col">
-        <div className="p-6 border-b border-gray-200">
+        <div className="p-6 border-b border-gray-200 h-[88px] flex items-center">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 flex-shrink-0">
               <img
@@ -146,7 +161,69 @@ export default function DashboardLayout({
 
       {/* Main content */}
       <main className="ml-64 min-h-screen">
-        <div className="p-8">{children}</div>
+        {/* Top Navigation Bar */}
+        <div className="fixed top-0 right-0 left-64 z-10 h-[88px]">
+          {/* Nav Background with Gradient */}
+          <div className="absolute inset-0 bg-gradient-to-r from-white via-[#ffe55c]/5 to-white"></div>
+          <div className="absolute inset-0 backdrop-blur-md bg-white/70"></div>
+          
+          {/* Nav Content */}
+          <div className="relative h-full px-8 border-b border-gray-200/50 shadow-md flex items-center">
+            <div className="flex justify-end items-center w-full max-w-7xl mx-auto">
+              {/* Right Section - User Menu */}
+              <div className="relative" ref={menuRef}>
+                <button
+                  onClick={() => setShowUserMenu(!showUserMenu)}
+                  className="flex items-center gap-2.5 hover:bg-white/80 rounded-lg px-3 py-2 transition-all duration-200 border border-transparent hover:border-gray-200 hover:shadow-md"
+                >
+                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#e6b42b] via-[#9d6a0d] to-[#e6b42b] text-white flex items-center justify-center font-bold shadow-md ring-2 ring-white text-sm">
+                    {user?.name?.[0]?.toUpperCase() || 'U'}
+                  </div>
+                  <div className="text-left">
+                    <div className="text-sm font-semibold text-gray-900">
+                      {user?.email}
+                    </div>
+                    <div className="text-xs text-gray-500 capitalize font-medium">{user?.role?.replace('_', ' ')}</div>
+                  </div>
+                  <svg
+                    className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`}
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {/* Dropdown Menu */}
+                {showUserMenu && (
+                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden z-20">
+                    <div className="px-5 py-4 bg-gradient-to-r from-[#ffe55c]/10 to-[#e6b42b]/10 border-b border-gray-200">
+                      <div className="text-sm font-semibold text-gray-900">
+                        {user?.name}
+                      </div>
+                      <div className="text-xs text-gray-600 mt-1">{user?.email}</div>
+                      <div className="mt-2 inline-block px-3 py-1 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white text-xs font-medium rounded-full">
+                        {user?.role?.replace('_', ' ')}
+                      </div>
+                    </div>
+                    <button
+                      onClick={handleLogout}
+                      className="w-full text-left px-5 py-3 text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-3 font-medium"
+                    >
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                      </svg>
+                      Logout
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="pt-[88px] p-8">{children}</div>
       </main>
     </div>
   );
