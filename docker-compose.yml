@@ -40,6 +40,21 @@ services:
       - workpay-network
     restart: unless-stopped
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: workpay-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://192.168.100.15:4000/api
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - workpay-network
+    restart: unless-stopped
+
 volumes:
   postgres_data:
 
