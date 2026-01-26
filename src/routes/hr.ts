@@ -564,19 +564,20 @@ router.get('/employees', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'HR Manager not associated with any company' });
     }
     
-    const employees = await getRepository(User).find({
-      where: { companyId: requestUser.companyId, role: 'employee' },
-      select: [
-        'id', 'email', 'name', 'phone', 
-        'nationalId', 'kraPin',
-        'nssfNumber', 'nhifNumber',
-        'bankAccountNumber', 'bankAccountName', 'bankName',
-        'createdAt'
-      ],
-      order: { createdAt: 'DESC' }
+    const employees = await getRepository(User)
+      .createQueryBuilder('user')
+      .where('user.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('user.role = :role', { role: 'employee' })
+      .orderBy('user.createdAt', 'DESC')
+      .getMany();
+    
+    // Remove password and other sensitive fields from response
+    const sanitizedEmployees = employees.map(emp => {
+      const { password, isTemporaryPassword, requirePasswordChange, ...rest } = emp as any;
+      return rest;
     });
     
-    res.json({ employees });
+    res.json({ employees: sanitizedEmployees });
   } catch (error) {
     console.error('Error fetching employees:', error);
     res.status(500).json({ message: 'Server error' });
@@ -670,9 +671,9 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
       
       if (employee) {
         if (isSickLeave) {
-          employee.sickLeaveBalance = Math.max(0, employee.sickLeaveBalance - days);
+          employee.sickLeaveTaken = (employee.sickLeaveTaken || 0) + days;
         } else {
-          employee.annualLeaveBalance = Math.max(0, employee.annualLeaveBalance - days);
+          employee.annualLeaveTaken = (employee.annualLeaveTaken || 0) + days;
         }
         await userRepo.save(employee);
       }
