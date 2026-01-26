@@ -439,6 +439,9 @@ function EmployeeDetailModal({
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [tempPassword, setTempPassword] = useState("");
+  const [resetting, setResetting] = useState(false);
   const employeeName = (employee as any).name || `${employee.firstName || ''} ${employee.lastName || ''}`.trim();
   
   const { register, handleSubmit, formState: { errors } } = useForm({
@@ -466,9 +469,28 @@ function EmployeeDetailModal({
     }
   };
 
+  const handleResetPassword = async () => {
+    setResetting(true);
+    setError("");
+    try {
+      const response = await apiClient.resetEmployeePassword(employee.id);
+      setTempPassword(response.temporaryPassword);
+      setShowPasswordModal(true);
+    } catch (err: any) {
+      setError(err.message || "Failed to reset password");
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(tempPassword);
+    alert("Password copied to clipboard!");
+  };
+
   if (editMode) {
     return (
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[120]">
         <div className="bg-white rounded-xl shadow-2xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
           <div className="flex justify-between items-center mb-6">
             <h2 className="text-2xl font-bold text-gray-900">Edit Employee</h2>
@@ -558,119 +580,217 @@ function EmployeeDetailModal({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-2xl font-bold text-gray-900">Employee Details</h2>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 transition text-3xl leading-none"
-          >
-            ×
-          </button>
-        </div>
+    <>
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[120] p-4">
+        <div className="bg-gradient-to-br from-white to-gray-50 rounded-2xl shadow-2xl p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-200">
+          {/* Header */}
+          <div className="flex justify-between items-start mb-8">
+            <div>
+              <h2 className="text-3xl font-bold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
+                {employeeName}
+              </h2>
+              <p className="text-gray-600 mt-1">{employee.email}</p>
+            </div>
+            <button
+              onClick={onClose}
+              className="text-gray-400 hover:text-gray-600 transition-colors p-2 hover:bg-gray-100 rounded-full"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
 
-        <div className="space-y-6">
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-3">
-              Personal Information
-            </h3>
-            <div className="grid grid-cols-2 gap-4">
-              <InfoItem label="Name" value={employeeName} />
-              <InfoItem label="Email" value={employee.email} />
-              <InfoItem
-                label="Role"
-                value={employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
-              />
+          {error && (
+            <div className="mb-6 bg-red-50 border-l-4 border-red-500 p-4 rounded">
+              <p className="text-red-700 text-sm font-medium">{error}</p>
+            </div>
+          )}
+
+          <div className="space-y-6">
+            {/* Personal Information */}
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+              <div className="flex items-center gap-2 mb-4">
+                <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
+                <h3 className="text-lg font-bold text-gray-900">Personal Information</h3>
+              </div>
+              <div className="grid grid-cols-3 gap-6">
+                <FancyInfoItem label="Full Name" value={employeeName} icon="👤" />
+                <FancyInfoItem label="Email" value={employee.email} icon="✉️" />
+                <FancyInfoItem 
+                  label="Role" 
+                  value={employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
+                  icon="💼"
+                />
+              </div>
+            </div>
+
+            {/* Statutory Information */}
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+              <div className="flex items-center gap-2 mb-4">
+                <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <h3 className="text-lg font-bold text-gray-900">Statutory Information</h3>
+              </div>
+              <div className="grid grid-cols-2 gap-6">
+                <FancyInfoItem label="National ID" value={employee.nationalId} icon="🆔" />
+                <FancyInfoItem label="KRA PIN" value={employee.kraPin} icon="📋" />
+                <FancyInfoItem label="NSSF Number" value={employee.nssfNumber} icon="🏦" />
+                <FancyInfoItem label="NHIF Number" value={employee.nhifNumber} icon="🏥" />
+              </div>
+            </div>
+
+            {/* Financial Information */}
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+              <div className="flex items-center gap-2 mb-4">
+                <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <h3 className="text-lg font-bold text-gray-900">Financial Information</h3>
+              </div>
+              <div className="grid grid-cols-2 gap-6">
+                <FancyInfoItem 
+                  label="Gross Salary" 
+                  value={employee.grossSalary ? `KES ${employee.grossSalary.toLocaleString()}` : undefined}
+                  icon="💰"
+                  highlight
+                />
+                <FancyInfoItem label="Bank Name" value={employee.bankName} icon="🏛️" />
+                <FancyInfoItem label="Account Number" value={employee.bankAccountNumber} icon="🔢" />
+                <FancyInfoItem label="Account Name" value={employee.bankAccountName} icon="👤" />
+              </div>
+            </div>
+
+            {/* Leave Balance */}
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+              <div className="flex items-center gap-2 mb-4">
+                <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <h3 className="text-lg font-bold text-gray-900">Leave Balance</h3>
+              </div>
+              <div className="grid grid-cols-2 gap-6">
+                <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-4 border border-blue-200">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-medium text-blue-900">Annual Leave</span>
+                    <span className="text-2xl">🏖️</span>
+                  </div>
+                  <div className="text-3xl font-bold text-blue-700">{employee.annualLeaveBalance - employee.annualLeaveTaken}</div>
+                  <div className="text-xs text-blue-600 mt-1">days remaining • {employee.annualLeaveTaken} taken</div>
+                </div>
+                <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-medium text-green-900">Sick Leave</span>
+                    <span className="text-2xl">🤒</span>
+                  </div>
+                  <div className="text-3xl font-bold text-green-700">{employee.sickLeaveBalance - employee.sickLeaveTaken}</div>
+                  <div className="text-xs text-green-600 mt-1">days remaining • {employee.sickLeaveTaken} taken</div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-3">
-              Statutory Information
-            </h3>
-            <div className="grid grid-cols-2 gap-4">
-              <InfoItem label="National ID" value={employee.nationalId} />
-              <InfoItem label="KRA PIN" value={employee.kraPin} />
-              <InfoItem label="NSSF Number" value={employee.nssfNumber} />
-              <InfoItem label="NHIF Number" value={employee.nhifNumber} />
+          {/* Action Buttons */}
+          <div className="flex justify-between items-center mt-8 pt-6 border-t border-gray-200">
+            <div className="flex gap-3">
+              <button
+                onClick={handleResetPassword}
+                disabled={resetting}
+                className="px-5 py-2.5 bg-red-500 text-white font-semibold rounded-lg shadow-md hover:bg-red-600 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                </svg>
+                {resetting ? "Resetting..." : "Reset Password"}
+              </button>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setEditMode(true)}
+                className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
+              >
+                Edit Employee
+              </button>
+              <button
+                onClick={onClose}
+                className="px-5 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition"
+              >
+                Close
+              </button>
             </div>
           </div>
-
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-3">
-              Financial Information
-            </h3>
-            <div className="grid grid-cols-2 gap-4">
-              <InfoItem
-                label="Gross Salary"
-                value={
-                  employee.grossSalary
-                    ? `KES ${employee.grossSalary.toLocaleString()}`
-                    : undefined
-                }
-              />
-              <InfoItem label="Bank Name" value={employee.bankName} />
-              <InfoItem
-                label="Account Number"
-                value={employee.bankAccountNumber}
-              />
-              <InfoItem
-                label="Account Name"
-                value={employee.bankAccountName}
-              />
-            </div>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-3">
-              Leave Balance
-            </h3>
-            <div className="grid grid-cols-2 gap-4">
-              <InfoItem
-                label="Annual Leave"
-                value={`${employee.annualLeaveBalance - employee.annualLeaveTaken} days remaining (${employee.annualLeaveTaken} taken)`}
-              />
-              <InfoItem
-                label="Sick Leave"
-                value={`${employee.sickLeaveBalance - employee.sickLeaveTaken} days remaining (${employee.sickLeaveTaken} taken)`}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex justify-between mt-6">
-          <button
-            onClick={() => setEditMode(true)}
-            className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
-          >
-            Edit Employee
-          </button>
-          <button
-            onClick={onClose}
-            className="px-5 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition"
-          >
-            Close
-          </button>
         </div>
       </div>
-    </div>
+
+      {/* Password Modal */}
+      {showPasswordModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[130] p-4">
+          <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full">
+            <div className="text-center">
+              <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
+                <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <h3 className="text-2xl font-bold text-gray-900 mb-2">Password Reset Successful</h3>
+              <p className="text-gray-600 mb-6">The employee's password has been reset to:</p>
+              
+              <div className="bg-gray-50 border-2 border-dashed border-gray-300 rounded-lg p-4 mb-6">
+                <code className="text-2xl font-bold text-[#9d6a0d]">{tempPassword}</code>
+              </div>
+
+              <p className="text-sm text-gray-500 mb-6">
+                The employee will be required to change this password upon their next login.
+              </p>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={copyToClipboard}
+                  className="flex-1 px-5 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition flex items-center justify-center gap-2"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                  </svg>
+                  Copy Password
+                </button>
+                <button
+                  onClick={() => setShowPasswordModal(false)}
+                  className="flex-1 px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
-function InfoItem({
+function FancyInfoItem({
   label,
   value,
-  className = "",
+  icon,
+  highlight = false,
 }: {
   label: string;
   value?: string;
-  className?: string;
+  icon?: string;
+  highlight?: boolean;
 }) {
   return (
-    <div className="bg-gray-50 p-3 rounded-lg">
-      <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">{label}</p>
-      <p className={`text-sm font-semibold text-gray-900 ${className}`}>{value || <span className="text-gray-400">Not provided</span>}</p>
+    <div className={`p-4 rounded-lg border ${highlight ? 'bg-gradient-to-br from-yellow-50 to-orange-50 border-yellow-200' : 'bg-gray-50 border-gray-200'}`}>
+      <div className="flex items-center gap-2 mb-1">
+        {icon && <span className="text-lg">{icon}</span>}
+        <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">{label}</p>
+      </div>
+      <p className={`text-sm font-bold ${highlight ? 'text-[#9d6a0d]' : 'text-gray-900'}`}>
+        {value || <span className="text-gray-400 font-normal">Not provided</span>}
+      </p>
     </div>
   );
 }

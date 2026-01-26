@@ -516,6 +516,53 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
   }
 });
 
+// Reset employee password (HR Manager only)
+router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const userRepo = getRepository(User);
+    const employee = await userRepo.findOne({
+      where: { 
+        id: parseInt(id), 
+        companyId: requestUser.companyId, 
+        role: 'employee' 
+      }
+    });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+    
+    // Generate default password (employee's name + 123)
+    const defaultPassword = `${employee.name.replace(/\s+/g, '')}123`;
+    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+    
+    employee.password = hashedPassword;
+    employee.isTemporaryPassword = true;
+    employee.requirePasswordChange = true;
+    
+    await userRepo.save(employee);
+    
+    res.json({ 
+      message: 'Password reset successfully',
+      temporaryPassword: defaultPassword
+    });
+  } catch (error) {
+    console.error('Error resetting password:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Delete employee (HR Manager only)
 router.delete('/employees/:id', authenticateJWT, async (req, res) => {
   try {

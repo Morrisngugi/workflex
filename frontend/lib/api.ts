@@ -111,6 +111,12 @@ class ApiClient {
     });
   }
 
+  async resetEmployeePassword(id: number): Promise<{ message: string; temporaryPassword: string }> {
+    return this.fetch<{ message: string; temporaryPassword: string }>(`/hr/employees/${id}/reset-password`, {
+      method: "POST",
+    });
+  }
+
   // Company endpoints
   async getCompany(): Promise<Company> {
     return this.fetch<Company>("/hr/company");
