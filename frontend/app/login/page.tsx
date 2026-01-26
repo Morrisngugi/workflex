@@ -88,8 +88,12 @@ export default function LoginPage() {
         setFailedAttempts(prev => prev + 1);
       }
     } catch (err: any) {
-      setError(err.message || "Login failed. Please check your credentials.");
-      setFailedAttempts(prev => prev + 1);
+      const errorMessage = err.message || "Login failed. Please check your credentials.";
+      setError(errorMessage);
+      // Don't increment failed attempts for company inactive errors
+      if (!errorMessage.includes('company account is currently inactive')) {
+        setFailedAttempts(prev => prev + 1);
+      }
     } finally {
       setLoading(false);
     }
