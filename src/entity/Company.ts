@@ -9,6 +9,42 @@ export class Company {
   @Column({ unique: true })
   name!: string;
 
+  @Column({ nullable: true, unique: true })
+  kraPin?: string;
+
+  @Column({ nullable: true, unique: true })
+  email?: string;
+
+  @Column({ nullable: true, unique: true })
+  phone?: string;
+
+  @Column({ nullable: true })
+  address?: string;
+
+  @Column({ nullable: true })
+  city?: string;
+
+  @Column({ nullable: true })
+  postalCode?: string;
+
+  @Column({ nullable: true })
+  registrationNumber?: string;
+
+  @Column({ nullable: true })
+  industry?: string;
+
+  @Column({ nullable: true })
+  website?: string;
+
+  @Column({ nullable: true })
+  businessType?: string;
+
+  @Column({ nullable: true })
+  incorporationDate?: Date;
+
+  @Column({ nullable: true })
+  numberOfEmployees?: number;
+
   @Column({ nullable: true })
   logo?: string;
 
@@ -38,3 +74,4 @@ export class Company {
   @UpdateDateColumn()
   updatedAt!: Date;
 }
+

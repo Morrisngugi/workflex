@@ -10,7 +10,10 @@ const router = Router();
 // Create a new company and its HR Manager (System Admin only)
 router.post('/companies', authenticateJWT, async (req, res) => {
   try {
-    const { companyName, hrName, hrEmail, hrPassword } = req.body;
+    const { companyName, name, kraPin, email, phone, address, city, postalCode, hrName, hrEmail, hrPassword } = req.body;
+    
+    // Support both old format (name) and new format (companyName) for compatibility
+    const actualCompanyName = companyName || name;
     
     // Verify system admin role
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -18,51 +21,176 @@ router.post('/companies', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied. System admin only.' });
     }
     
-    // Check if company already exists
     const companyRepo = getRepository(Company);
-    const existing = await companyRepo.findOne({ where: { name: companyName } });
-    if (existing) {
-      return res.status(409).json({ message: 'Company already exists' });
+    const userRepo = getRepository(User);
+    
+    // Check if company name already exists
+    const existingByName = await companyRepo.findOne({ where: { name: actualCompanyName } });
+    if (existingByName) {
+      return res.status(409).json({ 
+        message: `Company name "${actualCompanyName}" already exists (used by ${existingByName.name})`,
+        field: 'name'
+      });
+    }
+    
+    // Check if email already exists
+    if (email) {
+      const existingByEmail = await companyRepo.findOne({ where: { email } });
+      if (existingByEmail) {
+        return res.status(409).json({ 
+          message: `Email "${email}" is already registered to ${existingByEmail.name}`,
+          field: 'email'
+        });
+      }
+    }
+    
+    // Check if phone already exists
+    if (phone) {
+      const existingByPhone = await companyRepo.findOne({ where: { phone } });
+      if (existingByPhone) {
+        return res.status(409).json({ 
+          message: `Phone number "${phone}" is already registered to ${existingByPhone.name}`,
+          field: 'phone'
+        });
+      }
+    }
+    
+    // Check if KRA PIN already exists
+    if (kraPin) {
+      const existingByKraPin = await companyRepo.findOne({ where: { kraPin } });
+      if (existingByKraPin) {
+        return res.status(409).json({ 
+          message: `KRA PIN "${kraPin}" is already registered to ${existingByKraPin.name}`,
+          field: 'kraPin'
+        });
+      }
+    }
+    
+    // If HR details provided, check HR email
+    if (hrEmail) {
+      const existingHRUser = await userRepo.findOne({ where: { email: hrEmail } });
+      if (existingHRUser) {
+        return res.status(409).json({ 
+          message: `HR email "${hrEmail}" is already registered`,
+          field: 'hrEmail'
+        });
+      }
     }
     
     // Create company
-    const company = companyRepo.create({ name: companyName });
+    const company = companyRepo.create({ 
+      name: actualCompanyName,
+      kraPin,
+      email,
+      phone,
+      address,
+      city,
+      postalCode
+    });
     await companyRepo.save(company);
     
-    // Check if HR email already exists
-    const userRepo = getRepository(User);
-    const existingUser = await userRepo.findOne({ where: { email: hrEmail } });
-    if (existingUser) {
-      return res.status(409).json({ message: 'HR email already exists' });
+    let hrManager = null;
+    
+    // If HR details provided, create HR manager automatically
+    if (hrName && hrEmail && hrPassword) {
+      const hashedPassword = await bcrypt.hash(hrPassword, 10);
+      
+      hrManager = userRepo.create({
+        name: hrName,
+        email: hrEmail,
+        password: hashedPassword,
+        role: 'hr_manager',
+        company,
+        requirePasswordChange: false
+      });
+      await userRepo.save(hrManager);
     }
     
-    // Create HR Manager
-    const hashedPassword = await bcrypt.hash(hrPassword, 10);
+    res.status(201).json({ 
+      message: 'Company created successfully',
+      company: {
+        id: company.id,
+        name: company.name,
+        kraPin: company.kraPin,
+        email: company.email,
+        phone: company.phone,
+        address: company.address,
+        city: company.city,
+        postalCode: company.postalCode,
+        createdAt: company.createdAt
+      },
+      ...(hrManager && {
+        hrManager: {
+          id: hrManager.id,
+          name: hrManager.name,
+          email: hrManager.email,
+          role: hrManager.role
+        }
+      })
+    });
+  } catch (error) {
+    console.error('Error creating company:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Create HR Manager for a company (System Admin only)
+router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
+  try {
+    const { firstName, lastName, email, phone } = req.body;
+    const companyId = parseInt(req.params.companyId);
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const userRepo = getRepository(User);
+    
+    // Check if company exists
+    const company = await companyRepo.findOne({ where: { id: companyId } });
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    // Check if email already exists
+    const existingUser = await userRepo.findOne({ where: { email } });
+    if (existingUser) {
+      return res.status(409).json({ message: 'Email already exists' });
+    }
+    
+    // Generate temporary password
+    const tempPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-8).toUpperCase();
+    const hashedPassword = await bcrypt.hash(tempPassword, 10);
+    
+    // Create HR Manager user - combine firstName and lastName into name
     const hrManager = userRepo.create({
-      email: hrEmail,
+      name: `${firstName} ${lastName}`,
+      email,
+      phone,
       password: hashedPassword,
-      name: hrName,
       role: 'hr_manager',
-      companyId: company.id,
-      isTemporaryPassword: true,
+      company,
       requirePasswordChange: true
     });
     await userRepo.save(hrManager);
     
     res.status(201).json({ 
-      message: 'Company and HR Manager created successfully',
-      company: {
-        id: company.id,
-        name: company.name
-      },
-      hrManager: {
+      message: 'HR Manager created successfully',
+      user: {
         id: hrManager.id,
+        firstName: firstName,
+        lastName: lastName,
         email: hrManager.email,
-        name: hrManager.name
+        phone: hrManager.phone,
+        role: hrManager.role,
+        temporaryPassword: tempPassword
       }
     });
   } catch (error) {
-    console.error('Error creating company:', error);
+    console.error('Error creating HR Manager:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -83,6 +211,244 @@ router.get('/companies', authenticateJWT, async (req, res) => {
     res.json({ companies });
   } catch (error) {
     console.error('Error fetching companies:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Update company information (System Admin only)
+router.put('/companies/:companyId', authenticateJWT, async (req, res) => {
+  try {
+    const { 
+      name, 
+      email, 
+      phone, 
+      kraPin, 
+      address, 
+      city, 
+      postalCode, 
+      registrationNumber,
+      industry,
+      website,
+      businessType,
+      incorporationDate,
+      numberOfEmployees,
+      isActive,
+      workingDays, 
+      workingHours 
+    } = req.body;
+    const companyId = parseInt(req.params.companyId);
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: companyId } });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+
+    // Check for unique field conflicts (excluding current company)
+    if (email && email !== company.email) {
+      const existingEmail = await companyRepo.findOne({ where: { email } });
+      if (existingEmail && existingEmail.id !== company.id) {
+        return res.status(409).json({ 
+          message: `Email "${email}" is already registered to ${existingEmail.name}`,
+          field: 'email'
+        });
+      }
+      company.email = email;
+    }
+
+    if (phone && phone !== company.phone) {
+      const existingPhone = await companyRepo.findOne({ where: { phone } });
+      if (existingPhone && existingPhone.id !== company.id) {
+        return res.status(409).json({ 
+          message: `Phone number "${phone}" is already registered to ${existingPhone.name}`,
+          field: 'phone'
+        });
+      }
+      company.phone = phone;
+    }
+
+    if (kraPin && kraPin !== company.kraPin) {
+      const existingKraPin = await companyRepo.findOne({ where: { kraPin } });
+      if (existingKraPin && existingKraPin.id !== company.id) {
+        return res.status(409).json({ 
+          message: `KRA PIN "${kraPin}" is already registered to ${existingKraPin.name}`,
+          field: 'kraPin'
+        });
+      }
+      company.kraPin = kraPin;
+    }
+    
+    // Update other fields
+    if (name !== undefined) company.name = name;
+    if (address !== undefined) company.address = address;
+    if (city !== undefined) company.city = city;
+    if (postalCode !== undefined) company.postalCode = postalCode;
+    if (registrationNumber !== undefined) company.registrationNumber = registrationNumber;
+    if (industry !== undefined) company.industry = industry;
+    if (website !== undefined) company.website = website;
+    if (businessType !== undefined) company.businessType = businessType;
+    if (incorporationDate !== undefined) company.incorporationDate = incorporationDate ? new Date(incorporationDate) : undefined;
+    if (numberOfEmployees !== undefined) company.numberOfEmployees = numberOfEmployees;
+    if (isActive !== undefined) company.isActive = isActive;
+    if (workingDays !== undefined) company.workingDays = workingDays;
+    if (workingHours !== undefined) company.workingHours = workingHours;
+    
+    await companyRepo.save(company);
+    
+    res.json({ 
+      message: 'Company updated successfully',
+      company
+    });
+  } catch (error) {
+    console.error('Error updating company:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Deactivate/Activate company (System Admin only)
+router.patch('/companies/:companyId/status', authenticateJWT, async (req, res) => {
+  try {
+    const { isActive } = req.body;
+    const companyId = parseInt(req.params.companyId);
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: companyId } });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    company.isActive = isActive;
+    await companyRepo.save(company);
+    
+    res.json({ 
+      message: `Company ${isActive ? 'activated' : 'deactivated'} successfully`,
+      company
+    });
+  } catch (error) {
+    console.error('Error updating company status:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Delete company (System Admin only)
+router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
+  try {
+    const companyId = parseInt(req.params.companyId);
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const userRepo = getRepository(User);
+    
+    const company = await companyRepo.findOne({ 
+      where: { id: companyId },
+      relations: ['users']
+    });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    // Delete all users associated with the company first
+    if (company.users && company.users.length > 0) {
+      await userRepo.remove(company.users);
+    }
+    
+    // Delete the company
+    await companyRepo.remove(company);
+    
+    res.json({ message: 'Company and associated users deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting company:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Update admin profile (System Admin only)
+router.put('/profile', authenticateJWT, async (req, res) => {
+  try {
+    const { name, email } = req.body;
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const userRepo = getRepository(User);
+    
+    // Check if email already exists (excluding current user)
+    if (email && email !== requestUser.email) {
+      const existingUser = await userRepo.findOne({ where: { email } });
+      if (existingUser) {
+        return res.status(409).json({ message: 'Email already in use' });
+      }
+      requestUser.email = email;
+    }
+    
+    if (name) requestUser.name = name;
+    
+    await userRepo.save(requestUser);
+    
+    res.json({ 
+      message: 'Profile updated successfully',
+      user: {
+        id: requestUser.id,
+        name: requestUser.name,
+        email: requestUser.email,
+        role: requestUser.role
+      }
+    });
+  } catch (error) {
+    console.error('Error updating admin profile:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Change admin password (System Admin only)
+router.post('/change-password', authenticateJWT, async (req, res) => {
+  try {
+    const { oldPassword, newPassword } = req.body;
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    // Verify old password
+    const isValid = await bcrypt.compare(oldPassword, requestUser.password);
+    if (!isValid) {
+      return res.status(401).json({ message: 'Current password is incorrect' });
+    }
+    
+    // Hash and update new password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    requestUser.password = hashedPassword;
+    
+    await getRepository(User).save(requestUser);
+    
+    res.json({ message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('Error changing password:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
