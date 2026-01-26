@@ -120,8 +120,8 @@ class ApiClient {
     return response.companies;
   }
 
-  async createCompany(data: Partial<Company>): Promise<Company> {
-    return this.fetch<Company>("/admin/companies", {
+  async createCompany(data: any): Promise<any> {
+    return this.fetch<any>("/admin/companies", {
       method: "POST",
       body: JSON.stringify(data),
     });
@@ -228,6 +228,22 @@ class ApiClient {
     return this.fetch<any>("/payroll/calculate", {
       method: "POST",
       body: JSON.stringify({ userId, grossSalary }),
+    });
+  }
+
+  // Create HR Manager for a company
+  async createHRManager(companyId: number, data: { firstName: string; lastName: string; email: string; phone: string; }): Promise<User> {
+    return this.fetch<User>(`/admin/companies/${companyId}/hr`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Update company information (System Admin)
+  async updateCompanyAsAdmin(companyId: number, data: Partial<Company>): Promise<Company> {
+    return this.fetch<Company>(`/admin/companies/${companyId}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
     });
   }
 }

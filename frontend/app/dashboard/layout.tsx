@@ -85,8 +85,20 @@ export default function DashboardLayout({
       {/* Sidebar */}
       <aside className="fixed left-0 top-0 h-full w-64 bg-white border-r border-gray-200 flex flex-col">
         <div className="p-6 border-b border-gray-200">
-          <h1 className="text-2xl font-bold text-gray-900">WorkPay</h1>
-          <p className="text-sm text-gray-600 mt-1">HR Dashboard</p>
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 flex-shrink-0">
+              <img
+                src="/splashscreen.jpeg"
+                alt="WorkPay Logo"
+                className="w-full h-full object-cover rounded-lg"
+              />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-gray-900">
+                {user?.role === "system_admin" ? "Admin Dashboard" : "HR Dashboard"}
+              </p>
+            </div>
+          </div>
         </div>
 
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
