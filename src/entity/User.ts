@@ -56,8 +56,14 @@ export class User {
   @Column({ default: 21 })
   annualLeaveBalance!: number;
 
+  @Column({ default: 0 })
+  annualLeaveTaken!: number;
+
   @Column({ default: 7 })
   sickLeaveBalance!: number;
+
+  @Column({ default: 0 })
+  sickLeaveTaken!: number;
 
   @ManyToOne(() => Company, company => company.users, { nullable: true })
   @JoinColumn({ name: 'companyId' })

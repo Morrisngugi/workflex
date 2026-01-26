@@ -10,6 +10,7 @@ export default function EmployeesPage() {
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
+  const [editMode, setEditMode] = useState(false);
 
   useEffect(() => {
     loadEmployees();
@@ -44,6 +45,17 @@ export default function EmployeesPage() {
       await loadEmployees();
     } catch (error: any) {
       alert(error.message || "Failed to delete employee");
+    }
+  };
+
+  const handleUpdateEmployee = async (id: number, data: any) => {
+    try {
+      await apiClient.updateEmployee(id, data);
+      await loadEmployees();
+      setSelectedEmployee(null);
+      setEditMode(false);
+    } catch (error: any) {
+      throw error;
     }
   };
 
@@ -171,8 +183,13 @@ export default function EmployeesPage() {
       {selectedEmployee && (
         <EmployeeDetailModal
           employee={selectedEmployee}
-          onClose={() => setSelectedEmployee(null)}
-          onUpdate={loadEmployees}
+          onClose={() => {
+            setSelectedEmployee(null);
+            setEditMode(false);
+          }}
+          onUpdate={handleUpdateEmployee}
+          editMode={editMode}
+          setEditMode={setEditMode}
         />
       )}
     </div>
@@ -411,11 +428,135 @@ function EmployeeDetailModal({
   employee,
   onClose,
   onUpdate,
+  editMode,
+  setEditMode,
 }: {
   employee: User;
   onClose: () => void;
-  onUpdate: () => void;
+  onUpdate: (id: number, data: any) => Promise<void>;
+  editMode: boolean;
+  setEditMode: (mode: boolean) => void;
 }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const employeeName = (employee as any).name || `${employee.firstName || ''} ${employee.lastName || ''}`.trim();
+  
+  const { register, handleSubmit, formState: { errors } } = useForm({
+    defaultValues: {
+      nationalId: employee.nationalId || '',
+      kraPin: employee.kraPin || '',
+      nssfNumber: employee.nssfNumber || '',
+      nhifNumber: employee.nhifNumber || '',
+      grossSalary: employee.grossSalary || 0,
+      bankName: employee.bankName || '',
+      bankAccountNumber: employee.bankAccountNumber || '',
+      bankAccountName: employee.bankAccountName || '',
+    },
+  });
+
+  const onSubmit = async (data: any) => {
+    setLoading(true);
+    setError("");
+    try {
+      await onUpdate(employee.id, data);
+    } catch (err: any) {
+      setError(err.message || "Failed to update employee");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (editMode) {
+    return (
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
+        <div className="bg-white rounded-xl shadow-2xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-2xl font-bold text-gray-900">Edit Employee</h2>
+            <button
+              onClick={onClose}
+              className="text-gray-400 hover:text-gray-600 transition text-3xl leading-none"
+            >
+              ×
+            </button>
+          </div>
+
+          {error && (
+            <div className="mb-4 bg-red-50 border-l-4 border-red-500 p-4 rounded">
+              <p className="text-red-700 text-sm font-medium">{error}</p>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Personal Information</h3>
+              <div className="bg-gray-50 p-3 rounded-lg mb-4">
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Name</p>
+                <p className="text-sm font-semibold text-gray-900">{employeeName}</p>
+              </div>
+              <div className="bg-gray-50 p-3 rounded-lg">
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Email</p>
+                <p className="text-sm font-semibold text-gray-900">{employee.email}</p>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Statutory Information</h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">National ID</label>
+                  <input type="text" {...register("nationalId")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">KRA PIN</label>
+                  <input type="text" {...register("kraPin")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">NSSF Number</label>
+                  <input type="text" {...register("nssfNumber")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">NHIF Number</label>
+                  <input type="text" {...register("nhifNumber")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Financial Information</h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Gross Salary (KES)</label>
+                  <input type="number" step="0.01" {...register("grossSalary", { valueAsNumber: true })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Bank Name</label>
+                  <input type="text" {...register("bankName")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Account Number</label>
+                  <input type="text" {...register("bankAccountNumber")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Account Name</label>
+                  <input type="text" {...register("bankAccountName")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-4">
+              <button type="button" onClick={() => setEditMode(false)} disabled={loading} className="px-5 py-2.5 text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition font-medium">
+                Cancel
+              </button>
+              <button type="submit" disabled={loading} className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition">
+                {loading ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
       <div className="bg-white rounded-xl shadow-2xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
@@ -435,13 +576,11 @@ function EmployeeDetailModal({
               Personal Information
             </h3>
             <div className="grid grid-cols-2 gap-4">
-              <InfoItem label="First Name" value={employee.firstName} />
-              <InfoItem label="Last Name" value={employee.lastName} />
+              <InfoItem label="Name" value={employeeName} />
               <InfoItem label="Email" value={employee.email} />
               <InfoItem
                 label="Role"
-                value={employee.role?.replace("_", " ")}
-                className="capitalize"
+                value={employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
               />
             </div>
           </div>
@@ -500,7 +639,13 @@ function EmployeeDetailModal({
           </div>
         </div>
 
-        <div className="flex justify-end mt-6">
+        <div className="flex justify-between mt-6">
+          <button
+            onClick={() => setEditMode(true)}
+            className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
+          >
+            Edit Employee
+          </button>
           <button
             onClick={onClose}
             className="px-5 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition"

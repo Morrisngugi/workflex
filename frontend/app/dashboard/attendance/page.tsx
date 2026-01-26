@@ -41,6 +41,7 @@ export default function AttendancePage() {
     try {
       setLoading(true);
       const response = await apiClient.getAttendanceRecords(selectedDate);
+      console.log("Attendance data for", selectedDate, ":", response);
       setAttendanceData(response as any);
     } catch (error) {
       console.error("Failed to load attendance:", error);
@@ -55,6 +56,27 @@ export default function AttendancePage() {
       hour: "2-digit",
       minute: "2-digit",
     });
+  };
+
+  const formatLateOrEarly = (hours: number | null, status: string) => {
+    if (status.toLowerCase() === 'absent') return "Absent";
+    if (hours === null) return "-";
+    if (hours === 0) return "On Time";
+    
+    const absHours = Math.abs(hours);
+    const hrs = Math.floor(absHours);
+    const mins = Math.round((absHours - hrs) * 60);
+    
+    let timeStr = "";
+    if (hrs > 0 && mins > 0) {
+      timeStr = `${hrs}hr ${mins}min`;
+    } else if (hrs > 0) {
+      timeStr = `${hrs}hr`;
+    } else {
+      timeStr = `${mins}min`;
+    }
+    
+    return hours > 0 ? `${timeStr} late` : `${timeStr} early`;
   };
 
   const getStatusColor = (status: string) => {
@@ -168,25 +190,19 @@ export default function AttendancePage() {
                   {record.totalHours}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm">
-                  {record.hoursLateOrEarly !== null ? (
-                    <span
-                      className={
-                        record.hoursLateOrEarly > 0
-                          ? "text-red-600"
-                          : record.hoursLateOrEarly < 0
-                          ? "text-green-600"
-                          : "text-gray-600"
-                      }
-                    >
-                      {record.hoursLateOrEarly > 0
-                        ? `+${record.hoursLateOrEarly.toFixed(2)}h`
-                        : record.hoursLateOrEarly < 0
-                        ? `${record.hoursLateOrEarly.toFixed(2)}h`
-                        : "On Time"}
-                    </span>
-                  ) : (
-                    "-"
-                  )}
+                  <span
+                    className={
+                      record.status.toLowerCase() === 'absent'
+                        ? "text-gray-400 font-medium"
+                        : record.hoursLateOrEarly === null || record.hoursLateOrEarly === 0
+                        ? "text-gray-600 font-medium"
+                        : record.hoursLateOrEarly > 0
+                        ? "text-red-600 font-semibold"
+                        : "text-green-600 font-semibold"
+                    }
+                  >
+                    {formatLateOrEarly(record.hoursLateOrEarly, record.status)}
+                  </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <span
