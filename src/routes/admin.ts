@@ -312,4 +312,145 @@ router.put('/companies/:companyId', authenticateJWT, async (req, res) => {
   }
 });
 
+// Deactivate/Activate company (System Admin only)
+router.patch('/companies/:companyId/status', authenticateJWT, async (req, res) => {
+  try {
+    const { isActive } = req.body;
+    const companyId = parseInt(req.params.companyId);
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: companyId } });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    company.isActive = isActive;
+    await companyRepo.save(company);
+    
+    res.json({ 
+      message: `Company ${isActive ? 'activated' : 'deactivated'} successfully`,
+      company
+    });
+  } catch (error) {
+    console.error('Error updating company status:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Delete company (System Admin only)
+router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
+  try {
+    const companyId = parseInt(req.params.companyId);
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const userRepo = getRepository(User);
+    
+    const company = await companyRepo.findOne({ 
+      where: { id: companyId },
+      relations: ['users']
+    });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    // Delete all users associated with the company first
+    if (company.users && company.users.length > 0) {
+      await userRepo.remove(company.users);
+    }
+    
+    // Delete the company
+    await companyRepo.remove(company);
+    
+    res.json({ message: 'Company and associated users deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting company:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Update admin profile (System Admin only)
+router.put('/profile', authenticateJWT, async (req, res) => {
+  try {
+    const { name, email } = req.body;
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const userRepo = getRepository(User);
+    
+    // Check if email already exists (excluding current user)
+    if (email && email !== requestUser.email) {
+      const existingUser = await userRepo.findOne({ where: { email } });
+      if (existingUser) {
+        return res.status(409).json({ message: 'Email already in use' });
+      }
+      requestUser.email = email;
+    }
+    
+    if (name) requestUser.name = name;
+    
+    await userRepo.save(requestUser);
+    
+    res.json({ 
+      message: 'Profile updated successfully',
+      user: {
+        id: requestUser.id,
+        name: requestUser.name,
+        email: requestUser.email,
+        role: requestUser.role
+      }
+    });
+  } catch (error) {
+    console.error('Error updating admin profile:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Change admin password (System Admin only)
+router.post('/change-password', authenticateJWT, async (req, res) => {
+  try {
+    const { oldPassword, newPassword } = req.body;
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    // Verify old password
+    const isValid = await bcrypt.compare(oldPassword, requestUser.password);
+    if (!isValid) {
+      return res.status(401).json({ message: 'Current password is incorrect' });
+    }
+    
+    // Hash and update new password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    requestUser.password = hashedPassword;
+    
+    await getRepository(User).save(requestUser);
+    
+    res.json({ message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('Error changing password:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 export default router;

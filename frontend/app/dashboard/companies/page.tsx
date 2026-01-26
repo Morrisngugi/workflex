@@ -16,6 +16,13 @@ interface Company {
   city?: string;
   postalCode?: string;
   createdAt: string;
+  registrationNumber?: string;
+  industry?: string;
+  website?: string;
+  businessType?: string;
+  incorporationDate?: string;
+  numberOfEmployees?: number;
+  isActive?: boolean;
 }
 
 interface CompanyFormData {
@@ -88,7 +95,7 @@ export default function CompaniesPage() {
       setHRManagerData({
         name: `${result.firstName} ${result.lastName}`,
         email: result.email,
-        temporaryPassword: result.temporaryPassword
+        temporaryPassword: result.temporaryPassword || ""
       });
       setCreatedCompany(null);
     } catch (error: any) {
@@ -232,7 +239,16 @@ export default function CompaniesPage() {
                   {company.name[0]}
                 </div>
                 <div className="ml-4 flex-1">
-                  <h3 className="text-lg font-bold text-gray-900 group-hover:text-[#9d6a0d] transition-colors">{company.name}</h3>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-bold text-gray-900 group-hover:text-[#9d6a0d] transition-colors">{company.name}</h3>
+                    <span className={`px-2.5 py-1 text-xs font-semibold rounded-full ${
+                      company.isActive !== false
+                        ? 'bg-green-100 text-green-800'
+                        : 'bg-red-100 text-red-800'
+                    }`}>
+                      {company.isActive !== false ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
                   <p className="text-sm text-gray-500">
                     Created {new Date(company.createdAt).toLocaleDateString()}
                   </p>
@@ -302,6 +318,10 @@ export default function CompaniesPage() {
         <CompanyDetailModal
           company={selectedCompany}
           onClose={() => setSelectedCompany(null)}
+          onUpdate={() => {
+            setSelectedCompany(null);
+            loadCompanies();
+          }}
         />
       )}
     </div>
@@ -539,13 +559,16 @@ function CreateCompanyModal({
 function CompanyDetailModal({
   company,
   onClose,
+  onUpdate,
 }: {
   company: Company;
   onClose: () => void;
+  onUpdate: () => void;
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [formData, setFormData] = useState({
     name: company.name || "",
     email: company.email || "",
@@ -664,13 +687,40 @@ function CompanyDetailModal({
               </div>
             </div>
 
-            <div className="flex justify-between mt-6 pt-4 border-t">
-              <button
-                onClick={() => setIsEditing(true)}
-                className="px-6 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
-              >
-                Edit Company
-              </button>
+            <div className="flex justify-between items-center mt-6 pt-4 border-t">
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setIsEditing(true)}
+                  className="px-6 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
+                >
+                  Edit Company
+                </button>
+                <button
+                  onClick={async () => {
+                    if (confirm(`Are you sure you want to ${company.isActive ? 'deactivate' : 'activate'} this company?`)) {
+                      try {
+                        await apiClient.updateCompanyStatus(company.id, !company.isActive);
+                        onUpdate();
+                      } catch (err: any) {
+                        alert(err.message || 'Failed to update company status');
+                      }
+                    }
+                  }}
+                  className={`px-6 py-2.5 ${
+                    company.isActive 
+                      ? 'bg-yellow-600 hover:bg-yellow-700' 
+                      : 'bg-green-600 hover:bg-green-700'
+                  } text-white font-semibold rounded-lg shadow-md transition`}
+                >
+                  {company.isActive ? 'Deactivate' : 'Activate'}
+                </button>
+                <button
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="px-6 py-2.5 bg-red-600 text-white font-semibold rounded-lg shadow-md hover:bg-red-700 transition"
+                >
+                  Delete Company
+                </button>
+              </div>
               <button
                 onClick={onClose}
                 className="px-5 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition"
@@ -678,6 +728,41 @@ function CompanyDetailModal({
                 Close
               </button>
             </div>
+
+            {/* Delete Confirmation Modal */}
+            {showDeleteConfirm && (
+              <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50">
+                <div className="bg-white rounded-xl shadow-2xl p-8 max-w-md w-full">
+                  <h3 className="text-xl font-bold text-red-600 mb-4">⚠️ Delete Company</h3>
+                  <p className="text-gray-700 mb-6">
+                    Are you sure you want to permanently delete <strong>{company.name}</strong>? 
+                    This will also delete all associated users and data. This action cannot be undone.
+                  </p>
+                  <div className="flex gap-3 justify-end">
+                    <button
+                      onClick={() => setShowDeleteConfirm(false)}
+                      className="px-5 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await apiClient.deleteCompany(company.id);
+                          onClose();
+                          onUpdate();
+                        } catch (err: any) {
+                          alert(err.message || 'Failed to delete company');
+                        }
+                      }}
+                      className="px-5 py-2.5 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 transition"
+                    >
+                      Yes, Delete Company
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">

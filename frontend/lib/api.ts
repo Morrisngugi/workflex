@@ -246,6 +246,45 @@ class ApiClient {
       body: JSON.stringify(data),
     });
   }
+
+  // Deactivate/Activate company (System Admin)
+  async updateCompanyStatus(companyId: number, isActive: boolean): Promise<Company> {
+    return this.fetch<Company>(`/admin/companies/${companyId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ isActive }),
+    });
+  }
+
+  // Delete company (System Admin)
+  async deleteCompany(companyId: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/admin/companies/${companyId}`, {
+      method: "DELETE",
+    });
+  }
+
+  // Update admin profile
+  async updateProfile(data: { name: string; email: string }): Promise<any> {
+    return this.fetch<any>("/admin/profile", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Change password (works for both admin and auth routes)
+  async changePassword(data: { email: string; oldPassword: string; newPassword: string }): Promise<any> {
+    // Try admin route first, fall back to auth route
+    try {
+      return await this.fetch<any>("/admin/change-password", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+    } catch {
+      return this.fetch<any>("/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+    }
+  }
 }
 
 export const apiClient = new ApiClient(API_URL);
