@@ -17,16 +17,18 @@ export default function DashboardPage() {
   const loadData = async () => {
     try {
       const [employeesData, statsData, leavesData] = await Promise.all([
-        apiClient.getEmployees(),
+        apiClient.getEmployees().catch(() => []),
         apiClient.getTodayAttendanceStats().catch(() => null),
         apiClient.getLeaveRequests().catch(() => []),
       ]);
 
-      setEmployees(employeesData);
+      setEmployees(Array.isArray(employeesData) ? employeesData : []);
       setAttendanceStats(statsData);
-      setPendingLeaves(leavesData.filter((l) => l.status === "pending"));
+      setPendingLeaves(Array.isArray(leavesData) ? leavesData.filter((l) => l.status === "pending") : []);
     } catch (error) {
       console.error("Failed to load dashboard data:", error);
+      setEmployees([]);
+      setPendingLeaves([]);
     } finally {
       setLoading(false);
     }
