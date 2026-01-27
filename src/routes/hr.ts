@@ -298,6 +298,63 @@ router.delete('/holidays/:id', authenticateJWT, async (req, res) => {
   }
 });
 
+// Today's attendance stats (HR Manager only)
+router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+
+    const userRepo = getRepository(User);
+    const attendanceRepo = getRepository(AttendanceRecord);
+    const leaveRepo = getRepository(LeaveRequest);
+
+    // All employees in this company
+    const totalEmployees = await userRepo.count({ where: { companyId: requestUser.companyId, role: 'employee' as any } });
+
+    // Today boundaries in UTC
+    const startOfDay = new Date();
+    startOfDay.setUTCHours(0, 0, 0, 0);
+    const endOfDay = new Date();
+    endOfDay.setUTCHours(23, 59, 59, 999);
+
+    // Present today: distinct users with a check-in today in this company
+    const presentRows = await attendanceRepo.createQueryBuilder('a')
+      .leftJoin(User, 'u', 'a.userId = u.id')
+      .where('u.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('a.timestamp_in >= :startOfDay', { startOfDay })
+      .andWhere('a.timestamp_in <= :endOfDay', { endOfDay })
+      .select('DISTINCT a.userId', 'userId')
+      .getRawMany();
+    const present = presentRows.length;
+
+    // On leave today (Approved)
+    const onLeaveRows = await leaveRepo.createQueryBuilder('l')
+      .leftJoin(User, 'u', 'l.employeeId = u.id')
+      .where('u.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('l.status = :status', { status: 'Approved' })
+      .andWhere('l.start_date <= :endOfDay', { endOfDay })
+      .andWhere('l.end_date >= :startOfDay', { startOfDay })
+      .select('DISTINCT l.employeeId', 'employeeId')
+      .getRawMany();
+    const onLeave = onLeaveRows.length;
+
+    const absent = Math.max(0, totalEmployees - present - onLeave);
+    // Return numeric percentage as a string WITHOUT the % sign; frontend appends it
+    const presentPercentage = totalEmployees > 0 ? String(Math.round((present / totalEmployees) * 100)) : '0';
+
+    return res.json({ totalEmployees, present, absent, onLeave, presentPercentage });
+  } catch (error) {
+    console.error('Error fetching today attendance stats:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Create employee (HR Manager only)
 router.post('/employees', authenticateJWT, async (req, res) => {
   try {

@@ -83,8 +83,10 @@ export default function LoginPage() {
         router.push("/dashboard/companies");
       } else if (response.user.role === "admin" || response.user.role === "hr_manager") {
         router.push("/dashboard");
+      } else if (response.user.role === "employee") {
+        router.push("/employee");
       } else {
-        setError("Access denied. Admin or HR Manager role required.");
+        setError("Access denied.");
         setFailedAttempts(prev => prev + 1);
       }
     } catch (err: any) {
