@@ -118,11 +118,6 @@ class ApiClient {
   }
 
   // Payroll endpoints
-  async getPayrollSettings(companyId: number): Promise<any> {
-    const response = await this.fetch<{ payrollSetting: any }>(`/payroll/settings/${companyId}`);
-    return response.payrollSetting;
-  }
-
   async getPayrollDeductions(companyId: number): Promise<any[]> {
     const response = await this.fetch<{ deductions: any[] }>(`/payroll/deductions/${companyId}`);
     return response.deductions;
