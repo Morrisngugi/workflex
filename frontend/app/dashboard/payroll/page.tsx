@@ -8,7 +8,7 @@ export default function PayrollPage() {
   const [settings, setSettings] = useState<PayrollSetting | null>(null);
   const [deductions, setDeductions] = useState<PayrollDeductionConfig[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"overview" | "deductions" | "settings">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "deductions" | "settings" | "payslips">("overview");
   const [companyId, setCompanyId] = useState<number | null>(null);
   const [editingSettings, setEditingSettings] = useState(false);
   const [editedSettings, setEditedSettings] = useState<PayrollSetting | null>(null);
@@ -17,6 +17,37 @@ export default function PayrollPage() {
   const [totalPayroll, setTotalPayroll] = useState(0);
   const [activeEmployeeCount, setActiveEmployeeCount] = useState(0);
   const [nextPaymentDate, setNextPaymentDate] = useState<string>("");
+  const [showProcessModal, setShowProcessModal] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [payPeriodStart, setPayPeriodStart] = useState<string>("");
+  const [payPeriodEnd, setPayPeriodEnd] = useState<string>("");
+  const [processMonth, setProcessMonth] = useState<string>("");
+  const [processResult, setProcessResult] = useState<{count: number} | null>(null);
+  const [showProcessSingleModal, setShowProcessSingleModal] = useState(false);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
+  const [processingSingle, setProcessingSingle] = useState(false);
+  const [payslips, setPayslips] = useState<any[]>([]);
+  const [payslipCount, setPayslipCount] = useState<number>(0);
+  const [filterStartDate, setFilterStartDate] = useState<string>("");
+  const [filterEndDate, setFilterEndDate] = useState<string>("");
+  const [filterMonth, setFilterMonth] = useState<string>("");
+  const [filterEmployeeId, setFilterEmployeeId] = useState<number | null>(null);
+  const [loadingPayslips, setLoadingPayslips] = useState(false);
+
+  const getCurrentMonthRange = () => {
+    const now = new Date();
+    const start = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0));
+    const end = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999));
+    return { startISO: start.toISOString(), endISO: end.toISOString() };
+  };
+
+  const getRangeFromMonthValue = (monthValue: string) => {
+    if (!monthValue) return { startISO: "", endISO: "" };
+    const [y, m] = monthValue.split("-").map((v) => parseInt(v, 10));
+    const start = new Date(Date.UTC(y, (m - 1), 1, 0, 0, 0, 0));
+    const end = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999));
+    return { startISO: start.toISOString(), endISO: end.toISOString() };
+  };
 
   useEffect(() => {
     loadCompanyAndPayrollData();
@@ -130,6 +161,116 @@ export default function PayrollPage() {
     setEditedSettings(null);
   };
 
+  const openProcessModal = () => {
+    // Default to current month
+    const now = new Date();
+    const monthVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    setProcessMonth(monthVal);
+    const { startISO, endISO } = getRangeFromMonthValue(monthVal);
+    setPayPeriodStart(startISO);
+    setPayPeriodEnd(endISO);
+    setProcessResult(null);
+    setShowProcessModal(true);
+  };
+
+  const handleProcessPayroll = async () => {
+    if (!companyId || !payPeriodStart || !payPeriodEnd) return;
+    try {
+      setProcessing(true);
+      const res = await apiClient.processPayrollBulk(companyId, {
+        payPeriodStart,
+        payPeriodEnd,
+      });
+      setProcessResult({ count: res.count });
+      alert(`Processed payroll for ${res.count} employees`);
+      setShowProcessModal(false);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to process payroll');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const openProcessSingleModal = () => {
+    const now = new Date();
+    const monthVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    setProcessMonth(monthVal);
+    const { startISO, endISO } = getRangeFromMonthValue(monthVal);
+    setPayPeriodStart(startISO);
+    setPayPeriodEnd(endISO);
+    setSelectedEmployeeId(null);
+    setShowProcessSingleModal(true);
+  };
+
+  const handleProcessPayrollSingle = async () => {
+    if (!selectedEmployeeId || !payPeriodStart || !payPeriodEnd) return;
+    try {
+      setProcessingSingle(true);
+      const res = await apiClient.processPayrollSingle(selectedEmployeeId, {
+        payPeriodStart,
+        payPeriodEnd,
+      });
+      alert(`Payslip generated for employee ID ${selectedEmployeeId}`);
+      setShowProcessSingleModal(false);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to process payroll for employee');
+    } finally {
+      setProcessingSingle(false);
+    }
+  };
+
+  const loadPayslips = async (overrides?: { startDate?: string; endDate?: string; employeeId?: number | null }) => {
+    if (!companyId) return;
+    try {
+      setLoadingPayslips(true);
+      const params: { startDate?: string; endDate?: string; employeeId?: number } = {};
+      const start = overrides?.startDate ?? filterStartDate;
+      const end = overrides?.endDate ?? filterEndDate;
+      const empId = overrides?.employeeId ?? filterEmployeeId ?? undefined;
+      if (start) params.startDate = start;
+      if (end) params.endDate = end;
+      if (empId) params.employeeId = empId;
+      const res = await apiClient.getPayslips(companyId, params);
+      setPayslips(res.payslips || []);
+      setPayslipCount(res.count || 0);
+    } catch (err: any) {
+      console.error('Failed to load payslips:', err?.message);
+      alert(err?.message || 'Failed to load payslips');
+    } finally {
+      setLoadingPayslips(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'payslips' && companyId && payslips.length === 0) {
+      // Default filter to current month (avoid state timing by passing overrides)
+      const now = new Date();
+      const monthVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      setFilterMonth(monthVal);
+      const { startISO, endISO } = getRangeFromMonthValue(monthVal);
+      setFilterStartDate(startISO);
+      setFilterEndDate(endISO);
+      loadPayslips({ startDate: startISO, endDate: endISO, employeeId: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, companyId]);
+
+  const handleDownloadPayslip = async (payslipId: number) => {
+    try {
+      const blob = await apiClient.downloadPayslip(payslipId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `payslip-${payslipId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to download payslip');
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -184,6 +325,16 @@ export default function PayrollPage() {
             }`}
           >
             Settings
+          </button>
+          <button
+            onClick={() => setActiveTab("payslips")}
+            className={`pb-3 px-1 font-medium transition-colors border-b-2 ${
+              activeTab === "payslips"
+                ? "border-[#e6b42b] text-[#9d6a0d]"
+                : "border-transparent text-gray-500 hover:text-gray-700"
+            }`}
+          >
+            Payslips
           </button>
         </div>
       </div>
@@ -304,6 +455,24 @@ export default function PayrollPage() {
                   <div className="text-2xl mb-2">👥</div>
                   <div className="font-semibold text-gray-900">View Employees</div>
                   <div className="text-sm text-gray-600 mt-1">Manage employee records</div>
+                </button>
+
+                <button
+                  onClick={openProcessModal}
+                  className="p-4 bg-gradient-to-br from-[#ffe55c] to-[#e6b42b] border border-yellow-300 rounded-lg hover:shadow-md transition text-left text-yellow-900"
+                >
+                  <div className="text-2xl mb-2">🧾</div>
+                  <div className="font-semibold">Process Payroll (All)</div>
+                  <div className="text-sm mt-1">Generate payslips for current period</div>
+                </button>
+
+                <button
+                  onClick={openProcessSingleModal}
+                  className="p-4 bg-gradient-to-br from-[#ffd8d8] to-[#ff9b9b] border border-red-200 rounded-lg hover:shadow-md transition text-left text-red-900"
+                >
+                  <div className="text-2xl mb-2">🧑‍💼</div>
+                  <div className="font-semibold">Process Payroll (Single)</div>
+                  <div className="text-sm mt-1">Run for a specific employee</div>
                 </button>
               </div>
             </div>
@@ -584,6 +753,245 @@ export default function PayrollPage() {
               <p className="text-gray-500">No payroll settings found</p>
             </div>
           )}
+        </div>
+      )}
+
+      {activeTab === "payslips" && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-2xl font-bold text-gray-900">Payslips</h2>
+            <button
+              onClick={() => loadPayslips()}
+              className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
+            >
+              Search
+            </button>
+          </div>
+
+          {/* Filters */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <div>
+              <label className="block text-sm text-gray-600 mb-1">Month</label>
+              <input
+                type="month"
+                value={filterMonth}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setFilterMonth(value);
+                  if (value) {
+                    const { startISO, endISO } = getRangeFromMonthValue(value);
+                    setFilterStartDate(startISO);
+                    setFilterEndDate(endISO);
+                  } else {
+                    setFilterStartDate("");
+                    setFilterEndDate("");
+                  }
+                }}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-sm text-gray-600 mb-1">Employee</label>
+              <select
+                value={filterEmployeeId ?? ''}
+                onChange={(e) => setFilterEmployeeId(e.target.value ? parseInt(e.target.value) : null)}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2"
+              >
+                <option value="">All employees</option>
+                {employees.filter((emp: any) => emp.role === 'employee').map((emp: any) => (
+                  <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.id}`}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-end gap-2">
+              <button
+                onClick={() => {
+                  const now = new Date();
+                  const monthVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                  setFilterMonth(monthVal);
+                  const { startISO, endISO } = getRangeFromMonthValue(monthVal);
+                  setFilterStartDate(startISO);
+                  setFilterEndDate(endISO);
+                  setFilterEmployeeId(null);
+                  loadPayslips({ startDate: startISO, endDate: endISO, employeeId: null });
+                }}
+                className="px-3 py-2 bg-yellow-100 text-yellow-800 border border-yellow-200 rounded-lg hover:bg-yellow-200"
+              >
+                This Month
+              </button>
+              <button
+                onClick={() => { setFilterMonth(''); setFilterStartDate(''); setFilterEndDate(''); setFilterEmployeeId(null); loadPayslips({ startDate: undefined, endDate: undefined, employeeId: null }); }}
+                className="px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+
+          {/* List */}
+          {loadingPayslips ? (
+            <div className="text-center py-12">
+              <div className="w-12 h-12 border-4 border-[#e6b42b] border-t-transparent rounded-full animate-spin mx-auto"></div>
+              <p className="mt-4 text-gray-600">Loading payslips...</p>
+            </div>
+          ) : payslips.length === 0 ? (
+            <div className="text-center py-12">
+              <p className="text-gray-500">No payslips found for selected filters.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full bg-white border rounded-lg">
+                <thead>
+                  <tr className="bg-gray-50 text-left text-sm text-gray-600">
+                    <th className="px-4 py-3">Employee</th>
+                    <th className="px-4 py-3">Period</th>
+                    <th className="px-4 py-3">Gross</th>
+                    <th className="px-4 py-3">Net</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payslips.map((ps: any) => (
+                    <tr key={ps.id} className="border-t">
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-gray-900">{ps.employee?.name ?? `Employee ${ps.employeeId}`}</div>
+                        <div className="text-xs text-gray-500">ID: {ps.employeeId}</div>
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-700">
+                        {new Date(ps.payPeriodStart).toLocaleDateString()} — {new Date(ps.payPeriodEnd).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{(settings?.currency || 'KES')} {Number(ps.grossSalary).toLocaleString()}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{(settings?.currency || 'KES')} {Number(ps.netSalary).toLocaleString()}</td>
+                      <td className="px-4 py-3 text-sm">
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                          ps.status === 'PAID' ? 'bg-green-100 text-green-800' :
+                          ps.status === 'PROCESSED' ? 'bg-blue-100 text-blue-800' :
+                          'bg-gray-100 text-gray-800'
+                        }`}>{ps.status}</span>
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        <button
+                          onClick={() => handleDownloadPayslip(ps.id)}
+                          className="px-3 py-1.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white rounded-md hover:from-[#e6b42b] hover:to-[#ffe55c]"
+                        >
+                          Download PDF
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="mt-3 text-sm text-gray-600">Total: {payslipCount}</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {showProcessModal && (
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-lg w-full max-w-lg p-6">
+            <h3 className="text-xl font-semibold text-gray-900 mb-4">Process Payroll</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">Pay Month</label>
+                <input
+                  type="month"
+                  value={processMonth}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setProcessMonth(value);
+                    const { startISO, endISO } = getRangeFromMonthValue(value);
+                    setPayPeriodStart(startISO);
+                    setPayPeriodEnd(endISO);
+                  }}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                />
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={() => setShowProcessModal(false)}
+                className="px-4 py-2 bg-gray-200 rounded-lg text-gray-700"
+                disabled={processing}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleProcessPayroll}
+                className="px-4 py-2 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white rounded-lg"
+                disabled={processing}
+              >
+                {processing ? 'Processing…' : 'Process Payroll'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showProcessSingleModal && (
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-lg w-full max-w-lg p-6">
+            <h3 className="text-xl font-semibold text-gray-900 mb-4">Process Payroll (Single Employee)</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">Select Employee</label>
+                <select
+                  value={selectedEmployeeId ?? ''}
+                  onChange={(e) => setSelectedEmployeeId(e.target.value ? parseInt(e.target.value) : null)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                >
+                  <option value="">-- Choose employee --</option>
+                  {employees.filter((emp: any) => emp.role === 'employee').map((emp: any) => (
+                    <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.id}`}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm text-gray-600 mb-1">Pay Month</label>
+                <input
+                  type="month"
+                  value={processMonth}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setProcessMonth(value);
+                    const { startISO, endISO } = getRangeFromMonthValue(value);
+                    setPayPeriodStart(startISO);
+                    setPayPeriodEnd(endISO);
+                  }}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm text-gray-600 mb-1">Configured Gross Salary</label>
+                  <div className="w-full border border-gray-200 bg-gray-50 rounded-lg px-3 py-2 text-gray-800">
+                    {(() => {
+                      const emp = employees.find((e:any) => e.id === selectedEmployeeId);
+                      const salary = emp?.grossSalary ? Number(emp.grossSalary) : 0;
+                      return salary ? (settings?.currency || 'KES') + ' ' + salary.toLocaleString() : 'Not set';
+                    })()}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={() => setShowProcessSingleModal(false)}
+                className="px-4 py-2 bg-gray-200 rounded-lg text-gray-700"
+                disabled={processingSingle}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleProcessPayrollSingle}
+                className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-400 text-white rounded-lg"
+                disabled={processingSingle || !selectedEmployeeId}
+              >
+                {processingSingle ? 'Processing…' : 'Process Payroll'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

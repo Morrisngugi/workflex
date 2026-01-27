@@ -5,7 +5,10 @@ import { LeaveRequest } from '../entity/LeaveRequest';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Company } from '../entity/Company';
 import { Notification } from '../entity/Notification';
+import { Payslip } from '../entity/Payslip';
 import { authenticateJWT } from '../middleware/auth';
+import path from 'path';
+import fs from 'fs';
 
 const router = Router();
 
@@ -573,6 +576,64 @@ router.put('/profile', authenticateJWT, async (req, res) => {
     });
   } catch (error) {
     console.error('Error updating profile:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get my payslips (Employee)
+router.get('/my-payslips', authenticateJWT, async (req, res) => {
+  try {
+    const userId = (req as any).user.id;
+
+    const requestUser = await getRepository(User).findOne({ where: { id: userId } });
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const payslipRepo = getRepository(Payslip);
+    const payslips = await payslipRepo.find({
+      where: { employeeId: userId },
+      order: { createdAt: 'DESC' },
+    });
+
+    res.json({ payslips, count: payslips.length });
+  } catch (error) {
+    console.error('Error fetching employee payslips:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Download my payslip PDF (Employee)
+router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) => {
+  try {
+    const { payslipId } = req.params;
+    const userId = (req as any).user.id;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user || user.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const payslip = await getRepository(Payslip).findOne({
+      where: { id: Number(payslipId), employeeId: userId },
+    });
+
+    if (!payslip) {
+      return res.status(404).json({ message: 'Payslip not found or access denied' });
+    }
+
+    if (!payslip.pdfPath) {
+      return res.status(404).json({ message: 'PDF not generated yet' });
+    }
+
+    const filePath = path.join(process.cwd(), payslip.pdfPath);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ message: 'PDF file not found' });
+    }
+
+    res.download(filePath, `payslip_${payslip.id}.pdf`);
+  } catch (error) {
+    console.error('Error downloading payslip:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

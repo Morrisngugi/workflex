@@ -158,11 +158,11 @@ export default function DashboardLayout({
         {/* <div className="p-4 border-t border-gray-200">
           <div className="flex items-center mb-3">
             <div className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-medium">
-              {user?.firstName?.[0]}{user?.lastName?.[0]}
+              {user?.name?.[0]}{user?.name?.split(' ')[1]?.[0] || ''}
             </div>
             <div className="ml-3">
               <p className="text-sm font-medium text-gray-900">
-                {user?.firstName} {user?.lastName}
+                {user?.name}
               </p>
               <p className="text-xs text-gray-600 capitalize">
                 {user?.role?.replace("_", " ")}

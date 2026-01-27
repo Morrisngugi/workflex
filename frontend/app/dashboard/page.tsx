@@ -93,7 +93,7 @@ export default function DashboardPage() {
                 >
                   <div>
                     <p className="font-medium text-gray-900">
-                      {leave.user?.firstName} {leave.user?.lastName}
+                      {leave.user?.name}
                     </p>
                     <p className="text-sm text-gray-600">
                       {leave.leaveType} - {new Date(leave.startDate).toLocaleDateString()} to{" "}
@@ -125,7 +125,7 @@ export default function DashboardPage() {
                 >
                   <div>
                     <p className="font-medium text-gray-900">
-                      {employee.firstName} {employee.lastName}
+                      {employee.name}
                     </p>
                     <p className="text-sm text-gray-600">{employee.email}</p>
                   </div>

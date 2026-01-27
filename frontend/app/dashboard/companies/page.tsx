@@ -35,8 +35,7 @@ interface CompanyFormData {
 }
 
 interface HRManagerFormData {
-  firstName: string;
-  lastName: string;
+  name: string;
   email: string;
   phone: string;
 }
@@ -90,11 +89,15 @@ export default function CompaniesPage() {
 
   const handleCreateHR = async (data: HRManagerFormData) => {
     try {
-      const result = await apiClient.createHRManager(createdCompany!.id, data) as any;
+      const result = await apiClient.createHRManager(createdCompany!.id, {
+        name: data.name,
+        email: data.email,
+        phone: data.phone
+      }) as any;
       setShowHRModal(false);
       setHRManagerData({
-        name: `${result.firstName} ${result.lastName}`,
-        email: result.email,
+        name: result.user?.name || data.name,
+        email: result.user?.email || data.email,
         temporaryPassword: result.temporaryPassword || ""
       });
       setCreatedCompany(null);
@@ -938,47 +941,25 @@ function CreateHRModal({
         )}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                First Name *
-              </label>
-              <input
-                type="text"
-                {...register("firstName", {
-                  required: "First name is required",
-                  minLength: {
-                    value: 2,
-                    message: "First name must be at least 2 characters",
-                  },
-                })}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
-                placeholder="John"
-              />
-              {errors.firstName && (
-                <p className="mt-1 text-sm text-red-600">{errors.firstName.message}</p>
-              )}
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Last Name *
-              </label>
-              <input
-                type="text"
-                {...register("lastName", {
-                  required: "Last name is required",
-                  minLength: {
-                    value: 2,
-                    message: "Last name must be at least 2 characters",
-                  },
-                })}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
-                placeholder="Doe"
-              />
-              {errors.lastName && (
-                <p className="mt-1 text-sm text-red-600">{errors.lastName.message}</p>
-              )}
-            </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Full Name *
+            </label>
+            <input
+              type="text"
+              {...register("name", {
+                required: "Name is required",
+                minLength: {
+                  value: 2,
+                  message: "Name must be at least 2 characters",
+                },
+              })}
+              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
+              placeholder="John Doe"
+            />
+            {(errors as any).name && (
+              <p className="mt-1 text-sm text-red-600">{(errors as any).name.message}</p>
+            )}
           </div>
 
           <div>

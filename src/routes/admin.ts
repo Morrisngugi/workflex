@@ -137,7 +137,7 @@ router.post('/companies', authenticateJWT, async (req, res) => {
 // Create HR Manager for a company (System Admin only)
 router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
   try {
-    const { firstName, lastName, email, phone } = req.body;
+    const { name, email, phone } = req.body;
     const companyId = parseInt(req.params.companyId);
     
     // Verify system admin role
@@ -165,9 +165,9 @@ router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
     const tempPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-8).toUpperCase();
     const hashedPassword = await bcrypt.hash(tempPassword, 10);
     
-    // Create HR Manager user - combine firstName and lastName into name
+    // Create HR Manager user
     const hrManager = userRepo.create({
-      name: `${firstName} ${lastName}`,
+      name,
       email,
       phone,
       password: hashedPassword,
@@ -181,8 +181,7 @@ router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
       message: 'HR Manager created successfully',
       user: {
         id: hrManager.id,
-        firstName: firstName,
-        lastName: lastName,
+        name: hrManager.name,
         email: hrManager.email,
         phone: hrManager.phone,
         role: hrManager.role,
