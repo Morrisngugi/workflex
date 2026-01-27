@@ -46,7 +46,7 @@ export default function SettingsPage() {
       const userData = JSON.parse(userStr);
       setUser(userData);
       setValue("email", userData.email);
-      setValue("name", userData.name || `${userData.firstName} ${userData.lastName}`);
+      setValue("name", userData.name || '');
     }
   }, [setValue]);
 

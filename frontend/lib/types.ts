@@ -154,35 +154,6 @@ export interface Holiday {
   updatedAt: string;
 }
 
-export interface PayrollSetting {
-  id: number;
-  companyId: number;
-  payPeriod: "monthly" | "weekly" | "bi-weekly";
-  payDay: number;
-  overtimeRate: number;
-  currency: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface DeductionTier {
-  id: number;
-  configId: number;
-  minAmount: number;
-  maxAmount?: number;
-  rate: number;
-  fixedAmount: number;
-}
-
-export interface PayrollDeductionConfig {
-  id: number;
-  companyId: number;
-  deductionType: string;
-  isActive: boolean;
-  tiers: DeductionTier[];
-  createdAt: string;
-  updatedAt: string;
-}
 
 // Request/Response types
 export interface LoginRequest {
@@ -234,4 +205,39 @@ export interface AttendanceStats {
   absent: number;
   onLeave: number;
   presentPercentage: string;
+}
+
+export interface Payslip {
+  id: number;
+  employeeId: number;
+  companyId: number;
+  payPeriodStart: string;
+  payPeriodEnd: string;
+  grossSalary: number;
+  deductions: PayslipDeduction[];
+  totalDeductions: number;
+  netSalary: number;
+  employerContributions: number;
+  status: "DRAFT" | "PROCESSED" | "PAID";
+  pdfPath?: string;
+  notes?: string;
+  processedById: number;
+  createdAt: string;
+  employee?: User;
+}
+
+export interface PayslipDeduction {
+  name: string;
+  type: string;
+  amount: number;
+  appliedTo: string;
+}
+
+export interface ProcessPayrollRequest {
+  payPeriodStart: string;
+  payPeriodEnd: string;
+}
+
+export interface ProcessSinglePayrollRequest extends ProcessPayrollRequest {
+  grossSalaryOverride?: number;
 }

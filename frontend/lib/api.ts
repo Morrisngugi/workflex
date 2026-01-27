@@ -11,6 +11,9 @@ import {
   CreateEmployeeRequest,
   UpdateEmployeeRequest,
   AttendanceStats,
+  Payslip,
+  ProcessPayrollRequest,
+  ProcessSinglePayrollRequest,
 } from "./types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
@@ -121,6 +124,54 @@ class ApiClient {
   async getPayrollDeductions(companyId: number): Promise<any[]> {
     const response = await this.fetch<{ deductions: any[] }>(`/payroll/deductions/${companyId}`);
     return response.deductions;
+  }
+
+  async toggleDeduction(companyId: number, deductionId: number): Promise<PayrollDeductionConfig> {
+    return this.fetch<PayrollDeductionConfig>(`/payroll/deductions/${companyId}/${deductionId}/toggle`, {
+      method: "PATCH",
+    });
+  }
+
+  async processPayrollBulk(companyId: number, data: ProcessPayrollRequest): Promise<{ message: string; payslips: Payslip[]; count: number }> {
+    return this.fetch<{ message: string; payslips: Payslip[]; count: number }>(`/payroll/process-bulk/${companyId}`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async processPayrollSingle(employeeId: number, data: ProcessSinglePayrollRequest): Promise<{ message: string; payslip: Payslip }> {
+    return this.fetch<{ message: string; payslip: Payslip }>(`/payroll/process-single/${employeeId}`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getPayslips(companyId: number, params?: { startDate?: string; endDate?: string; employeeId?: number }): Promise<{ payslips: Payslip[]; count: number }> {
+    let query = "";
+    if (params) {
+      const queryParams = new URLSearchParams();
+      if (params.startDate) queryParams.append("startDate", params.startDate);
+      if (params.endDate) queryParams.append("endDate", params.endDate);
+      if (params.employeeId) queryParams.append("employeeId", params.employeeId.toString());
+      if (queryParams.toString()) query = `?${queryParams.toString()}`;
+    }
+    return this.fetch<{ payslips: Payslip[]; count: number }>(`/payroll/payslips/${companyId}${query}`);
+  }
+
+  async getMyPayslips(): Promise<{ payslips: Payslip[]; count: number }> {
+    return this.fetch<{ payslips: Payslip[]; count: number }>("/employee/my-payslips");
+  }
+
+  async downloadPayslip(payslipId: number): Promise<Blob> {
+    const response = await fetch(`${this.baseUrl}/payroll/payslips/${payslipId}/download`, {
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+      },
+    });
+    if (!response.ok) {
+      throw new Error("Failed to download payslip");
+    }
+    return response.blob();
   }
 
   // Company endpoints
@@ -247,7 +298,7 @@ class ApiClient {
   }
 
   // Create HR Manager for a company
-  async createHRManager(companyId: number, data: { firstName: string; lastName: string; email: string; phone: string; }): Promise<User> {
+  async createHRManager(companyId: number, data: { name: string; email: string; phone: string; }): Promise<User> {
     return this.fetch<User>(`/admin/companies/${companyId}/hr`, {
       method: "POST",
       body: JSON.stringify(data),
