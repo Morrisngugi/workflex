@@ -90,7 +90,7 @@ export default function CompaniesPage() {
 
   const handleCreateHR = async (data: HRManagerFormData) => {
     try {
-      const result = await apiClient.createHRManager(createdCompany!.id, data);
+      const result = await apiClient.createHRManager(createdCompany!.id, data) as any;
       setShowHRModal(false);
       setHRManagerData({
         name: `${result.firstName} ${result.lastName}`,
