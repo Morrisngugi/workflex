@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { getRepository } from 'typeorm';
 import { ILike } from 'typeorm';
 import { User } from '../entity/User';
+import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
 
@@ -83,3 +84,21 @@ router.post('/change-password', async (req, res) => {
 });
 
 export default router;
+ 
+// Authenticated profile endpoint
+router.get('/profile', authenticateJWT, async (req, res) => {
+  try {
+    const claims = (req as any).user as { id: number };
+    if (!claims?.id) return res.status(401).json({ message: 'Unauthorized' });
+    const userRepo = getRepository(User);
+    const user = await userRepo.findOne({ where: { id: claims.id }, relations: ['company'] });
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const {
+      password: _pw,
+      ...safe
+    } = user as any;
+    return res.json(safe);
+  } catch (err) {
+    return res.status(500).json({ message: 'Failed to load profile' });
+  }
+});

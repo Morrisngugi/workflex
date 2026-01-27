@@ -4,6 +4,7 @@ import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Company } from '../entity/Company';
+import { Holiday } from '../entity/Holiday';
 import { Notification } from '../entity/Notification';
 import { Payslip } from '../entity/Payslip';
 import { authenticateJWT } from '../middleware/auth';
@@ -637,5 +638,50 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
     res.status(500).json({ message: 'Server error' });
   }
 });
+
+  // Upcoming holidays (Employee view-only)
+  router.get('/holidays/upcoming', authenticateJWT, async (req, res) => {
+    try {
+      const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+      if (!requestUser || requestUser.role !== 'employee') {
+        return res.status(403).json({ message: 'Access denied. Employee only.' });
+      }
+
+      // Today in business timezone (EAT) formatted as YYYY-MM-DD
+      const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
+
+      const holidayRepo = getRepository(Holiday);
+      let query = holidayRepo.createQueryBuilder('holiday')
+        .where('holiday.date >= :today', { today: todayStr })
+        .orderBy('holiday.date', 'ASC');
+
+      // Show company-specific and default holidays; if no company, show default only
+      if (requestUser.companyId) {
+        query = query.andWhere('(holiday.isDefault = :isDefault OR holiday.companyId = :companyId)', {
+          isDefault: true,
+          companyId: requestUser.companyId,
+        });
+      } else {
+        query = query.andWhere('holiday.isDefault = :isDefault', { isDefault: true });
+      }
+
+      const holidays = await query.getMany();
+
+      // Return minimal fields for view-only
+      const result = holidays.map(h => ({
+        id: h.id,
+        name: h.name,
+        date: h.date,
+        isRecurring: !!h.isRecurring,
+        createdAt: h.createdAt,
+        updatedAt: h.updatedAt,
+      }));
+
+      res.json(result);
+    } catch (error) {
+      console.error('Error fetching upcoming holidays:', error);
+      res.status(500).json({ message: 'Server error' });
+    }
+  });
 
 export default router;

@@ -83,6 +83,10 @@ export default function DashboardLayout({
 
     try {
       const userData = JSON.parse(userStr);
+      if (userData.role === "employee") {
+        router.push("/employee");
+        return;
+      }
       if (userData.role !== "admin" && userData.role !== "system_admin" && userData.role !== "hr_manager") {
         router.push("/login");
         return;

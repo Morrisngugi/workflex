@@ -37,6 +37,8 @@ services:
     networks:
       - workpay-network
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
 
   frontend:
     build:
@@ -52,6 +54,11 @@ services:
     networks:
       - workpay-network
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
 
 volumes:
   postgres_data:

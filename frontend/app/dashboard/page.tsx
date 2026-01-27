@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
 import { User, AttendanceStats, LeaveRequest } from "@/lib/types";
+import Link from "next/link";
 
 export default function DashboardPage() {
   const [employees, setEmployees] = useState<User[]>([]);
   const [attendanceStats, setAttendanceStats] = useState<AttendanceStats | null>(null);
   const [pendingLeaves, setPendingLeaves] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [me, setMe] = useState<User | null>(null);
 
   useEffect(() => {
     loadData();
@@ -16,15 +18,17 @@ export default function DashboardPage() {
 
   const loadData = async () => {
     try {
-      const [employeesData, statsData, leavesData] = await Promise.all([
+      const [employeesData, statsData, leavesData, profile] = await Promise.all([
         apiClient.getEmployees().catch(() => []),
         apiClient.getTodayAttendanceStats().catch(() => null),
         apiClient.getLeaveRequests().catch(() => []),
+        apiClient.getProfile().catch(() => null),
       ]);
 
       setEmployees(Array.isArray(employeesData) ? employeesData : []);
       setAttendanceStats(statsData);
       setPendingLeaves(Array.isArray(leavesData) ? leavesData.filter((l) => l.status === "pending") : []);
+      setMe(profile as any);
     } catch (error) {
       console.error("Failed to load dashboard data:", error);
       setEmployees([]);
@@ -45,6 +49,13 @@ export default function DashboardPage() {
   return (
     <div>
       <h1 className="text-3xl font-bold text-gray-900 mb-8">Dashboard</h1>
+      {me?.role === 'employee' && (
+        <div className="mb-6">
+          <Link href="/employee" className="inline-block px-4 py-2 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white rounded-lg">
+            Go to My Employee Dashboard
+          </Link>
+        </div>
+      )}
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">

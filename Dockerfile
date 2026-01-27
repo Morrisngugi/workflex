@@ -1,28 +1,53 @@
-FROM node:20-alpine
-
-# Install build dependencies for native modules
-RUN apk add --no-cache python3 make g++
+FROM node:20-alpine3.20 AS deps
 
 WORKDIR /app
 
-# Copy package files
+# Install build tools needed for native modules (e.g., bcrypt) during install
+RUN apk add --no-cache --virtual .build-deps python3 make g++
+
+# Copy dependency manifests and install all deps (incl. dev for build)
+COPY package*.json ./
+RUN npm ci --no-audit
+
+# Optional: clean build deps in this stage (not carried to final image)
+RUN apk del .build-deps || true
+
+# Create a production-only node_modules layer
+FROM deps AS prod-deps
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+RUN npm prune --omit=dev
+
+# Build stage with compilers isolated from final image
+FROM node:20-alpine3.20 AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
 COPY package*.json ./
 COPY tsconfig.json ./
-
-# Remove any existing node_modules and package-lock
-RUN rm -rf node_modules package-lock.json
-
-# Install dependencies fresh
-RUN npm install
-
-# Copy source code
-COPY . .
-
-# Build TypeScript
+COPY src ./src
+COPY ormconfig.json ./
 RUN npm run build
 
-# Expose port
-EXPOSE 4000
+# Runtime image: small, non-root, production deps only
+FROM node:20-alpine3.20 AS runner
+ENV NODE_ENV=production
+WORKDIR /app
 
-# Start the application
-CMD ["npm", "run", "start"]
+# Copy only what's needed to run
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY package*.json ./
+COPY ormconfig.json ./
+COPY --from=build /app/dist ./dist
+
+# Upgrade base OS packages to include latest security fixes
+RUN apk upgrade --no-cache
+
+# Remove npm from runtime to reduce supply-chain CVEs (not needed at runtime)
+RUN rm -rf /usr/local/lib/node_modules/npm
+
+# Create non-root user and set ownership
+RUN addgroup -S app && adduser -S app -G app && chown -R app:app /app
+USER app
+
+EXPOSE 4000
+CMD ["node", "dist/index.js"]

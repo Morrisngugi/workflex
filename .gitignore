@@ -46,3 +46,19 @@ postgres_data/
 # Testing
 coverage/
 .nyc_output/
+
+# Frontend build artifacts
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Android build outputs
+android/**/build/
+android/**/.gradle/
+android/**/captures/
+
+# Local database backups
+backups/
+
+# Misc caches
+.cache/
