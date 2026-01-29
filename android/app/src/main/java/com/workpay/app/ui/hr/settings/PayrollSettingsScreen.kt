@@ -23,10 +23,6 @@ fun PayrollSettingsScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     
-    var showSettingsDialog by remember { mutableStateOf(false) }
-    var showDeductionDialog by remember { mutableStateOf(false) }
-    var showInitializeDialog by remember { mutableStateOf(false) }
-    
     LaunchedEffect(Unit) {
         viewModel.loadPayrollSettings()
         viewModel.loadPayrollDeductions()
@@ -64,6 +60,33 @@ fun PayrollSettingsScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    // View-only notice
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = \"Payroll settings can only be edited on the web application\",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                     // Basic Settings Section
                     item {
                         Text(
@@ -87,17 +110,6 @@ fun PayrollSettingsScreen(
                                     SettingRow("Currency", settings.currency)
                                     SettingRow("Tax Year Start", settings.taxYearStart)
                                 } ?: Text("No payroll settings configured")
-                                
-                                Button(
-                                    onClick = { showSettingsDialog = true },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp)
-                                ) {
-                                    Icon(Icons.Default.Edit, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Update Settings")
-                                }
                             }
                         }
                     }
@@ -144,24 +156,11 @@ fun PayrollSettingsScreen(
                                 }
                             }
                         }
-                        
-                        item {
-                            Button(
-                                onClick = { showInitializeDialog = true },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp)
-                            ) {
-                                Icon(Icons.Default.Add, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Initialize Default Deductions")
-                            }
-                        }
                     } else {
                         items(deductions) { deduction ->
                             DeductionCard(
                                 deduction = deduction,
-                                onToggle = { viewModel.toggleDeduction(deduction.id) }
+                                onToggle = null
                             )
                         }
                     }
@@ -184,44 +183,6 @@ fun PayrollSettingsScreen(
                 }
             }
         }
-    }
-    
-    // Dialogs
-    if (showSettingsDialog) {
-        PayrollSettingsDialog(
-            currentSettings = payrollSettings,
-            onDismiss = { showSettingsDialog = false },
-            onSave = { settings ->
-                viewModel.updatePayrollSettings(settings)
-                showSettingsDialog = false
-            }
-        )
-    }
-    
-    if (showInitializeDialog) {
-        AlertDialog(
-            onDismissRequest = { showInitializeDialog = false },
-            icon = { Icon(Icons.Default.Info, null) },
-            title = { Text("Initialize Default Deductions") },
-            text = { 
-                Text("This will create default Kenyan statutory deductions:\n\n• PAYE (Tax)\n• NSSF (Pension)\n• SHIF (Health Insurance)\n• Housing Levy\n\nYou can customize these later.")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.initializeDefaultDeductions()
-                        showInitializeDialog = false
-                    }
-                ) {
-                    Text("Initialize")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showInitializeDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
     }
 }
 
@@ -247,7 +208,7 @@ private fun SettingRow(label: String, value: String) {
 @Composable
 private fun DeductionCard(
     deduction: PayrollDeduction,
-    onToggle: () -> Unit
+    onToggle: (() -> Unit)?
 ) {
     Card(
         modifier = Modifier.fillMaxWidth()
@@ -302,10 +263,21 @@ private fun DeductionCard(
                 }
             }
             
-            Switch(
-                checked = deduction.isActive,
-                onCheckedChange = { onToggle() }
-            )
+            if (onToggle != null) {
+                Switch(
+                    checked = deduction.isActive,
+                    onCheckedChange = { onToggle() }
+                )
+            } else {
+                Text(
+                    text = if (deduction.isActive) "Active" else "Inactive",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (deduction.isActive) 
+                        MaterialTheme.colorScheme.primary 
+                    else 
+                        MaterialTheme.colorScheme.outline
+                )
+            }
         }
     }
 }

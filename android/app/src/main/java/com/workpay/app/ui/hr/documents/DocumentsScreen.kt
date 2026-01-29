@@ -45,6 +45,35 @@ fun DocumentsScreen(viewModel: HRViewModel) {
             .fillMaxSize()
             .padding(16.dp)
     ) {
+        // View-only notice
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Documents can only be managed on the web application",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        
         // Header with upload button
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -55,11 +84,6 @@ fun DocumentsScreen(viewModel: HRViewModel) {
                 text = "Employee Documents",
                 style = MaterialTheme.typography.titleLarge
             )
-            FilledTonalButton(onClick = { /* Upload */ }) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Upload")
-            }
         }
         
         Spacer(modifier = Modifier.height(16.dp))

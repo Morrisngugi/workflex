@@ -212,7 +212,7 @@ export class PayslipService {
       const gridRows: Array<Array<{ label: string; value: string }>> = [
         [
           { label: 'Employee', value: employee.name || 'N/A' },
-          { label: 'Employee ID', value: String(employee.id) },
+          { label: 'Employee Number', value: employee.employeeNumber || String(employee.id) },
           { label: 'Email', value: employee.email || 'N/A' },
         ],
         [
