@@ -277,8 +277,8 @@ class ApiClient {
     return this.fetch<{ message: string; user: { id: number; name: string; email: string; phone?: string; role: string } }>("/employee/profile", { method: "PUT", body: JSON.stringify(data) });
   }
   // Leave endpoints
-  async getLeaveRequests(): Promise<LeaveRequest[]> {
-    return this.fetch<LeaveRequest[]>("/hr/leave-requests");
+  async getLeaveRequests(): Promise<{ leaveRequests: any[] }> {
+    return this.fetch<{ leaveRequests: any[] }>("/hr/leave-requests");
   }
 
   async reviewLeaveRequest(
