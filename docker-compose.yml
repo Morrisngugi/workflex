@@ -46,7 +46,7 @@ services:
       dockerfile: Dockerfile
     container_name: workpay-frontend
     environment:
-      NEXT_PUBLIC_API_URL: http://192.168.100.15:4000/api
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api
     ports:
       - "3001:3000"
     depends_on:
