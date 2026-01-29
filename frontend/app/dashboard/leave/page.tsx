@@ -21,6 +21,10 @@ export default function LeaveRequestsPage() {
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequestData[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>("all");
+  const [showRejectDialog, setShowRejectDialog] = useState(false);
+  const [selectedLeaveId, setSelectedLeaveId] = useState<number | null>(null);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [selectedLeaveName, setSelectedLeaveName] = useState("");
 
   useEffect(() => {
     loadLeaveRequests();
@@ -39,18 +43,41 @@ export default function LeaveRequestsPage() {
   };
 
   const handleReview = async (id: number, status: "approved" | "rejected") => {
-    const confirmMessage =
-      status === "approved"
-        ? "Are you sure you want to approve this leave request?"
-        : "Are you sure you want to reject this leave request?";
+    if (status === "rejected") {
+      // Show rejection dialog
+      const request = leaveRequests.find(r => r.id === id);
+      setSelectedLeaveId(id);
+      setSelectedLeaveName(request?.employeeName || "Employee");
+      setShowRejectDialog(true);
+      return;
+    }
 
-    if (!confirm(confirmMessage)) return;
+    // For approval, show confirmation
+    if (!confirm("Are you sure you want to approve this leave request?")) return;
 
     try {
       await apiClient.reviewLeaveRequest(id, status);
       await loadLeaveRequests();
     } catch (error: any) {
       alert(error.message || "Failed to update leave request");
+    }
+  };
+
+  const handleConfirmRejection = async () => {
+    if (!selectedLeaveId || !rejectionReason.trim()) {
+      alert("Please provide a rejection reason");
+      return;
+    }
+
+    try {
+      await apiClient.reviewLeaveRequest(selectedLeaveId, "rejected", rejectionReason);
+      setShowRejectDialog(false);
+      setSelectedLeaveId(null);
+      setRejectionReason("");
+      setSelectedLeaveName("");
+      await loadLeaveRequests();
+    } catch (error: any) {
+      alert(error.message || "Failed to reject leave request");
     }
   };
 
@@ -271,6 +298,46 @@ export default function LeaveRequestsPage() {
           </div>
         )}
       </div>
+
+      {/* Rejection Dialog */}
+      {showRejectDialog && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+            <h3 className="text-xl font-semibold text-gray-900 mb-4">
+              Reject Leave Request
+            </h3>
+            <p className="text-gray-600 mb-4">
+              Provide a reason for rejecting {selectedLeaveName}'s leave request:
+            </p>
+            <textarea
+              value={rejectionReason}
+              onChange={(e) => setRejectionReason(e.target.value)}
+              placeholder="Enter reason..."
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 min-h-[100px] focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={() => {
+                  setShowRejectDialog(false);
+                  setSelectedLeaveId(null);
+                  setRejectionReason("");
+                  setSelectedLeaveName("");
+                }}
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmRejection}
+                disabled={!rejectionReason.trim()}
+                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
