@@ -101,6 +101,9 @@ export default function EmployeesPage() {
                 Employee
               </th>
               <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                Employee Number
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                 Email
               </th>
               <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
@@ -130,6 +133,11 @@ export default function EmployeesPage() {
                         {name}
                       </div>
                     </div>
+                  </div>
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap">
+                  <div className="text-sm text-gray-700">
+                    {employee.employeeNumber || <span className="text-gray-400 italic">Not set</span>}
                   </div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
@@ -205,11 +213,15 @@ function CreateEmployeeModal({
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [companyName, setCompanyName] = useState("");
+  const [companyPrefix, setCompanyPrefix] = useState("");
+  const [employeeNumberSuffix, setEmployeeNumberSuffix] = useState("001");
 
   const {
     register,
     handleSubmit,
     formState: { errors },
+    setValue,
   } = useForm<CreateEmployeeRequest>({
     defaultValues: {
       email: "",
@@ -219,6 +231,69 @@ function CreateEmployeeModal({
       sickLeaveBalance: 14,
     },
   });
+
+  useEffect(() => {
+    // Fetch company info and generate next employee number
+    const fetchCompanyAndEmployeeNumber = async () => {
+      try {
+        const user = JSON.parse(localStorage.getItem("user") || "{}");
+        if (user.companyId) {
+          // Fetch company info
+          const companyResponse = await fetch(`http://localhost:4000/api/admin/companies/${user.companyId}`, {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem('token')}`
+            }
+          });
+          const company = await companyResponse.json();
+          setCompanyName(company.name);
+
+          // Generate company initials (e.g., "Cab Yetu Kenya Limited" -> "CYKL")
+          const initials = company.name
+            .split(' ')
+            .filter((word: string) => word.length > 0)
+            .map((word: string) => word[0].toUpperCase())
+            .join('');
+          
+          setCompanyPrefix(initials);
+
+          // Fetch all employees to get the next number
+          const employeesResponse = await apiClient.getEmployees();
+          const employeesWithPrefix = employeesResponse.filter(
+            (emp: any) => emp.employeeNumber && emp.employeeNumber.startsWith(initials)
+          );
+
+          let nextNumber = 1;
+          if (employeesWithPrefix.length > 0) {
+            const numbers = employeesWithPrefix
+              .map((emp: any) => {
+                const numPart = emp.employeeNumber.replace(initials, '');
+                return parseInt(numPart) || 0;
+              })
+              .filter((num: number) => !isNaN(num));
+            
+            if (numbers.length > 0) {
+              nextNumber = Math.max(...numbers) + 1;
+            }
+          }
+
+          const suggestedSuffix = nextNumber.toString().padStart(3, '0');
+          setEmployeeNumberSuffix(suggestedSuffix);
+          setValue('employeeNumber', `${initials}${suggestedSuffix}`);
+        }
+      } catch (error) {
+        console.error('Failed to generate employee number:', error);
+      }
+    };
+
+    fetchCompanyAndEmployeeNumber();
+  }, [setValue]);
+
+  const handleSuffixChange = (value: string) => {
+    // Only allow digits and max 3 characters
+    const filtered = value.replace(/\D/g, '').slice(0, 3);
+    setEmployeeNumberSuffix(filtered);
+    setValue('employeeNumber', `${companyPrefix}${filtered}`);
+  };
 
   const onSubmit = async (data: CreateEmployeeRequest) => {
     setLoading(true);
@@ -233,12 +308,27 @@ function CreateEmployeeModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-2xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-        <h2 className="text-2xl font-bold text-gray-900 mb-6">Add New Employee</h2>
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4">
+      <div className="bg-gradient-to-br from-white to-gray-50 rounded-2xl shadow-2xl p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-200">
+        <div className="flex justify-between items-start mb-8">
+          <div>
+            <h2 className="text-3xl font-bold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
+              Add New Employee
+            </h2>
+            <p className="text-gray-600 mt-1">Create a new employee profile</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-gray-400 hover:text-gray-600 transition-colors p-2 hover:bg-gray-100 rounded-full"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
         
         {error && (
-          <div className="mb-4 bg-red-50 border-l-4 border-red-500 p-4 rounded">
+          <div className="mb-6 bg-red-50 border-l-4 border-red-500 p-4 rounded">
             <div className="flex items-start">
               <svg className="w-5 h-5 text-red-500 mt-0.5 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
@@ -248,125 +338,188 @@ function CreateEmployeeModal({
           </div>
         )}
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Full Name *
-            </label>
-            <input
-              type="text"
-              {...register("name", {
-                required: "Full name is required",
-                minLength: {
-                  value: 2,
-                  message: "Name must be at least 2 characters",
-                },
-              })}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
-            />
-            {errors.name && (
-              <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>
-            )}
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+          {/* Personal Information */}
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <div className="flex items-center gap-2 mb-4">
+              <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              </svg>
+              <h3 className="text-lg font-bold text-gray-900">Personal Information</h3>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  {...register("name", {
+                    required: "Full name is required",
+                    minLength: {
+                      value: 2,
+                      message: "Name must be at least 2 characters",
+                    },
+                  })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
+                {errors.name && (
+                  <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Employee Number
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={companyPrefix}
+                    readOnly
+                    className="w-24 px-3 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-600 font-semibold text-center"
+                  />
+                  <input
+                    type="text"
+                    value={employeeNumberSuffix}
+                    onChange={(e) => handleSuffixChange(e.target.value)}
+                    placeholder="001"
+                    maxLength={3}
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                  />
+                </div>
+                <p className="mt-1 text-xs text-gray-500">
+                  Format: {companyPrefix}{employeeNumberSuffix} (prefix locked, edit last 3 digits)
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Email *
+                </label>
+                <input
+                  type="email"
+                  {...register("email", {
+                    required: "Email is required",
+                    pattern: {
+                      value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                      message: "Please enter a valid email address",
+                    },
+                  })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
+                {errors.email && (
+                  <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Phone Number
+                </label>
+                <input
+                  type="tel"
+                  {...register("phone")}
+                  placeholder="e.g., +254712345678"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Password *
+                </label>
+                <input
+                  type="password"
+                  {...register("password", {
+                    required: "Password is required",
+                    minLength: {
+                      value: 6,
+                      message: "Password must be at least 6 characters",
+                    },
+                  })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
+                {errors.password && (
+                  <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
+                )}
+              </div>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Email *
-            </label>
-            <input
-              type="email"
-              {...register("email", {
-                required: "Email is required",
-                pattern: {
-                  value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
-                  message: "Please enter a valid email address",
-                },
-              })}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
-            />
-            {errors.email && (
-              <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
-            )}
+          {/* Statutory Information */}
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <div className="flex items-center gap-2 mb-4">
+              <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <h3 className="text-lg font-bold text-gray-900">Statutory Information</h3>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  National ID
+                </label>
+                <input
+                  type="text"
+                  {...register("nationalId")}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  KRA PIN
+                </label>
+                <input
+                  type="text"
+                  {...register("kraPin")}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  NSSF Number
+                </label>
+                <input
+                  type="text"
+                  {...register("nssfNumber")}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  NHIF Number
+                </label>
+                <input
+                  type="text"
+                  {...register("nhifNumber")}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
+              </div>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Password *
-            </label>
-            <input
-              type="password"
-              {...register("password", {
-                required: "Password is required",
-                minLength: {
-                  value: 6,
-                  message: "Password must be at least 6 characters",
-                },
-              })}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
-            />
-            {errors.password && (
-              <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                National ID
-              </label>
-              <input
-                type="text"
-                {...register("nationalId")}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
-              />
+          {/* Financial Information */}
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <div className="flex items-center gap-2 mb-4">
+              <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <h3 className="text-lg font-bold text-gray-900">Financial Information</h3>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                KRA PIN
+                Gross Salary (KES)
               </label>
               <input
-                type="text"
-                {...register("kraPin")}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
+                type="number"
+                step="0.01"
+                {...register("grossSalary", {
+                  valueAsNumber: true,
+                })}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                NSSF Number
-              </label>
-              <input
-                type="text"
-                {...register("nssfNumber")}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                NHIF Number
-              </label>
-              <input
-                type="text"
-                {...register("nhifNumber")}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Gross Salary (KES)
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              {...register("grossSalary", {
-                valueAsNumber: true,
-              })}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
-            />
           </div>
 
           <div className="flex justify-end space-x-3 pt-4">
@@ -381,19 +534,9 @@ function CreateEmployeeModal({
             <button
               type="submit"
               disabled={loading}
-              className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+              className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? (
-                <span className="flex items-center">
-                  <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                  Creating...
-                </span>
-              ) : (
-                "Create Employee"
-              )}
+              {loading ? "Creating..." : "Create Employee"}
             </button>
           </div>
         </form>
@@ -424,6 +567,7 @@ function EmployeeDetailModal({
   
   const { register, handleSubmit, formState: { errors } } = useForm({
     defaultValues: {
+      employeeNumber: employee.employeeNumber || '',
       nationalId: employee.nationalId || '',
       kraPin: employee.kraPin || '',
       nssfNumber: employee.nssfNumber || '',
@@ -468,8 +612,8 @@ function EmployeeDetailModal({
 
   if (editMode) {
     return (
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[120]">
-        <div className="bg-white rounded-xl shadow-2xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4">
+        <div className="bg-gradient-to-br from-white to-gray-50 rounded-2xl shadow-2xl p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-200">
           <div className="flex justify-between items-center mb-6">
             <h2 className="text-2xl font-bold text-gray-900">Edit Employee</h2>
             <button
@@ -496,6 +640,16 @@ function EmployeeDetailModal({
               <div className="bg-gray-50 p-3 rounded-lg">
                 <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Email</p>
                 <p className="text-sm font-semibold text-gray-900">{employee.email}</p>
+              </div>
+              <div className="mt-4">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Employee Number</label>
+                <input 
+                  type="text" 
+                  {...register("employeeNumber")} 
+                  placeholder="e.g., EMP001"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                />
+                <p className="mt-1 text-xs text-gray-500">Unique identifier for payslips and reports</p>
               </div>
             </div>
 
@@ -559,7 +713,7 @@ function EmployeeDetailModal({
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[120] p-4">
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4">
         <div className="bg-gradient-to-br from-white to-gray-50 rounded-2xl shadow-2xl p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-200">
           {/* Header */}
           <div className="flex justify-between items-start mb-8">
@@ -596,6 +750,7 @@ function EmployeeDetailModal({
               </div>
               <div className="grid grid-cols-3 gap-6">
                 <FancyInfoItem label="Full Name" value={employeeName} icon="👤" />
+                <FancyInfoItem label="Employee Number" value={employee.employeeNumber} icon="🔢" />
                 <FancyInfoItem label="Email" value={employee.email} icon="✉️" />
                 <FancyInfoItem 
                   label="Role" 

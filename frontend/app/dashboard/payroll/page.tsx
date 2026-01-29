@@ -33,6 +33,9 @@ export default function PayrollPage() {
   const [filterMonth, setFilterMonth] = useState<string>("");
   const [filterEmployeeId, setFilterEmployeeId] = useState<number | null>(null);
   const [loadingPayslips, setLoadingPayslips] = useState(false);
+  const [showInitializeDialog, setShowInitializeDialog] = useState(false);
+  const [initializing, setInitializing] = useState(false);
+  const [togglingDeduction, setTogglingDeduction] = useState<number | null>(null);
 
   const getCurrentMonthRange = () => {
     const now = new Date();
@@ -238,6 +241,50 @@ export default function PayrollPage() {
       alert(err?.message || 'Failed to load payslips');
     } finally {
       setLoadingPayslips(false);
+    }
+  };
+
+  const handleInitializeDeductions = async () => {
+    if (!companyId) return;
+    try {
+      setInitializing(true);
+      await fetch(`http://localhost:4000/api/payroll/deductions/initialize/${companyId}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        }
+      });
+      // Reload deductions
+      const deductionsData = await apiClient.getPayrollDeductions(companyId);
+      setDeductions(deductionsData);
+      setShowInitializeDialog(false);
+      alert('Default deductions initialized successfully!');
+    } catch (error: any) {
+      console.error('Failed to initialize deductions:', error);
+      alert(error.message || 'Failed to initialize deductions');
+    } finally {
+      setInitializing(false);
+    }
+  };
+
+  const handleToggleDeduction = async (deductionId: number) => {
+    try {
+      setTogglingDeduction(deductionId);
+      await fetch(`http://localhost:4000/api/payroll/deductions/${deductionId}/toggle`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        }
+      });
+      // Update local state
+      setDeductions(deductions.map(d => 
+        d.id === deductionId ? { ...d, isActive: !d.isActive } : d
+      ));
+    } catch (error: any) {
+      console.error('Failed to toggle deduction:', error);
+      alert(error.message || 'Failed to toggle deduction');
+    } finally {
+      setTogglingDeduction(null);
     }
   };
 
@@ -484,12 +531,21 @@ export default function PayrollPage() {
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-2xl font-bold text-gray-900">Payroll Deductions</h2>
-            <button
-              onClick={() => alert("Add Deduction feature coming soon! You can customize deductions for your company policy.")}
-              className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
-            >
-              Add Custom Deduction
-            </button>
+            {deductions.length === 0 ? (
+              <button
+                onClick={() => setShowInitializeDialog(true)}
+                className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
+              >
+                Initialize Default Deductions
+              </button>
+            ) : (
+              <button
+                onClick={() => alert("Add Deduction feature coming soon! You can customize deductions for your company policy.")}
+                className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
+              >
+                Add Custom Deduction
+              </button>
+            )}
           </div>
 
           {deductions.length === 0 ? (
@@ -499,8 +555,8 @@ export default function PayrollPage() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
               </div>
-              <p className="text-gray-500">No deductions configured yet</p>
-              <p className="text-sm text-gray-400 mt-1">Configure statutory and custom deductions here</p>
+              <p className="text-gray-500 text-lg font-semibold mb-2">No deductions configured yet</p>
+              <p className="text-sm text-gray-400 mt-1 mb-4">Initialize default Kenyan statutory deductions (PAYE, NSSF, SHIF, Housing Levy)</p>
             </div>
           ) : (
             <div className="space-y-4">
@@ -560,6 +616,23 @@ export default function PayrollPage() {
                           </div>
                         </div>
                       )}
+                    </div>
+                    
+                    {/* Toggle Switch */}
+                    <div className="ml-6 flex flex-col items-center gap-2">
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={deduction.isActive}
+                          onChange={() => handleToggleDeduction(deduction.id)}
+                          disabled={togglingDeduction === deduction.id}
+                          className="sr-only peer"
+                        />
+                        <div className="w-14 h-7 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-yellow-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-gradient-to-r peer-checked:from-[#9d6a0d] peer-checked:to-[#e6b42b]"></div>
+                      </label>
+                      <span className="text-xs text-gray-600 font-medium">
+                        {togglingDeduction === deduction.id ? 'Updating...' : (deduction.isActive ? 'Enabled' : 'Disabled')}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -659,19 +732,62 @@ export default function PayrollPage() {
                     <label className="block text-xs font-medium text-blue-700 uppercase tracking-wider mb-2">
                       Personal Relief
                     </label>
-                    <p className="text-lg font-bold text-blue-900">KES {settings.payePersonalRelief.toLocaleString()}</p>
+                    {editingSettings ? (
+                      <div className="flex items-center">
+                        <span className="text-sm font-semibold text-blue-700 mr-2">KES</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="100"
+                          value={editedSettings?.payePersonalRelief || ""}
+                          onChange={(e) => setEditedSettings({ ...editedSettings!, payePersonalRelief: parseFloat(e.target.value) })}
+                          className="flex-1 text-lg font-bold text-blue-900 bg-white border border-blue-300 rounded px-2 py-1"
+                        />
+                      </div>
+                    ) : (
+                      <p className="text-lg font-bold text-blue-900">KES {settings.payePersonalRelief.toLocaleString()}</p>
+                    )}
                   </div>
                   <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
                     <label className="block text-xs font-medium text-blue-700 uppercase tracking-wider mb-2">
                       Insurance Relief Rate
                     </label>
-                    <p className="text-lg font-bold text-blue-900">{settings.payeInsuranceReliefRate}%</p>
+                    {editingSettings ? (
+                      <div className="flex items-center">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          value={editedSettings?.payeInsuranceReliefRate || ""}
+                          onChange={(e) => setEditedSettings({ ...editedSettings!, payeInsuranceReliefRate: parseFloat(e.target.value) })}
+                          className="flex-1 text-lg font-bold text-blue-900 bg-white border border-blue-300 rounded px-2 py-1"
+                        />
+                        <span className="text-sm font-semibold text-blue-700 ml-2">%</span>
+                      </div>
+                    ) : (
+                      <p className="text-lg font-bold text-blue-900">{settings.payeInsuranceReliefRate}%</p>
+                    )}
                   </div>
                   <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
                     <label className="block text-xs font-medium text-blue-700 uppercase tracking-wider mb-2">
                       Insurance Relief Cap
                     </label>
-                    <p className="text-lg font-bold text-blue-900">KES {settings.payeInsuranceReliefCap.toLocaleString()}</p>
+                    {editingSettings ? (
+                      <div className="flex items-center">
+                        <span className="text-sm font-semibold text-blue-700 mr-2">KES</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="100"
+                          value={editedSettings?.payeInsuranceReliefCap || ""}
+                          onChange={(e) => setEditedSettings({ ...editedSettings!, payeInsuranceReliefCap: parseFloat(e.target.value) })}
+                          className="flex-1 text-lg font-bold text-blue-900 bg-white border border-blue-300 rounded px-2 py-1"
+                        />
+                      </div>
+                    ) : (
+                      <p className="text-lg font-bold text-blue-900">KES {settings.payeInsuranceReliefCap.toLocaleString()}</p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -685,13 +801,41 @@ export default function PayrollPage() {
                       <label className="block text-xs font-medium text-green-700 uppercase tracking-wider mb-2">
                         Lower Earnings Limit
                       </label>
-                      <p className="text-lg font-bold text-green-900">KES {settings.nssfLowerEarningsLimit.toLocaleString()}</p>
+                      {editingSettings ? (
+                        <div className="flex items-center">
+                          <span className="text-sm font-semibold text-green-700 mr-2">KES</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="100"
+                            value={editedSettings?.nssfLowerEarningsLimit || ""}
+                            onChange={(e) => setEditedSettings({ ...editedSettings!, nssfLowerEarningsLimit: parseFloat(e.target.value) })}
+                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-lg font-bold text-green-900">KES {settings.nssfLowerEarningsLimit.toLocaleString()}</p>
+                      )}
                     </div>
                     <div className="bg-green-50 p-4 rounded-lg border border-green-200">
                       <label className="block text-xs font-medium text-green-700 uppercase tracking-wider mb-2">
                         Upper Earnings Limit
                       </label>
-                      <p className="text-lg font-bold text-green-900">KES {settings.nssfUpperEarningsLimit.toLocaleString()}</p>
+                      {editingSettings ? (
+                        <div className="flex items-center">
+                          <span className="text-sm font-semibold text-green-700 mr-2">KES</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="100"
+                            value={editedSettings?.nssfUpperEarningsLimit || ""}
+                            onChange={(e) => setEditedSettings({ ...editedSettings!, nssfUpperEarningsLimit: parseFloat(e.target.value) })}
+                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-lg font-bold text-green-900">KES {settings.nssfUpperEarningsLimit.toLocaleString()}</p>
+                      )}
                     </div>
                   </div>
                   <div className="space-y-4">
@@ -699,15 +843,64 @@ export default function PayrollPage() {
                       <label className="block text-xs font-medium text-green-700 uppercase tracking-wider mb-2">
                         Employee Rate / Employer Rate
                       </label>
-                      <p className="text-lg font-bold text-green-900">{settings.nssfEmployeeRate}% / {settings.nssfEmployerRate}%</p>
+                      {editingSettings ? (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.1"
+                            value={editedSettings?.nssfEmployeeRate || ""}
+                            onChange={(e) => setEditedSettings({ ...editedSettings!, nssfEmployeeRate: parseFloat(e.target.value) })}
+                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                          />
+                          <span className="text-sm font-semibold text-green-700">%</span>
+                          <span className="text-gray-500">/</span>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.1"
+                            value={editedSettings?.nssfEmployerRate || ""}
+                            onChange={(e) => setEditedSettings({ ...editedSettings!, nssfEmployerRate: parseFloat(e.target.value) })}
+                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                          />
+                          <span className="text-sm font-semibold text-green-700">%</span>
+                        </div>
+                      ) : (
+                        <p className="text-lg font-bold text-green-900">{settings.nssfEmployeeRate}% / {settings.nssfEmployerRate}%</p>
+                      )}
                     </div>
                     <div className="bg-green-50 p-4 rounded-lg border border-green-200">
                       <label className="block text-xs font-medium text-green-700 uppercase tracking-wider mb-2">
                         Max Deduction (Employee / Employer)
                       </label>
-                      <p className="text-lg font-bold text-green-900">
-                        KES {settings.nssfMaxEmployeeDeduction.toLocaleString()} / {settings.nssfMaxEmployerDeduction.toLocaleString()}
-                      </p>
+                      {editingSettings ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-green-700">KES</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="100"
+                            value={editedSettings?.nssfMaxEmployeeDeduction || ""}
+                            onChange={(e) => setEditedSettings({ ...editedSettings!, nssfMaxEmployeeDeduction: parseFloat(e.target.value) })}
+                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                          />
+                          <span className="text-gray-500">/</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="100"
+                            value={editedSettings?.nssfMaxEmployerDeduction || ""}
+                            onChange={(e) => setEditedSettings({ ...editedSettings!, nssfMaxEmployerDeduction: parseFloat(e.target.value) })}
+                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-lg font-bold text-green-900">
+                          KES {settings.nssfMaxEmployeeDeduction.toLocaleString()} / {settings.nssfMaxEmployerDeduction.toLocaleString()}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -721,19 +914,64 @@ export default function PayrollPage() {
                     <label className="block text-xs font-medium text-purple-700 uppercase tracking-wider mb-2">
                       SHIF Rate
                     </label>
-                    <p className="text-lg font-bold text-purple-900">{settings.shifRate}%</p>
+                    {editingSettings ? (
+                      <div className="flex items-center">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={editedSettings?.shifRate || ""}
+                          onChange={(e) => setEditedSettings({ ...editedSettings!, shifRate: parseFloat(e.target.value) })}
+                          className="flex-1 text-lg font-bold text-purple-900 bg-white border border-purple-300 rounded px-2 py-1"
+                        />
+                        <span className="text-sm font-semibold text-purple-700 ml-2">%</span>
+                      </div>
+                    ) : (
+                      <p className="text-lg font-bold text-purple-900">{settings.shifRate}%</p>
+                    )}
                   </div>
                   <div className="bg-orange-50 p-4 rounded-lg border border-orange-200">
                     <label className="block text-xs font-medium text-orange-700 uppercase tracking-wider mb-2">
                       Housing Levy (Employee)
                     </label>
-                    <p className="text-lg font-bold text-orange-900">{settings.housingLevyEmployeeRate}%</p>
+                    {editingSettings ? (
+                      <div className="flex items-center">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={editedSettings?.housingLevyEmployeeRate || ""}
+                          onChange={(e) => setEditedSettings({ ...editedSettings!, housingLevyEmployeeRate: parseFloat(e.target.value) })}
+                          className="flex-1 text-lg font-bold text-orange-900 bg-white border border-orange-300 rounded px-2 py-1"
+                        />
+                        <span className="text-sm font-semibold text-orange-700 ml-2">%</span>
+                      </div>
+                    ) : (
+                      <p className="text-lg font-bold text-orange-900">{settings.housingLevyEmployeeRate}%</p>
+                    )}
                   </div>
                   <div className="bg-orange-50 p-4 rounded-lg border border-orange-200">
                     <label className="block text-xs font-medium text-orange-700 uppercase tracking-wider mb-2">
                       Housing Levy (Employer)
                     </label>
-                    <p className="text-lg font-bold text-orange-900">{settings.housingLevyEmployerRate}%</p>
+                    {editingSettings ? (
+                      <div className="flex items-center">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={editedSettings?.housingLevyEmployerRate || ""}
+                          onChange={(e) => setEditedSettings({ ...editedSettings!, housingLevyEmployerRate: parseFloat(e.target.value) })}
+                          className="flex-1 text-lg font-bold text-orange-900 bg-white border border-orange-300 rounded px-2 py-1"
+                        />
+                        <span className="text-sm font-semibold text-orange-700 ml-2">%</span>
+                      </div>
+                    ) : (
+                      <p className="text-lg font-bold text-orange-900">{settings.housingLevyEmployerRate}%</p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -989,6 +1227,61 @@ export default function PayrollPage() {
                 disabled={processingSingle || !selectedEmployeeId}
               >
                 {processingSingle ? 'Processing…' : 'Process Payroll'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Initialize Default Deductions Dialog */}
+      {showInitializeDialog && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-gradient-to-br from-[#9d6a0d] to-[#e6b42b] rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <h3 className="text-2xl font-bold text-gray-900 mb-2">Initialize Default Deductions</h3>
+              <p className="text-gray-600 text-sm">This will create default Kenyan statutory deductions for your company:</p>
+            </div>
+            
+            <div className="space-y-3 mb-6 bg-gray-50 p-4 rounded-lg">
+              <div className="flex items-center gap-3">
+                <div className="w-2 h-2 bg-[#9d6a0d] rounded-full"></div>
+                <span className="text-gray-700 font-medium">PAYE (Pay As You Earn Tax)</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-2 h-2 bg-[#9d6a0d] rounded-full"></div>
+                <span className="text-gray-700 font-medium">NSSF (National Social Security Fund)</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-2 h-2 bg-[#9d6a0d] rounded-full"></div>
+                <span className="text-gray-700 font-medium">SHIF (Social Health Insurance Fund)</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-2 h-2 bg-[#9d6a0d] rounded-full"></div>
+                <span className="text-gray-700 font-medium">Housing Levy</span>
+              </div>
+            </div>
+            
+            <p className="text-sm text-gray-600 mb-6">You can enable or disable these deductions anytime using the toggle switches.</p>
+            
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowInitializeDialog(false)}
+                disabled={initializing}
+                className="flex-1 px-6 py-3 bg-gray-200 text-gray-700 font-semibold rounded-lg hover:bg-gray-300 transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleInitializeDeductions}
+                disabled={initializing}
+                className="flex-1 px-6 py-3 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg hover:shadow-lg transition disabled:opacity-50"
+              >
+                {initializing ? 'Initializing...' : 'Initialize'}
               </button>
             </div>
           </div>

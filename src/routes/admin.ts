@@ -214,6 +214,37 @@ router.get('/companies', authenticateJWT, async (req, res) => {
   }
 });
 
+// Get a single company by ID (System Admin or HR Manager of that company)
+router.get('/companies/:id', authenticateJWT, async (req, res) => {
+  try {
+    const companyId = parseInt(req.params.id);
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    // Allow system admin or HR manager of the specific company
+    if (requestUser.role !== 'system_admin' && requestUser.companyId !== companyId) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+    
+    const company = await getRepository(Company).findOne({ 
+      where: { id: companyId },
+      relations: ['users']
+    });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    res.json(company);
+  } catch (error) {
+    console.error('Error fetching company:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Update company information (System Admin only)
 router.put('/companies/:companyId', authenticateJWT, async (req, res) => {
   try {

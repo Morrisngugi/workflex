@@ -99,6 +99,7 @@ class HRViewModel @Inject constructor(
         name: String, 
         email: String, 
         password: String,
+        employeeNumber: String? = null,
         phone: String? = null,
         nationalId: String? = null,
         kraPin: String? = null,
@@ -112,7 +113,7 @@ class HRViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             
             when (val result = repository.createEmployee(
-                name, email, password, phone,
+                name, email, password, employeeNumber, phone,
                 nationalId, kraPin,
                 nssfNumber, nhifNumber,
                 bankAccountNumber, bankAccountName, bankName
@@ -155,6 +156,10 @@ class HRViewModel @Inject constructor(
                 else -> {}
             }
         }
+    }
+    
+    suspend fun getCompanyInfo(): Result<com.workpay.app.data.model.Company> {
+        return repository.getCompanyInfo()
     }
     
     fun clearMessages() {
@@ -259,6 +264,7 @@ class HRViewModel @Inject constructor(
         employeeId: Int, 
         name: String, 
         email: String, 
+        employeeNumber: String? = null,
         phone: String?,
         nationalId: String? = null,
         kraPin: String? = null,
@@ -273,7 +279,7 @@ class HRViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             
             when (val result = repository.updateEmployee(
-                employeeId, name, email, phone,
+                employeeId, name, email, employeeNumber, phone,
                 nationalId, kraPin,
                 nssfNumber, nhifNumber,
                 bankAccountNumber, bankAccountName, bankName,

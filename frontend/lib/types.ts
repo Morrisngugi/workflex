@@ -4,6 +4,7 @@ export interface User {
   id: number;
   email: string;
   name: string;
+  employeeNumber?: string;
   phone?: string;
   nationalId?: string;
   kraPin?: string;
@@ -170,6 +171,7 @@ export interface CreateEmployeeRequest {
   email: string;
   password: string;
   name: string;
+  employeeNumber?: string;
   phone?: string;
   nationalId?: string;
   kraPin?: string;
@@ -186,6 +188,7 @@ export interface CreateEmployeeRequest {
 
 export interface UpdateEmployeeRequest {
   name?: string;
+  employeeNumber?: string;
   phone?: string;
   nationalId?: string;
   kraPin?: string;

@@ -22,7 +22,6 @@ fun WorkingHoursScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var isEditMode by remember { mutableStateOf(false) }
     
     // Working hours state
     val daysOfWeek = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -75,45 +74,6 @@ fun WorkingHoursScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, "Back")
                     }
-                },
-                actions = {
-                    if (isEditMode) {
-                        TextButton(
-                            onClick = {
-                                val workingHours = WorkingHours(
-                                    monday = workingHoursState["monday"],
-                                    tuesday = workingHoursState["tuesday"],
-                                    wednesday = workingHoursState["wednesday"],
-                                    thursday = workingHoursState["thursday"],
-                                    friday = workingHoursState["friday"],
-                                    saturday = workingHoursState["saturday"],
-                                    sunday = workingHoursState["sunday"]
-                                )
-                                viewModel.updateCompanyInfo(
-                                    name = null,
-                                    workingDays = null,
-                                    workingHours = workingHours
-                                )
-                            },
-                            enabled = !uiState.isLoading
-                        ) {
-                            Text("Save")
-                        }
-                        TextButton(
-                            onClick = {
-                                isEditMode = false
-                            }
-                        ) {
-                            Text("Cancel")
-                        }
-                    } else {
-                        IconButton(
-                            onClick = { isEditMode = true },
-                            enabled = !uiState.isLoadingCompany
-                        ) {
-                            Icon(Icons.Default.Edit, "Edit")
-                        }
-                    }
                 }
             )
         }
@@ -136,6 +96,32 @@ fun WorkingHoursScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // View-only notice
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Working hours can only be edited on the web application",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                
                 // Error message
                 uiState.error?.let { error ->
                     Card(
@@ -203,72 +189,23 @@ fun WorkingHoursScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                     
-                                    if (isEditMode) {
-                                        Switch(
-                                            checked = dayHours.enabled,
-                                            onCheckedChange = { enabled ->
-                                                workingHoursState = workingHoursState.toMutableMap().apply {
-                                                    put(day, dayHours.copy(enabled = enabled))
-                                                }
-                                            }
-                                        )
-                                    } else {
-                                        Text(
-                                            text = if (dayHours.enabled) "Working Day" else "Off",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = if (dayHours.enabled) 
-                                                MaterialTheme.colorScheme.primary 
-                                            else 
-                                                MaterialTheme.colorScheme.outline
-                                        )
-                                    }
+                                    Text(
+                                        text = if (dayHours.enabled) "Working Day" else "Off",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (dayHours.enabled) 
+                                            MaterialTheme.colorScheme.primary 
+                                        else 
+                                            MaterialTheme.colorScheme.outline
+                                    )
                                 }
                                 
                                 if (dayHours.enabled) {
-                                    if (isEditMode) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 16.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            OutlinedTextField(
-                                                value = dayHours.start,
-                                                onValueChange = { start ->
-                                                    workingHoursState = workingHoursState.toMutableMap().apply {
-                                                        put(day, dayHours.copy(start = start))
-                                                    }
-                                                },
-                                                label = { Text("Start") },
-                                                modifier = Modifier.weight(1f),
-                                                singleLine = true,
-                                                placeholder = { Text("09:00") }
-                                            )
-                                            
-                                            Text("to", style = MaterialTheme.typography.bodyMedium)
-                                            
-                                            OutlinedTextField(
-                                                value = dayHours.end,
-                                                onValueChange = { end ->
-                                                    workingHoursState = workingHoursState.toMutableMap().apply {
-                                                        put(day, dayHours.copy(end = end))
-                                                    }
-                                                },
-                                                label = { Text("End") },
-                                                modifier = Modifier.weight(1f),
-                                                singleLine = true,
-                                                placeholder = { Text("17:00") }
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            text = "${dayHours.start} - ${dayHours.end}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(start = 16.dp, top = 4.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = "${dayHours.start} - ${dayHours.end}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                                    )
                                 }
                                 
                                 if (day != "sunday") {

@@ -19,6 +19,9 @@ const hrMenuItems: MenuItem[] = [
   { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️" },
   { name: "Payroll", href: "/dashboard/payroll", icon: "💰" },
   { name: "Holidays", href: "/dashboard/holidays", icon: "🎉" },
+  { name: "Company Info", href: "/dashboard/company-info", icon: "🏢" },
+  { name: "Working Hours", href: "/dashboard/working-hours", icon: "🕐" },
+  { name: "Documents", href: "/dashboard/documents", icon: "📄" },
   { name: "Settings", href: "/dashboard/settings", icon: "⚙️" },
 ];
 

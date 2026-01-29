@@ -360,6 +360,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
   try {
     const { 
       name, email, password, phone,
+      employeeNumber,
       nationalId, kraPin,
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName
@@ -381,6 +382,14 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       return res.status(409).json({ message: 'Email already exists' });
     }
     
+    // Check if employee number already exists
+    if (employeeNumber) {
+      const existingEmployeeNumber = await userRepo.findOne({ where: { employeeNumber } });
+      if (existingEmployeeNumber) {
+        return res.status(409).json({ message: 'Employee number already exists' });
+      }
+    }
+    
     // Create employee
     const hashedPassword = await bcrypt.hash(password, 10);
     const employee = userRepo.create({
@@ -388,6 +397,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       password: hashedPassword,
       name,
       phone,
+      employeeNumber,
       nationalId,
       kraPin,
       nssfNumber,
@@ -438,7 +448,7 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
         role: 'employee' 
       },
       select: [
-        'id', 'email', 'name', 'phone', 'role', 'companyId', 
+        'id', 'email', 'name', 'phone', 'employeeNumber', 'role', 'companyId', 
         'requirePasswordChange', 'isTemporaryPassword', 
         'annualLeaveBalance', 'sickLeaveBalance', 
         'nationalId', 'kraPin',
@@ -493,6 +503,7 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     const { id } = req.params;
     const { 
       name, email, phone,
+      employeeNumber,
       nationalId, kraPin,
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName,
@@ -530,9 +541,19 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
       employee.email = email;
     }
     
+    // Check if employee number is being changed and if new employee number already exists
+    if (employeeNumber && employeeNumber !== employee.employeeNumber) {
+      const existingEmployeeNumber = await userRepo.findOne({ where: { employeeNumber } });
+      if (existingEmployeeNumber) {
+        return res.status(409).json({ message: 'Employee number already exists' });
+      }
+      employee.employeeNumber = employeeNumber;
+    }
+    
     // Update basic fields
     if (name !== undefined) employee.name = name;
     if (phone !== undefined) employee.phone = phone;
+    if (employeeNumber !== undefined) employee.employeeNumber = employeeNumber;
     
     // Update identification documents
     if (nationalId !== undefined) employee.nationalId = nationalId;
