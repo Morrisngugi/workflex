@@ -11,6 +11,9 @@ import {
   CreateEmployeeRequest,
   UpdateEmployeeRequest,
   AttendanceStats,
+  Payslip,
+  ProcessPayrollRequest,
+  ProcessSinglePayrollRequest,
 } from "./types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
@@ -83,7 +86,8 @@ class ApiClient {
 
   // Employee endpoints (HR)
   async getEmployees(): Promise<User[]> {
-    return this.fetch<User[]>("/hr/employees");
+    const response = await this.fetch<{ employees: User[] }>("/hr/employees");
+    return response.employees;
   }
 
   async getEmployee(id: number): Promise<User> {
@@ -110,9 +114,83 @@ class ApiClient {
     });
   }
 
+  async resetEmployeePassword(id: number): Promise<{ message: string; temporaryPassword: string }> {
+    return this.fetch<{ message: string; temporaryPassword: string }>(`/hr/employees/${id}/reset-password`, {
+      method: "POST",
+    });
+  }
+
+  // Payroll endpoints
+  async getPayrollDeductions(companyId: number): Promise<any[]> {
+    const response = await this.fetch<{ deductions: any[] }>(`/payroll/deductions/${companyId}`);
+    return response.deductions;
+  }
+
+  async toggleDeduction(companyId: number, deductionId: number): Promise<PayrollDeductionConfig> {
+    return this.fetch<PayrollDeductionConfig>(`/payroll/deductions/${companyId}/${deductionId}/toggle`, {
+      method: "PATCH",
+    });
+  }
+
+  async processPayrollBulk(companyId: number, data: ProcessPayrollRequest): Promise<{ message: string; payslips: Payslip[]; count: number }> {
+    return this.fetch<{ message: string; payslips: Payslip[]; count: number }>(`/payroll/process-bulk/${companyId}`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async processPayrollSingle(employeeId: number, data: ProcessSinglePayrollRequest): Promise<{ message: string; payslip: Payslip }> {
+    return this.fetch<{ message: string; payslip: Payslip }>(`/payroll/process-single/${employeeId}`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getPayslips(companyId: number, params?: { startDate?: string; endDate?: string; employeeId?: number }): Promise<{ payslips: Payslip[]; count: number }> {
+    let query = "";
+    if (params) {
+      const queryParams = new URLSearchParams();
+      if (params.startDate) queryParams.append("startDate", params.startDate);
+      if (params.endDate) queryParams.append("endDate", params.endDate);
+      if (params.employeeId) queryParams.append("employeeId", params.employeeId.toString());
+      if (queryParams.toString()) query = `?${queryParams.toString()}`;
+    }
+    return this.fetch<{ payslips: Payslip[]; count: number }>(`/payroll/payslips/${companyId}${query}`);
+  }
+
+  async getMyPayslips(): Promise<{ payslips: Payslip[]; count: number }> {
+    return this.fetch<{ payslips: Payslip[]; count: number }>("/employee/my-payslips");
+  }
+
+  // Employee payslip download
+  async downloadMyPayslip(payslipId: number): Promise<Blob> {
+    const response = await fetch(`${this.baseUrl}/employee/payslips/${payslipId}/download`, {
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+      },
+    });
+    if (!response.ok) {
+      throw new Error("Failed to download payslip");
+    }
+    return response.blob();
+  }
+
+  async downloadPayslip(payslipId: number): Promise<Blob> {
+    const response = await fetch(`${this.baseUrl}/payroll/payslips/${payslipId}/download`, {
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+      },
+    });
+    if (!response.ok) {
+      throw new Error("Failed to download payslip");
+    }
+    return response.blob();
+  }
+
   // Company endpoints
   async getCompany(): Promise<Company> {
-    return this.fetch<Company>("/hr/company");
+    const response = await this.fetch<{ company: Company }>("/hr/company");
+    return response.company;
   }
 
   async getCompanies(): Promise<Company[]> {
@@ -135,9 +213,9 @@ class ApiClient {
   }
 
   // Attendance endpoints
-  async getAttendanceRecords(date?: string): Promise<AttendanceRecord[]> {
+  async getAttendanceRecords(date?: string): Promise<any> {
     const query = date ? `?date=${date}` : "";
-    return this.fetch<AttendanceRecord[]>(`/hr/attendance${query}`);
+    return this.fetch<any>(`/hr/attendance${query}`);
   }
 
   async getTodayAttendanceStats(): Promise<AttendanceStats> {
@@ -154,24 +232,78 @@ class ApiClient {
     });
   }
 
+  // Employee endpoints (self-service)
+  async employeeCheckIn(): Promise<{ message: string; checkInTime: string; hoursLateOrEarly?: number }> {
+    return this.fetch<{ message: string; checkInTime: string; hoursLateOrEarly?: number }>("/employee/check-in", { method: "POST" });
+  }
+
+  async employeeCheckOut(): Promise<{ message: string; timestamp: string; hoursWorked: number }> {
+    return this.fetch<{ message: string; timestamp: string; hoursWorked: number }>("/employee/check-out", { method: "POST" });
+  }
+
+  async getEmployeeWeeklyAttendance(): Promise<{ presentDays: number; absentDays: number; leaveDays: number; totalWorkingDays: number; workingDays: string[] }> {
+    return this.fetch<{ presentDays: number; absentDays: number; leaveDays: number; totalWorkingDays: number; workingDays: string[] }>("/employee/attendance/weekly");
+  }
+
+  async getEmployeeAttendanceHistory(limit = 30): Promise<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean }> }> {
+    return this.fetch<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean }> }>(`/employee/attendance/history?limit=${limit}`);
+  }
+
+  async getEmployeeLeaveBalance(): Promise<{ annualLeaveBalance: number; sickLeaveBalance: number; annualLeavesUsed: number; sickLeavesUsed: number; annualLeavesPending: number; sickLeavesPending: number; annualLeavesAvailable: number; sickLeavesAvailable: number }> {
+    return this.fetch<{ annualLeaveBalance: number; sickLeaveBalance: number; annualLeavesUsed: number; sickLeavesUsed: number; annualLeavesPending: number; sickLeavesPending: number; annualLeavesAvailable: number; sickLeavesAvailable: number }>("/employee/leave-balance");
+  }
+
+  async getMyLeaveRequests(): Promise<{ leaveRequests: Array<{ id: number; leaveType: string; startDate: string; endDate: string; days: number; reason: string; status: string; createdAt: string }> }> {
+    return this.fetch<{ leaveRequests: Array<{ id: number; leaveType: string; startDate: string; endDate: string; days: number; reason: string; status: string; createdAt: string }> }>("/employee/leave-requests");
+  }
+
+  async createMyLeaveRequest(data: { type: string; startDate: string; endDate: string; reason: string }): Promise<{ message: string; leaveRequest: { id: number; type: string; startDate: string; endDate: string; status: string } }> {
+    return this.fetch<{ message: string; leaveRequest: { id: number; type: string; startDate: string; endDate: string; status: string } }>("/employee/leave-requests", { method: "POST", body: JSON.stringify(data) });
+  }
+
+  async getEmployeeNotifications(): Promise<{ notifications: Array<{ id: number; title: string; message: string; type: string; isRead: boolean; createdAt: string }>; unreadCount: number }> {
+    return this.fetch<{ notifications: Array<{ id: number; title: string; message: string; type: string; isRead: boolean; createdAt: string }>; unreadCount: number }>("/employee/notifications");
+  }
+
+  async markNotificationRead(id: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/employee/notifications/${id}/read`, { method: "PUT" });
+  }
+
+  async markAllNotificationsRead(): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>("/employee/notifications/read-all", { method: "PUT" });
+  }
+
+  async updateEmployeeProfile(data: { name?: string; email?: string; phone?: string }): Promise<{ message: string; user: { id: number; name: string; email: string; phone?: string; role: string } }> {
+    return this.fetch<{ message: string; user: { id: number; name: string; email: string; phone?: string; role: string } }>("/employee/profile", { method: "PUT", body: JSON.stringify(data) });
+  }
   // Leave endpoints
-  async getLeaveRequests(): Promise<LeaveRequest[]> {
-    return this.fetch<LeaveRequest[]>("/hr/leave-requests");
+  async getLeaveRequests(): Promise<{ leaveRequests: any[] }> {
+    return this.fetch<{ leaveRequests: any[] }>("/hr/leave-requests");
   }
 
   async reviewLeaveRequest(
     id: number,
-    status: "approved" | "rejected"
+    status: "approved" | "rejected",
+    rejectionReason?: string
   ): Promise<LeaveRequest> {
-    return this.fetch<LeaveRequest>(`/hr/leave-requests/${id}/review`, {
-      method: "PUT",
-      body: JSON.stringify({ status }),
+    const body: any = { status: status === "approved" ? "Approved" : "Rejected" };
+    if (rejectionReason) {
+      body.rejectionReason = rejectionReason;
+    }
+    return this.fetch<LeaveRequest>(`/hr/leave-requests/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
     });
   }
 
   // Holiday endpoints
   async getHolidays(): Promise<Holiday[]> {
     return this.fetch<Holiday[]>("/hr/holidays");
+  }
+
+  // Employee view: upcoming holidays
+  async getUpcomingHolidays(): Promise<Holiday[]> {
+    return this.fetch<Holiday[]>("/employee/holidays/upcoming");
   }
 
   async createHoliday(data: {
@@ -192,8 +324,9 @@ class ApiClient {
   }
 
   // Payroll settings
-  async getPayrollSettings(): Promise<PayrollSetting> {
-    return this.fetch<PayrollSetting>("/payroll/settings");
+  async getPayrollSettings(companyId: number): Promise<PayrollSetting> {
+    const response = await this.fetch<{ payrollSetting: PayrollSetting }>(`/payroll/settings/${companyId}`);
+    return response.payrollSetting;
   }
 
   async updatePayrollSettings(
@@ -232,7 +365,7 @@ class ApiClient {
   }
 
   // Create HR Manager for a company
-  async createHRManager(companyId: number, data: { firstName: string; lastName: string; email: string; phone: string; }): Promise<User> {
+  async createHRManager(companyId: number, data: { name: string; email: string; phone: string; }): Promise<User> {
     return this.fetch<User>(`/admin/companies/${companyId}/hr`, {
       method: "POST",
       body: JSON.stringify(data),

@@ -22,29 +22,10 @@ fun HolidayCalendarScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showAddDialog by remember { mutableStateOf(false) }
     
     // Load holidays when screen opens
     LaunchedEffect(Unit) {
         viewModel.loadHolidays()
-    }
-    
-    // Clear success message after showing
-    LaunchedEffect(uiState.successMessage) {
-        if (uiState.successMessage != null) {
-            kotlinx.coroutines.delay(2000)
-            // Clear message logic would go here
-        }
-    }
-    
-    if (showAddDialog) {
-        AddHolidayDialog(
-            onDismiss = { showAddDialog = false },
-            onAdd = { name, date, isRecurring ->
-                viewModel.addHoliday(name, date, isRecurring)
-                showAddDialog = false
-            }
-        )
     }
     
     Scaffold(
@@ -57,14 +38,6 @@ fun HolidayCalendarScreen(
                     }
                 }
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAddDialog = true },
-                containerColor = MaterialTheme.colorScheme.primaryContainer
-            ) {
-                Icon(Icons.Default.Add, "Add Holiday")
-            }
         }
     ) { padding ->
         if (uiState.isLoadingHolidays) {
@@ -82,6 +55,35 @@ fun HolidayCalendarScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
+                // View-only notice
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Holidays can only be managed on the web application",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                
                 // Error message
                 uiState.error?.let { error ->
                     Card(
@@ -156,7 +158,7 @@ fun HolidayCalendarScreen(
                         items(customHolidays) { holiday ->
                             HolidayCard(
                                 holiday = holiday,
-                                onDelete = { viewModel.deleteHoliday(holiday.id) }
+                                onDelete = null
                             )
                         }
                     }

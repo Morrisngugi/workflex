@@ -137,7 +137,7 @@ router.post('/companies', authenticateJWT, async (req, res) => {
 // Create HR Manager for a company (System Admin only)
 router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
   try {
-    const { firstName, lastName, email, phone } = req.body;
+    const { name, email, phone } = req.body;
     const companyId = parseInt(req.params.companyId);
     
     // Verify system admin role
@@ -165,9 +165,9 @@ router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
     const tempPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-8).toUpperCase();
     const hashedPassword = await bcrypt.hash(tempPassword, 10);
     
-    // Create HR Manager user - combine firstName and lastName into name
+    // Create HR Manager user
     const hrManager = userRepo.create({
-      name: `${firstName} ${lastName}`,
+      name,
       email,
       phone,
       password: hashedPassword,
@@ -181,8 +181,7 @@ router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
       message: 'HR Manager created successfully',
       user: {
         id: hrManager.id,
-        firstName: firstName,
-        lastName: lastName,
+        name: hrManager.name,
         email: hrManager.email,
         phone: hrManager.phone,
         role: hrManager.role,
@@ -211,6 +210,37 @@ router.get('/companies', authenticateJWT, async (req, res) => {
     res.json({ companies });
   } catch (error) {
     console.error('Error fetching companies:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get a single company by ID (System Admin or HR Manager of that company)
+router.get('/companies/:id', authenticateJWT, async (req, res) => {
+  try {
+    const companyId = parseInt(req.params.id);
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    // Allow system admin or HR manager of the specific company
+    if (requestUser.role !== 'system_admin' && requestUser.companyId !== companyId) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+    
+    const company = await getRepository(Company).findOne({ 
+      where: { id: companyId },
+      relations: ['users']
+    });
+    
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    res.json(company);
+  } catch (error) {
+    console.error('Error fetching company:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

@@ -298,11 +298,69 @@ router.delete('/holidays/:id', authenticateJWT, async (req, res) => {
   }
 });
 
+// Today's attendance stats (HR Manager only)
+router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+
+    const userRepo = getRepository(User);
+    const attendanceRepo = getRepository(AttendanceRecord);
+    const leaveRepo = getRepository(LeaveRequest);
+
+    // All employees in this company
+    const totalEmployees = await userRepo.count({ where: { companyId: requestUser.companyId, role: 'employee' as any } });
+
+    // Today boundaries in UTC
+    const startOfDay = new Date();
+    startOfDay.setUTCHours(0, 0, 0, 0);
+    const endOfDay = new Date();
+    endOfDay.setUTCHours(23, 59, 59, 999);
+
+    // Present today: distinct users with a check-in today in this company
+    const presentRows = await attendanceRepo.createQueryBuilder('a')
+      .leftJoin(User, 'u', 'a.userId = u.id')
+      .where('u.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('a.timestamp_in >= :startOfDay', { startOfDay })
+      .andWhere('a.timestamp_in <= :endOfDay', { endOfDay })
+      .select('DISTINCT a.userId', 'userId')
+      .getRawMany();
+    const present = presentRows.length;
+
+    // On leave today (Approved)
+    const onLeaveRows = await leaveRepo.createQueryBuilder('l')
+      .leftJoin(User, 'u', 'l.employeeId = u.id')
+      .where('u.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('l.status = :status', { status: 'Approved' })
+      .andWhere('l.start_date <= :endOfDay', { endOfDay })
+      .andWhere('l.end_date >= :startOfDay', { startOfDay })
+      .select('DISTINCT l.employeeId', 'employeeId')
+      .getRawMany();
+    const onLeave = onLeaveRows.length;
+
+    const absent = Math.max(0, totalEmployees - present - onLeave);
+    // Return numeric percentage as a string WITHOUT the % sign; frontend appends it
+    const presentPercentage = totalEmployees > 0 ? String(Math.round((present / totalEmployees) * 100)) : '0';
+
+    return res.json({ totalEmployees, present, absent, onLeave, presentPercentage });
+  } catch (error) {
+    console.error('Error fetching today attendance stats:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Create employee (HR Manager only)
 router.post('/employees', authenticateJWT, async (req, res) => {
   try {
     const { 
       name, email, password, phone,
+      employeeNumber,
       nationalId, kraPin,
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName
@@ -324,6 +382,14 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       return res.status(409).json({ message: 'Email already exists' });
     }
     
+    // Check if employee number already exists
+    if (employeeNumber) {
+      const existingEmployeeNumber = await userRepo.findOne({ where: { employeeNumber } });
+      if (existingEmployeeNumber) {
+        return res.status(409).json({ message: 'Employee number already exists' });
+      }
+    }
+    
     // Create employee
     const hashedPassword = await bcrypt.hash(password, 10);
     const employee = userRepo.create({
@@ -331,6 +397,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       password: hashedPassword,
       name,
       phone,
+      employeeNumber,
       nationalId,
       kraPin,
       nssfNumber,
@@ -381,7 +448,7 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
         role: 'employee' 
       },
       select: [
-        'id', 'email', 'name', 'phone', 'role', 'companyId', 
+        'id', 'email', 'name', 'phone', 'employeeNumber', 'role', 'companyId', 
         'requirePasswordChange', 'isTemporaryPassword', 
         'annualLeaveBalance', 'sickLeaveBalance', 
         'nationalId', 'kraPin',
@@ -436,6 +503,7 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     const { id } = req.params;
     const { 
       name, email, phone,
+      employeeNumber,
       nationalId, kraPin,
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName,
@@ -473,9 +541,19 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
       employee.email = email;
     }
     
+    // Check if employee number is being changed and if new employee number already exists
+    if (employeeNumber && employeeNumber !== employee.employeeNumber) {
+      const existingEmployeeNumber = await userRepo.findOne({ where: { employeeNumber } });
+      if (existingEmployeeNumber) {
+        return res.status(409).json({ message: 'Employee number already exists' });
+      }
+      employee.employeeNumber = employeeNumber;
+    }
+    
     // Update basic fields
     if (name !== undefined) employee.name = name;
     if (phone !== undefined) employee.phone = phone;
+    if (employeeNumber !== undefined) employee.employeeNumber = employeeNumber;
     
     // Update identification documents
     if (nationalId !== undefined) employee.nationalId = nationalId;
@@ -512,6 +590,53 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     });
   } catch (error) {
     console.error('Error updating employee:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Reset employee password (HR Manager only)
+router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const userRepo = getRepository(User);
+    const employee = await userRepo.findOne({
+      where: { 
+        id: parseInt(id), 
+        companyId: requestUser.companyId, 
+        role: 'employee' 
+      }
+    });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+    
+    // Generate default password (employee's name + 123)
+    const defaultPassword = `${employee.name.replace(/\s+/g, '')}123`;
+    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+    
+    employee.password = hashedPassword;
+    employee.isTemporaryPassword = true;
+    employee.requirePasswordChange = true;
+    
+    await userRepo.save(employee);
+    
+    res.json({ 
+      message: 'Password reset successfully',
+      temporaryPassword: defaultPassword
+    });
+  } catch (error) {
+    console.error('Error resetting password:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -564,19 +689,20 @@ router.get('/employees', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'HR Manager not associated with any company' });
     }
     
-    const employees = await getRepository(User).find({
-      where: { companyId: requestUser.companyId, role: 'employee' },
-      select: [
-        'id', 'email', 'name', 'phone', 
-        'nationalId', 'kraPin',
-        'nssfNumber', 'nhifNumber',
-        'bankAccountNumber', 'bankAccountName', 'bankName',
-        'createdAt'
-      ],
-      order: { createdAt: 'DESC' }
+    const employees = await getRepository(User)
+      .createQueryBuilder('user')
+      .where('user.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('user.role = :role', { role: 'employee' })
+      .orderBy('user.createdAt', 'DESC')
+      .getMany();
+    
+    // Remove password and other sensitive fields from response
+    const sanitizedEmployees = employees.map(emp => {
+      const { password, isTemporaryPassword, requirePasswordChange, ...rest } = emp as any;
+      return rest;
     });
     
-    res.json({ employees });
+    res.json({ employees: sanitizedEmployees });
   } catch (error) {
     console.error('Error fetching employees:', error);
     res.status(500).json({ message: 'Server error' });
@@ -670,9 +796,9 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
       
       if (employee) {
         if (isSickLeave) {
-          employee.sickLeaveBalance = Math.max(0, employee.sickLeaveBalance - days);
+          employee.sickLeaveTaken = (employee.sickLeaveTaken || 0) + days;
         } else {
-          employee.annualLeaveBalance = Math.max(0, employee.annualLeaveBalance - days);
+          employee.annualLeaveTaken = (employee.annualLeaveTaken || 0) + days;
         }
         await userRepo.save(employee);
       }
@@ -708,6 +834,62 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     });
   } catch (error) {
     console.error('Error updating leave request:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get today's attendance statistics (HR Manager only)
+router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    // Get all employees in the company
+    const totalEmployees = await getRepository(User).count({
+      where: { companyId: requestUser.companyId, role: 'employee' }
+    });
+    
+    // Get today's attendance records
+    const today = new Date();
+    const startOfDay = new Date(today);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(today);
+    endOfDay.setHours(23, 59, 59, 999);
+    
+    const attendanceRecords = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .leftJoinAndSelect('attendance.user', 'user')
+      .where('user.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('attendance.timestamp_in >= :startOfDay', { startOfDay })
+      .andWhere('attendance.timestamp_in <= :endOfDay', { endOfDay })
+      .getMany();
+    
+    // Count unique employees who checked in
+    const presentEmployeeIds = new Set(attendanceRecords.map(record => record.user.id));
+    const present = presentEmployeeIds.size;
+    const absent = totalEmployees - present;
+    
+    // Count late arrivals (hoursLateOrEarly > 0)
+    const lateCount = attendanceRecords.filter(record => 
+      record.hoursLateOrEarly && record.hoursLateOrEarly > 0
+    ).length;
+    
+    res.json({
+      total: totalEmployees,
+      present,
+      absent,
+      late: lateCount,
+      onTime: present - lateCount
+    });
+  } catch (error) {
+    console.error('Error fetching attendance stats:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

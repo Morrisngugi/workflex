@@ -4,6 +4,7 @@ data class User(
     val id: Int,
     val email: String,
     val name: String?,
+    val employeeNumber: String? = null,
     val phone: String? = null,
     val role: String,
     val companyId: Int?,
@@ -83,6 +84,7 @@ data class CreateEmployeeRequest(
     val name: String,
     val email: String,
     val password: String,
+    val employeeNumber: String? = null,
     val phone: String? = null,
     // Identification Documents
     val nationalId: String? = null,
@@ -98,6 +100,7 @@ data class CreateEmployeeRequest(
 data class UpdateEmployeeRequest(
     val name: String,
     val email: String,
+    val employeeNumber: String? = null,
     val phone: String?,
     // Identification Documents
     val nationalId: String? = null,

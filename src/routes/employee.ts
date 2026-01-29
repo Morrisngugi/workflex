@@ -4,8 +4,12 @@ import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Company } from '../entity/Company';
+import { Holiday } from '../entity/Holiday';
 import { Notification } from '../entity/Notification';
+import { Payslip } from '../entity/Payslip';
 import { authenticateJWT } from '../middleware/auth';
+import path from 'path';
+import fs from 'fs';
 
 const router = Router();
 
@@ -576,5 +580,108 @@ router.put('/profile', authenticateJWT, async (req, res) => {
     res.status(500).json({ message: 'Server error' });
   }
 });
+
+// Get my payslips (Employee)
+router.get('/my-payslips', authenticateJWT, async (req, res) => {
+  try {
+    const userId = (req as any).user.id;
+
+    const requestUser = await getRepository(User).findOne({ where: { id: userId } });
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const payslipRepo = getRepository(Payslip);
+    const payslips = await payslipRepo.find({
+      where: { employeeId: userId },
+      order: { createdAt: 'DESC' },
+    });
+
+    res.json({ payslips, count: payslips.length });
+  } catch (error) {
+    console.error('Error fetching employee payslips:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Download my payslip PDF (Employee)
+router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) => {
+  try {
+    const { payslipId } = req.params;
+    const userId = (req as any).user.id;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user || user.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    const payslip = await getRepository(Payslip).findOne({
+      where: { id: Number(payslipId), employeeId: userId },
+    });
+
+    if (!payslip) {
+      return res.status(404).json({ message: 'Payslip not found or access denied' });
+    }
+
+    if (!payslip.pdfPath) {
+      return res.status(404).json({ message: 'PDF not generated yet' });
+    }
+
+    const filePath = path.join(process.cwd(), payslip.pdfPath);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ message: 'PDF file not found' });
+    }
+
+    res.download(filePath, `payslip_${payslip.id}.pdf`);
+  } catch (error) {
+    console.error('Error downloading payslip:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+  // Upcoming holidays (Employee view-only)
+  router.get('/holidays/upcoming', authenticateJWT, async (req, res) => {
+    try {
+      const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+      if (!requestUser || requestUser.role !== 'employee') {
+        return res.status(403).json({ message: 'Access denied. Employee only.' });
+      }
+
+      // Today in business timezone (EAT) formatted as YYYY-MM-DD
+      const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
+
+      const holidayRepo = getRepository(Holiday);
+      let query = holidayRepo.createQueryBuilder('holiday')
+        .where('holiday.date >= :today', { today: todayStr })
+        .orderBy('holiday.date', 'ASC');
+
+      // Show company-specific and default holidays; if no company, show default only
+      if (requestUser.companyId) {
+        query = query.andWhere('(holiday.isDefault = :isDefault OR holiday.companyId = :companyId)', {
+          isDefault: true,
+          companyId: requestUser.companyId,
+        });
+      } else {
+        query = query.andWhere('holiday.isDefault = :isDefault', { isDefault: true });
+      }
+
+      const holidays = await query.getMany();
+
+      // Return minimal fields for view-only
+      const result = holidays.map(h => ({
+        id: h.id,
+        name: h.name,
+        date: h.date,
+        isRecurring: !!h.isRecurring,
+        createdAt: h.createdAt,
+        updatedAt: h.updatedAt,
+      }));
+
+      res.json(result);
+    } catch (error) {
+      console.error('Error fetching upcoming holidays:', error);
+      res.status(500).json({ message: 'Server error' });
+    }
+  });
 
 export default router;

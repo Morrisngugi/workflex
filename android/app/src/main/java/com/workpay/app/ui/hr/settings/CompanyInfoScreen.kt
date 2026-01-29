@@ -28,36 +28,10 @@ fun CompanyInfoScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var companyName by remember { mutableStateOf("") }
-    var isEditMode by remember { mutableStateOf(false) }
-    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
-    
-    val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let {
-            selectedImageUri = it
-            viewModel.uploadCompanyLogo(context, it)
-        }
-    }
     
     // Load company info when screen opens
     LaunchedEffect(Unit) {
         viewModel.loadCompanyInfo()
-    }
-    
-    // Update local state when company data loads
-    LaunchedEffect(uiState.company) {
-        uiState.company?.let {
-            companyName = it.name
-        }
-    }
-    
-    // Show success message
-    LaunchedEffect(uiState.successMessage) {
-        if (uiState.successMessage != null) {
-            isEditMode = false
-        }
     }
     
     Scaffold(
@@ -67,37 +41,6 @@ fun CompanyInfoScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, "Back")
-                    }
-                },
-                actions = {
-                    if (isEditMode) {
-                        TextButton(
-                            onClick = {
-                                viewModel.updateCompanyInfo(
-                                    name = companyName.takeIf { it.isNotBlank() },
-                                    workingDays = null,
-                                    workingHours = null
-                                )
-                            },
-                            enabled = companyName.isNotBlank() && !uiState.isLoading
-                        ) {
-                            Text("Save")
-                        }
-                        TextButton(
-                            onClick = {
-                                isEditMode = false
-                                companyName = uiState.company?.name ?: ""
-                            }
-                        ) {
-                            Text("Cancel")
-                        }
-                    } else {
-                        IconButton(
-                            onClick = { isEditMode = true },
-                            enabled = !uiState.isLoadingCompany
-                        ) {
-                            Icon(Icons.Default.Edit, "Edit")
-                        }
                     }
                 }
             )
@@ -121,32 +64,28 @@ fun CompanyInfoScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Error message
-                uiState.error?.let { error ->
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        )
+                // View-only notice
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = error,
-                            modifier = Modifier.padding(16.dp),
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                        Icon(
+                            Icons.Default.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
                         )
-                    }
-                }
-                
-                // Success message
-                uiState.successMessage?.let { message ->
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    ) {
                         Text(
-                            text = message,
-                            modifier = Modifier.padding(16.dp),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            text = "Company information can only be edited on the web application",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -161,23 +100,11 @@ fun CompanyInfoScreen(
                             text = "Company Name",
                             style = MaterialTheme.typography.titleMedium
                         )
-                        
-                        if (isEditMode) {
-                            OutlinedTextField(
-                                value = companyName,
-                                onValueChange = { companyName = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Company Name") },
-                                singleLine = true,
-                                enabled = !uiState.isLoading
-                            )
-                        } else {
-                            Text(
-                                text = uiState.company?.name ?: "N/A",
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
-                        }
+                        Text(
+                            text = uiState.company?.name ?: "N/A",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                     }
                 }
                 
@@ -217,26 +144,10 @@ fun CompanyInfoScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Company Logo",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            if (uiState.company?.logo != null) {
-                                FilledTonalButton(
-                                    onClick = { imagePickerLauncher.launch("image/*") },
-                                    enabled = !uiState.isLoading
-                                ) {
-                                    Icon(Icons.Default.Edit, null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Change")
-                                }
-                            }
-                        }
+                        Text(
+                            text = "Company Logo",
+                            style = MaterialTheme.typography.titleMedium
+                        )
                         
                         val companyLogo = uiState.company?.logo
                         if (companyLogo != null) {
@@ -253,15 +164,12 @@ fun CompanyInfoScreen(
                                 )
                             }
                         } else {
-                            Button(
-                                onClick = { imagePickerLauncher.launch("image/*") },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !uiState.isLoading
-                            ) {
-                                Icon(Icons.Default.Add, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Upload Logo")
-                            }
+                            Text(
+                                text = "No logo uploaded",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
                         }
                     }
                 }

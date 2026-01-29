@@ -83,8 +83,10 @@ export default function LoginPage() {
         router.push("/dashboard/companies");
       } else if (response.user.role === "admin" || response.user.role === "hr_manager") {
         router.push("/dashboard");
+      } else if (response.user.role === "employee") {
+        router.push("/employee");
       } else {
-        setError("Access denied. Admin or HR Manager role required.");
+        setError("Access denied.");
         setFailedAttempts(prev => prev + 1);
       }
     } catch (err: any) {
@@ -267,14 +269,14 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Demo Credentials */}
+          {/* Demo Credentials
           <div className="mt-6 p-4 bg-[#ffe55c]/10 border border-[#e6b42b]/30 rounded-lg">
             <p className="text-xs text-gray-600 font-medium mb-2 text-center">Demo Credentials</p>
             <div className="space-y-1 text-center">
               <p className="text-xs text-gray-600">Email: <span className="font-mono text-[#9d6a0d]">admin@workpay.com</span></p>
               <p className="text-xs text-gray-600">Password: <span className="font-mono text-[#9d6a0d]">Admin@123</span></p>
             </div>
-          </div>
+          </div> */}
 
           {/* Footer */}
           <div className="mt-6 text-center">
