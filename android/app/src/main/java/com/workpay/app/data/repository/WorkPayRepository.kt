@@ -121,6 +121,7 @@ class WorkPayRepository @Inject constructor(
         name: String,
         email: String,
         password: String,
+        employeeNumber: String? = null,
         phone: String? = null,
         nationalId: String? = null,
         kraPin: String? = null,
@@ -139,7 +140,7 @@ class WorkPayRepository @Inject constructor(
             val response = apiService.createEmployee(
                 "Bearer $token",
                 CreateEmployeeRequest(
-                    name, email, password, phone,
+                    name, email, password, employeeNumber, phone,
                     nationalId, kraPin,
                     nssfNumber, nhifNumber,
                     bankAccountNumber, bankAccountName, bankName
@@ -198,6 +199,7 @@ class WorkPayRepository @Inject constructor(
         employeeId: Int,
         name: String,
         email: String,
+        employeeNumber: String? = null,
         phone: String?,
         nationalId: String? = null,
         kraPin: String? = null,
@@ -218,7 +220,7 @@ class WorkPayRepository @Inject constructor(
                 "Bearer $token",
                 employeeId,
                 UpdateEmployeeRequest(
-                    name, email, phone,
+                    name, email, employeeNumber, phone,
                     nationalId, kraPin,
                     nssfNumber, nhifNumber,
                     bankAccountNumber, bankAccountName, bankName,

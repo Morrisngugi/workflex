@@ -1,5 +1,6 @@
 package com.workpay.app.ui.hr.employees
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workpay.app.data.model.User
 import com.workpay.app.ui.hr.HRViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun EmployeesScreen(viewModel: HRViewModel) {
@@ -100,12 +103,14 @@ fun EmployeesScreen(viewModel: HRViewModel) {
     
     if (showCreateDialog) {
         CreateEmployeeDialog(
+            viewModel = viewModel,
             onDismiss = { showCreateDialog = false },
-            onCreate = { name, email, password, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName ->
+            onCreate = { name, email, password, employeeNumber, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName ->
                 viewModel.createEmployee(
                     name = name,
                     email = email,
                     password = password,
+                    employeeNumber = employeeNumber,
                     phone = phone,
                     nationalId = nationalId,
                     kraPin = kraPin,
@@ -127,11 +132,12 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                 showEditDialog = false
                 employeeToEdit = null
             },
-            onUpdate = { name, email, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName, grossSalary ->
+            onUpdate = { name, email, employeeNumber, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName, grossSalary ->
                 viewModel.updateEmployee(
                     employeeToEdit!!.id,
                     name = name,
                     email = email,
+                    employeeNumber = employeeNumber,
                     phone = phone,
                     nationalId = nationalId,
                     kraPin = kraPin,
@@ -319,11 +325,13 @@ fun EmployeeCard(employee: User, onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateEmployeeDialog(
+    viewModel: HRViewModel,
     onDismiss: () -> Unit,
-    onCreate: (String, String, String, String?, String?, String?, String?, String?, String?, String?, String?) -> Unit
+    onCreate: (String, String, String, String?, String?, String?, String?, String?, String?, String?, String?, String?) -> Unit
 ) {
     var fullName by remember { mutableStateOf("") }
     var employeeNumber by remember { mutableStateOf("") }
+    var suggestedEmployeeNumber by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var department by remember { mutableStateOf("") }
@@ -353,6 +361,48 @@ fun CreateEmployeeDialog(
     var passwordError by remember { mutableStateOf("") }
     
     val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val employees by viewModel.uiState.collectAsState()
+    
+    // Auto-generate employee number on dialog open
+    LaunchedEffect(Unit) {
+        scope.launch {
+            try {
+                // Get company info from view model
+                val result = viewModel.getCompanyInfo()
+                if (result is com.workpay.app.data.repository.Result.Success) {
+                    val company = result.data
+                    val companyName = company.name
+                    
+                    // Generate company initials
+                    val initials = companyName
+                        .split(" ")
+                        .filter { it.isNotEmpty() }
+                        .joinToString("") { it.first().uppercaseChar().toString() }
+                    
+                    // Get employees from UI state
+                    val employeesWithPrefix = employees.employees.filter { 
+                        it.employeeNumber?.startsWith(initials) == true 
+                    }
+                    
+                    val nextNumber = if (employeesWithPrefix.isNotEmpty()) {
+                        val numbers = employeesWithPrefix.mapNotNull { emp ->
+                            emp.employeeNumber?.removePrefix(initials)?.toIntOrNull()
+                        }
+                        if (numbers.isNotEmpty()) {
+                            (numbers.maxOrNull() ?: 0) + 1
+                        } else 1
+                    } else 1
+                    
+                    val generated = "$initials${nextNumber.toString().padStart(3, '0')}"
+                    suggestedEmployeeNumber = generated
+                    employeeNumber = generated
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("CreateEmployee", "Failed to generate employee number", e)
+            }
+        }
+    }
     
     fun validateForm(): Boolean {
         var isValid = true
@@ -477,11 +527,12 @@ fun CreateEmployeeDialog(
                         label = { Text("Employee Number *") },
                         modifier = Modifier.fillMaxWidth(),
                         leadingIcon = { Icon(Icons.Default.Info, null) },
+                        placeholder = { Text(suggestedEmployeeNumber.ifEmpty { "e.g., CYKL001" }) },
                         isError = employeeNumberError.isNotEmpty(),
                         supportingText = if (employeeNumberError.isNotEmpty()) {
                             { Text(employeeNumberError) }
                         } else {
-                            { Text("e.g., EMP001, E12345") }
+                            { Text("Suggested: $suggestedEmployeeNumber (editable)") }
                         },
                         singleLine = true
                     )
@@ -560,7 +611,7 @@ fun CreateEmployeeDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             OutlinedTextField(
@@ -604,7 +655,7 @@ fun CreateEmployeeDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             OutlinedTextField(
@@ -631,7 +682,7 @@ fun CreateEmployeeDialog(
                                 text = "Bank Account Details",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = 8.dp)
+                                modifier = Modifier.padding(top = 4.dp)
                             )
                             
                             OutlinedTextField(
@@ -872,6 +923,7 @@ fun CreateEmployeeDialog(
                                     fullName,
                                     email,
                                     password,
+                                    employeeNumber.ifBlank { null },
                                     phone.ifBlank { null },
                                     nationalId.ifBlank { null },
                                     kraPin.ifBlank { null },
@@ -887,14 +939,14 @@ fun CreateEmployeeDialog(
                             .fillMaxWidth()
                             .height(56.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = androidx.compose.ui.graphics.Color(0xFF4CAF50) // Success green
+                            containerColor = MaterialTheme.colorScheme.primary
                         ),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Save Employee",
+                            text = "Create Employee",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -905,9 +957,6 @@ fun CreateEmployeeDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = androidx.compose.ui.graphics.Color(0xFFF44336) // Danger red
-                        ),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -915,7 +964,7 @@ fun CreateEmployeeDialog(
                         Text(
                             text = "Cancel",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -929,9 +978,10 @@ fun CreateEmployeeDialog(
 fun EditEmployeeDialog(
     employee: User,
     onDismiss: () -> Unit,
-    onUpdate: (String, String, String?, String?, String?, String?, String?, String?, String?, String?, Double?) -> Unit
+    onUpdate: (String, String, String?, String?, String?, String?, String?, String?, String?, String?, String?, Double?) -> Unit
 ) {
     var fullName by remember { mutableStateOf(employee.name ?: "") }
+    var employeeNumber by remember { mutableStateOf(employee.employeeNumber ?: "") }
     var email by remember { mutableStateOf(employee.email) }
     var phone by remember { mutableStateOf(employee.phone ?: "") }
     
@@ -1045,6 +1095,16 @@ fun EditEmployeeDialog(
                         supportingText = if (nameError.isNotEmpty()) {
                             { Text(nameError) }
                         } else null,
+                        singleLine = true
+                    )
+                    
+                    OutlinedTextField(
+                        value = employeeNumber,
+                        onValueChange = { employeeNumber = it },
+                        label = { Text("Employee Number") },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = { Icon(Icons.Default.Info, null) },
+                        placeholder = { Text("e.g., EMP001") },
                         singleLine = true
                     )
                     
@@ -1248,6 +1308,7 @@ fun EditEmployeeDialog(
                                 onUpdate(
                                     fullName,
                                     email,
+                                    employeeNumber.ifBlank { null },
                                     phone.ifBlank { null },
                                     nationalId.ifBlank { null },
                                     kraPin.ifBlank { null },

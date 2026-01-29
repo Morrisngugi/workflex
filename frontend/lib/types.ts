@@ -3,8 +3,9 @@
 export interface User {
   id: number;
   email: string;
-  firstName: string;
-  lastName: string;
+  name: string;
+  employeeNumber?: string;
+  phone?: string;
   nationalId?: string;
   kraPin?: string;
   nssfNumber?: string;
@@ -57,6 +58,60 @@ export interface WorkingHours {
   sunday: DaySchedule;
 }
 
+export interface PayrollSetting {
+  id: number;
+  companyId: number;
+  payePersonalRelief: number;
+  payeInsuranceReliefRate: number;
+  payeInsuranceReliefCap: number;
+  nssfLowerEarningsLimit: number;
+  nssfUpperEarningsLimit: number;
+  nssfEmployeeRate: number;
+  nssfEmployerRate: number;
+  nssfMaxEmployeeDeduction: number;
+  nssfMaxEmployerDeduction: number;
+  shifRate: number;
+  housingLevyEmployeeRate: number;
+  housingLevyEmployerRate: number;
+  payPeriod: string;
+  payDay: number;
+  currency: string;
+  taxYearStart: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeductionTier {
+  id: number;
+  deductionConfigId: number;
+  tierName: string;
+  minAmount: number;
+  maxAmount: number | null;
+  rate: number;
+  fixedAmount: number | null;
+  order: number;
+  isActive: boolean;
+}
+
+export interface PayrollDeductionConfig {
+  id: number;
+  deductionType: string;
+  name: string;
+  description: string;
+  calculationType: string;
+  appliedTo: string;
+  rate: number | null;
+  fixedAmount: number | null;
+  maximumDeduction: number | null;
+  isActive: boolean;
+  remittedTo: string;
+  remittanceDeadline: string;
+  companyId: number | null;
+  tiers?: DeductionTier[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DaySchedule {
   enabled: boolean;
   startTime: string;
@@ -100,35 +155,6 @@ export interface Holiday {
   updatedAt: string;
 }
 
-export interface PayrollSetting {
-  id: number;
-  companyId: number;
-  payPeriod: "monthly" | "weekly" | "bi-weekly";
-  payDay: number;
-  overtimeRate: number;
-  currency: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface DeductionTier {
-  id: number;
-  configId: number;
-  minAmount: number;
-  maxAmount?: number;
-  rate: number;
-  fixedAmount: number;
-}
-
-export interface PayrollDeductionConfig {
-  id: number;
-  companyId: number;
-  deductionType: string;
-  isActive: boolean;
-  tiers: DeductionTier[];
-  createdAt: string;
-  updatedAt: string;
-}
 
 // Request/Response types
 export interface LoginRequest {
@@ -144,8 +170,9 @@ export interface LoginResponse {
 export interface CreateEmployeeRequest {
   email: string;
   password: string;
-  firstName: string;
-  lastName: string;
+  name: string;
+  employeeNumber?: string;
+  phone?: string;
   nationalId?: string;
   kraPin?: string;
   nssfNumber?: string;
@@ -160,8 +187,9 @@ export interface CreateEmployeeRequest {
 }
 
 export interface UpdateEmployeeRequest {
-  firstName?: string;
-  lastName?: string;
+  name?: string;
+  employeeNumber?: string;
+  phone?: string;
   nationalId?: string;
   kraPin?: string;
   nssfNumber?: string;
@@ -180,4 +208,39 @@ export interface AttendanceStats {
   absent: number;
   onLeave: number;
   presentPercentage: string;
+}
+
+export interface Payslip {
+  id: number;
+  employeeId: number;
+  companyId: number;
+  payPeriodStart: string;
+  payPeriodEnd: string;
+  grossSalary: number;
+  deductions: PayslipDeduction[];
+  totalDeductions: number;
+  netSalary: number;
+  employerContributions: number;
+  status: "DRAFT" | "PROCESSED" | "PAID";
+  pdfPath?: string;
+  notes?: string;
+  processedById: number;
+  createdAt: string;
+  employee?: User;
+}
+
+export interface PayslipDeduction {
+  name: string;
+  type: string;
+  amount: number;
+  appliedTo: string;
+}
+
+export interface ProcessPayrollRequest {
+  payPeriodStart: string;
+  payPeriodEnd: string;
+}
+
+export interface ProcessSinglePayrollRequest extends ProcessPayrollRequest {
+  grossSalaryOverride?: number;
 }

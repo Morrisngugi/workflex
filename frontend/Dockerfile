@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM node:20-alpine3.20 AS builder
 
 WORKDIR /app
 
@@ -7,7 +7,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install dependencies
-RUN npm ci
+RUN npm ci --no-audit --ignore-scripts
 
 # Copy source code
 COPY . .
@@ -16,7 +16,7 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM node:20-alpine AS runner
+FROM node:20-alpine3.20 AS runner
 
 WORKDIR /app
 
@@ -34,5 +34,14 @@ EXPOSE 3000
 
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
+
+# Upgrade base OS packages to include latest security fixes
+RUN apk upgrade --no-cache
+
+# Remove npm from runtime to reduce CVE surface (not needed to run Next.js server)
+RUN rm -rf /usr/local/lib/node_modules/npm
+
+# Drop root privileges
+USER node
 
 CMD ["node", "server.js"]

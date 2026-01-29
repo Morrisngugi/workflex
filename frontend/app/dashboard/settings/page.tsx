@@ -46,7 +46,7 @@ export default function SettingsPage() {
       const userData = JSON.parse(userStr);
       setUser(userData);
       setValue("email", userData.email);
-      setValue("name", userData.name || `${userData.firstName} ${userData.lastName}`);
+      setValue("name", userData.name || '');
     }
   }, [setValue]);
 
@@ -105,7 +105,7 @@ export default function SettingsPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-[#ffe55c]/5 to-gray-100">
       <div className="max-w-4xl mx-auto">
-        <div className="mb-8">
+        <div className="mb-8 mt-8">
           <h1 className="text-3xl font-bold text-gray-900">Settings</h1>
           <p className="text-gray-600 mt-2">Manage your account settings</p>
         </div>

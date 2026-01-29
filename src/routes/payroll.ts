@@ -6,7 +6,11 @@ import { Company } from '../entity/Company';
 import { PayrollDeductionConfig, DeductionType, DeductionCalculationType, AppliedTo } from '../entity/PayrollDeductionConfig';
 import { DeductionTier } from '../entity/DeductionTier';
 import { PayrollSetting } from '../entity/PayrollSetting';
+import { Payslip } from '../entity/Payslip';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
+import { PayslipService } from '../services/PayslipService';
+import path from 'path';
+import fs from 'fs';
 
 const router = Router();
 
@@ -93,11 +97,16 @@ router.get('/deductions/:companyId', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied' });
     }
 
-    const deductions = await getRepository(PayrollDeductionConfig).find({
-      where: { companyId: Number(companyId) },
-      relations: ['tiers'],
-      order: { createdAt: 'ASC' },
-    });
+    // Fetch both company-specific deductions and global deductions (where companyId is null)
+    const deductionRepo = getRepository(PayrollDeductionConfig);
+    const deductions = await deductionRepo
+      .createQueryBuilder('deduction')
+      .leftJoinAndSelect('deduction.tiers', 'tiers')
+      .where('deduction.companyId = :companyId', { companyId: Number(companyId) })
+      .orWhere('deduction.companyId IS NULL')
+      .orderBy('deduction.createdAt', 'ASC')
+      .addOrderBy('tiers.order', 'ASC')
+      .getMany();
 
     res.json({ deductions });
   } catch (error) {
@@ -382,6 +391,243 @@ router.post('/init-defaults/:companyId', authenticateJWT, async (req, res) => {
     });
   } catch (error) {
     console.error('Error initializing defaults:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Process payroll for all employees in a company
+router.post('/process-bulk/:companyId', authenticateJWT, async (req, res) => {
+  try {
+    const { companyId } = req.params;
+    const { payPeriodStart, payPeriodEnd } = req.body;
+    const userId = (req as any).user.id;
+
+    // Verify user access
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    if (user.role === 'hr_manager' && Number(user.companyId) !== Number(companyId)) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    if (!payPeriodStart || !payPeriodEnd) {
+      return res.status(400).json({ message: 'Pay period start and end dates are required' });
+    }
+
+    const startInput = new Date(payPeriodStart);
+    const endInput = new Date(payPeriodEnd);
+    if (
+      isNaN(startInput.getTime()) ||
+      isNaN(endInput.getTime())
+    ) {
+      return res.status(400).json({ message: 'Invalid pay period dates' });
+    }
+
+    // Enforce single-month period and normalize to month boundaries
+    if (
+      startInput.getFullYear() !== endInput.getFullYear() ||
+      startInput.getMonth() !== endInput.getMonth()
+    ) {
+      return res.status(400).json({ message: 'Pay period must be within a single calendar month' });
+    }
+
+    const normalizedStart = new Date(startInput.getFullYear(), startInput.getMonth(), 1);
+    normalizedStart.setHours(0, 0, 0, 0);
+    const normalizedEnd = new Date(startInput.getFullYear(), startInput.getMonth() + 1, 0);
+    normalizedEnd.setHours(23, 59, 59, 999);
+
+    const payslipService = new PayslipService();
+    const payslips = await payslipService.processPayrollForCompany(
+      Number(companyId),
+      normalizedStart,
+      normalizedEnd,
+      userId
+    );
+
+    res.json({
+      message: `Processed payroll for ${payslips.length} employees`,
+      payslips,
+      count: payslips.length,
+    });
+  } catch (error) {
+    console.error('Error processing bulk payroll:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Process payroll for a single employee
+router.post('/process-single/:employeeId', authenticateJWT, async (req, res) => {
+  try {
+    const { employeeId } = req.params;
+    const { payPeriodStart, payPeriodEnd, grossSalaryOverride } = req.body;
+    const userId = (req as any).user.id;
+
+    // Verify user access
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    const employee = await getRepository(User).findOne({ where: { id: Number(employeeId) } });
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+
+    if (user.role === 'hr_manager' && Number(user.companyId) !== Number(employee.companyId)) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    if (!payPeriodStart || !payPeriodEnd) {
+      return res.status(400).json({ message: 'Pay period start and end dates are required' });
+    }
+
+    const startInput = new Date(payPeriodStart);
+    const endInput = new Date(payPeriodEnd);
+    if (
+      isNaN(startInput.getTime()) ||
+      isNaN(endInput.getTime())
+    ) {
+      return res.status(400).json({ message: 'Invalid pay period dates' });
+    }
+
+    // Enforce single-month period and normalize to month boundaries
+    if (
+      startInput.getFullYear() !== endInput.getFullYear() ||
+      startInput.getMonth() !== endInput.getMonth()
+    ) {
+      return res.status(400).json({ message: 'Pay period must be within a single calendar month' });
+    }
+
+    const normalizedStart = new Date(startInput.getFullYear(), startInput.getMonth(), 1);
+    normalizedStart.setHours(0, 0, 0, 0);
+    const normalizedEnd = new Date(startInput.getFullYear(), startInput.getMonth() + 1, 0);
+    normalizedEnd.setHours(23, 59, 59, 999);
+
+    const payslipService = new PayslipService();
+    const payslip = await payslipService.processPayrollForEmployee(
+      Number(employeeId),
+      normalizedStart,
+      normalizedEnd,
+      userId,
+      grossSalaryOverride ? Number(grossSalaryOverride) : undefined
+    );
+
+    res.json({
+      message: 'Payroll processed successfully',
+      payslip,
+    });
+  } catch (error) {
+    console.error('Error processing single payroll:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get all payslips for a company (HR view)
+router.get('/payslips/:companyId', authenticateJWT, async (req, res) => {
+  try {
+    const { companyId } = req.params;
+    const { startDate, endDate, employeeId } = req.query;
+    const userId = (req as any).user.id;
+
+    // Verify user access
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    if (user.role === 'hr_manager' && Number(user.companyId) !== Number(companyId)) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    const payslipRepo = getRepository(Payslip);
+    let query = payslipRepo
+      .createQueryBuilder('payslip')
+      .leftJoinAndSelect('payslip.employee', 'employee')
+      .where('payslip.companyId = :companyId', { companyId: Number(companyId) })
+      .orderBy('payslip.createdAt', 'DESC');
+
+    if (startDate) {
+      query = query.andWhere('payslip.payPeriodStart >= :startDate', { startDate });
+    }
+
+    if (endDate) {
+      query = query.andWhere('payslip.payPeriodEnd <= :endDate', { endDate });
+    }
+
+    if (employeeId) {
+      query = query.andWhere('payslip.employeeId = :employeeId', { employeeId: Number(employeeId) });
+    }
+
+    const payslips = await query.getMany();
+
+    res.json({ payslips, count: payslips.length });
+  } catch (error) {
+    console.error('Error fetching payslips:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get payslips for the logged-in employee
+router.get('/my-payslips', authenticateJWT, async (req, res) => {
+  try {
+    const userId = (req as any).user.id;
+
+    const payslipRepo = getRepository(Payslip);
+    const payslips = await payslipRepo.find({
+      where: { employeeId: userId },
+      order: { createdAt: 'DESC' },
+    });
+
+    res.json({ payslips, count: payslips.length });
+  } catch (error) {
+    console.error('Error fetching employee payslips:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Download payslip PDF
+router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) => {
+  try {
+    const { payslipId } = req.params;
+    const userId = (req as any).user.id;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    const payslip = await getRepository(Payslip).findOne({
+      where: { id: Number(payslipId) },
+      relations: ['employee'],
+    });
+
+    if (!payslip) {
+      return res.status(404).json({ message: 'Payslip not found' });
+    }
+
+    // Check access: employee can only download their own, HR can download any from their company
+    if (user.role === 'employee' && payslip.employeeId !== userId) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    if (user.role === 'hr_manager' && Number(user.companyId) !== Number(payslip.companyId)) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    if (!payslip.pdfPath) {
+      return res.status(404).json({ message: 'PDF not generated yet' });
+    }
+
+    const filePath = path.join(process.cwd(), payslip.pdfPath);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ message: 'PDF file not found' });
+    }
+
+    res.download(filePath, `payslip_${payslip.id}.pdf`);
+  } catch (error) {
+    console.error('Error downloading payslip:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

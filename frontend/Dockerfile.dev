@@ -1,0 +1,29 @@
+FROM node:20-alpine3.20
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install all dependencies including dev dependencies
+RUN npm install
+
+# Copy configuration files
+COPY next.config.ts ./
+COPY tsconfig.json ./
+COPY postcss.config.mjs ./
+COPY next-env.d.ts ./
+
+# Copy source files
+COPY app ./app
+COPY lib ./lib
+COPY public ./public
+
+# Create .next directory for development
+RUN mkdir -p .next && chmod -R 777 .next
+
+# Expose the port
+EXPOSE 3000
+
+# Start development server
+CMD ["npm", "run", "dev"]
