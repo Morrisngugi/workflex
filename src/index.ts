@@ -19,6 +19,7 @@ const app = express();
 app.use(cors({
   origin: [
     'http://localhost:3000',
+    'http://localhost:3001',
     'https://workpay-frontend.onrender.com'
   ],
   credentials: true
@@ -58,9 +59,9 @@ const connectionOptions: any = process.env.NODE_ENV === 'production' ? {
   database: 'workpay',
   synchronize: true,
   logging: true,
-  entities: ['dist/entity/**/*.js'],
-  migrations: ['dist/migration/**/*.js'],
-  subscribers: ['dist/subscriber/**/*.js']
+  entities: ['src/entity/**/*.ts'],
+  migrations: ['src/migration/**/*.ts'],
+  subscribers: ['src/subscriber/**/*.ts']
 };
 
 createConnection(connectionOptions).then(async () => {
