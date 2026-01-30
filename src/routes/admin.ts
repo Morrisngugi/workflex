@@ -4,6 +4,7 @@ import { getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
+import { PayrollSetting } from '../entity/PayrollSetting';
 
 const router = Router();
 
@@ -88,6 +89,29 @@ router.post('/companies', authenticateJWT, async (req, res) => {
       postalCode
     });
     await companyRepo.save(company);
+    
+    // Create default payroll settings for the new company
+    const payrollSettingRepo = getRepository(PayrollSetting);
+    const defaultPayrollSetting = payrollSettingRepo.create({
+      companyId: company.id,
+      payPeriod: 'MONTHLY',
+      payDay: 25,
+      currency: 'KES',
+      taxYearStart: '01-01',
+      payePersonalRelief: 2400,
+      payeInsuranceReliefRate: 15,
+      payeInsuranceReliefCap: 5000,
+      nssfLowerEarningsLimit: 7000,
+      nssfUpperEarningsLimit: 36000,
+      nssfEmployeeRate: 6,
+      nssfEmployerRate: 6,
+      nssfMaxEmployeeDeduction: 2160,
+      nssfMaxEmployerDeduction: 2160,
+      shifRate: 2.75,
+      housingLevyEmployeeRate: 1.5,
+      housingLevyEmployerRate: 1.5
+    });
+    await payrollSettingRepo.save(defaultPayrollSetting);
     
     let hrManager = null;
     
