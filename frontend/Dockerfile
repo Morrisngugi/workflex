@@ -10,9 +10,8 @@ COPY package*.json ./
 RUN npm ci --no-audit --ignore-scripts
 
 
-# Copy source code and .env.local
+# Copy source code
 COPY . .
-COPY .env.local .
 
 
 # Build the Next.js app
@@ -33,7 +32,6 @@ RUN mkdir -p ./public
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
-COPY --from=builder /app/.env.local .env.local
 
 EXPOSE 3000
 
