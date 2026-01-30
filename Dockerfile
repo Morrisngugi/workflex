@@ -7,7 +7,7 @@ RUN apk add --no-cache --virtual .build-deps python3 make g++
 
 # Copy dependency manifests and install all deps (incl. dev for build)
 COPY package*.json ./
-RUN npm install --no-audit
+RUN npm ci --no-audit
 
 # Optional: clean build deps in this stage (not carried to final image)
 RUN apk del .build-deps || true
