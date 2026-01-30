@@ -31,7 +31,7 @@ app.use('/api/employee', employeeRoutes);
 app.use('/api/payroll', payrollRoutes);
 
 // Use environment variables for database connection in production
-const connectionOptions = process.env.NODE_ENV === 'production' ? {
+const connectionOptions: any = process.env.NODE_ENV === 'production' ? {
   type: 'postgres' as const,
   host: process.env.DB_HOST || 'db',
   port: parseInt(process.env.DB_PORT || '5432'),
@@ -43,7 +43,19 @@ const connectionOptions = process.env.NODE_ENV === 'production' ? {
   entities: ['dist/entity/**/*.js'],
   migrations: ['dist/migration/**/*.js'],
   subscribers: ['dist/subscriber/**/*.js']
-} : undefined;
+} : {
+  type: 'postgres' as const,
+  host: 'db',
+  port: 5432,
+  username: 'workpay',
+  password: 'workpaypass',
+  database: 'workpay',
+  synchronize: true,
+  logging: true,
+  entities: ['dist/entity/**/*.js'],
+  migrations: ['dist/migration/**/*.js'],
+  subscribers: ['dist/subscriber/**/*.js']
+};
 
 createConnection(connectionOptions).then(async () => {
   // Seed default admin on startup
