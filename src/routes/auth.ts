@@ -1,3 +1,4 @@
+
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
@@ -7,6 +8,11 @@ import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
+
+// Allow GET /login for browser access
+router.get('/login', (req, res) => {
+  res.status(200).json({ message: 'Use POST to login with email and password.' });
+});
 
 router.post('/register', async (req, res) => {
   const { email, password, name, role, companyId } = req.body;

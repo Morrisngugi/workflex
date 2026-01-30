@@ -10,7 +10,6 @@ yarn-error.log*
 .pnpm-store
 .env
 .env.*
-.env*.local
 .vscode
 .idea
 Dockerfile

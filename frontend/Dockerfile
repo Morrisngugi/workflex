@@ -12,6 +12,7 @@ RUN npm ci --no-audit --ignore-scripts
 # Copy source code
 COPY . .
 
+
 # Build the Next.js app
 RUN npm run build
 
