@@ -30,13 +30,26 @@ router.get('/settings/:companyId', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied' });
     }
 
-    const payrollSetting = await getRepository(PayrollSetting).findOne({
+    let payrollSetting = await getRepository(PayrollSetting).findOne({
       where: { companyId: Number(companyId) }
     });
     if (!payrollSetting) {
-      return res.status(404).json({ message: 'Payroll settings not found' });
+      // Create default payroll settings if missing
+      const defaultSetting = getRepository(PayrollSetting).create({
+        companyId: Number(companyId),
+        payPeriod: 'MONTHLY',
+        payDay: 28,
+        currency: 'KES',
+        taxYearStart: '01-01',
+        payePersonalRelief: 2400,
+        payeInsuranceReliefRate: 15,
+        payeInsuranceReliefCap: 5000,
+        housingLevyEmployeeRate: 1.5,
+        housingLevyEmployerRate: 1.5,
+        shifRate: 2.75
+      });
+      payrollSetting = await getRepository(PayrollSetting).save(defaultSetting);
     }
-
     res.json({ payrollSetting });
   } catch (error) {
     console.error('Error fetching payroll settings:', error);

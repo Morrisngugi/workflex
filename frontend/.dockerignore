@@ -9,8 +9,7 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-store
 .env
-.env.*
-.env*.local
+# .env.* removed so .env.local is included in Docker build
 .vscode
 .idea
 Dockerfile
