@@ -30,7 +30,22 @@ app.use('/api/hr', hrRoutes);
 app.use('/api/employee', employeeRoutes);
 app.use('/api/payroll', payrollRoutes);
 
-createConnection().then(async () => {
+// Use environment variables for database connection in production
+const connectionOptions = process.env.NODE_ENV === 'production' ? {
+  type: 'postgres' as const,
+  host: process.env.DB_HOST || 'db',
+  port: parseInt(process.env.DB_PORT || '5432'),
+  username: process.env.DB_USERNAME || 'workpay',
+  password: process.env.DB_PASSWORD || 'workpaypass',
+  database: process.env.DB_NAME || 'workpay',
+  synchronize: true,
+  logging: true,
+  entities: ['dist/entity/**/*.js'],
+  migrations: ['dist/migration/**/*.js'],
+  subscribers: ['dist/subscriber/**/*.js']
+} : undefined;
+
+createConnection(connectionOptions).then(async () => {
   // Seed default admin on startup
   await seedDefaultAdmin();
   await seedDefaultHolidays();
