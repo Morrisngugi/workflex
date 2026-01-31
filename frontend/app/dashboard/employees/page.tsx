@@ -255,10 +255,12 @@ function CreateEmployeeModal({
             });
             company = await companyResponse.json();
           }
-          setCompanyName(company.name);
+          // Handle both { company: ... } and flat response
+          const companyData = company.company || company;
+          setCompanyName(companyData.name);
 
           // Generate company initials (e.g., "Cab Yetu Kenya Limited" -> "CYKL")
-          const initials = company.name
+          const initials = (companyData.name || "")
             .split(' ')
             .filter((word: string) => word.length > 0)
             .map((word: string) => word[0].toUpperCase())
