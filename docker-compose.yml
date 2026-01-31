@@ -10,6 +10,7 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./init-multi-db.sql:/docker-entrypoint-initdb.d/init-multi-db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U workpay"]
       interval: 10s
@@ -21,9 +22,10 @@ services:
   backend:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.dev
     container_name: workpay-backend
     environment:
+      NODE_ENV: development
       PORT: 4000
       JWT_SECRET: cxSlwoqv58M0HiVPHQz04v5mdcZ1bUHUd6QvKdEJhb7dv061xufjcY7yBGqcFdqZq1tcKjKCqG4+mg9qxGQ5Gw==
       DATABASE_URL: postgres://workpay:workpaypass@db:5432/workpay
@@ -34,6 +36,10 @@ services:
         condition: service_healthy
     volumes:
       - ./uploads:/app/uploads
+      - ./src:/app/src
+      - ./package.json:/app/package.json
+      - ./tsconfig.json:/app/tsconfig.json
+    command: sh -c "npm install && npm run dev"
     networks:
       - workpay-network
     restart: unless-stopped

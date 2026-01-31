@@ -330,9 +330,10 @@ class ApiClient {
   }
 
   async updatePayrollSettings(
+    companyId: number,
     data: Partial<PayrollSetting>
   ): Promise<PayrollSetting> {
-    return this.fetch<PayrollSetting>("/payroll/settings", {
+    return this.fetch<PayrollSetting>(`/payroll/settings/${companyId}`, {
       method: "PUT",
       body: JSON.stringify(data),
     });
@@ -395,24 +396,30 @@ class ApiClient {
     });
   }
 
-  // Update admin profile
-  async updateProfile(data: { name: string; email: string }): Promise<any> {
-    return this.fetch<any>("/admin/profile", {
-      method: "PUT",
-      body: JSON.stringify(data),
-    });
+  // Update profile (Admin or HR Manager)
+  async updateProfile(data: { name: string; email: string }, role: string): Promise<any> {
+    if (role === 'hr_manager') {
+      return this.fetch<any>("/hr/profile", {
+        method: "PUT",
+        body: JSON.stringify(data),
+      });
+    } else {
+      return this.fetch<any>("/admin/profile", {
+        method: "PUT",
+        body: JSON.stringify(data),
+      });
+    }
   }
 
-  // Change password (works for both admin and auth routes)
-  async changePassword(data: { email: string; oldPassword: string; newPassword: string }): Promise<any> {
-    // Try admin route first, fall back to auth route
-    try {
-      return await this.fetch<any>("/admin/change-password", {
+  // Change password (Admin or HR Manager)
+  async changePassword(data: { oldPassword: string; newPassword: string }, role: string): Promise<any> {
+    if (role === 'hr_manager') {
+      return this.fetch<any>("/hr/change-password", {
         method: "POST",
         body: JSON.stringify(data),
       });
-    } catch {
-      return this.fetch<any>("/auth/change-password", {
+    } else {
+      return this.fetch<any>("/admin/change-password", {
         method: "POST",
         body: JSON.stringify(data),
       });
