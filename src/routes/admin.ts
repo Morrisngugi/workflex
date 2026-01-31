@@ -416,28 +416,40 @@ router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
     
     const companyRepo = getRepository(Company);
     const userRepo = getRepository(User);
-    
+    const payrollSettingRepo = getRepository(require('../entity/PayrollSetting').PayrollSetting);
+
     const company = await companyRepo.findOne({ 
       where: { id: companyId },
       relations: ['users']
     });
-    
+
     if (!company) {
       return res.status(404).json({ message: 'Company not found' });
     }
-    
+
+    // Delete all payroll settings associated with the company
+    await payrollSettingRepo.delete({ companyId });
+
     // Delete all users associated with the company first
     if (company.users && company.users.length > 0) {
       await userRepo.remove(company.users);
     }
-    
+
     // Delete the company
     await companyRepo.remove(company);
-    
-    res.json({ message: 'Company and associated users deleted successfully' });
+
+    res.json({ message: 'Company, payroll settings, and associated users deleted successfully' });
   } catch (error) {
     console.error('Error deleting company:', error);
-    res.status(500).json({ message: 'Server error' });
+    let errMsg = '';
+    if (error instanceof Error) {
+      errMsg = error.message;
+    } else if (typeof error === 'object' && error && 'message' in error) {
+      errMsg = (error as { message: string }).message;
+    } else {
+      errMsg = String(error);
+    }
+    res.status(500).json({ message: 'Server error', error: errMsg });
   }
 });
 
