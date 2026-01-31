@@ -14,6 +14,67 @@ import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
 
+// Update HR manager profile (HR Manager only)
+router.put('/profile', authenticateJWT, async (req, res) => {
+  try {
+    const { name, email } = req.body;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    const userRepo = getRepository(User);
+    // Check if email already exists (excluding current user)
+    if (email && email !== requestUser.email) {
+      const existingUser = await userRepo.findOne({ where: { email } });
+      if (existingUser) {
+        return res.status(409).json({ message: 'Email already in use' });
+      }
+      requestUser.email = email;
+    }
+    if (name) requestUser.name = name;
+    await userRepo.save(requestUser);
+    res.json({
+      message: 'Profile updated successfully',
+      user: {
+        id: requestUser.id,
+        name: requestUser.name,
+        email: requestUser.email,
+        role: requestUser.role
+      }
+    });
+  } catch (error) {
+    console.error('Error updating HR profile:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Change HR manager password (HR Manager only)
+router.post('/change-password', authenticateJWT, async (req, res) => {
+  try {
+    const { oldPassword, newPassword } = req.body;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    const userRepo = getRepository(User);
+    // Check old password
+    const isMatch = await bcrypt.compare(oldPassword, requestUser.password);
+    if (!isMatch) {
+      return res.status(400).json({ message: 'Old password is incorrect' });
+    }
+    // Update password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    requestUser.password = hashedPassword;
+    requestUser.isTemporaryPassword = false;
+    requestUser.requirePasswordChange = false;
+    await userRepo.save(requestUser);
+    res.json({ message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('Error changing HR password:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Ensure uploads directory exists
 const uploadsDir = path.join(__dirname, '../../uploads/logos');
 if (!fs.existsSync(uploadsDir)) {
@@ -267,7 +328,8 @@ router.post('/holidays', authenticateJWT, async (req, res) => {
 // Delete custom holiday (HR Manager only)
 router.delete('/holidays/:id', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -430,7 +492,8 @@ router.post('/employees', authenticateJWT, async (req, res) => {
 // Get single employee details by ID (MUST come before /employees route)
 router.get('/employees/:id', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -500,7 +563,8 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
 // Update employee (HR Manager only)
 router.put('/employees/:id', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     const { 
       name, email, phone,
       employeeNumber,
@@ -597,7 +661,8 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
 // Reset employee password (HR Manager only)
 router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -644,7 +709,8 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
 // Delete employee (HR Manager only)
 router.delete('/employees/:id', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -751,7 +817,8 @@ router.get('/leave-requests', authenticateJWT, async (req, res) => {
 // Approve or reject leave request
 router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     const { status, rejectionReason } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -768,7 +835,7 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     }
     
     const leaveRequestRepo = getRepository(LeaveRequest);
-    const leaveRequest = await leaveRequestRepo.findOne({ 
+    const leaveRequest = await leaveRequestRepo.findOne({
       where: { id: parseInt(id) },
       relations: ['employee']
     });
@@ -1065,11 +1132,13 @@ router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied. HR Manager only.' });
     }
 
-    const notificationId = parseInt(req.params.id);
+    let notificationId = req.params.id;
+    if (Array.isArray(notificationId)) notificationId = notificationId[0];
+    const notificationIdNum = parseInt(notificationId);
     const notificationRepo = getRepository(Notification);
     
     const notification = await notificationRepo.findOne({ 
-      where: { id: notificationId, userId: requestUser.id } 
+      where: { id: notificationIdNum, userId: requestUser.id } 
     });
 
     if (!notification) {

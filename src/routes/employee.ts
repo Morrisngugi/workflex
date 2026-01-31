@@ -489,7 +489,8 @@ router.get('/notifications', authenticateJWT, async (req, res) => {
 // Mark notification as read
 router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
     if (!requestUser || requestUser.role !== 'employee') {

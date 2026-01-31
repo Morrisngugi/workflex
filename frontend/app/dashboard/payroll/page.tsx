@@ -147,7 +147,7 @@ export default function PayrollPage() {
     
     try {
       setSavingSettings(true);
-      await apiClient.updatePayrollSettings(editedSettings);
+      await apiClient.updatePayrollSettings(companyId, editedSettings);
       setSettings(editedSettings);
       setEditingSettings(false);
       alert("Settings updated successfully!");
@@ -679,7 +679,7 @@ export default function PayrollPage() {
               {/* Pay Period Settings */}
               <div>
                 <h3 className="text-lg font-semibold text-gray-900 mb-4">Pay Period Configuration</h3>
-                <div className="grid grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
                   <div className="bg-gray-50 p-4 rounded-lg">
                     <label className="block text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">
                       Pay Period
@@ -733,7 +733,7 @@ export default function PayrollPage() {
                       Personal Relief
                     </label>
                     {editingSettings ? (
-                      <div className="flex items-center">
+                      <div className="flex items-center w-full min-w-0">
                         <span className="text-sm font-semibold text-blue-700 mr-2">KES</span>
                         <input
                           type="number"
@@ -741,7 +741,7 @@ export default function PayrollPage() {
                           step="100"
                           value={editedSettings?.payePersonalRelief || ""}
                           onChange={(e) => setEditedSettings({ ...editedSettings!, payePersonalRelief: parseFloat(e.target.value) })}
-                          className="flex-1 text-lg font-bold text-blue-900 bg-white border border-blue-300 rounded px-2 py-1"
+                          className="w-full min-w-0 text-lg font-bold text-blue-900 bg-white border border-blue-300 rounded px-2 py-1"
                         />
                       </div>
                     ) : (
@@ -753,7 +753,7 @@ export default function PayrollPage() {
                       Insurance Relief Rate
                     </label>
                     {editingSettings ? (
-                      <div className="flex items-center">
+                      <div className="flex items-center w-full min-w-0">
                         <input
                           type="number"
                           min="0"
@@ -761,7 +761,7 @@ export default function PayrollPage() {
                           step="0.1"
                           value={editedSettings?.payeInsuranceReliefRate || ""}
                           onChange={(e) => setEditedSettings({ ...editedSettings!, payeInsuranceReliefRate: parseFloat(e.target.value) })}
-                          className="flex-1 text-lg font-bold text-blue-900 bg-white border border-blue-300 rounded px-2 py-1"
+                          className="w-full min-w-0 text-lg font-bold text-blue-900 bg-white border border-blue-300 rounded px-2 py-1"
                         />
                         <span className="text-sm font-semibold text-blue-700 ml-2">%</span>
                       </div>
@@ -774,7 +774,7 @@ export default function PayrollPage() {
                       Insurance Relief Cap
                     </label>
                     {editingSettings ? (
-                      <div className="flex items-center">
+                      <div className="flex items-center w-full min-w-0">
                         <span className="text-sm font-semibold text-blue-700 mr-2">KES</span>
                         <input
                           type="number"
@@ -782,7 +782,7 @@ export default function PayrollPage() {
                           step="100"
                           value={editedSettings?.payeInsuranceReliefCap || ""}
                           onChange={(e) => setEditedSettings({ ...editedSettings!, payeInsuranceReliefCap: parseFloat(e.target.value) })}
-                          className="flex-1 text-lg font-bold text-blue-900 bg-white border border-blue-300 rounded px-2 py-1"
+                          className="w-full min-w-0 text-lg font-bold text-blue-900 bg-white border border-blue-300 rounded px-2 py-1"
                         />
                       </div>
                     ) : (
@@ -915,7 +915,7 @@ export default function PayrollPage() {
                       SHIF Rate
                     </label>
                     {editingSettings ? (
-                      <div className="flex items-center">
+                      <div className="flex items-center w-full">
                         <input
                           type="number"
                           min="0"
@@ -923,7 +923,7 @@ export default function PayrollPage() {
                           step="0.01"
                           value={editedSettings?.shifRate || ""}
                           onChange={(e) => setEditedSettings({ ...editedSettings!, shifRate: parseFloat(e.target.value) })}
-                          className="flex-1 text-lg font-bold text-purple-900 bg-white border border-purple-300 rounded px-2 py-1"
+                          className="w-full text-lg font-bold text-purple-900 bg-white border border-purple-300 rounded px-2 py-1"
                         />
                         <span className="text-sm font-semibold text-purple-700 ml-2">%</span>
                       </div>
@@ -936,7 +936,7 @@ export default function PayrollPage() {
                       Housing Levy (Employee)
                     </label>
                     {editingSettings ? (
-                      <div className="flex items-center">
+                      <div className="flex items-center w-full">
                         <input
                           type="number"
                           min="0"
@@ -944,7 +944,7 @@ export default function PayrollPage() {
                           step="0.01"
                           value={editedSettings?.housingLevyEmployeeRate || ""}
                           onChange={(e) => setEditedSettings({ ...editedSettings!, housingLevyEmployeeRate: parseFloat(e.target.value) })}
-                          className="flex-1 text-lg font-bold text-orange-900 bg-white border border-orange-300 rounded px-2 py-1"
+                          className="w-full text-lg font-bold text-orange-900 bg-white border border-orange-300 rounded px-2 py-1"
                         />
                         <span className="text-sm font-semibold text-orange-700 ml-2">%</span>
                       </div>
@@ -957,7 +957,7 @@ export default function PayrollPage() {
                       Housing Levy (Employer)
                     </label>
                     {editingSettings ? (
-                      <div className="flex items-center">
+                      <div className="flex items-center w-full">
                         <input
                           type="number"
                           min="0"
@@ -965,7 +965,7 @@ export default function PayrollPage() {
                           step="0.01"
                           value={editedSettings?.housingLevyEmployerRate || ""}
                           onChange={(e) => setEditedSettings({ ...editedSettings!, housingLevyEmployerRate: parseFloat(e.target.value) })}
-                          className="flex-1 text-lg font-bold text-orange-900 bg-white border border-orange-300 rounded px-2 py-1"
+                          className="w-full text-lg font-bold text-orange-900 bg-white border border-orange-300 rounded px-2 py-1"
                         />
                         <span className="text-sm font-semibold text-orange-700 ml-2">%</span>
                       </div>

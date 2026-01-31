@@ -61,11 +61,11 @@ export default function SettingsPage() {
     setSuccess("");
 
     try {
+      if (!user) throw new Error("User not loaded");
       await apiClient.changePassword({
-        email: user?.email || "",
         oldPassword: data.currentPassword,
         newPassword: data.newPassword,
-      });
+      }, user.role);
       setSuccess("Password updated successfully!");
       resetPassword();
     } catch (err: any) {
@@ -81,9 +81,9 @@ export default function SettingsPage() {
     setSuccess("");
 
     try {
-      await apiClient.updateProfile(data);
+      if (!user) throw new Error("User not loaded");
+      await apiClient.updateProfile(data, user.role);
       setSuccess("Profile updated successfully!");
-      
       // Update local storage
       if (typeof window !== "undefined") {
         const userStr = localStorage.getItem("user");

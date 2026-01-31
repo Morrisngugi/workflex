@@ -13,7 +13,12 @@ import { seedDefaultAdmin } from './services/seedAdmin';
 import { seedDefaultHolidays } from './services/seedHolidays';
 import { seedDefaultPayrollDeductions } from './services/seedDeductions';
 
-dotenv.config();
+// Load environment variables based on NODE_ENV
+import fs from 'fs';
+const envFile = process.env.NODE_ENV === 'production'
+  ? (fs.existsSync('.env.render') ? '.env.render' : '.env')
+  : (fs.existsSync('.env.development') ? '.env.development' : '.env');
+dotenv.config({ path: envFile });
 
 const app = express();
 app.use(cors({
@@ -38,30 +43,28 @@ app.use('/api/employee', employeeRoutes);
 app.use('/api/payroll', payrollRoutes);
 
 // Use environment variables for database connection in production
-const connectionOptions: any = process.env.NODE_ENV === 'production' ? {
+const isProd = process.env.NODE_ENV === 'production';
+const connectionOptions: any = {
   type: 'postgres' as const,
   host: process.env.DB_HOST || 'db',
   port: parseInt(process.env.DB_PORT || '5432'),
   username: process.env.DB_USERNAME || 'workpay',
   password: process.env.DB_PASSWORD || 'workpaypass',
-  database: process.env.DB_NAME || 'workpay',
+  database: process.env.DB_NAME || (isProd ? 'workpay' : 'workpay_dev'),
   synchronize: true,
   logging: true,
-  entities: ['dist/entity/**/*.js'],
-  migrations: ['dist/migration/**/*.js'],
-  subscribers: ['dist/subscriber/**/*.js']
-} : {
-  type: 'postgres' as const,
-  host: 'db',
-  port: 5432,
-  username: 'workpay',
-  password: 'workpaypass',
-  database: 'workpay',
-  synchronize: true,
-  logging: true,
-  entities: ['src/entity/**/*.ts'],
-  migrations: ['src/migration/**/*.ts'],
-  subscribers: ['src/subscriber/**/*.ts']
+  entities: [
+    'src/entity/**/*.{ts,js}',
+    'dist/entity/**/*.js'
+  ],
+  migrations: [
+    'src/migration/**/*.{ts,js}',
+    'dist/migration/**/*.js'
+  ],
+  subscribers: [
+    'src/subscriber/**/*.{ts,js}',
+    'dist/subscriber/**/*.js'
+  ]
 };
 
 createConnection(connectionOptions).then(async () => {
