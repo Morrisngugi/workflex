@@ -238,13 +238,23 @@ function CreateEmployeeModal({
       try {
         const user = JSON.parse(localStorage.getItem("user") || "{}");
         if (user.companyId) {
-          // Fetch company info
-          const companyResponse = await fetch(`http://localhost:4000/api/admin/companies/${user.companyId}`, {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem('token')}`
-            }
-          });
-          const company = await companyResponse.json();
+          // Determine endpoint based on user role
+          let company;
+          if (user.role === 'hr_manager') {
+            const companyResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workpay.onrender.com/api'}/hr/company`, {
+              headers: {
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+              }
+            });
+            company = await companyResponse.json();
+          } else {
+            const companyResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workpay.onrender.com/api'}/admin/companies/${user.companyId}`, {
+              headers: {
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+              }
+            });
+            company = await companyResponse.json();
+          }
           setCompanyName(company.name);
 
           // Generate company initials (e.g., "Cab Yetu Kenya Limited" -> "CYKL")
@@ -253,7 +263,6 @@ function CreateEmployeeModal({
             .filter((word: string) => word.length > 0)
             .map((word: string) => word[0].toUpperCase())
             .join('');
-          
           setCompanyPrefix(initials);
 
           // Fetch all employees to get the next number
@@ -270,7 +279,6 @@ function CreateEmployeeModal({
                 return parseInt(numPart) || 0;
               })
               .filter((num: number) => !isNaN(num));
-            
             if (numbers.length > 0) {
               nextNumber = Math.max(...numbers) + 1;
             }
