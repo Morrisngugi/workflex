@@ -328,7 +328,8 @@ router.post('/holidays', authenticateJWT, async (req, res) => {
 // Delete custom holiday (HR Manager only)
 router.delete('/holidays/:id', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -491,7 +492,8 @@ router.post('/employees', authenticateJWT, async (req, res) => {
 // Get single employee details by ID (MUST come before /employees route)
 router.get('/employees/:id', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -561,7 +563,8 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
 // Update employee (HR Manager only)
 router.put('/employees/:id', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     const { 
       name, email, phone,
       employeeNumber,
@@ -658,7 +661,8 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
 // Reset employee password (HR Manager only)
 router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -705,7 +709,8 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
 // Delete employee (HR Manager only)
 router.delete('/employees/:id', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -812,7 +817,8 @@ router.get('/leave-requests', authenticateJWT, async (req, res) => {
 // Approve or reject leave request
 router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
   try {
-    const { id } = req.params;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
     const { status, rejectionReason } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -829,7 +835,7 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     }
     
     const leaveRequestRepo = getRepository(LeaveRequest);
-    const leaveRequest = await leaveRequestRepo.findOne({ 
+    const leaveRequest = await leaveRequestRepo.findOne({
       where: { id: parseInt(id) },
       relations: ['employee']
     });
@@ -1126,7 +1132,9 @@ router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied. HR Manager only.' });
     }
 
-    const notificationId = parseInt(req.params.id);
+    let notificationId = req.params.id;
+    if (Array.isArray(notificationId)) notificationId = notificationId[0];
+    notificationId = parseInt(notificationId);
     const notificationRepo = getRepository(Notification);
     
     const notification = await notificationRepo.findOne({ 
