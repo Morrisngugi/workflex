@@ -162,7 +162,8 @@ router.post('/companies', authenticateJWT, async (req, res) => {
 router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
   try {
     const { name, email, phone } = req.body;
-    const companyId = parseInt(req.params.companyId);
+    const companyIdParam = req.params.companyId;
+    const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
     
     // Verify system admin role
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -241,7 +242,8 @@ router.get('/companies', authenticateJWT, async (req, res) => {
 // Get a single company by ID (System Admin or HR Manager of that company)
 router.get('/companies/:id', authenticateJWT, async (req, res) => {
   try {
-    const companyId = parseInt(req.params.id);
+    const companyIdParam = req.params.id;
+    const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
     if (!requestUser) {
@@ -290,7 +292,8 @@ router.put('/companies/:companyId', authenticateJWT, async (req, res) => {
       workingDays, 
       workingHours 
     } = req.body;
-    const companyId = parseInt(req.params.companyId);
+    const companyIdParam = req.params.companyId;
+    const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
     
     // Verify system admin role
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -370,7 +373,8 @@ router.put('/companies/:companyId', authenticateJWT, async (req, res) => {
 router.patch('/companies/:companyId/status', authenticateJWT, async (req, res) => {
   try {
     const { isActive } = req.body;
-    const companyId = parseInt(req.params.companyId);
+    const companyIdParam = req.params.companyId;
+    const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
     
     // Verify system admin role
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -401,7 +405,8 @@ router.patch('/companies/:companyId/status', authenticateJWT, async (req, res) =
 // Delete company (System Admin only)
 router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
   try {
-    const companyId = parseInt(req.params.companyId);
+    const companyIdParam = req.params.companyId;
+    const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
     
     // Verify system admin role
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
