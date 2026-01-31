@@ -43,12 +43,21 @@ router.post('/login', async (req, res) => {
   if (!user) return res.status(401).json({ message: 'Invalid credentials' });
   const valid = await bcrypt.compare(password, user.password);
   if (!valid) return res.status(401).json({ message: 'Invalid credentials' });
-  
+
   // Check if company is active (only for non-system admins)
   if (user.role !== 'system_admin' && user.company && user.company.isActive === false) {
     return res.status(403).json({ 
       message: 'Your company account is currently inactive. Please contact the system administrator for assistance.' 
     });
+  }
+
+  // On first successful login, clear requirePasswordChange and isTemporaryPassword
+  let updated = false;
+  if (user.requirePasswordChange || user.isTemporaryPassword) {
+    user.requirePasswordChange = false;
+    user.isTemporaryPassword = false;
+    await userRepo.save(user);
+    updated = true;
   }
   const token = jwt.sign({ id: user.id, role: user.role, companyId: user.companyId }, process.env.JWT_SECRET!, { expiresIn: '1d' });
   res.json({ 
@@ -62,11 +71,14 @@ router.post('/login', async (req, res) => {
       companyId: user.companyId,
       companyName: user.company?.name,
       companyLogo: user.company?.logo,
-      requirePasswordChange: user.requirePasswordChange,
-      isTemporaryPassword: user.isTemporaryPassword,
+      requirePasswordChange: false,
+      isTemporaryPassword: false,
       annualLeaveBalance: user.annualLeaveBalance,
       sickLeaveBalance: user.sickLeaveBalance
-    } 
+    },
+    requirePasswordChange: false,
+    isTemporaryPassword: false,
+    firstLogin: updated
   });
 });
 
