@@ -55,22 +55,24 @@ export default function WorkingHoursPage() {
       const userData = JSON.parse(userStr);
       let response;
       if (userData.role === 'hr_manager') {
-        response = await fetch(`http://localhost:4000/api/hr/company`, {
+        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workpay.onrender.com/api'}/hr/company`, {
           headers: {
             'Authorization': `Bearer ${localStorage.getItem('token')}`
           }
         });
         const data = await response.json();
-        setCompany(data.company);
-        if (data.company.workingHours) {
+        // If the response is { company: ... }, use data.company, else use data
+        const companyData = data.company || data;
+        setCompany(companyData);
+        if (companyData.workingHours) {
           const hours: Record<string, DayWorkingHours> = {};
           daysOfWeek.forEach(day => {
-            hours[day] = data.company.workingHours[day] || defaultHours;
+            hours[day] = companyData.workingHours[day] || defaultHours;
           });
           setWorkingHours(hours);
         }
       } else {
-        response = await fetch(`http://localhost:4000/api/admin/companies/${userData.companyId}`, {
+        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workpay.onrender.com/api'}/admin/companies/${userData.companyId}`, {
           headers: {
             'Authorization': `Bearer ${localStorage.getItem('token')}`
           }
