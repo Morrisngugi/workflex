@@ -1134,11 +1134,11 @@ router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
 
     let notificationId = req.params.id;
     if (Array.isArray(notificationId)) notificationId = notificationId[0];
-    notificationId = parseInt(notificationId);
+    const notificationIdNum = parseInt(notificationId);
     const notificationRepo = getRepository(Notification);
     
     const notification = await notificationRepo.findOne({ 
-      where: { id: notificationId, userId: requestUser.id } 
+      where: { id: notificationIdNum, userId: requestUser.id } 
     });
 
     if (!notification) {
