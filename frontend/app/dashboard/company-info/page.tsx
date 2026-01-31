@@ -66,15 +66,24 @@ export default function CompanyInfoPage() {
       if (!userStr) return;
       
       const userData = JSON.parse(userStr);
-      const response = await fetch(`http://localhost:4000/api/admin/companies/${userData.companyId}`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      });
-      
-      const data = await response.json();
+      let response, data;
+      if (userData.role === 'hr_manager') {
+        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workpay.onrender.com/api'}/hr/company`, {
+          headers: {
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          }
+        });
+        data = await response.json();
+        data = data.company || data;
+      } else {
+        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workpay.onrender.com/api'}/admin/companies/${userData.companyId}`, {
+          headers: {
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          }
+        });
+        data = await response.json();
+      }
       setCompany(data);
-      
       // Set form values
       setValue("name", data.name || "");
       setValue("email", data.email || "");
