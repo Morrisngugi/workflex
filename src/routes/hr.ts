@@ -14,6 +14,67 @@ import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
 
+// Update HR manager profile (HR Manager only)
+router.put('/profile', authenticateJWT, async (req, res) => {
+  try {
+    const { name, email } = req.body;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    const userRepo = getRepository(User);
+    // Check if email already exists (excluding current user)
+    if (email && email !== requestUser.email) {
+      const existingUser = await userRepo.findOne({ where: { email } });
+      if (existingUser) {
+        return res.status(409).json({ message: 'Email already in use' });
+      }
+      requestUser.email = email;
+    }
+    if (name) requestUser.name = name;
+    await userRepo.save(requestUser);
+    res.json({
+      message: 'Profile updated successfully',
+      user: {
+        id: requestUser.id,
+        name: requestUser.name,
+        email: requestUser.email,
+        role: requestUser.role
+      }
+    });
+  } catch (error) {
+    console.error('Error updating HR profile:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Change HR manager password (HR Manager only)
+router.post('/change-password', authenticateJWT, async (req, res) => {
+  try {
+    const { oldPassword, newPassword } = req.body;
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    const userRepo = getRepository(User);
+    // Check old password
+    const isMatch = await bcrypt.compare(oldPassword, requestUser.password);
+    if (!isMatch) {
+      return res.status(400).json({ message: 'Old password is incorrect' });
+    }
+    // Update password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    requestUser.password = hashedPassword;
+    requestUser.isTemporaryPassword = false;
+    requestUser.requirePasswordChange = false;
+    await userRepo.save(requestUser);
+    res.json({ message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('Error changing HR password:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Ensure uploads directory exists
 const uploadsDir = path.join(__dirname, '../../uploads/logos');
 if (!fs.existsSync(uploadsDir)) {

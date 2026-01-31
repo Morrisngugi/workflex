@@ -147,7 +147,7 @@ export default function PayrollPage() {
     
     try {
       setSavingSettings(true);
-      await apiClient.updatePayrollSettings(editedSettings);
+      await apiClient.updatePayrollSettings(companyId, editedSettings);
       setSettings(editedSettings);
       setEditingSettings(false);
       alert("Settings updated successfully!");
