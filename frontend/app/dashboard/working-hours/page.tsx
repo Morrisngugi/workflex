@@ -52,24 +52,38 @@ export default function WorkingHoursPage() {
       setLoading(true);
       const userStr = localStorage.getItem("user");
       if (!userStr) return;
-      
       const userData = JSON.parse(userStr);
-      const response = await fetch(`http://localhost:4000/api/admin/companies/${userData.companyId}`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      });
-      
-      const data = await response.json();
-      setCompany(data);
-      
-      // Load working hours if available
-      if (data.workingHours) {
-        const hours: Record<string, DayWorkingHours> = {};
-        daysOfWeek.forEach(day => {
-          hours[day] = data.workingHours[day] || defaultHours;
+      let response;
+      if (userData.role === 'hr_manager') {
+        response = await fetch(`http://localhost:4000/api/hr/company`, {
+          headers: {
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          }
         });
-        setWorkingHours(hours);
+        const data = await response.json();
+        setCompany(data.company);
+        if (data.company.workingHours) {
+          const hours: Record<string, DayWorkingHours> = {};
+          daysOfWeek.forEach(day => {
+            hours[day] = data.company.workingHours[day] || defaultHours;
+          });
+          setWorkingHours(hours);
+        }
+      } else {
+        response = await fetch(`http://localhost:4000/api/admin/companies/${userData.companyId}`, {
+          headers: {
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          }
+        });
+        const data = await response.json();
+        setCompany(data);
+        if (data.workingHours) {
+          const hours: Record<string, DayWorkingHours> = {};
+          daysOfWeek.forEach(day => {
+            hours[day] = data.workingHours[day] || defaultHours;
+          });
+          setWorkingHours(hours);
+        }
       }
     } catch (error) {
       console.error("Failed to load company:", error);
@@ -80,26 +94,36 @@ export default function WorkingHoursPage() {
 
   const handleSave = async () => {
     if (!company) return;
-    
     try {
       setSaving(true);
-      const response = await fetch(`http://localhost:4000/api/admin/companies/${company.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify({
-          workingHours: workingHours
-        })
-      });
-      
+      const userStr = localStorage.getItem("user");
+      if (!userStr) throw new Error("User not found");
+      const userData = JSON.parse(userStr);
+      let response;
+      if (userData.role === 'hr_manager') {
+        response = await fetch(`http://localhost:4000/api/hr/company`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          },
+          body: JSON.stringify({ workingHours })
+        });
+      } else {
+        response = await fetch(`http://localhost:4000/api/admin/companies/${company.id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          },
+          body: JSON.stringify({ workingHours })
+        });
+      }
       if (!response.ok) {
         throw new Error('Failed to update working hours');
       }
-      
       const updatedCompany = await response.json();
-      setCompany(updatedCompany);
+      setCompany(updatedCompany.company || updatedCompany);
       setIsEditMode(false);
       alert("Working hours updated successfully!");
     } catch (error) {

@@ -94,24 +94,34 @@ export default function CompanyInfoPage() {
 
   const onSubmit = async (data: CompanyForm) => {
     if (!company) return;
-    
     try {
       setSaving(true);
-      const response = await fetch(`http://localhost:4000/api/admin/companies/${company.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify(data)
-      });
-      
+      let response;
+      // Use HR manager endpoint if user is HR manager, else admin endpoint
+      if (user && user.role === 'hr_manager') {
+        response = await fetch(`http://localhost:4000/api/hr/company`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          },
+          body: JSON.stringify(data)
+        });
+      } else {
+        response = await fetch(`http://localhost:4000/api/admin/companies/${company.id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          },
+          body: JSON.stringify(data)
+        });
+      }
       if (!response.ok) {
         throw new Error('Failed to update company');
       }
-      
       const updatedCompany = await response.json();
-      setCompany(updatedCompany);
+      setCompany(updatedCompany.company || updatedCompany);
       setIsEditMode(false);
       alert("Company information updated successfully!");
     } catch (error) {
@@ -130,21 +140,22 @@ export default function CompanyInfoPage() {
       setUploadingLogo(true);
       const formData = new FormData();
       formData.append("logo", file);
-      
-      const response = await fetch(`http://localhost:4000/api/admin/companies/${company.id}/logo`, {
+
+      const response = await fetch(`http://localhost:4000/api/hr/company/logo`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
         },
         body: formData
       });
-      
+
       if (!response.ok) {
         throw new Error('Failed to upload logo');
       }
-      
-      const updatedCompany = await response.json();
-      setCompany(updatedCompany);
+
+      const result = await response.json();
+      // Optionally update company logo in state
+      setCompany((prev) => prev ? { ...prev, logo: result.logoUrl } : prev);
       alert("Logo uploaded successfully!");
     } catch (error) {
       console.error("Failed to upload logo:", error);
