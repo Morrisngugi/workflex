@@ -80,7 +80,7 @@ fun PayrollSettingsScreen(
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = \"Payroll settings can only be edited on the web application\",
+                                    text = "Payroll settings can only be edited on the web application",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
