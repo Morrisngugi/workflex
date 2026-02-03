@@ -40,6 +40,7 @@ export default function DashboardLayout({
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const menuItems = user?.role === "system_admin" ? systemAdminMenuItems : hrMenuItems;
@@ -54,17 +55,20 @@ export default function DashboardLayout({
         }
       }
     };
-
     if (showUserMenu) {
       document.addEventListener('mousedown', handleClickOutside);
     }
-    
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showUserMenu]);
 
+  // Close sidebar on route change (mobile)
   useEffect(() => {
-    // Prevent body scroll when menu is open
-    if (showUserMenu) {
+    setSidebarOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    // Prevent body scroll when menu or sidebar is open
+    if (showUserMenu || sidebarOpen) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = 'unset';
@@ -72,7 +76,7 @@ export default function DashboardLayout({
     return () => {
       document.body.style.overflow = 'unset';
     };
-  }, [showUserMenu]);
+  }, [showUserMenu, sidebarOpen]);
 
   useEffect(() => {
     // Check authentication
@@ -123,8 +127,8 @@ export default function DashboardLayout({
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Sidebar */}
-      <aside className="fixed left-0 top-0 h-full w-64 bg-white border-r border-gray-200 flex flex-col">
+      {/* Sidebar for desktop */}
+      <aside className="hidden md:flex fixed left-0 top-0 h-full w-64 bg-white border-r border-gray-200 flex-col z-40">
         <div className="p-6 border-b border-gray-200 h-[88px] flex items-center">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 flex-shrink-0">
@@ -141,7 +145,6 @@ export default function DashboardLayout({
             </div>
           </div>
         </div>
-
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
           {menuItems.map((item) => {
             const isActive = pathname === item.href;
@@ -161,66 +164,97 @@ export default function DashboardLayout({
             );
           })}
         </nav>
-
-        {/* <div className="p-4 border-t border-gray-200">
-          <div className="flex items-center mb-3">
-            <div className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-medium">
-              {user?.name?.[0]}{user?.name?.split(' ')[1]?.[0] || ''}
-            </div>
-            <div className="ml-3">
-              <p className="text-sm font-medium text-gray-900">
-                {user?.name}
-              </p>
-              <p className="text-xs text-gray-600 capitalize">
-                {user?.role?.replace("_", " ")}
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={handleLogout}
-            className="w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition"
-          >
-            Logout
-          </button>
-        </div> */}
       </aside>
 
+      {/* Sidebar Drawer for mobile */}
+      {sidebarOpen && (
+        <>
+          <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50" onClick={() => setSidebarOpen(false)} />
+          <aside className="fixed left-0 top-0 h-full w-64 bg-white border-r border-gray-200 flex flex-col z-60 animate-slide-in">
+            <div className="p-6 border-b border-gray-200 h-[88px] flex items-center">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 flex-shrink-0">
+                  <img
+                    src="/splashscreen.jpeg"
+                    alt="WorkPay Logo"
+                    className="w-full h-full object-cover rounded-lg"
+                  />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-900">
+                    {user?.role === "system_admin" ? "Admin Dashboard" : "HR Dashboard"}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+              {menuItems.map((item) => {
+                const isActive = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`flex items-center px-4 py-3 rounded-lg transition ${
+                      isActive
+                        ? "bg-gradient-to-r from-[#ffe55c]/20 to-[#e6b42b]/20 text-[#9d6a0d] font-medium border-l-4 border-[#e6b42b]"
+                        : "text-gray-700 hover:bg-gray-100"
+                    }`}
+                    onClick={() => setSidebarOpen(false)}
+                  >
+                    <span className="text-xl mr-3">{item.icon}</span>
+                    <span>{item.name}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </aside>
+        </>
+      )}
+
       {/* Main content */}
-      <main className="ml-64 min-h-screen">
+      <main className="md:ml-64 min-h-screen">
         {/* Top Navigation Bar */}
-        <div className="fixed top-0 right-0 left-64 z-[90] h-[88px]">
+        <div className="fixed top-0 right-0 md:left-64 left-0 z-[90] h-[56px] md:h-[88px] flex items-center">
           {/* Nav Background with Gradient */}
           <div className="absolute inset-0 bg-gradient-to-r from-white via-[#ffe55c]/5 to-white"></div>
           <div className="absolute inset-0 backdrop-blur-md bg-white/70"></div>
-          
           {/* Nav Content */}
-          <div className="relative h-full px-8 border-b border-gray-200/50 shadow-md flex items-center">
-            <div className="flex justify-end items-center w-full max-w-7xl mx-auto">
-              {/* Right Section - User Menu */}
-              <div className="relative" ref={menuRef}>
-                <button
-                  onClick={() => setShowUserMenu(!showUserMenu)}
-                  className="flex items-center gap-2.5 hover:bg-white/80 rounded-lg px-3 py-2 transition-all duration-200 border border-transparent hover:border-gray-200 hover:shadow-md relative z-[91]"
+          <div className="relative h-full px-4 md:px-8 border-b border-gray-200/50 shadow-md flex items-center w-full">
+            {/* Hamburger for mobile */}
+            <button
+              className="md:hidden flex items-center justify-center mr-3 p-2 rounded-lg hover:bg-gray-100 focus:outline-none z-[91]"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open sidebar menu"
+            >
+              <svg className="w-7 h-7 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <div className="flex-1" />
+            {/* Right Section - User Menu */}
+            <div className="relative" ref={menuRef}>
+              <button
+                onClick={() => setShowUserMenu(!showUserMenu)}
+                className="flex items-center gap-2.5 hover:bg-white/80 rounded-lg px-3 py-2 transition-all duration-200 border border-transparent hover:border-gray-200 hover:shadow-md relative z-[91]"
+              >
+                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#e6b42b] via-[#9d6a0d] to-[#e6b42b] text-white flex items-center justify-center font-bold shadow-md ring-2 ring-white text-sm">
+                  {user?.name?.[0]?.toUpperCase() || 'U'}
+                </div>
+                <div className="hidden sm:block text-left">
+                  <div className="text-sm font-semibold text-gray-900">
+                    {user?.email}
+                  </div>
+                  <div className="text-xs text-gray-500 capitalize font-medium">{user?.role?.replace('_', ' ')}</div>
+                </div>
+                <svg
+                  className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
                 >
-                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#e6b42b] via-[#9d6a0d] to-[#e6b42b] text-white flex items-center justify-center font-bold shadow-md ring-2 ring-white text-sm">
-                    {user?.name?.[0]?.toUpperCase() || 'U'}
-                  </div>
-                  <div className="text-left">
-                    <div className="text-sm font-semibold text-gray-900">
-                      {user?.email}
-                    </div>
-                    <div className="text-xs text-gray-500 capitalize font-medium">{user?.role?.replace('_', ' ')}</div>
-                  </div>
-                  <svg
-                    className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`}
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
-              </div>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
             </div>
           </div>
         </div>
@@ -231,11 +265,10 @@ export default function DashboardLayout({
             <div 
               className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[100]"
             />
-            
             {/* Dropdown Menu - Highest z-index */}
             <div 
               id="user-dropdown-menu"
-              className="fixed right-8 top-[88px] w-64 bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden z-[110]"
+              className="fixed right-4 md:right-8 top-[56px] md:top-[88px] w-64 bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden z-[110]"
             >
               <div className="px-5 py-4 bg-gradient-to-r from-[#ffe55c]/10 to-[#e6b42b]/10 border-b border-gray-200">
                 <div className="text-sm font-semibold text-gray-900">
@@ -264,8 +297,18 @@ export default function DashboardLayout({
           </>
         )}
 
-        <div className="pt-[88px] p-8">{children}</div>
+        <div className="pt-[56px] md:pt-[88px] p-4 md:p-8">{children}</div>
       </main>
+      {/* Add slide-in animation for sidebar */}
+      <style>{`
+        @keyframes slide-in {
+          from { transform: translateX(-100%); }
+          to { transform: translateX(0); }
+        }
+        .animate-slide-in {
+          animation: slide-in 0.2s ease-out;
+        }
+      `}</style>
     </div>
   );
 }
