@@ -330,22 +330,23 @@ export default function PayrollPage() {
   }
 
   return (
-    <div className="p-8">
+
+    <div className="p-4 md:p-8">
       {/* Header */}
-      <div className="mb-8 mt-8 grid grid-cols-3 items-center">
-        <div></div>
-        <h1 className="text-4xl font-bold text-center bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
+      <div className="mb-6 mt-6 flex flex-col items-center md:grid md:grid-cols-3 md:items-center">
+        <div className="hidden md:block"></div>
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-center bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent break-words">
           Payroll Management
         </h1>
-        <div></div>
+        <div className="hidden md:block"></div>
       </div>
 
       {/* Tabs */}
-      <div className="mb-6 border-b border-gray-200">
-        <div className="flex space-x-8">
+      <div className="mb-4 border-b border-gray-200 overflow-x-auto">
+        <div className="flex flex-wrap gap-2 md:gap-8">
           <button
             onClick={() => setActiveTab("overview")}
-            className={`pb-3 px-1 font-medium transition-colors border-b-2 ${
+            className={`pb-2 px-2 font-medium transition-colors border-b-2 whitespace-nowrap ${
               activeTab === "overview"
                 ? "border-[#e6b42b] text-[#9d6a0d]"
                 : "border-transparent text-gray-500 hover:text-gray-700"
@@ -355,7 +356,7 @@ export default function PayrollPage() {
           </button>
           <button
             onClick={() => setActiveTab("deductions")}
-            className={`pb-3 px-1 font-medium transition-colors border-b-2 ${
+            className={`pb-2 px-2 font-medium transition-colors border-b-2 whitespace-nowrap ${
               activeTab === "deductions"
                 ? "border-[#e6b42b] text-[#9d6a0d]"
                 : "border-transparent text-gray-500 hover:text-gray-700"
@@ -365,7 +366,7 @@ export default function PayrollPage() {
           </button>
           <button
             onClick={() => setActiveTab("settings")}
-            className={`pb-3 px-1 font-medium transition-colors border-b-2 ${
+            className={`pb-2 px-2 font-medium transition-colors border-b-2 whitespace-nowrap ${
               activeTab === "settings"
                 ? "border-[#e6b42b] text-[#9d6a0d]"
                 : "border-transparent text-gray-500 hover:text-gray-700"
@@ -375,7 +376,7 @@ export default function PayrollPage() {
           </button>
           <button
             onClick={() => setActiveTab("payslips")}
-            className={`pb-3 px-1 font-medium transition-colors border-b-2 ${
+            className={`pb-2 px-2 font-medium transition-colors border-b-2 whitespace-nowrap ${
               activeTab === "payslips"
                 ? "border-[#e6b42b] text-[#9d6a0d]"
                 : "border-transparent text-gray-500 hover:text-gray-700"
@@ -795,22 +796,22 @@ export default function PayrollPage() {
               {/* NSSF Settings */}
               <div>
                 <h3 className="text-lg font-semibold text-gray-900 mb-4">NSSF Settings</h3>
-                <div className="grid grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="space-y-4">
                     <div className="bg-green-50 p-4 rounded-lg border border-green-200">
                       <label className="block text-xs font-medium text-green-700 uppercase tracking-wider mb-2">
                         Lower Earnings Limit
                       </label>
                       {editingSettings ? (
-                        <div className="flex items-center">
-                          <span className="text-sm font-semibold text-green-700 mr-2">KES</span>
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="text-sm font-semibold text-green-700">KES</span>
                           <input
                             type="number"
                             min="0"
                             step="100"
                             value={editedSettings?.nssfLowerEarningsLimit || ""}
                             onChange={(e) => setEditedSettings({ ...editedSettings!, nssfLowerEarningsLimit: parseFloat(e.target.value) })}
-                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                            className="min-w-0 flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
                           />
                         </div>
                       ) : (
@@ -822,15 +823,15 @@ export default function PayrollPage() {
                         Upper Earnings Limit
                       </label>
                       {editingSettings ? (
-                        <div className="flex items-center">
-                          <span className="text-sm font-semibold text-green-700 mr-2">KES</span>
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="text-sm font-semibold text-green-700">KES</span>
                           <input
                             type="number"
                             min="0"
                             step="100"
                             value={editedSettings?.nssfUpperEarningsLimit || ""}
                             onChange={(e) => setEditedSettings({ ...editedSettings!, nssfUpperEarningsLimit: parseFloat(e.target.value) })}
-                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                            className="min-w-0 flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
                           />
                         </div>
                       ) : (
@@ -844,7 +845,7 @@ export default function PayrollPage() {
                         Employee Rate / Employer Rate
                       </label>
                       {editingSettings ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
                           <input
                             type="number"
                             min="0"
@@ -852,7 +853,7 @@ export default function PayrollPage() {
                             step="0.1"
                             value={editedSettings?.nssfEmployeeRate || ""}
                             onChange={(e) => setEditedSettings({ ...editedSettings!, nssfEmployeeRate: parseFloat(e.target.value) })}
-                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                            className="min-w-0 flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
                           />
                           <span className="text-sm font-semibold text-green-700">%</span>
                           <span className="text-gray-500">/</span>
@@ -863,7 +864,7 @@ export default function PayrollPage() {
                             step="0.1"
                             value={editedSettings?.nssfEmployerRate || ""}
                             onChange={(e) => setEditedSettings({ ...editedSettings!, nssfEmployerRate: parseFloat(e.target.value) })}
-                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                            className="min-w-0 flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
                           />
                           <span className="text-sm font-semibold text-green-700">%</span>
                         </div>
@@ -876,7 +877,7 @@ export default function PayrollPage() {
                         Max Deduction (Employee / Employer)
                       </label>
                       {editingSettings ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
                           <span className="text-sm font-semibold text-green-700">KES</span>
                           <input
                             type="number"
@@ -884,7 +885,7 @@ export default function PayrollPage() {
                             step="100"
                             value={editedSettings?.nssfMaxEmployeeDeduction || ""}
                             onChange={(e) => setEditedSettings({ ...editedSettings!, nssfMaxEmployeeDeduction: parseFloat(e.target.value) })}
-                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                            className="min-w-0 flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
                           />
                           <span className="text-gray-500">/</span>
                           <input
@@ -893,7 +894,7 @@ export default function PayrollPage() {
                             step="100"
                             value={editedSettings?.nssfMaxEmployerDeduction || ""}
                             onChange={(e) => setEditedSettings({ ...editedSettings!, nssfMaxEmployerDeduction: parseFloat(e.target.value) })}
-                            className="flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
+                            className="min-w-0 flex-1 text-lg font-bold text-green-900 bg-white border border-green-300 rounded px-2 py-1"
                           />
                         </div>
                       ) : (
@@ -1078,40 +1079,40 @@ export default function PayrollPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-full bg-white border rounded-lg">
+              <table className="min-w-[600px] w-full bg-white border rounded-lg">
                 <thead>
-                  <tr className="bg-gray-50 text-left text-sm text-gray-600">
-                    <th className="px-4 py-3">Employee</th>
-                    <th className="px-4 py-3">Period</th>
-                    <th className="px-4 py-3">Gross</th>
-                    <th className="px-4 py-3">Net</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Actions</th>
+                  <tr className="bg-gray-50 text-left text-xs md:text-sm text-gray-600">
+                    <th className="px-2 md:px-4 py-2 md:py-3">Employee</th>
+                    <th className="px-2 md:px-4 py-2 md:py-3">Period</th>
+                    <th className="px-2 md:px-4 py-2 md:py-3">Gross</th>
+                    <th className="px-2 md:px-4 py-2 md:py-3">Net</th>
+                    <th className="px-2 md:px-4 py-2 md:py-3">Status</th>
+                    <th className="px-2 md:px-4 py-2 md:py-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {payslips.map((ps: any) => (
                     <tr key={ps.id} className="border-t">
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-gray-900">{ps.employee?.name ?? `Employee ${ps.employeeId}`}</div>
+                      <td className="px-2 md:px-4 py-2 md:py-3">
+                        <div className="font-medium text-gray-900 text-xs md:text-base">{ps.employee?.name ?? `Employee ${ps.employeeId}`}</div>
                         <div className="text-xs text-gray-500">ID: {ps.employeeId}</div>
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-700">
                         {new Date(ps.payPeriodStart).toLocaleDateString()} — {new Date(ps.payPeriodEnd).toLocaleDateString()}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">{(settings?.currency || 'KES')} {Number(ps.grossSalary).toLocaleString()}</td>
-                      <td className="px-4 py-3 text-sm text-gray-700">{(settings?.currency || 'KES')} {Number(ps.netSalary).toLocaleString()}</td>
-                      <td className="px-4 py-3 text-sm">
-                        <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                      <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-700">{(settings?.currency || 'KES')} {Number(ps.grossSalary).toLocaleString()}</td>
+                      <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-700">{(settings?.currency || 'KES')} {Number(ps.netSalary).toLocaleString()}</td>
+                      <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm">
+                        <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
                           ps.status === 'PAID' ? 'bg-green-100 text-green-800' :
                           ps.status === 'PROCESSED' ? 'bg-blue-100 text-blue-800' :
                           'bg-gray-100 text-gray-800'
                         }`}>{ps.status}</span>
                       </td>
-                      <td className="px-4 py-3 text-sm">
+                      <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm">
                         <button
                           onClick={() => handleDownloadPayslip(ps.id)}
-                          className="px-3 py-1.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white rounded-md hover:from-[#e6b42b] hover:to-[#ffe55c]"
+                          className="px-2 md:px-3 py-1.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white rounded-md hover:from-[#e6b42b] hover:to-[#ffe55c]"
                         >
                           Download PDF
                         </button>
@@ -1120,7 +1121,7 @@ export default function PayrollPage() {
                   ))}
                 </tbody>
               </table>
-              <div className="mt-3 text-sm text-gray-600">Total: {payslipCount}</div>
+              <div className="mt-3 text-xs md:text-sm text-gray-600">Total: {payslipCount}</div>
             </div>
           )}
         </div>
