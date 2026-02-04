@@ -105,7 +105,7 @@ fun EmployeesScreen(viewModel: HRViewModel) {
         CreateEmployeeDialog(
             viewModel = viewModel,
             onDismiss = { showCreateDialog = false },
-            onCreate = { name, email, password, employeeNumber, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName ->
+            onCreate = { name, email, password, employeeNumber, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName, position, department, grossSalary ->
                 viewModel.createEmployee(
                     name = name,
                     email = email,
@@ -118,7 +118,10 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                     nhifNumber = nhifNumber,
                     bankAccountNumber = bankAccountNumber,
                     bankAccountName = bankAccountName,
-                    bankName = bankName
+                    bankName = bankName,
+                    position = position,
+                    department = department,
+                    grossSalary = grossSalary
                 )
                 showCreateDialog = false
             }
@@ -327,7 +330,23 @@ fun EmployeeCard(employee: User, onClick: () -> Unit) {
 fun CreateEmployeeDialog(
     viewModel: HRViewModel,
     onDismiss: () -> Unit,
-    onCreate: (String, String, String, String?, String?, String?, String?, String?, String?, String?, String?, String?) -> Unit
+    onCreate: (
+        name: String,
+        email: String,
+        password: String,
+        employeeNumber: String?,
+        phone: String?,
+        nationalId: String?,
+        kraPin: String?,
+        nssfNumber: String?,
+        nhifNumber: String?,
+        bankAccountNumber: String?,
+        bankAccountName: String?,
+        bankName: String?,
+        position: String?,
+        department: String?,
+        grossSalary: Double?
+    ) -> Unit
 ) {
     var fullName by remember { mutableStateOf("") }
     var employeeNumber by remember { mutableStateOf("") }
@@ -931,7 +950,10 @@ fun CreateEmployeeDialog(
                                     nhifNumber.ifBlank { null },
                                     bankAccountNumber.ifBlank { null },
                                     bankAccountName.ifBlank { null },
-                                    bankName.ifBlank { null }
+                                    bankName.ifBlank { null },
+                                    position.ifBlank { null },
+                                    department.ifBlank { null },
+                                    grossSalary.toDoubleOrNull()
                                 )
                             }
                         },
@@ -1249,6 +1271,7 @@ fun EditEmployeeDialog(
                                 label = { Text("Bank Name") },
                                 modifier = Modifier.fillMaxWidth(),
                                 leadingIcon = { Icon(Icons.Default.AccountBalance, null) },
+                                placeholder = { Text("e.g., KCB, Equity Bank") },
                                 singleLine = true
                             )
                         }

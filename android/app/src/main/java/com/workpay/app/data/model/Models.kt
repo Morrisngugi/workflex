@@ -94,7 +94,10 @@ data class CreateEmployeeRequest(
     val nhifNumber: String? = null,
     val bankAccountNumber: String? = null,
     val bankAccountName: String? = null,
-    val bankName: String? = null
+    val bankName: String? = null,
+    val position: String? = null,
+    val department: String? = null,
+    val grossSalary: Double? = null
 )
 
 data class UpdateEmployeeRequest(
