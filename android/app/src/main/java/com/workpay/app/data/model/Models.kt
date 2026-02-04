@@ -71,7 +71,14 @@ data class Company(
     val name: String,
     val logo: String?,
     val isActive: Boolean,
-    val workingHours: WorkingHours? = null
+    val workingHours: WorkingHours? = null,
+    val clockInLocation: ClockInLocation? = null
+)
+
+data class ClockInLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val radiusMeters: Double
 )
 
 data class CreateCompanyResponse(
@@ -279,7 +286,8 @@ data class HRAttendanceResponse(
 data class UpdateCompanyRequest(
     val name: String?,
     val workingDays: List<String>?,
-    val workingHours: WorkingHours?
+    val workingHours: WorkingHours?,
+    val clockInLocation: ClockInLocation?
 )
 
 data class CompanyResponse(

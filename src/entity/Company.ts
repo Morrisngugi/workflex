@@ -65,6 +65,14 @@ export class Company {
     sunday?: { start: string; end: string; enabled: boolean };
   };
 
+  // HR-set allowed clock-in geolocation (for clock-in/clock-out)
+  @Column('simple-json', { nullable: true })
+  clockInLocation?: {
+    latitude: number;
+    longitude: number;
+    radiusMeters: number;
+  };
+
   @OneToMany(() => User, user => user.company)
   users!: User[];
 
