@@ -98,7 +98,7 @@ export default function DashboardLayout({
         router.push("/login");
         return;
       }
-      setUser(userData);
+      setUser(userData as User);
     } catch {
       router.push("/login");
       return;
@@ -133,9 +133,10 @@ export default function DashboardLayout({
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 flex-shrink-0">
               <img
-                src="/splashscreen.jpeg"
-                alt="WorkPay Logo"
+                src={user?.companyLogo ? user.companyLogo.startsWith('http') ? user.companyLogo : `http://localhost:4000${user.companyLogo}` : "/splashscreen.jpeg"}
+                alt="Company Logo"
                 className="w-full h-full object-cover rounded-lg"
+                onError={(e) => { (e.target as HTMLImageElement).src = "/splashscreen.jpeg"; }}
               />
             </div>
             <div>
@@ -175,9 +176,10 @@ export default function DashboardLayout({
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 flex-shrink-0">
                   <img
-                    src="/splashscreen.jpeg"
-                    alt="WorkPay Logo"
+                    src={user?.companyLogo ? user.companyLogo.startsWith('http') ? user.companyLogo : `http://localhost:4000${user.companyLogo}` : "/splashscreen.jpeg"}
+                    alt="Company Logo"
                     className="w-full h-full object-cover rounded-lg"
+                    onError={(e) => { (e.target as HTMLImageElement).src = "/splashscreen.jpeg"; }}
                   />
                 </div>
                 <div>
