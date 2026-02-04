@@ -59,12 +59,7 @@ fun WorkingHoursScreen(
         }
     }
     
-    // Show success message
-    LaunchedEffect(uiState.successMessage) {
-        if (uiState.successMessage != null) {
-            isEditMode = false
-        }
-    }
+    // Show success message (no edit mode to update)
     
     Scaffold(
         topBar = {

@@ -6,6 +6,14 @@ plugins {
 }
 
 android {
+        signingConfigs {
+            create("release") {
+                storeFile = file("../workpay-release-key.jks")
+                storePassword = "workpaypass"
+                keyAlias = "workpay"
+                keyPassword = "workpaypass"
+            }
+        }
     namespace = "com.workpay.app"
     compileSdk = 34
 
@@ -22,9 +30,8 @@ android {
         }
 
         // Backend API configuration
-        // For emulator: "http://10.0.2.2:4000/api/"
-        // For physical device: use your computer's IP
-        buildConfigField("String", "BASE_URL", "\"http://192.168.1.25:4000/api/\"")
+        // For deployment: "https://workpay.onrender.com/api/"
+        buildConfigField("String", "BASE_URL", "\"https://workpay.onrender.com/api/\"")
         
         // Increase connection timeout for remote device
         buildConfigField("long", "CONNECT_TIMEOUT_MS", "60000L")
@@ -38,6 +45,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

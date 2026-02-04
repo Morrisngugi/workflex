@@ -221,11 +221,13 @@ function CreateEmployeeModal({
     handleSubmit,
     formState: { errors },
     setValue,
-  } = useForm<CreateEmployeeRequest>({
+  } = useForm<CreateEmployeeRequest & { position?: string; department?: string }>({
     defaultValues: {
       email: "",
       password: "",
       name: "",
+      position: "",
+      department: "",
       annualLeaveBalance: 21,
       sickLeaveBalance: 14,
     },
@@ -452,6 +454,30 @@ function CreateEmployeeModal({
                 {errors.password && (
                   <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
                 )}
+              </div>
+
+              {/* Job Information */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Position/Job Title
+                </label>
+                <input
+                  type="text"
+                  {...register("position")}
+                  placeholder="e.g., Software Engineer"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Department
+                </label>
+                <input
+                  type="text"
+                  {...register("department")}
+                  placeholder="e.g., Engineering"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
               </div>
             </div>
           </div>
