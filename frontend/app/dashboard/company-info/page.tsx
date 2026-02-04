@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+const MapboxPicker = dynamic(() => import("./MapboxPicker"), { ssr: false });
 import { useForm } from "react-hook-form";
 import { apiClient } from "@/lib/api";
 import { User } from "@/lib/types";
@@ -20,6 +22,11 @@ interface Company {
   businessType?: string;
   logo?: string;
   isActive?: boolean;
+  clockInLocation?: {
+    latitude: number;
+    longitude: number;
+    radiusMeters: number;
+  };
 }
 
 interface CompanyForm {
@@ -32,6 +39,9 @@ interface CompanyForm {
   registrationNumber: string;
   industry: string;
   website: string;
+  latitude?: number;
+  longitude?: number;
+  radiusMeters?: number;
 }
 
 export default function CompanyInfoPage() {
@@ -49,6 +59,7 @@ export default function CompanyInfoPage() {
     formState: { errors },
     setValue,
     reset,
+    watch,
   } = useForm<CompanyForm>();
 
   useEffect(() => {
@@ -94,6 +105,9 @@ export default function CompanyInfoPage() {
       setValue("registrationNumber", data.registrationNumber || "");
       setValue("industry", data.industry || "");
       setValue("website", data.website || "");
+      setValue("latitude", data.clockInLocation?.latitude || "");
+      setValue("longitude", data.clockInLocation?.longitude || "");
+      setValue("radiusMeters", data.clockInLocation?.radiusMeters || "");
     } catch (error) {
       console.error("Failed to load company:", error);
     } finally {
@@ -106,6 +120,26 @@ export default function CompanyInfoPage() {
     try {
       setSaving(true);
       let response;
+      // Prepare clockInLocation object
+      let clockInLocation = null;
+      const lat = Number(data.latitude);
+      const lng = Number(data.longitude);
+      const radius = Number(data.radiusMeters);
+      if (
+        !isNaN(lat) &&
+        !isNaN(lng) &&
+        !isNaN(radius) &&
+        data.latitude !== undefined && data.longitude !== undefined && data.radiusMeters !== undefined
+      ) {
+        clockInLocation = { latitude: lat, longitude: lng, radiusMeters: radius };
+      }
+      // Remove latitude, longitude, radiusMeters from root before sending
+      const { latitude, longitude, radiusMeters, ...rest } = data;
+      const payload = {
+        ...rest,
+        clockInLocation
+      };
+      console.log('Submitting company payload:', payload);
       // Use HR manager endpoint if user is HR manager, else admin endpoint
       if (user && user.role === 'hr_manager') {
         response = await fetch(`http://localhost:4000/api/hr/company`, {
@@ -114,7 +148,7 @@ export default function CompanyInfoPage() {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${localStorage.getItem('token')}`
           },
-          body: JSON.stringify(data)
+          body: JSON.stringify(payload)
         });
       } else {
         response = await fetch(`http://localhost:4000/api/admin/companies/${company.id}`, {
@@ -123,7 +157,7 @@ export default function CompanyInfoPage() {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${localStorage.getItem('token')}`
           },
-          body: JSON.stringify(data)
+          body: JSON.stringify(payload)
         });
       }
       if (!response.ok) {
@@ -291,6 +325,42 @@ export default function CompanyInfoPage() {
 
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Allowed Clock-In Location
+                  </label>
+                  {isEditMode ? (
+                    <MapboxPicker
+                      accessToken="pk.eyJ1IjoibW5ndWdpIiwiYSI6ImNtZDdidWowYTBmbHIya3IwNHY1a2swcTMifQ.R6sixuH45tr9wXQG-Rn3hw"
+                      latitude={Number(watch("latitude")) || company.clockInLocation?.latitude || null}
+                      longitude={Number(watch("longitude")) || company.clockInLocation?.longitude || null}
+                      onLocationChange={(lat, lng) => {
+                        setValue("latitude", lat, { shouldValidate: true, shouldDirty: true });
+                        setValue("longitude", lng, { shouldValidate: true, shouldDirty: true });
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <p className="text-gray-900 py-2">Latitude: {company.clockInLocation?.latitude ?? "N/A"}</p>
+                      <p className="text-gray-900 py-2">Longitude: {company.clockInLocation?.longitude ?? "N/A"}</p>
+                    </>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Allowed Clock-In Radius (meters)
+                  </label>
+                  {isEditMode ? (
+                    <input
+                      type="number"
+                      step="any"
+                      {...register("radiusMeters")}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                    />
+                  ) : (
+                    <p className="text-gray-900 py-2">{company.clockInLocation?.radiusMeters ?? "N/A"}</p>
+                  )}
+                </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Company Name *

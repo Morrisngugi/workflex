@@ -65,10 +65,37 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
             title = { Text("Confirm Check-Out") },
             text = { Text("Are you sure you want to check out now?") },
             confirmButton = {
+                    import android.content.Context
+                    import android.location.Location
+                    import androidx.compose.ui.platform.LocalContext
+                    import com.google.android.gms.location.LocationServices
                 TextButton(
                     onClick = {
                         showCheckOutConfirmation = false
                         viewModel.checkOut()
+
+                    fun getCurrentLocation(context: Context, onLocation: (Location?) -> Unit) {
+                        val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
+                        fusedLocationClient.lastLocation.addOnSuccessListener { location: Location? ->
+                            onLocation(location)
+                        }
+                    }
+
+                    fun isWithinAllowedArea(
+                        userLat: Double, userLng: Double,
+                        allowedLat: Double, allowedLng: Double,
+                        allowedRadiusMeters: Double
+                    ): Boolean {
+                        val earthRadius = 6371000.0 // meters
+                        val dLat = Math.toRadians(allowedLat - userLat)
+                        val dLng = Math.toRadians(allowedLng - userLng)
+                        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                                Math.cos(Math.toRadians(userLat)) * Math.cos(Math.toRadians(allowedLat)) *
+                                Math.sin(dLng / 2) * Math.sin(dLng / 2)
+                        val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+                        val distance = earthRadius * c
+                        return distance <= allowedRadiusMeters
+                    }
                     }
                 ) {
                     Text("Confirm")
@@ -94,7 +121,8 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                 CheckInOutCard(
                     isCheckedIn = uiState.isCheckedIn,
                     onCheckIn = { showCheckInConfirmation = true },
-                    onCheckOut = { showCheckOutConfirmation = true }
+                    onCheckOut = { showCheckOutConfirmation = true },
+                    viewModel = viewModel
                 )
             }
             
@@ -167,8 +195,25 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
 fun CheckInOutCard(
     isCheckedIn: Boolean,
     onCheckIn: () -> Unit,
-    onCheckOut: () -> Unit
+    onCheckOut: () -> Unit,
+    viewModel: EmployeeViewModel
 ) {
+    var isLocationAllowed by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val clockInLocation = viewModel.uiState.value.company?.clockInLocation
+    LaunchedEffect(clockInLocation) {
+        getCurrentLocation(context) { location ->
+            if (location != null && clockInLocation != null) {
+                isLocationAllowed = isWithinAllowedArea(
+                    location.latitude, location.longitude,
+                    clockInLocation.latitude, clockInLocation.longitude, clockInLocation.radiusMeters
+                )
+            } else {
+                isLocationAllowed = false
+            }
+        }
+    }
+    
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(

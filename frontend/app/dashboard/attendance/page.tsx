@@ -153,10 +153,10 @@ export default function AttendancePage() {
                 Employee
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Check In
+                Clock In
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Check Out
+                Clock Out
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Total Hours
@@ -181,10 +181,10 @@ export default function AttendancePage() {
                   </div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {formatTime(record.firstCheckIn)}
+                  {formatTime(record.firstCheckIn)} {/* Clock In */}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {formatTime(record.lastCheckOut)}
+                  {formatTime(record.lastCheckOut)} {/* Clock Out */}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                   {record.totalHours}
