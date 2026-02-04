@@ -32,7 +32,11 @@ android {
         // Backend API configuration
         // For deployment: "https://workpay.onrender.com/api/"
         buildConfigField("String", "BASE_URL", "\"https://workpay.onrender.com/api/\"")
-        
+
+        // Mapbox tokens
+        buildConfigField("String", "MAPBOX_WEB_TOKEN", "\"pk.eyJ1IjoibW5ndWdpIiwiYSI6ImNtbDgzdjNnbDAyeHczZ3Nqczk2bDAxMHEifQ.wp6qGRX7aaMsMd0CzEG16Q\"")
+        buildConfigField("String", "MAPBOX_ANDROID_TOKEN", "\"pk.eyJ1IjoibW5ndWdpIiwiYSI6ImNtbDg0N3doNDAzdXEzZXM4ZGRkZjdxeWUifQ.PcgWOLyf6WLL1s5nBJosHw\"")
+
         // Increase connection timeout for remote device
         buildConfigField("long", "CONNECT_TIMEOUT_MS", "60000L")
         buildConfigField("long", "READ_TIMEOUT_MS", "60000L")

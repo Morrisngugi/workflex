@@ -45,6 +45,11 @@ export interface Company {
   isActive?: boolean;
   workingDays?: string[];
   workingHours?: WorkingHours;
+  clockInLocation?: {
+    latitude: number;
+    longitude: number;
+    radiusMeters: number;
+  };
   createdAt: string;
   updatedAt: string;
 }
