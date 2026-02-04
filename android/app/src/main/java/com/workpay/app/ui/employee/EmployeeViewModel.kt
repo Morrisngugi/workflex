@@ -68,6 +68,21 @@ class EmployeeViewModel @Inject constructor(
         loadWeeklyAttendance()
         loadAttendanceHistoryWithStatus()
         loadNotifications()
+        loadCompanyInfo()
+    }
+
+    fun loadCompanyInfo() {
+        viewModelScope.launch {
+            when (val result = repository.getCompanyInfo()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(company = result.data)
+                }
+                is Result.Error -> {
+                    // Optionally handle error
+                }
+                else -> {}
+            }
+        }
     }
     
     private fun loadEmployeeData() {

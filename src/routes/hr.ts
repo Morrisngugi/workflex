@@ -217,6 +217,7 @@ router.put('/company', authenticateJWT, async (req, res) => {
     if (numberOfEmployees !== undefined) company.numberOfEmployees = numberOfEmployees;
     if (workingDays !== undefined) company.workingDays = workingDays;
     if (workingHours !== undefined) company.workingHours = workingHours;
+    if (req.body.clockInLocation !== undefined) company.clockInLocation = req.body.clockInLocation;
     
     await companyRepo.save(company);
     

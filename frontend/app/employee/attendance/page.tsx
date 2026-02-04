@@ -74,6 +74,8 @@ export default function EmployeeAttendancePage() {
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3">Check In</th>
                   <th className="px-4 py-3">Check Out</th>
+                    <th className="px-4 py-3">Clock In</th>
+                    <th className="px-4 py-3">Clock Out</th>
                   <th className="px-4 py-3">Total</th>
                   <th className="px-4 py-3">Status</th>
                 </tr>
@@ -90,7 +92,7 @@ export default function EmployeeAttendancePage() {
                         h.isCurrentlyCheckedIn ? 'bg-blue-100 text-blue-800' :
                         h.checkOut ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
                       }`}>
-                        {h.isCurrentlyCheckedIn ? 'Checked In' : h.checkOut ? 'Completed' : 'Incomplete'}
+                          {h.isCurrentlyCheckedIn ? 'Clocked In' : h.checkOut ? 'Completed' : 'Incomplete'}
                       </span>
                     </td>
                   </tr>
