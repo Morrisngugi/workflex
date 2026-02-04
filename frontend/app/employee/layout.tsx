@@ -87,7 +87,12 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
         <div className="p-6 border-b border-gray-200 h-[88px] flex items-center">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 flex-shrink-0">
-              <img src="/splashscreen.jpeg" alt="WorkPay Logo" className="w-full h-full object-cover rounded-lg" />
+              <img
+                src={user?.company?.logo ? (user.company.logo.startsWith('http') ? user.company.logo : `http://localhost:4000${user.company.logo}`) : "/splashscreen.jpeg"}
+                alt="Company Logo"
+                className="w-full h-full object-cover rounded-lg"
+                onError={(e) => { (e.target as HTMLImageElement).src = "/splashscreen.jpeg"; }}
+              />
             </div>
             <div>
               <p className="text-sm font-medium text-gray-900">Employee Dashboard</p>

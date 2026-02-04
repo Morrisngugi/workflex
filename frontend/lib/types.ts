@@ -23,6 +23,7 @@ export interface User {
   createdAt: string;
   updatedAt: string;
   temporaryPassword?: string; // Only in API response for newly created users
+  companyLogo?: string;
 }
 
 export interface Company {
