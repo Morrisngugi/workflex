@@ -31,7 +31,14 @@ fun EmployeeLeavesScreen(viewModel: EmployeeViewModel) {
     var showDialog by remember { mutableStateOf(false) }
     var selectedStatusFilter by remember { mutableStateOf("All") }
     var selectedTypeFilter by remember { mutableStateOf("All") }
-    
+
+    // Auto-refresh leave data when screen is opened
+    LaunchedEffect(Unit) {
+        viewModel.loadLeaveRequests()
+        viewModel.loadLeaveBalance()
+        viewModel.loadNotifications()
+    }
+
     // Filter leave requests based on selected filters
     val filteredLeaves = remember(uiState.leaveRequests, selectedStatusFilter, selectedTypeFilter) {
         uiState.leaveRequests.filter { leave ->
