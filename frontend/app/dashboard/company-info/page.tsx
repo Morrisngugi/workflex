@@ -121,14 +121,25 @@ export default function CompanyInfoPage() {
       setSaving(true);
       let response;
       // Prepare clockInLocation object
+      let clockInLocation = null;
+      const lat = Number(data.latitude);
+      const lng = Number(data.longitude);
+      const radius = Number(data.radiusMeters);
+      if (
+        !isNaN(lat) &&
+        !isNaN(lng) &&
+        !isNaN(radius) &&
+        data.latitude !== undefined && data.longitude !== undefined && data.radiusMeters !== undefined
+      ) {
+        clockInLocation = { latitude: lat, longitude: lng, radiusMeters: radius };
+      }
+      // Remove latitude, longitude, radiusMeters from root before sending
+      const { latitude, longitude, radiusMeters, ...rest } = data;
       const payload = {
-        ...data,
-        clockInLocation: {
-          latitude: data.latitude ? Number(data.latitude) : undefined,
-          longitude: data.longitude ? Number(data.longitude) : undefined,
-          radiusMeters: data.radiusMeters ? Number(data.radiusMeters) : undefined,
-        }
+        ...rest,
+        clockInLocation
       };
+      console.log('Submitting company payload:', payload);
       // Use HR manager endpoint if user is HR manager, else admin endpoint
       if (user && user.role === 'hr_manager') {
         response = await fetch(`http://localhost:4000/api/hr/company`, {
@@ -324,8 +335,8 @@ export default function CompanyInfoPage() {
                       latitude={Number(watch("latitude")) || company.clockInLocation?.latitude || null}
                       longitude={Number(watch("longitude")) || company.clockInLocation?.longitude || null}
                       onLocationChange={(lat, lng) => {
-                        setValue("latitude", lat);
-                        setValue("longitude", lng);
+                        setValue("latitude", lat, { shouldValidate: true, shouldDirty: true });
+                        setValue("longitude", lng, { shouldValidate: true, shouldDirty: true });
                       }}
                     />
                   ) : (
