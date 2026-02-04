@@ -234,6 +234,12 @@ fun EmployeeDashboardMain(
     }
     
     if (showNotificationsDialog) {
+        // Auto-refresh notifications when dialog opens
+        LaunchedEffect(showNotificationsDialog) {
+            if (showNotificationsDialog) {
+                viewModel.loadNotifications()
+            }
+        }
         AlertDialog(
             onDismissRequest = { showNotificationsDialog = false },
             icon = {

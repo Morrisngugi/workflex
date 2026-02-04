@@ -21,6 +21,11 @@ import com.workpay.app.ui.employee.EmployeeViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
+    // Auto-refresh notifications and leave balances when profile is opened
+    LaunchedEffect(Unit) {
+        viewModel.loadNotifications()
+        viewModel.loadLeaveBalance()
+    }
     var showNotificationsDialog by remember { mutableStateOf(false) }
     var showPersonalInfoDialog by remember { mutableStateOf(false) }
     var showPhoneDialog by remember { mutableStateOf(false) }
