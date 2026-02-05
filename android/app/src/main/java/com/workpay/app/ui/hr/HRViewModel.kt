@@ -406,6 +406,33 @@ class HRViewModel @Inject constructor(
         }
     }
     
+    fun updateCompanyInfoWithLocation(
+        name: String?,
+        workingDays: List<String>?,
+        clockInLocation: com.workpay.app.ui.hr.settings.ClockInLocation?
+    ) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.updateCompanyInfoWithLocation(name, workingDays, clockInLocation)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        company = result.data.company,
+                        successMessage = result.data.message
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
     fun uploadCompanyLogo(context: Context, imageUri: Uri) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
