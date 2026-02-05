@@ -308,7 +308,41 @@ class WorkPayRepository @Inject constructor(
             
             val response = apiService.updateCompanyInfo(
                 "Bearer $token",
-                UpdateCompanyRequest(name, workingDays, workingHours)
+                UpdateCompanyRequest(name, workingDays, workingHours, null)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun updateCompanyInfoWithLocation(
+        name: String?,
+        workingDays: List<String>?,
+        clockInLocation: com.workpay.app.ui.hr.settings.ClockInLocation?
+    ): Result<UpdateCompanyResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val modelClockInLocation = clockInLocation?.let {
+                ClockInLocation(
+                    latitude = it.latitude,
+                    longitude = it.longitude,
+                    radiusMeters = it.radiusMeters.toDouble()
+                )
+            }
+            
+            val response = apiService.updateCompanyInfo(
+                "Bearer $token",
+                UpdateCompanyRequest(name, workingDays, null, modelClockInLocation)
             )
             
             if (response.isSuccessful && response.body() != null) {

@@ -71,20 +71,6 @@ class EmployeeViewModel @Inject constructor(
         loadCompanyInfo()
     }
 
-    fun loadCompanyInfo() {
-        viewModelScope.launch {
-            when (val result = repository.getCompanyInfo()) {
-                is Result.Success -> {
-                    _uiState.value = _uiState.value.copy(company = result.data)
-                }
-                is Result.Error -> {
-                    // Optionally handle error
-                }
-                else -> {}
-            }
-        }
-    }
-    
     private fun loadEmployeeData() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
@@ -130,7 +116,7 @@ class EmployeeViewModel @Inject constructor(
         }
     }
     
-    private fun loadLeaveBalance() {
+    fun loadLeaveBalance() {
         viewModelScope.launch {
             when (val result = repository.getEmployeeLeaveBalance()) {
                 is Result.Success -> {

@@ -542,18 +542,59 @@ function CreateEmployeeModal({
               </svg>
               <h3 className="text-lg font-bold text-gray-900">Financial Information</h3>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Gross Salary (KES)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                {...register("grossSalary", {
-                  valueAsNumber: true,
-                })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
-              />
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Gross Salary (KES)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  {...register("grossSalary", {
+                    valueAsNumber: true,
+                  })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                />
+              </div>
+
+              <div className="border-t pt-4 mt-4">
+                <h4 className="text-md font-semibold text-gray-800 mb-4">Bank Details</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Bank Name
+                    </label>
+                    <input
+                      type="text"
+                      {...register("bankName")}
+                      placeholder="e.g., Kenya Commercial Bank"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Account Name
+                    </label>
+                    <input
+                      type="text"
+                      {...register("bankAccountName")}
+                      placeholder="Name on account"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Account Number
+                    </label>
+                    <input
+                      type="text"
+                      {...register("bankAccountNumber")}
+                      placeholder="e.g., 0123456789"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 

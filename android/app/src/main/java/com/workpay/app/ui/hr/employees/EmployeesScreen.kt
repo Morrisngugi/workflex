@@ -953,7 +953,7 @@ fun CreateEmployeeDialog(
                                     bankName.ifBlank { null },
                                     position.ifBlank { null },
                                     department.ifBlank { null },
-                                    grossSalary.toDoubleOrNull()
+                                    null
                                 )
                             }
                         },
