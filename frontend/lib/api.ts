@@ -18,6 +18,20 @@ import {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://workpay.onrender.com/api";
 
+// Get base URL for images/uploads (without /api suffix)
+export const getImageBaseUrl = () => {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://workpay.onrender.com/api";
+  return apiUrl.replace("/api", "");
+};
+
+// Convert relative logo path to full URL
+export const getLogoUrl = (logoPath: string | null | undefined): string => {
+  if (!logoPath) return "/splashscreen.jpeg";
+  if (logoPath.startsWith("http")) return logoPath;
+  return `${getImageBaseUrl()}${logoPath}`;
+};
+
+
 class ApiClient {
   private baseUrl: string;
   private token: string | null = null;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiClient } from "@/lib/api";
+import { apiClient, getImageBaseUrl } from "@/lib/api";
 import { PayrollDeductionConfig, PayrollSetting } from "@/lib/types";
 
 export default function PayrollPage() {
@@ -248,7 +248,7 @@ export default function PayrollPage() {
     if (!companyId) return;
     try {
       setInitializing(true);
-      await fetch(`http://localhost:4000/api/payroll/deductions/initialize/${companyId}`, {
+      await fetch(`${getImageBaseUrl()}/api/payroll/deductions/initialize/${companyId}`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
@@ -270,7 +270,7 @@ export default function PayrollPage() {
   const handleToggleDeduction = async (deductionId: number) => {
     try {
       setTogglingDeduction(deductionId);
-      await fetch(`http://localhost:4000/api/payroll/deductions/${deductionId}/toggle`, {
+      await fetch(`${getImageBaseUrl()}/api/payroll/deductions/${deductionId}/toggle`, {
         method: 'PATCH',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 const MapboxPicker = dynamic(() => import("./MapboxPicker"), { ssr: false });
 import { useForm } from "react-hook-form";
-import { apiClient } from "@/lib/api";
+import { apiClient, getLogoUrl, getImageBaseUrl } from "@/lib/api";
 import { User } from "@/lib/types";
 
 interface Company {
@@ -142,7 +142,7 @@ export default function CompanyInfoPage() {
       console.log('Submitting company payload:', payload);
       // Use HR manager endpoint if user is HR manager, else admin endpoint
       if (user && user.role === 'hr_manager') {
-        response = await fetch(`http://localhost:4000/api/hr/company`, {
+        response = await fetch(`${getImageBaseUrl()}/api/hr/company`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -151,7 +151,7 @@ export default function CompanyInfoPage() {
           body: JSON.stringify(payload)
         });
       } else {
-        response = await fetch(`http://localhost:4000/api/admin/companies/${company.id}`, {
+        response = await fetch(`${getImageBaseUrl()}/api/admin/companies/${company.id}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -184,7 +184,7 @@ export default function CompanyInfoPage() {
       const formData = new FormData();
       formData.append("logo", file);
 
-      const response = await fetch(`http://localhost:4000/api/hr/company/logo`, {
+      const response = await fetch(`${getImageBaseUrl()}/api/hr/company/logo`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
@@ -303,7 +303,7 @@ export default function CompanyInfoPage() {
             {company.logo && (
               <div className="mt-4 flex justify-center">
                 <img
-                  src={`http://localhost:4000${company.logo}`}
+                  src={getLogoUrl(company.logo)}
                   alt="Company Logo"
                   className="max-h-32 object-contain rounded-lg border border-gray-200"
                 />
