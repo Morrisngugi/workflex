@@ -2,10 +2,12 @@ package com.workpay.app.ui.hr.settings
 
 import android.Manifest
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,11 +20,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.google.android.gms.location.LocationServices
 import com.workpay.app.BuildConfig
 import com.workpay.app.ui.hr.HRViewModel
+import kotlinx.coroutines.delay
 import kotlin.math.*
 
 data class ClockInLocation(
@@ -51,14 +55,19 @@ fun CompanyInfoScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
+        Log.d("LocationDebug", "Permission launcher callback - isGranted: $isGranted")
         if (isGranted) {
+            Log.d("LocationDebug", "Permission granted, calling getCurrentLocation...")
             getCurrentLocation(context) { lat, lng ->
+                Log.d("LocationDebug", "Location callback received: $lat, $lng")
                 latitude = lat.toString()
                 longitude = lng.toString()
                 if (radiusMeters.isEmpty()) {
                     radiusMeters = "100"
                 }
             }
+        } else {
+            Log.e("LocationDebug", "Permission denied by user")
         }
     }
     
@@ -324,6 +333,8 @@ fun LocationCard(
     onRadiusChange: (String) -> Unit,
     onUseCurrentLocation: () -> Unit
 ) {
+    var isFetchingLocation by remember { mutableStateOf(false) }
+    
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -334,12 +345,41 @@ fun LocationCard(
                 style = MaterialTheme.typography.titleMedium
             )
             
+            // Location status
+            if (latitude.isNotEmpty() && longitude.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.LocationOn,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Lat: ${String.format("%.4f", latitude.toDoubleOrNull() ?: 0.0)}, Lng: ${String.format("%.4f", longitude.toDoubleOrNull() ?: 0.0)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+            
             OutlinedTextField(
                 value = latitude,
                 onValueChange = onLatitudeChange,
                 label = { Text("Latitude") },
                 modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                readOnly = false
             )
             
             OutlinedTextField(
@@ -347,7 +387,8 @@ fun LocationCard(
                 onValueChange = onLongitudeChange,
                 label = { Text("Longitude") },
                 modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                readOnly = false
             )
             
             OutlinedTextField(
@@ -359,12 +400,35 @@ fun LocationCard(
             )
             
             Button(
-                onClick = onUseCurrentLocation,
-                modifier = Modifier.fillMaxWidth()
+                onClick = {
+                    Log.d("LocationDebug", "Use Current Location button clicked")
+                    isFetchingLocation = true
+                    onUseCurrentLocation()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isFetchingLocation
             ) {
-                Icon(Icons.Default.LocationOn, "Current Location", modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Use Current Location")
+                if (isFetchingLocation) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Fetching Location...")
+                } else {
+                    Icon(Icons.Default.LocationOn, "Current Location", modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Use Current Location")
+                }
+            }
+            
+            // Reset fetching state when coordinates are updated
+            LaunchedEffect(latitude, longitude) {
+                if (latitude.isNotEmpty() && longitude.isNotEmpty() && isFetchingLocation) {
+                    delay(500)
+                    isFetchingLocation = false
+                }
             }
         }
     }
@@ -390,14 +454,77 @@ fun LocationInfoCard(location: com.workpay.app.data.model.ClockInLocation) {
 }
 
 fun getCurrentLocation(context: android.content.Context, onLocationReceived: (Double, Double) -> Unit) {
+    val TAG = "LocationDebug"
+    
+    // Check if permissions are granted
+    val fineLocationPermission = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    )
+    val coarseLocationPermission = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    )
+    
+    Log.d(TAG, "Fine Location Permission: ${fineLocationPermission == android.content.pm.PackageManager.PERMISSION_GRANTED}")
+    Log.d(TAG, "Coarse Location Permission: ${coarseLocationPermission == android.content.pm.PackageManager.PERMISSION_GRANTED}")
+    
+    if (fineLocationPermission != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+        coarseLocationPermission != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        Log.e(TAG, "Location permissions not granted")
+        return
+    }
+    
     try {
         val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
+        
+        Log.d(TAG, "Requesting last location...")
+        // First try to get last known location
         fusedLocationClient.lastLocation.addOnSuccessListener { location ->
             if (location != null) {
+                Log.d(TAG, "Got last location: ${location.latitude}, ${location.longitude}")
                 onLocationReceived(location.latitude, location.longitude)
+            } else {
+                Log.d(TAG, "Last location is null, requesting fresh location updates...")
+                // If lastLocation is null, request location updates
+                val locationRequest = com.google.android.gms.location.LocationRequest.create().apply {
+                    priority = com.google.android.gms.location.LocationRequest.PRIORITY_HIGH_ACCURACY
+                    numUpdates = 1
+                    interval = 1000
+                    fastestInterval = 500
+                }
+                
+                val locationCallback = object : com.google.android.gms.location.LocationCallback() {
+                    override fun onLocationResult(locationResult: com.google.android.gms.location.LocationResult) {
+                        val location = locationResult.lastLocation
+                        if (location != null) {
+                            Log.d(TAG, "Got new location from callback: ${location.latitude}, ${location.longitude}")
+                            onLocationReceived(location.latitude, location.longitude)
+                            // Remove updates to stop listening
+                            try {
+                                fusedLocationClient.removeLocationUpdates(this)
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Error removing location updates", e)
+                            }
+                        }
+                    }
+                }
+                
+                try {
+                    Log.d(TAG, "Starting location updates...")
+                    fusedLocationClient.requestLocationUpdates(
+                        locationRequest,
+                        locationCallback,
+                        null
+                    )
+                } catch (e: SecurityException) {
+                    Log.e(TAG, "SecurityException requesting location updates", e)
+                }
             }
+        }.addOnFailureListener { e ->
+            Log.e(TAG, "Failed to get last location", e)
         }
-    } catch (e: SecurityException) {
-        e.printStackTrace()
+    } catch (e: Exception) {
+        Log.e(TAG, "Exception in getCurrentLocation", e)
     }
 }
