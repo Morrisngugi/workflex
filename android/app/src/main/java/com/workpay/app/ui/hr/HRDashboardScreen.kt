@@ -15,12 +15,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.workpay.app.BuildConfig
+import com.workpay.app.ui.hr.employees.CreateEmployeeDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,9 +109,26 @@ fun HRDashboardScreen(
     
     if (showCreateDialog) {
         CreateEmployeeDialog(
+            viewModel = viewModel,
             onDismiss = { showCreateDialog = false },
-            onCreate = { name, email, password ->
-                viewModel.createEmployee(name, email, password)
+            onCreate = { name, email, password, employeeNumber, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName, position, department, grossSalary ->
+                viewModel.createEmployee(
+                    name = name,
+                    email = email,
+                    password = password,
+                    employeeNumber = employeeNumber,
+                    phone = phone,
+                    nationalId = nationalId,
+                    kraPin = kraPin,
+                    nssfNumber = nssfNumber,
+                    nhifNumber = nhifNumber,
+                    bankAccountNumber = bankAccountNumber,
+                    bankAccountName = bankAccountName,
+                    bankName = bankName,
+                    position = position,
+                    department = department,
+                    grossSalary = grossSalary
+                )
                 showCreateDialog = false
             }
         )
@@ -148,57 +165,4 @@ fun EmployeeCard(employee: com.workpay.app.data.model.User) {
             }
         }
     }
-}
-
-@Composable
-fun CreateEmployeeDialog(
-    onDismiss: () -> Unit,
-    onCreate: (String, String, String) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add Employee") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Full Name") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = PasswordVisualTransformation()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onCreate(name, email, password) },
-                enabled = name.isNotBlank() && email.isNotBlank() && password.isNotBlank()
-            ) {
-                Text("Create")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
 }
