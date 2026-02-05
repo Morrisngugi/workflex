@@ -5,6 +5,8 @@ import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +70,15 @@ fun CompanyInfoScreen(
             }
         } else {
             Log.e("LocationDebug", "Permission denied by user")
+        }
+    }
+    
+    // Image picker launcher for logo
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { imageUri ->
+        if (imageUri != null) {
+            viewModel.uploadCompanyLogo(context, imageUri)
         }
     }
     
@@ -184,6 +195,31 @@ fun CompanyInfoScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 8.dp)
                             )
+                        }
+                        
+                        // Upload button only in edit mode
+                        if (isEditMode) {
+                            Button(
+                                onClick = {
+                                    imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !uiState.isLoading
+                            ) {
+                                if (uiState.isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Uploading...")
+                                } else {
+                                    Icon(Icons.Default.PhotoCamera, "Select Logo", modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Select Logo")
+                                }
+                            }
                         }
                     }
                 }
