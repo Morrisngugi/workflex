@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiClient } from "@/lib/api";
+import { apiClient, getImageBaseUrl } from "@/lib/api";
 
 interface DayWorkingHours {
   start: string;
@@ -103,7 +103,7 @@ export default function WorkingHoursPage() {
       const userData = JSON.parse(userStr);
       let response;
       if (userData.role === 'hr_manager') {
-        response = await fetch(`http://localhost:4000/api/hr/company`, {
+        response = await fetch(`${getImageBaseUrl()}/api/hr/company`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -112,7 +112,7 @@ export default function WorkingHoursPage() {
           body: JSON.stringify({ workingHours })
         });
       } else {
-        response = await fetch(`http://localhost:4000/api/admin/companies/${company.id}`, {
+        response = await fetch(`${getImageBaseUrl()}/api/admin/companies/${company.id}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
