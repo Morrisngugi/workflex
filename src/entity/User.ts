@@ -47,6 +47,12 @@ export class User {
   @Column({ nullable: true })
   bankName!: string;
 
+  @Column({ nullable: true })
+  position!: string;
+
+  @Column({ nullable: true })
+  department!: string;
+
   @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
   grossSalary?: number;
 
