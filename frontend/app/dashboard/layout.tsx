@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { apiClient, getLogoUrl } from "@/lib/api";
+import { apiClient, getLogoUrl, getImageBaseUrl } from "@/lib/api";
 import { User } from "@/lib/types";
 
 interface MenuItem {
@@ -239,9 +239,18 @@ export default function DashboardLayout({
                 onClick={() => setShowUserMenu(!showUserMenu)}
                 className="flex items-center gap-2.5 hover:bg-white/80 rounded-lg px-3 py-2 transition-all duration-200 border border-transparent hover:border-gray-200 hover:shadow-md relative z-[91]"
               >
-                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#e6b42b] via-[#9d6a0d] to-[#e6b42b] text-white flex items-center justify-center font-bold shadow-md ring-2 ring-white text-sm">
-                  {user?.name?.[0]?.toUpperCase() || 'U'}
-                </div>
+                {user?.profileImageUrl ? (
+                  <img
+                    src={`${getImageBaseUrl()}${user.profileImageUrl}`}
+                    alt="Profile"
+                    className="w-9 h-9 rounded-full object-cover shadow-md ring-2 ring-white"
+                    onError={(e) => { (e.target as HTMLImageElement).src = ""; }}
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#e6b42b] via-[#9d6a0d] to-[#e6b42b] text-white flex items-center justify-center font-bold shadow-md ring-2 ring-white text-sm">
+                    {user?.name?.[0]?.toUpperCase() || 'U'}
+                  </div>
+                )}
                 <div className="hidden sm:block text-left">
                   <div className="text-sm font-semibold text-gray-900">
                     {user?.email}

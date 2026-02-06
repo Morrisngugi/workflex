@@ -22,6 +22,7 @@ data class EmployeeUiState(
     val userName: String = "",
     val userEmail: String = "",
     val userPhone: String = "",
+    val userProfileImageUrl: String? = null,
     val userRole: String = "Employee",
     val company: Company? = null,
     val companyLogo: String? = null,
@@ -85,7 +86,8 @@ class EmployeeViewModel @Inject constructor(
                         isLoading = false,
                         userName = user?.name ?: "Employee",
                         userEmail = user?.email ?: "",
-                        userPhone = user?.phone ?: ""
+                        userPhone = user?.phone ?: "",
+                        userProfileImageUrl = user?.profileImageUrl
                     )
                 }
             } catch (e: Exception) {
@@ -348,7 +350,8 @@ class EmployeeViewModel @Inject constructor(
                         successMessage = "Profile updated successfully",
                         userName = result.data.name ?: "Employee",
                         userEmail = result.data.email,
-                        userPhone = result.data.phone ?: ""
+                        userPhone = result.data.phone ?: "",
+                        userProfileImageUrl = result.data.profileImageUrl
                     )
                 }
                 is Result.Error -> {
