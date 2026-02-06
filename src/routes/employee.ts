@@ -625,15 +625,36 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       return res.status(404).json({ message: 'Payslip not found or access denied' });
     }
 
+    // Validate payslip has required data
+    if (!payslip.employee || !payslip.company) {
+      console.error('Payslip missing relations - employee or company', { payslipId, userId });
+      return res.status(500).json({ message: 'Payslip data incomplete' });
+    }
+
     // Generate PDF dynamically
     const PDFDocument = require('pdfkit');
     const doc = new PDFDocument();
+    let responseStarted = false;
 
     // Set response headers
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="payslip_${payslip.id}.pdf"`);
 
+    // Handle any errors during PDF generation
+    doc.on('error', (err: any) => {
+      console.error('PDF generation error:', err);
+      if (!responseStarted) {
+        res.status(500).json({ message: 'Failed to generate PDF' });
+      }
+    });
+
+    res.on('error', (err: any) => {
+      console.error('Response error during PDF download:', err);
+      doc.end();
+    });
+
     // Pipe the PDF to the response
+    responseStarted = true;
     doc.pipe(res);
 
     // Add title
@@ -700,7 +721,9 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
     doc.end();
   } catch (error) {
     console.error('Error downloading payslip:', error);
-    res.status(500).json({ message: 'Server error' });
+    if (!res.headersSent) {
+      res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+    }
   }
 });
 
