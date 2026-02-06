@@ -2,6 +2,8 @@ package com.workpay.app.data.remote
 
 import com.workpay.app.data.model.*
 import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.*
 
@@ -194,6 +196,16 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Body request: UpdateProfileRequest
     ): Response<UpdateProfileResponse>
+
+    @Multipart
+    @PUT("employee/profile")
+    suspend fun updateProfileWithImage(
+        @Header("Authorization") token: String,
+        @Part("name") name: okhttp3.RequestBody? = null,
+        @Part("email") email: okhttp3.RequestBody? = null,
+        @Part("phone") phone: okhttp3.RequestBody? = null,
+        @Part profileImage: MultipartBody.Part? = null
+    ): Response<UpdateProfileResponse>
     
     // Payroll endpoints
     // Payroll endpoints
@@ -202,22 +214,24 @@ interface ApiService {
         @Header("Authorization") token: String
     ): Response<PayslipsResponse>
     
+    @Streaming
     @GET("employee/payslips/{payslipId}/download")
     suspend fun downloadMyPayslip(
         @Header("Authorization") token: String,
         @Path("payslipId") payslipId: Int
-    ): Response<Void>
+    ): ResponseBody?
     
     @GET("hr/payslips")
     suspend fun getPayslips(
         @Header("Authorization") token: String
     ): Response<PayslipsResponse>
     
+    @Streaming
     @GET("hr/payslips/{payslipId}/download")
     suspend fun downloadPayslip(
         @Header("Authorization") token: String,
         @Path("payslipId") payslipId: Int
-    ): Response<Void>
+    ): ResponseBody?
     
     @GET("payroll/settings/{companyId}")
     suspend fun getPayrollSettings(

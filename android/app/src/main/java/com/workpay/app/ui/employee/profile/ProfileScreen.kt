@@ -14,9 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.workpay.app.ui.employee.EmployeeViewModel
+import com.workpay.app.utils.UrlBuilder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,7 +49,8 @@ fun ProfileScreen(
         item {
             ProfileHeaderCard(
                 userName = uiState.userName,
-                userEmail = uiState.userEmail
+                userEmail = uiState.userEmail,
+                profileImageUrl = uiState.userProfileImageUrl
             )
         }
         
@@ -595,7 +599,8 @@ fun ProfileScreen(
 @Composable
 fun ProfileHeaderCard(
     userName: String,
-    userEmail: String
+    userEmail: String,
+    profileImageUrl: String? = null
 ) {
     val initials = userName.split(" ")
         .mapNotNull { it.firstOrNull()?.toString() }
@@ -617,19 +622,31 @@ fun ProfileHeaderCard(
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(100.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = initials,
-                    style = MaterialTheme.typography.displayMedium,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    fontWeight = FontWeight.Bold
+            if (profileImageUrl != null) {
+                AsyncImage(
+                    model = UrlBuilder.getProfileImageUrl(profileImageUrl),
+                    contentDescription = "Profile Photo",
+                    modifier = Modifier
+                        .size(100.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentScale = ContentScale.Crop
                 )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(100.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = initials,
+                        style = MaterialTheme.typography.displayMedium,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
             
             Spacer(modifier = Modifier.height(16.dp))
