@@ -20,13 +20,16 @@ import com.workpay.app.ui.employee.EmployeeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
+fun ProfileScreen(
+    viewModel: EmployeeViewModel,
+    onLogout: () -> Unit,
+    onNavigateToNotifications: () -> Unit = {}
+) {
     // Auto-refresh notifications and leave balances when profile is opened
     LaunchedEffect(Unit) {
         viewModel.loadNotifications()
         viewModel.loadLeaveBalance()
     }
-    var showNotificationsDialog by remember { mutableStateOf(false) }
     var showPersonalInfoDialog by remember { mutableStateOf(false) }
     var showPhoneDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
@@ -111,7 +114,7 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                         icon = Icons.Default.Notifications,
                         title = "Notifications",
                         subtitle = "Manage notifications preferences",
-                        onClick = { showNotificationsDialog = true }
+                        onClick = onNavigateToNotifications
                     )
                     Divider()
                     ProfileMenuItem(
@@ -313,192 +316,6 @@ fun ProfileScreen(viewModel: EmployeeViewModel, onLogout: () -> Unit) {
                 viewModel.clearMessages()
             }
         }
-    }
-    
-    if (showNotificationsDialog) {
-        AlertDialog(
-            onDismissRequest = { showNotificationsDialog = false },
-            icon = {
-                Icon(
-                    Icons.Default.Notifications,
-                    contentDescription = null
-                )
-            },
-            title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Notifications")
-                    if (uiState.unreadNotificationCount > 0) {
-                        TextButton(onClick = { 
-                            viewModel.markAllNotificationsAsRead()
-                        }) {
-                            Text("Mark all read", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 500.dp)
-                ) {
-                    if (uiState.notifications.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "No notifications",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        // Table Header
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Status",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(0.6f)
-                                )
-                                Text(
-                                    text = "Notification",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(2f)
-                                )
-                                Text(
-                                    text = "Action",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(0.8f)
-                                )
-                            }
-                        }
-                        
-                        Divider()
-                        
-                        // Table Rows
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 400.dp)
-                        ) {
-                            items(uiState.notifications.size) { index ->
-                                val notification = uiState.notifications[index]
-                                Surface(
-                                    color = if (notification.isRead) 
-                                        Color.Transparent
-                                    else 
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.1f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        // Status Column
-                                        Row(
-                                            modifier = Modifier.weight(0.6f),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            if (!notification.isRead) {
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(8.dp)
-                                                ) {}
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                            }
-                                            Text(
-                                                text = if (notification.isRead) "Read" else "New",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (notification.isRead) 
-                                                    MaterialTheme.colorScheme.onSurfaceVariant 
-                                                else 
-                                                    MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        
-                                        // Notification Content Column
-                                        Column(
-                                            modifier = Modifier.weight(2f)
-                                        ) {
-                                            Text(
-                                                text = notification.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal
-                                            )
-                                            Text(
-                                                text = notification.message,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2
-                                            )
-                                        }
-                                        
-                                        // Action Column
-                                        Box(
-                                            modifier = Modifier.weight(0.8f),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (!notification.isRead) {
-                                                TextButton(
-                                                    onClick = { 
-                                                        viewModel.markNotificationAsRead(notification.id)
-                                                    }
-                                                ) {
-                                                    Text(
-                                                        text = "Mark Read",
-                                                        style = MaterialTheme.typography.labelSmall
-                                                    )
-                                                }
-                                            } else {
-                                                Icon(
-                                                    Icons.Default.Check,
-                                                    contentDescription = "Read",
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                
-                                if (index < uiState.notifications.size - 1) {
-                                    Divider()
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showNotificationsDialog = false }) {
-                    Text("Close")
-                }
-            }
-        )
     }
     
     if (showPhoneDialog) {

@@ -27,6 +27,8 @@ import com.workpay.app.BuildConfig
 import com.workpay.app.ui.employee.attendance.EmployeeAttendanceScreen
 import com.workpay.app.ui.employee.home.HomeScreen
 import com.workpay.app.ui.employee.leaves.EmployeeLeavesScreen
+import com.workpay.app.ui.employee.payslips.PayslipsScreen
+import com.workpay.app.ui.employee.notifications.EmployeeNotificationsScreen
 import com.workpay.app.ui.employee.profile.ProfileScreen
 
 sealed class EmployeeTab(
@@ -52,6 +54,12 @@ sealed class EmployeeTab(
         Icons.Filled.Star,
         Icons.Outlined.Star,
         "leaves"
+    )
+    object Payslips : EmployeeTab(
+        "Payslips",
+        Icons.Filled.Receipt,
+        Icons.Outlined.Receipt,
+        "payslips"
     )
     object Profile : EmployeeTab(
         "Profile", 
@@ -185,7 +193,12 @@ fun EmployeeDashboardMain(
                     )
                     EmployeeTab.Attendance -> EmployeeAttendanceScreen(viewModel)
                     EmployeeTab.Leaves -> EmployeeLeavesScreen(viewModel)
-                    EmployeeTab.Profile -> ProfileScreen(viewModel, onLogout)
+                    EmployeeTab.Payslips -> PayslipsScreen(viewModel)
+                    EmployeeTab.Profile -> ProfileScreen(
+                        viewModel = viewModel,
+                        onLogout = onLogout,
+                        onNavigateToNotifications = { showNotificationsDialog = true }
+                    )
                 }
             }
         }
@@ -234,195 +247,126 @@ fun EmployeeDashboardMain(
     }
     
     if (showNotificationsDialog) {
-        // Auto-refresh notifications when dialog opens
-        LaunchedEffect(showNotificationsDialog) {
-            if (showNotificationsDialog) {
-                viewModel.loadNotifications()
-            }
-        }
-        AlertDialog(
-            onDismissRequest = { showNotificationsDialog = false },
-            icon = {
-                Icon(
-                    Icons.Default.Notifications,
-                    contentDescription = null
-                )
-            },
-            title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Notifications")
-                    if (uiState.unreadNotificationCount > 0) {
-                        TextButton(onClick = { 
-                            viewModel.markAllNotificationsAsRead()
-                        }) {
-                            Text("Mark all read", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 500.dp)
-                ) {
-                    if (uiState.notifications.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
+        EmployeeNotificationsScreen(
+            viewModel = viewModel,
+            onBack = { showNotificationsDialog = false }
+        )
+    } else {
+        Scaffold(
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = { 
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "No notifications",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        // Table Header
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Status",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(0.6f)
-                                )
-                                Text(
-                                    text = "Notification",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(2f)
-                                )
-                                Text(
-                                    text = "Action",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(0.8f)
+                            if (uiState.companyLogo != null) {
+                                AsyncImage(
+                                    model = "${BuildConfig.BASE_URL.replace("/api/", "")}${uiState.companyLogo}",
+                                    contentDescription = "Company Logo",
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape),
+                                    contentScale = ContentScale.Crop
                                 )
                             }
+                            Text(
+                                text = selectedTab.title,
+                                style = MaterialTheme.typography.titleLarge
+                            )
                         }
-                        
-                        Divider()
-                        
-                        // Table Rows
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 400.dp)
-                        ) {
-                            items(uiState.notifications.size) { index ->
-                                val notification = uiState.notifications[index]
-                                Surface(
-                                    color = if (notification.isRead) 
-                                        Color.Transparent
-                                    else 
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.1f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        // Status Column
-                                        Row(
-                                            modifier = Modifier.weight(0.6f),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            if (!notification.isRead) {
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(8.dp)
-                                                ) {}
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                            }
-                                            Text(
-                                                text = if (notification.isRead) "Read" else "New",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (notification.isRead) 
-                                                    MaterialTheme.colorScheme.onSurfaceVariant 
-                                                else 
-                                                    MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        
-                                        // Notification Content Column
-                                        Column(
-                                            modifier = Modifier.weight(2f)
-                                        ) {
-                                            Text(
-                                                text = notification.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal
-                                            )
-                                            Text(
-                                                text = notification.message,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2
-                                            )
-                                        }
-                                        
-                                        // Action Column
-                                        Box(
-                                            modifier = Modifier.weight(0.8f),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (!notification.isRead) {
-                                                TextButton(
-                                                    onClick = { 
-                                                        viewModel.markNotificationAsRead(notification.id)
-                                                    }
-                                                ) {
-                                                    Text(
-                                                        text = "Mark Read",
-                                                        style = MaterialTheme.typography.labelSmall
-                                                    )
-                                                }
-                                            } else {
-                                                Icon(
-                                                    Icons.Default.Check,
-                                                    contentDescription = "Read",
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(20.dp)
+                    },
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    actions = {
+                        // Notification Icon
+                        IconButton(onClick = { showNotificationsDialog = true }) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                BadgedBox(
+                                    badge = {
+                                        if (uiState.unreadNotificationCount > 0) {
+                                            Badge(
+                                                containerColor = MaterialTheme.colorScheme.error
+                                            ) {
+                                                Text(
+                                                    text = uiState.unreadNotificationCount.toString(),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold
                                                 )
                                             }
                                         }
                                     }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Notifications,
+                                        contentDescription = "Notifications",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
-                                
-                                if (index < uiState.notifications.size - 1) {
-                                    Divider()
+                                if (uiState.unreadNotificationCount > 0) {
+                                    Text(
+                                        text = "${uiState.unreadNotificationCount}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
                                 }
                             }
                         }
+                        // Logout Icon
+                        IconButton(onClick = { showLogoutDialog = true }) {
+                            Icon(
+                                Icons.Default.Logout, 
+                                contentDescription = "Logout",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                ImprovedBottomNavigation(
+                    selectedTab = selectedTab,
+                    onTabSelected = { selectedTab = it }
+                )
+            }
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(300)) with
+                                fadeOut(animationSpec = tween(300))
+                    },
+                    label = "tab_transition"
+                ) { tab ->
+                    when (tab) {
+                        EmployeeTab.Home -> HomeScreen(
+                            viewModel = viewModel,
+                            onNavigateToLeaves = { selectedTab = EmployeeTab.Leaves },
+                            onCheckIn = { showCheckInConfirmation = true },
+                            onCheckOut = { showCheckOutConfirmation = true }
+                        )
+                        EmployeeTab.Attendance -> EmployeeAttendanceScreen(viewModel)
+                        EmployeeTab.Leaves -> EmployeeLeavesScreen(viewModel)
+                        EmployeeTab.Payslips -> PayslipsScreen(viewModel)
+                        EmployeeTab.Profile -> ProfileScreen(
+                            viewModel = viewModel,
+                            onLogout = onLogout,
+                            onNavigateToNotifications = { showNotificationsDialog = true }
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showNotificationsDialog = false }) {
-                    Text("Close")
-                }
             }
-        )
+        }
     }
     
     if (showLogoutDialog) {
@@ -462,7 +406,9 @@ fun EmployeeDashboardMain(
         )
     }
 }
-@OptIn(ExperimentalAnimationApi::class)@Composable
+
+@OptIn(ExperimentalAnimationApi::class)
+@Composable
 fun ImprovedBottomNavigation(
     selectedTab: EmployeeTab,
     onTabSelected: (EmployeeTab) -> Unit,
@@ -472,6 +418,7 @@ fun ImprovedBottomNavigation(
         EmployeeTab.Home,
         EmployeeTab.Attendance,
         EmployeeTab.Leaves,
+        EmployeeTab.Payslips,
         EmployeeTab.Profile
     )
     

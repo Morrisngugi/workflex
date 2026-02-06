@@ -884,4 +884,47 @@ class WorkPayRepository @Inject constructor(
             Result.Error(e.message ?: "Network error")
         }
     }
+    
+    suspend fun getMyPayslips(): Result<PayslipsResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getMyPayslips("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun downloadMyPayslip(payslipId: Int): retrofit2.Response<Void> {
+        val token = preferencesManager.token.first()
+        return apiService.downloadMyPayslip("Bearer $token", payslipId)
+    }
+    
+    suspend fun getPayslips(): Result<PayslipsResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getPayslips("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
 }

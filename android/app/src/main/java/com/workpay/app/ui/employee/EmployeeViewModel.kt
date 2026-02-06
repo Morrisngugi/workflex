@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.workpay.app.data.model.LeaveRequest
 import com.workpay.app.data.model.Notification
 import com.workpay.app.data.model.Company
+import com.workpay.app.data.model.Payslip
 import com.workpay.app.data.repository.Result
 import com.workpay.app.data.repository.WorkPayRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,7 +51,10 @@ data class EmployeeUiState(
     val hoursWorked: Double? = null,
     // Notifications
     val notifications: List<Notification> = emptyList(),
-    val unreadNotificationCount: Int = 0
+    val unreadNotificationCount: Int = 0,
+    // Payslips
+    val payslips: List<Payslip> = emptyList(),
+    val isLoadingPayslips: Boolean = false
 )
 
 @HiltViewModel
@@ -69,6 +73,7 @@ class EmployeeViewModel @Inject constructor(
         loadAttendanceHistoryWithStatus()
         loadNotifications()
         loadCompanyInfo()
+        loadPayslips()
     }
 
     private fun loadEmployeeData() {
@@ -390,16 +395,43 @@ class EmployeeViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = repository.getCompanyInfo()) {
                 is Result.Success -> {
+                    android.util.Log.d("EmployeeViewModel", "Company loaded: ${result.data.name}, Logo: ${result.data.logo}")
                     _uiState.value = _uiState.value.copy(
                         company = result.data,
                         companyLogo = result.data.logo
                     )
                 }
                 is Result.Error -> {
+                    android.util.Log.e("EmployeeViewModel", "Error loading company: ${result.message}")
                     // Silently fail for company info - not critical
                 }
                 else -> {}
             }
         }
+    }
+
+    fun loadPayslips() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingPayslips = true, error = null)
+            when (val result = repository.getMyPayslips()) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingPayslips = false,
+                        payslips = result.data.payslips
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingPayslips = false,
+                        error = result.message
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+    
+    fun getRepository(): WorkPayRepository {
+        return repository
     }
 }
