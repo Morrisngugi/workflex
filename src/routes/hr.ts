@@ -1197,17 +1197,27 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
     const userId = (req as any).user.id;
 
     const requestUser = await getRepository(User).findOne({ where: { id: userId } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(403).json({ message: 'Access denied.' });
     }
 
-    // Verify HR manager has access to this company's employee
-    const employee = await getRepository(User).findOne({
-      where: { id: Number(employeeId), companyId: requestUser.companyId }
-    });
-
-    if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
+    // Check access: HR Managers can access any employee in their company, Employees can only access their own
+    const employeeIdNum = Number(employeeId);
+    if (requestUser.role === 'hr_manager') {
+      // HR Manager can download any employee's payslip from their company
+      const employee = await getRepository(User).findOne({
+        where: { id: employeeIdNum, companyId: requestUser.companyId }
+      });
+      if (!employee) {
+        return res.status(404).json({ message: 'Employee not found' });
+      }
+    } else if (requestUser.role === 'employee') {
+      // Employee can only download their own payslips
+      if (employeeIdNum !== userId) {
+        return res.status(403).json({ message: 'Access denied. You can only download your own payslips.' });
+      }
+    } else {
+      return res.status(403).json({ message: 'Access denied.' });
     }
 
     const { Payslip } = require('../entity/Payslip');
