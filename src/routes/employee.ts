@@ -617,6 +617,7 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
     }
 
     const payslip = await getRepository(Payslip).findOne({
+      relations: ['employee', 'company'],
       where: { id: Number(payslipId), employeeId: userId },
     });
 
@@ -624,16 +625,79 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       return res.status(404).json({ message: 'Payslip not found or access denied' });
     }
 
-    if (!payslip.pdfPath) {
-      return res.status(404).json({ message: 'PDF not generated yet' });
+    // Generate PDF dynamically
+    const PDFDocument = require('pdfkit');
+    const doc = new PDFDocument();
+
+    // Set response headers
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="payslip_${payslip.id}.pdf"`);
+
+    // Pipe the PDF to the response
+    doc.pipe(res);
+
+    // Add title
+    doc.fontSize(20).font('Helvetica-Bold').text('PAYSLIP', { align: 'center' });
+    doc.moveDown(0.5);
+
+    // Company and employee info
+    doc.fontSize(10).font('Helvetica');
+    if (payslip.company) {
+      doc.text(`Company: ${payslip.company.name}`, { align: 'left' });
+    }
+    doc.text(`Employee: ${payslip.employee?.firstName} ${payslip.employee?.lastName}`, { align: 'left' });
+    doc.text(`Email: ${payslip.employee?.email}`, { align: 'left' });
+    doc.moveDown(0.5);
+
+    // Pay period
+    doc.text(`Pay Period: ${payslip.payPeriodStart} to ${payslip.payPeriodEnd}`, { align: 'left' });
+    doc.text(`Generated: ${new Date().toLocaleDateString()}`, { align: 'left' });
+    doc.moveDown(1);
+
+    // Salary breakdown
+    doc.fontSize(12).font('Helvetica-Bold').text('SALARY BREAKDOWN');
+    doc.fontSize(10).font('Helvetica');
+    doc.moveDown(0.3);
+
+    // Headers
+    doc.text('Description', { continued: true, width: 250 });
+    doc.text('Amount (KES)', { align: 'right' });
+    doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
+    doc.moveDown(0.3);
+
+    // Gross salary
+    doc.text('Gross Salary', { continued: true, width: 250 });
+    doc.text(payslip.grossSalary.toFixed(2), { align: 'right' });
+    doc.moveDown(0.3);
+
+    // Deductions
+    if (payslip.deductions && payslip.deductions.length > 0) {
+      doc.text('DEDUCTIONS:', { font: 'Helvetica-Bold' });
+      payslip.deductions.forEach((deduction: any) => {
+        doc.text(`  ${deduction.name} (${deduction.type})`, { continued: true, width: 250 });
+        doc.text(`- ${deduction.amount.toFixed(2)}`, { align: 'right' });
+      });
+      doc.moveDown(0.3);
     }
 
-    const filePath = path.join(process.cwd(), payslip.pdfPath);
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({ message: 'PDF file not found' });
-    }
+    // Total deductions
+    doc.text('Total Deductions', { continued: true, width: 250 });
+    doc.text(`- ${payslip.totalDeductions.toFixed(2)}`, { align: 'right' });
+    doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
+    doc.moveDown(0.3);
 
-    res.download(filePath, `payslip_${payslip.id}.pdf`);
+    // Net salary
+    doc.fontSize(12).font('Helvetica-Bold');
+    doc.text('Net Salary', { continued: true, width: 250 });
+    doc.text(payslip.netSalary.toFixed(2), { align: 'right' });
+    doc.moveDown(1);
+
+    // Status
+    doc.fontSize(10).font('Helvetica');
+    doc.text(`Status: ${payslip.status}`);
+
+    // Finalize the PDF
+    doc.end();
   } catch (error) {
     console.error('Error downloading payslip:', error);
     res.status(500).json({ message: 'Server error' });
