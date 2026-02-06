@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -89,9 +91,25 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                     showEmployeeDetail = false
                     viewModel.clearSelectedEmployee()
                 },
-                onEdit = { employee ->
-                    employeeToEdit = employee
-                    showEditDialog = true
+                onEdit = { updatedEmployee ->
+                    // Directly update the employee without showing another dialog
+                    viewModel.updateEmployee(
+                        employeeId = updatedEmployee.id,
+                        name = updatedEmployee.name ?: "",
+                        email = updatedEmployee.email,
+                        employeeNumber = updatedEmployee.employeeNumber,
+                        phone = updatedEmployee.phone,
+                        nationalId = updatedEmployee.nationalId,
+                        kraPin = updatedEmployee.kraPin,
+                        nssfNumber = updatedEmployee.nssfNumber,
+                        nhifNumber = updatedEmployee.nhifNumber,
+                        bankAccountNumber = updatedEmployee.bankAccountNumber,
+                        bankAccountName = updatedEmployee.bankAccountName,
+                        bankName = updatedEmployee.bankName,
+                        position = updatedEmployee.position,
+                        department = updatedEmployee.department,
+                        grossSalary = updatedEmployee.grossSalary
+                    )
                 },
                 onDelete = { employee ->
                     viewModel.deleteEmployee(employee.id)
@@ -135,7 +153,7 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                 showEditDialog = false
                 employeeToEdit = null
             },
-            onUpdate = { name, email, employeeNumber, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName, grossSalary ->
+            onUpdate = { name, email, employeeNumber, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName, position, department, grossSalary ->
                 viewModel.updateEmployee(
                     employeeToEdit!!.id,
                     name = name,
@@ -149,6 +167,8 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                     bankAccountNumber = bankAccountNumber,
                     bankAccountName = bankAccountName,
                     bankName = bankName,
+                    position = position,
+                    department = department,
                     grossSalary = grossSalary
                 )
                 showEditDialog = false
@@ -165,11 +185,14 @@ fun StatsCard(
     onAddEmployee: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(elevation = 4.dp, shape = RoundedCornerShape(16.dp)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer
         ),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
             modifier = Modifier
@@ -180,35 +203,54 @@ fun StatsCard(
         ) {
             Column {
                 Text(
-                    text = "Total Employees",
+                    text = "Team Members",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                    fontWeight = FontWeight.Medium
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = totalEmployees.toString(),
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
+                Text(
+                    text = "Total employees",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f)
+                )
             }
             
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 FilledTonalIconButton(
                     onClick = onRefresh,
+                    modifier = Modifier.size(48.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                     )
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                    Icon(
+                        Icons.Default.Refresh,
+                        contentDescription = "Refresh",
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
                 
                 FloatingActionButton(
                     onClick = onAddEmployee,
-                    modifier = Modifier.size(56.dp),
-                    containerColor = MaterialTheme.colorScheme.primary
+                    modifier = Modifier.size(48.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Employee")
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = "Add Employee",
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
         }
@@ -218,41 +260,63 @@ fun StatsCard(
 @Composable
 fun EmptyStateCard(onAddEmployee: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(elevation = 4.dp, shape = RoundedCornerShape(16.dp)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(40.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                Icons.Default.Person,
-                contentDescription = null,
-                modifier = Modifier.size(80.dp),
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+            Surface(
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+            ) {
+                Icon(
+                    Icons.Default.Person,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            
             Text(
                 text = "No Employees Yet",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            
             Text(
-                text = "Get started by adding your first employee",
+                text = "Start building your team by adding employees",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
-            Spacer(modifier = Modifier.height(24.dp))
-            Button(onClick = onAddEmployee) {
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            Button(
+                onClick = onAddEmployee,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                shape = RoundedCornerShape(8.dp)
+            ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Add Employee")
+                Text("Add First Employee")
             }
         }
     }
@@ -262,64 +326,123 @@ fun EmptyStateCard(onAddEmployee: () -> Unit) {
 @Composable
 fun EmployeeCard(employee: User, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(elevation = 4.dp, shape = RoundedCornerShape(12.dp)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        shape = RoundedCornerShape(12.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
+            // Avatar and Basic Info
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = (employee.name?.take(2) ?: "??").uppercase(),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-            
-            Spacer(modifier = Modifier.width(16.dp))
-            
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = employee.name ?: "No Name",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = employee.email,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-            }
-            
-            if (employee.requirePasswordChange) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Temp",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        fontWeight = FontWeight.Medium
+                        text = (employee.name?.take(2) ?: "??").uppercase(),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
+                
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = employee.name ?: "No Name",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    
+                    Text(
+                        text = employee.email,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    
+                    Row(
+                        modifier = Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Role Badge
+                        if (!employee.role.isNullOrBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = employee.role,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                        
+                        // Temp Password Badge
+                        if (employee.requirePasswordChange) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                            ) {
+                                Text(
+                                    text = "Temp Pass",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // View Button
+            Button(
+                onClick = onClick,
+                modifier = Modifier
+                    .height(40.dp)
+                    .padding(start = 8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary
+                ),
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp)
+            ) {
+                Icon(
+                    Icons.Default.Visibility,
+                    contentDescription = "View",
+                    modifier = Modifier.size(18.dp),
+                    tint = Color.White
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    "View",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
@@ -1022,7 +1145,7 @@ fun CreateEmployeeDialog(
 fun EditEmployeeDialog(
     employee: User,
     onDismiss: () -> Unit,
-    onUpdate: (String, String, String?, String?, String?, String?, String?, String?, String?, String?, String?, Double?) -> Unit
+    onUpdate: (String, String, String?, String?, String?, String?, String?, String?, String?, String?, String?, String?, String?, Double?) -> Unit
 ) {
     var fullName by remember { mutableStateOf(employee.name ?: "") }
     var employeeNumber by remember { mutableStateOf(employee.employeeNumber ?: "") }
@@ -1039,6 +1162,10 @@ fun EditEmployeeDialog(
     var bankAccountNumber by remember { mutableStateOf(employee.bankAccountNumber ?: "") }
     var bankAccountName by remember { mutableStateOf(employee.bankAccountName ?: "") }
     var bankName by remember { mutableStateOf(employee.bankName ?: "") }
+    
+    // Position and Department
+    var position by remember { mutableStateOf(employee.position ?: "") }
+    var department by remember { mutableStateOf(employee.department ?: "") }
     
     // Salary
     var grossSalary by remember { mutableStateOf(employee.grossSalary?.toString() ?: "") }
@@ -1301,6 +1428,50 @@ fun EditEmployeeDialog(
                     
                     Spacer(modifier = Modifier.height(8.dp))
                     
+                    // Position and Department
+                    Text(
+                        text = "Position & Department",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = position,
+                                onValueChange = { position = it },
+                                label = { Text("Position") },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = { Icon(Icons.Default.Work, null) },
+                                placeholder = { Text("e.g., Software Engineer") },
+                                singleLine = true
+                            )
+                            
+                            OutlinedTextField(
+                                value = department,
+                                onValueChange = { department = it },
+                                label = { Text("Department") },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = { Icon(Icons.Default.Domain, null) },
+                                placeholder = { Text("e.g., Engineering") },
+                                singleLine = true
+                            )
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
                     // Salary Information
                     Text(
                         text = "Salary Information",
@@ -1362,6 +1533,8 @@ fun EditEmployeeDialog(
                                     bankAccountNumber.ifBlank { null },
                                     bankAccountName.ifBlank { null },
                                     bankName.ifBlank { null },
+                                    position.ifBlank { null },
+                                    department.ifBlank { null },
                                     grossSalary.toDoubleOrNull()
                                 )
                             }
