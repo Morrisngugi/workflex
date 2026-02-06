@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import java.time.YearMonth
 
 @Composable
 fun PayslipsScreen(
@@ -38,89 +39,351 @@ fun PayslipsScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     
+    var selectedPayslip by remember { mutableStateOf<Payslip?>(null) }
+    var selectedMonth by remember { mutableStateOf<YearMonth?>(null) }
+    
     LaunchedEffect(Unit) {
         viewModel.loadPayslips()
     }
     
+    // Organize payslips by month
+    val payslipsByMonth = remember(uiState.payslips) {
+        uiState.payslips
+            .sortedByDescending { it.createdAt }
+            .groupBy { payslip ->
+                try {
+                    val parts = payslip.payPeriodStart.split("-")
+                    YearMonth.of(parts[0].toInt(), parts[1].toInt())
+                } catch (e: Exception) {
+                    YearMonth.now()
+                }
+            }
+            .toSortedMap(compareBy<YearMonth> { it }.reversed())
+    }
+    
+    // Filter by selected month
+    val filteredPayslips = remember(payslipsByMonth, selectedMonth) {
+        if (selectedMonth != null) {
+            payslipsByMonth[selectedMonth]?.sortedByDescending { it.createdAt } ?: emptyList()
+        } else {
+            payslipsByMonth.values.flatten().sortedByDescending { it.createdAt }
+        }
+    }
+    
+    // If a payslip is selected, show detailed view
+    if (selectedPayslip != null) {
+        DetailedPayslipView(
+            payslip = selectedPayslip!!,
+            context = context,
+            viewModel = viewModel,
+            onBack = { selectedPayslip = null }
+        )
+    } else {
+        // Show list view
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Month Filter
+            item {
+                PayslipMonthFilter(
+                    months = payslipsByMonth.keys.toList(),
+                    selectedMonth = selectedMonth,
+                    onMonthSelected = { selectedMonth = it }
+                )
+            }
+            
+            if (uiState.isLoadingPayslips) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else if (filteredPayslips.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Default.FilePresent,
+                                contentDescription = "No Payslips",
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .padding(bottom = 16.dp),
+                                tint = MaterialTheme.colorScheme.outline
+                            )
+                            Text(
+                                text = "No payslips available",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(filteredPayslips) { payslip ->
+                    PayslipListItem(
+                        payslip = payslip,
+                        onView = { selectedPayslip = payslip }
+                    )
+                }
+            }
+            
+            if (uiState.error != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = uiState.error ?: "",
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PayslipMonthFilter(
+    months: List<YearMonth>,
+    selectedMonth: YearMonth?,
+    onMonthSelected: (YearMonth?) -> Unit
+) {
+    val monthNames = listOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    )
+    
+    var expanded by remember { mutableStateOf(false) }
+    
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Header
+        Text(
+            text = "Filter by Month",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        
         Box(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OutlinedButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (selectedMonth != null) {
+                            "${monthNames[selectedMonth.monthValue - 1]} ${selectedMonth.year}"
+                        } else {
+                            "All Months"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Icon(
+                        if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = "Expand",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.fillMaxWidth(0.9f)
+            ) {
+                DropdownMenuItem(
+                    text = { Text("All Months") },
+                    onClick = {
+                        onMonthSelected(null)
+                        expanded = false
+                    },
+                    leadingIcon = if (selectedMonth == null) {
+                        { Icon(Icons.Default.Check, "Selected") }
+                    } else null
+                )
+                
+                Divider()
+                
+                months.forEach { month ->
+                    DropdownMenuItem(
+                        text = { Text("${monthNames[month.monthValue - 1]} ${month.year}") },
+                        onClick = {
+                            onMonthSelected(month)
+                            expanded = false
+                        },
+                        leadingIcon = if (selectedMonth == month) {
+                            { Icon(Icons.Default.Check, "Selected") }
+                        } else null
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PayslipListItem(
+    payslip: Payslip,
+    onView: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = false) { },
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primary)
-                .padding(16.dp)
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "My Payslips",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onPrimary,
-                fontWeight = FontWeight.Bold
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = getPayPeriodDisplay(payslip.payPeriodStart, payslip.payPeriodEnd),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = getFormattedDate(payslip.createdAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                
+                Row(
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Status badge
+                    Surface(
+                        color = when {
+                            payslip.status.lowercase() == "processed" -> Color(0xFF4CAF50)
+                            payslip.status.lowercase() == "pending" -> Color(0xFFFFC107)
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = payslip.status,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (payslip.status.lowercase() == "processed") Color.White else Color.Black,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    
+                    // Net salary
+                    Text(
+                        text = "KES ${String.format("%.2f", payslip.netSalary)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            
+            Button(
+                onClick = onView,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .height(40.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary
+                ),
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp)
+            ) {
+                Icon(
+                    Icons.Default.Visibility,
+                    contentDescription = "View",
+                    modifier = Modifier.size(18.dp),
+                    tint = Color.White
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    "View",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DetailedPayslipView(
+    payslip: Payslip,
+    context: Context,
+    viewModel: EmployeeViewModel,
+    onBack: () -> Unit
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Payslip Details") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, "Back")
+                    }
+                }
             )
         }
-        
-        if (uiState.isLoadingPayslips) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
-        } else if (uiState.payslips.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        Icons.Default.FilePresent,
-                        contentDescription = "No Payslips",
-                        modifier = Modifier
-                            .size(64.dp)
-                            .padding(bottom = 16.dp),
-                        tint = MaterialTheme.colorScheme.outline
-                    )
-                    Text(
-                        text = "No payslips available",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(uiState.payslips.sortedByDescending { it.createdAt }) { payslip ->
-                    PayslipCard(payslip = payslip, context = context, viewModel = viewModel)
-                }
-            }
-        }
-        
-        if (uiState.error != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(12.dp)
-            ) {
-                Text(
-                    text = uiState.error ?: "",
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodySmall
-                )
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                PayslipCard(payslip = payslip, context = context, viewModel = viewModel)
             }
         }
     }
@@ -145,12 +408,12 @@ fun PayslipCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header with month and year
+            // Header with month, year, and status
             Row(
-                modifier = Modifier
-                    .fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -170,7 +433,6 @@ fun PayslipCard(
                 
                 // Status badge
                 Surface(
-                    modifier = Modifier.padding(start = 8.dp),
                     color = when {
                         payslip.status.lowercase() == "processed" -> Color(0xFF4CAF50)
                         payslip.status.lowercase() == "pending" -> Color(0xFFFFC107)
@@ -188,86 +450,147 @@ fun PayslipCard(
                 }
             }
             
-            Divider(modifier = Modifier.padding(vertical = 12.dp))
+            Divider()
             
-            // Salary details grid
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            // Salary Calculation Breakdown
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                ),
+                shape = RoundedCornerShape(8.dp)
             ) {
-                SalaryDetailItem(
-                    label = "Gross Salary",
-                    value = "KES ${String.format("%.2f", payslip.grossSalary)}",
-                    modifier = Modifier.weight(1f),
-                    isHighlight = true
-                )
-                SalaryDetailItem(
-                    label = "Deductions",
-                    value = "KES ${String.format("%.2f", payslip.totalDeductions)}",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            
-            Spacer(modifier = Modifier.height(12.dp))
-            
-            // Deductions breakdown
-            if (payslip.deductions.isNotEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .padding(12.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Deductions Breakdown",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    payslip.deductions.forEach { deduction ->
+                    // Gross Salary
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Gross Salary",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "KES ${String.format("%.2f", payslip.grossSalary)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    
+                    // Deductions header
+                    if (payslip.deductions.isNotEmpty()) {
+                        Divider(modifier = Modifier.padding(vertical = 4.dp))
+                        
+                        Text(
+                            text = "Deductions",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                        )
+                        
+                        // Individual deductions list
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            payslip.deductions.forEach { deduction ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = deduction.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = deduction.type,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                        )
+                                    }
+                                    Text(
+                                        text = "- KES ${String.format("%.2f", deduction.amount)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        
+                        // Total deductions
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = deduction.name,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                text = "Total Deductions",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.error
                             )
                             Text(
-                                text = "KES ${String.format("%.2f", deduction.amount)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.SemiBold
+                                text = "KES ${String.format("%.2f", payslip.totalDeductions)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
+                    } else {
+                        Divider(modifier = Modifier.padding(vertical = 4.dp))
+                        Text(
+                            text = "No deductions",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(4.dp)
+                        )
+                    }
+                    
+                    Divider(modifier = Modifier.padding(vertical = 4.dp))
+                    
+                    // Net Salary (highlighted)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Net Salary",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "KES ${String.format("%.2f", payslip.netSalary)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                SalaryDetailItem(
-                    label = "Gross Salary",
-                    value = "KES ${String.format("%.2f", payslip.grossSalary)}",
-                    modifier = Modifier.weight(1f)
-                )
-                SalaryDetailItem(
-                    label = "Net Salary",
-                    value = "KES ${String.format("%.2f", payslip.netSalary)}",
-                    modifier = Modifier.weight(1f),
-                    isHighlight = true
-                )
             }
             
             // Download button
@@ -323,38 +646,6 @@ fun PayslipCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun SalaryDetailItem(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    isHighlight: Boolean = false
-) {
-    Column(
-        modifier = modifier
-            .background(
-                if (isHighlight) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                shape = RoundedCornerShape(8.dp)
-            )
-            .padding(12.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = if (isHighlight) MaterialTheme.colorScheme.primary 
-                    else MaterialTheme.colorScheme.onSurface
-        )
     }
 }
 
