@@ -194,7 +194,11 @@ fun EmployeeDashboardMain(
                     EmployeeTab.Attendance -> EmployeeAttendanceScreen(viewModel)
                     EmployeeTab.Leaves -> EmployeeLeavesScreen(viewModel)
                     EmployeeTab.Payslips -> PayslipsScreen(viewModel)
-                    EmployeeTab.Profile -> ProfileScreen(viewModel, onLogout)
+                    EmployeeTab.Profile -> ProfileScreen(
+                        viewModel = viewModel,
+                        onLogout = onLogout,
+                        onNavigateToNotifications = { showNotificationsDialog = true }
+                    )
                 }
             }
         }
@@ -354,7 +358,11 @@ fun EmployeeDashboardMain(
                         EmployeeTab.Attendance -> EmployeeAttendanceScreen(viewModel)
                         EmployeeTab.Leaves -> EmployeeLeavesScreen(viewModel)
                         EmployeeTab.Payslips -> PayslipsScreen(viewModel)
-                        EmployeeTab.Profile -> ProfileScreen(viewModel, onLogout)
+                        EmployeeTab.Profile -> ProfileScreen(
+                            viewModel = viewModel,
+                            onLogout = onLogout,
+                            onNavigateToNotifications = { showNotificationsDialog = true }
+                        )
                     }
                 }
             }
