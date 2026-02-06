@@ -1232,7 +1232,7 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
     if (payslip.company) {
       doc.text(`Company: ${payslip.company.name}`, { align: 'left' });
     }
-    doc.text(`Employee: ${payslip.employee?.firstName} ${payslip.employee?.lastName}`, { align: 'left' });
+    doc.text(`Employee: ${payslip.employee?.name}`, { align: 'left' });
     doc.text(`Email: ${payslip.employee?.email}`, { align: 'left' });
     doc.moveDown(0.5);
 
