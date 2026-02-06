@@ -325,6 +325,33 @@ data class CreateHolidayResponse(
 )
 
 // Payroll Models
+data class Payslip(
+    val id: Int,
+    val employeeId: Int,
+    val companyId: Int,
+    val payPeriodStart: String,
+    val payPeriodEnd: String,
+    val grossSalary: Double,
+    val deductions: List<DeductionDetail> = emptyList(),
+    val totalDeductions: Double,
+    val netSalary: Double,
+    val status: String,
+    val pdfPath: String?,
+    val createdAt: String
+)
+
+data class DeductionDetail(
+    val name: String,
+    val type: String,
+    val amount: Double,
+    val appliedTo: String
+)
+
+data class PayslipsResponse(
+    val payslips: List<Payslip>,
+    val count: Int
+)
+
 data class PayrollSettingsResponse(
     val payrollSetting: com.workpay.app.ui.hr.settings.PayrollSettings
 )

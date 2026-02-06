@@ -367,12 +367,14 @@ class HRViewModel @Inject constructor(
             
             when (val result = repository.getCompanyInfo()) {
                 is Result.Success -> {
+                    android.util.Log.d("HRViewModel", "Company loaded: ${result.data.name}, Logo: ${result.data.logo}")
                     _uiState.value = _uiState.value.copy(
                         isLoadingCompany = false,
                         company = result.data
                     )
                 }
                 is Result.Error -> {
+                    android.util.Log.e("HRViewModel", "Error loading company: ${result.message}")
                     _uiState.value = _uiState.value.copy(
                         isLoadingCompany = false,
                         error = result.message

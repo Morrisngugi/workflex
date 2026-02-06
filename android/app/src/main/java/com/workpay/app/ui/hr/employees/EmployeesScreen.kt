@@ -370,6 +370,7 @@ fun CreateEmployeeDialog(
     var bankAccountNumber by remember { mutableStateOf("") }
     var bankAccountName by remember { mutableStateOf("") }
     var bankName by remember { mutableStateOf("") }
+    var grossSalary by remember { mutableStateOf("") }
     
     // Custom fields that HR can add dynamically
     var customFields by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -737,6 +738,27 @@ fun CreateEmployeeDialog(
                     
                     Spacer(modifier = Modifier.height(8.dp))
                     
+                    // Compensation Section
+                    Text(
+                        text = "Compensation",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    
+                    OutlinedTextField(
+                        value = grossSalary,
+                        onValueChange = { grossSalary = it },
+                        label = { Text("Gross Salary (KES)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = { Icon(Icons.Default.MonetizationOn, null) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        placeholder = { Text("e.g., 50000.00") },
+                        singleLine = true
+                    )
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
                     // Login Credentials Section
                     Text(
                         text = "Login Credentials",
@@ -953,7 +975,7 @@ fun CreateEmployeeDialog(
                                     bankName.ifBlank { null },
                                     position.ifBlank { null },
                                     department.ifBlank { null },
-                                    null
+                                    grossSalary.toDoubleOrNull()
                                 )
                             }
                         },
