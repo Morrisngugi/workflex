@@ -196,6 +196,29 @@ interface ApiService {
     ): Response<UpdateProfileResponse>
     
     // Payroll endpoints
+    // Payroll endpoints
+    @GET("employee/my-payslips")
+    suspend fun getMyPayslips(
+        @Header("Authorization") token: String
+    ): Response<PayslipsResponse>
+    
+    @GET("employee/payslips/{payslipId}/download")
+    suspend fun downloadMyPayslip(
+        @Header("Authorization") token: String,
+        @Path("payslipId") payslipId: Int
+    ): Response<Void>
+    
+    @GET("hr/payslips")
+    suspend fun getPayslips(
+        @Header("Authorization") token: String
+    ): Response<PayslipsResponse>
+    
+    @GET("hr/payslips/{payslipId}/download")
+    suspend fun downloadPayslip(
+        @Header("Authorization") token: String,
+        @Path("payslipId") payslipId: Int
+    ): Response<Void>
+    
     @GET("payroll/settings/{companyId}")
     suspend fun getPayrollSettings(
         @Header("Authorization") token: String,

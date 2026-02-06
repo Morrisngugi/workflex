@@ -17,9 +17,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
+import com.workpay.app.BuildConfig
 import com.workpay.app.ui.hr.attendance.AttendanceScreen
 import com.workpay.app.ui.hr.employees.EmployeesScreen
 import com.workpay.app.ui.hr.leaves.LeavesScreen
@@ -69,6 +72,11 @@ fun HRDashboardMain(
     var showNotifications by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
     
+    // Load company info for logo
+    LaunchedEffect(Unit) {
+        viewModel.loadCompanyInfo()
+    }
+    
     if (showNotifications) {
         NotificationsScreen(
             viewModel = viewModel,
@@ -78,11 +86,26 @@ fun HRDashboardMain(
         Scaffold(
             topBar = {
             CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = selectedTab.title,
-                        style = MaterialTheme.typography.titleLarge
-                    )
+                title = { 
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (uiState.company?.logo != null) {
+                            AsyncImage(
+                                model = "${BuildConfig.BASE_URL.replace("/api/", "")}${uiState.company?.logo}",
+                                contentDescription = "Company Logo",
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                        Text(
+                            text = selectedTab.title,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
