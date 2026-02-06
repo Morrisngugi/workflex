@@ -2,6 +2,7 @@ package com.workpay.app.data.remote
 
 import com.workpay.app.data.model.*
 import okhttp3.MultipartBody
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.*
 
@@ -207,7 +208,7 @@ interface ApiService {
     suspend fun downloadMyPayslip(
         @Header("Authorization") token: String,
         @Path("payslipId") payslipId: Int
-    ): Response<Void>
+    ): ResponseBody?
     
     @GET("hr/payslips")
     suspend fun getPayslips(
@@ -219,7 +220,7 @@ interface ApiService {
     suspend fun downloadPayslip(
         @Header("Authorization") token: String,
         @Path("payslipId") payslipId: Int
-    ): Response<Void>
+    ): ResponseBody?
     
     @GET("payroll/settings/{companyId}")
     suspend fun getPayrollSettings(
