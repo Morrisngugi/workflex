@@ -2,6 +2,7 @@ package com.workpay.app.data.remote
 
 import com.workpay.app.data.model.*
 import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.*
@@ -194,6 +195,16 @@ interface ApiService {
     suspend fun updateProfile(
         @Header("Authorization") token: String,
         @Body request: UpdateProfileRequest
+    ): Response<UpdateProfileResponse>
+
+    @Multipart
+    @PUT("employee/profile")
+    suspend fun updateProfileWithImage(
+        @Header("Authorization") token: String,
+        @Part("name") name: okhttp3.RequestBody? = null,
+        @Part("email") email: okhttp3.RequestBody? = null,
+        @Part("phone") phone: okhttp3.RequestBody? = null,
+        @Part profileImage: MultipartBody.Part? = null
     ): Response<UpdateProfileResponse>
     
     // Payroll endpoints

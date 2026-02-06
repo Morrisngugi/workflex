@@ -18,10 +18,25 @@ import {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://workpay.onrender.com/api";
 
+/**
+ * URL STORAGE STRATEGY (Critical for multi-platform accessibility):
+ * - Backend stores RELATIVE PATHS: /uploads/profiles/filename, /uploads/logos/filename
+ * - Web Frontend uses this helper to prepend the base URL
+ * - Android uses UrlBuilder utility with same logic
+ * - Result: Consistent image URLs accessible across all platforms and deployments
+ * 
+ * Example:
+ * - Database stores: /uploads/profiles/profile-123-1234567890.jpg
+ * - API_URL: https://workpay.onrender.com/api
+ * - getImageBaseUrl(): https://workpay.onrender.com
+ * - Final URL: https://workpay.onrender.com/uploads/profiles/profile-123-1234567890.jpg
+ */
+
 // Get base URL for images/uploads (without /api suffix)
 export const getImageBaseUrl = () => {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://workpay.onrender.com/api";
-  return apiUrl.replace("/api", "");
+  // Remove /api or /api/ suffix to get the base domain URL
+  return apiUrl.replace(/\/api\/?$/, "");
 };
 
 // Convert relative logo path to full URL
@@ -290,6 +305,35 @@ class ApiClient {
   async updateEmployeeProfile(data: { name?: string; email?: string; phone?: string }): Promise<{ message: string; user: { id: number; name: string; email: string; phone?: string; role: string } }> {
     return this.fetch<{ message: string; user: { id: number; name: string; email: string; phone?: string; role: string } }>("/employee/profile", { method: "PUT", body: JSON.stringify(data) });
   }
+
+  async updateEmployeeProfileWithImage(data: { name?: string; email?: string; phone?: string; profileImage?: File | null }): Promise<{ message: string; user: any }> {
+    const formData = new FormData();
+    if (data.name) formData.append('name', data.name);
+    if (data.email) formData.append('email', data.email);
+    if (data.phone) formData.append('phone', data.phone);
+    if (data.profileImage) formData.append('profileImage', data.profileImage);
+
+    const headers: Record<string, string> = {};
+    if (this.token) {
+      headers["Authorization"] = `Bearer ${this.token}`;
+    }
+
+    const response = await fetch(`${this.baseUrl}/employee/profile`, {
+      method: "PUT",
+      headers,
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({
+        message: "An error occurred",
+      }));
+      throw new Error(error.message || `HTTP error ${response.status}`);
+    }
+
+    return response.json();
+  }
+
   // Leave endpoints
   async getLeaveRequests(): Promise<{ leaveRequests: any[] }> {
     return this.fetch<{ leaveRequests: any[] }>("/hr/leave-requests");

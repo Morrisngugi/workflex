@@ -23,13 +23,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
-import com.workpay.app.BuildConfig
 import com.workpay.app.ui.employee.attendance.EmployeeAttendanceScreen
 import com.workpay.app.ui.employee.home.HomeScreen
 import com.workpay.app.ui.employee.leaves.EmployeeLeavesScreen
 import com.workpay.app.ui.employee.payslips.PayslipsScreen
 import com.workpay.app.ui.employee.notifications.EmployeeNotificationsScreen
 import com.workpay.app.ui.employee.profile.ProfileScreen
+import com.workpay.app.utils.UrlBuilder
 
 sealed class EmployeeTab(
     val title: String, 
@@ -97,7 +97,7 @@ fun EmployeeDashboardMain(
                     ) {
                         if (uiState.companyLogo != null) {
                             AsyncImage(
-                                model = "${BuildConfig.BASE_URL.replace("/api/", "")}${uiState.companyLogo}",
+                                model = UrlBuilder.getLogoUrl(uiState.companyLogo),
                                 contentDescription = "Company Logo",
                                 modifier = Modifier
                                     .size(32.dp)
@@ -116,6 +116,44 @@ fun EmployeeDashboardMain(
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 actions = {
+                    // Profile Image Button
+                    IconButton(
+                        onClick = { selectedTab = EmployeeTab.Profile },
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        if (uiState.userProfileImageUrl != null) {
+                            AsyncImage(
+                                model = UrlBuilder.getProfileImageUrl(uiState.userProfileImageUrl),
+                                contentDescription = "Profile Photo",
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            val initials = uiState.userName.split(" ")
+                                .mapNotNull { it.firstOrNull()?.toString() }
+                                .take(2)
+                                .joinToString("")
+                                .uppercase()
+                                .ifEmpty { "E" }
+                            
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = initials,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
                     // Notification Icon
                     IconButton(onClick = { showNotificationsDialog = true }) {
                         Column(
@@ -262,7 +300,7 @@ fun EmployeeDashboardMain(
                         ) {
                             if (uiState.companyLogo != null) {
                                 AsyncImage(
-                                    model = "${BuildConfig.BASE_URL.replace("/api/", "")}${uiState.companyLogo}",
+                                    model = UrlBuilder.getLogoUrl(uiState.companyLogo),
                                     contentDescription = "Company Logo",
                                     modifier = Modifier
                                         .size(32.dp)
