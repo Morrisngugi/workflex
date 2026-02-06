@@ -107,16 +107,21 @@ const upload = multer({
   }
 });
 
-// Get company information (HR Manager only)
+// Get company information (HR Manager and Employee read-only)
 router.get('/company', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    // Allow both HR managers and employees to read company info
+    if (!['hr_manager', 'employee'].includes(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     const companyRepo = getRepository(Company);
