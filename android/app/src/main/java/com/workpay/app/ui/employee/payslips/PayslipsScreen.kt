@@ -711,7 +711,6 @@ suspend fun downloadPayslip(
             val response = repository.downloadMyPayslip(payslipId)
             
             if (response.isSuccessful) {
-                val body = response.body()
                 val inputStream = response.raw().body?.byteStream()
                 
                 if (inputStream != null) {
@@ -735,8 +734,9 @@ suspend fun downloadPayslip(
                     }
                 }
             } else {
+                val errorBody = response.errorBody()?.string() ?: "Unknown error"
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Download failed: ${response.code()}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Download failed: ${response.code()} - $errorBody", Toast.LENGTH_SHORT).show()
                 }
             }
         }

@@ -202,6 +202,7 @@ interface ApiService {
         @Header("Authorization") token: String
     ): Response<PayslipsResponse>
     
+    @Streaming
     @GET("employee/payslips/{payslipId}/download")
     suspend fun downloadMyPayslip(
         @Header("Authorization") token: String,
@@ -213,6 +214,7 @@ interface ApiService {
         @Header("Authorization") token: String
     ): Response<PayslipsResponse>
     
+    @Streaming
     @GET("hr/payslips/{payslipId}/download")
     suspend fun downloadPayslip(
         @Header("Authorization") token: String,
