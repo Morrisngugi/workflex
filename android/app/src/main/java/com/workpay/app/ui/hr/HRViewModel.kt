@@ -277,6 +277,8 @@ class HRViewModel @Inject constructor(
         bankAccountNumber: String? = null,
         bankAccountName: String? = null,
         bankName: String? = null,
+        position: String? = null,
+        department: String? = null,
         grossSalary: Double? = null
     ) {
         viewModelScope.launch {
@@ -287,6 +289,7 @@ class HRViewModel @Inject constructor(
                 nationalId, kraPin,
                 nssfNumber, nhifNumber,
                 bankAccountNumber, bankAccountName, bankName,
+                position, department,
                 grossSalary
             )) {
                 is Result.Success -> {

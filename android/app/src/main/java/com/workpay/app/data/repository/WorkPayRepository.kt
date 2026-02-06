@@ -212,6 +212,8 @@ class WorkPayRepository @Inject constructor(
         bankAccountNumber: String? = null,
         bankAccountName: String? = null,
         bankName: String? = null,
+        position: String? = null,
+        department: String? = null,
         grossSalary: Double? = null
     ): Result<CreateEmployeeResponse> {
         return try {
@@ -228,6 +230,7 @@ class WorkPayRepository @Inject constructor(
                     nationalId, kraPin,
                     nssfNumber, nhifNumber,
                     bankAccountNumber, bankAccountName, bankName,
+                    position, department,
                     grossSalary
                 )
             )
