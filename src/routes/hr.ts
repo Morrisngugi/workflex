@@ -426,7 +426,8 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       employeeNumber,
       nationalId, kraPin,
       nssfNumber, nhifNumber,
-      bankAccountNumber, bankAccountName, bankName
+      bankAccountNumber, bankAccountName, bankName,
+      position, department, grossSalary
     } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -468,6 +469,9 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       bankAccountNumber,
       bankAccountName,
       bankName,
+      position,
+      department,
+      grossSalary,
       role: 'employee',
       companyId: requestUser.companyId,
       isTemporaryPassword: true,
@@ -518,6 +522,7 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
         'nationalId', 'kraPin',
         'nssfNumber', 'nhifNumber',
         'bankAccountNumber', 'bankAccountName', 'bankName',
+        'position', 'department',
         'grossSalary',
         'createdAt'
       ]
@@ -572,6 +577,7 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
       nationalId, kraPin,
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName,
+      position, department,
       grossSalary
     } = req.body;
     
@@ -631,6 +637,10 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     if (bankAccountName !== undefined) employee.bankAccountName = bankAccountName;
     if (bankName !== undefined) employee.bankName = bankName;
     
+    // Update position and department
+    if (position !== undefined) employee.position = position;
+    if (department !== undefined) employee.department = department;
+    
     // Update salary
     if (grossSalary !== undefined) employee.grossSalary = grossSalary;
     
@@ -650,7 +660,9 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         nhifNumber: employee.nhifNumber,
         bankAccountNumber: employee.bankAccountNumber,
         bankAccountName: employee.bankAccountName,
-        bankName: employee.bankName
+        bankName: employee.bankName,
+        position: employee.position,
+        department: employee.department
       }
     });
   } catch (error) {

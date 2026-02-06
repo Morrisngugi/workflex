@@ -23,6 +23,8 @@ data class User(
     val bankAccountNumber: String? = null,
     val bankAccountName: String? = null,
     val bankName: String? = null,
+    val position: String? = null,
+    val department: String? = null,
     // Salary
     val grossSalary: Double? = null
 )
@@ -121,6 +123,8 @@ data class UpdateEmployeeRequest(
     val bankAccountNumber: String? = null,
     val bankAccountName: String? = null,
     val bankName: String? = null,
+    val position: String? = null,
+    val department: String? = null,
     // Salary
     val grossSalary: Double? = null
 )
