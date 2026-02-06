@@ -688,7 +688,7 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
 
     // Gross salary
     doc.text('Gross Salary', { continued: true, width: 250 });
-    doc.text(payslip.grossSalary.toFixed(2), { align: 'right' });
+    doc.text(Number(payslip.grossSalary).toFixed(2), { align: 'right' });
     doc.moveDown(0.3);
 
     // Deductions
@@ -696,21 +696,21 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       doc.text('DEDUCTIONS:', { font: 'Helvetica-Bold' });
       payslip.deductions.forEach((deduction: any) => {
         doc.text(`  ${deduction.name} (${deduction.type})`, { continued: true, width: 250 });
-        doc.text(`- ${deduction.amount.toFixed(2)}`, { align: 'right' });
+        doc.text(`- ${Number(deduction.amount).toFixed(2)}`, { align: 'right' });
       });
       doc.moveDown(0.3);
     }
 
     // Total deductions
     doc.text('Total Deductions', { continued: true, width: 250 });
-    doc.text(`- ${payslip.totalDeductions.toFixed(2)}`, { align: 'right' });
+    doc.text(`- ${Number(payslip.totalDeductions).toFixed(2)}`, { align: 'right' });
     doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
     doc.moveDown(0.3);
 
     // Net salary
     doc.fontSize(12).font('Helvetica-Bold');
     doc.text('Net Salary', { continued: true, width: 250 });
-    doc.text(payslip.netSalary.toFixed(2), { align: 'right' });
+    doc.text(Number(payslip.netSalary).toFixed(2), { align: 'right' });
     doc.moveDown(1);
 
     // Status
