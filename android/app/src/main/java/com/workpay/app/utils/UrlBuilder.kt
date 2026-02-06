@@ -1,0 +1,49 @@
+package com.workpay.app.utils
+
+import com.workpay.app.BuildConfig
+
+/**
+ * Centralized URL builder to ensure consistent image URLs across the app.
+ * 
+ * Strategy:
+ * - Backend stores relative paths: /uploads/profiles/filename, /uploads/logos/filename
+ * - BuildConfig.BASE_URL points to API endpoint: https://workpay.onrender.com/api/
+ * - This utility constructs full URLs by replacing /api/ with empty string
+ * - Web frontend uses getImageBaseUrl() with the same logic
+ * - Result: Consistent URLs accessible from both web and Android
+ */
+object UrlBuilder {
+    
+    /**
+     * Get the base URL for accessing images/uploads (removes /api suffix)
+     * Example: "https://workpay.onrender.com/api/" -> "https://workpay.onrender.com"
+     */
+    fun getImageBaseUrl(): String {
+        return BuildConfig.BASE_URL
+            .replace("/api/", "")
+            .replace("/api", "")
+            .trim('/')
+    }
+    
+    /**
+     * Build full URL for profile images
+     * @param profileImagePath Relative path from backend (e.g., /uploads/profiles/image.jpg)
+     * @return Full accessible URL (null if path is null)
+     */
+    fun getProfileImageUrl(profileImagePath: String?): String? {
+        if (profileImagePath.isNullOrEmpty()) return null
+        if (profileImagePath.startsWith("http")) return profileImagePath // Already absolute URL
+        return "${getImageBaseUrl()}${profileImagePath}"
+    }
+    
+    /**
+     * Build full URL for company logos
+     * @param logoPath Relative path from backend (e.g., /uploads/logos/logo.png)
+     * @return Full accessible URL, or splash screen if null
+     */
+    fun getLogoUrl(logoPath: String?): String {
+        if (logoPath.isNullOrEmpty()) return "" // Caller will use error image
+        if (logoPath.startsWith("http")) return logoPath // Already absolute URL
+        return "${getImageBaseUrl()}${logoPath}"
+    }
+}

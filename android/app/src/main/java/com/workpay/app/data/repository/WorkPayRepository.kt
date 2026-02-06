@@ -5,6 +5,8 @@ import com.workpay.app.data.model.*
 import com.workpay.app.data.remote.ApiService
 import kotlinx.coroutines.flow.first
 import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import okhttp3.MediaType
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -762,6 +764,42 @@ class WorkPayRepository @Inject constructor(
             Result.Error(e.message ?: "Network error")
         }
     }
+
+    suspend fun updateProfileWithImage(
+        name: String?,
+        email: String?,
+        phone: String?,
+        profileImagePart: MultipartBody.Part? = null
+    ): Result<User> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+
+            val nameBody = name?.let { okhttp3.RequestBody.create(okhttp3.MediaType.parse("text/plain"), it) }
+            val emailBody = email?.let { okhttp3.RequestBody.create(okhttp3.MediaType.parse("text/plain"), it) }
+            val phoneBody = phone?.let { okhttp3.RequestBody.create(okhttp3.MediaType.parse("text/plain"), it) }
+
+            val response = apiService.updateProfileWithImage(
+                "Bearer $token",
+                nameBody,
+                emailBody,
+                phoneBody,
+                profileImagePart
+            )
+
+            if (response.isSuccessful && response.body() != null) {
+                val updatedUser = response.body()!!.user
+                preferencesManager.saveUser(updatedUser)
+                Result.Success(updatedUser)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
     
     suspend fun logout() {
         preferencesManager.clearAll()
@@ -907,7 +945,7 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
-    suspend fun downloadMyPayslip(payslipId: Int): retrofit2.Response<Void> {
+    suspend fun downloadMyPayslip(payslipId: Int): okhttp3.ResponseBody? {
         val token = preferencesManager.token.first()
         return apiService.downloadMyPayslip("Bearer $token", payslipId)
     }

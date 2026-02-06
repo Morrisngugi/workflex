@@ -10,8 +10,41 @@ import { Payslip } from '../entity/Payslip';
 import { authenticateJWT } from '../middleware/auth';
 import path from 'path';
 import fs from 'fs';
+import multer from 'multer';
 
 const router = Router();
+
+// Configure multer for profile image upload
+const profileImagesDir = path.join(__dirname, '../../uploads/profiles');
+if (!fs.existsSync(profileImagesDir)) {
+  fs.mkdirSync(profileImagesDir, { recursive: true });
+}
+
+const profileImageStorage = multer.diskStorage({
+  destination: (req: any, file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
+    cb(null, profileImagesDir);
+  },
+  filename: (req: any, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
+    const userId = (req as any).user.id;
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, 'profile-' + userId + '-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+const uploadProfileImage = multer({ 
+  storage: profileImageStorage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  fileFilter: (req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+    const allowedTypes = /jpeg|jpg|png|gif/;
+    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+    const mimetype = allowedTypes.test(file.mimetype);
+    if (extname && mimetype) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed'));
+    }
+  }
+});
 
 // Create leave request (Employee only)
 router.post('/leave-requests', authenticateJWT, async (req, res) => {
@@ -540,8 +573,23 @@ router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
   }
 });
 
+/**
+ * Update employee profile with optional image upload
+ * 
+ * URL STORAGE STRATEGY (Critical for multi-platform accessibility):
+ * - Images are stored as RELATIVE PATHS: /uploads/profiles/{filename}
+ * - This ensures URLs are accessible from:
+ *   1. Web Frontend: Uses getImageBaseUrl() to prepend the base URL
+ *   2. Android App: Uses UrlBuilder.getProfileImageUrl() to construct full URL
+ *   3. Different deployment environments (local dev, staging, production)
+ * 
+ * Full URL Construction:
+ * - Backend serves: https://workpay.onrender.com/uploads/profiles/{filename}
+ * - Web/Android builds URL dynamically based on environment config
+ * - Relative path + (API_URL - /api suffix) = Full image URL
+ */
 // Update employee profile
-router.put('/profile', authenticateJWT, async (req, res) => {
+router.put('/profile', authenticateJWT, uploadProfileImage.single('profileImage'), async (req, res) => {
   try {
     const { name, email, phone } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -564,6 +612,23 @@ router.put('/profile', authenticateJWT, async (req, res) => {
     if (name !== undefined) requestUser.name = name;
     if (phone !== undefined) requestUser.phone = phone;
 
+    // Handle profile image upload
+    if (req.file) {
+      // Delete old image if it exists
+      if (requestUser.profileImageUrl) {
+        try {
+          const oldImagePath = path.join(__dirname, '../../uploads', requestUser.profileImageUrl.split('/uploads/')[1]);
+          if (fs.existsSync(oldImagePath)) {
+            fs.unlinkSync(oldImagePath);
+          }
+        } catch (err) {
+          console.error('Error deleting old profile image:', err);
+        }
+      }
+      // Set new image path - relative to uploads directory
+      requestUser.profileImageUrl = `/uploads/profiles/${req.file.filename}`;
+    }
+
     await userRepo.save(requestUser);
 
     res.json({ 
@@ -573,6 +638,7 @@ router.put('/profile', authenticateJWT, async (req, res) => {
         name: requestUser.name,
         email: requestUser.email,
         phone: requestUser.phone,
+        profileImageUrl: requestUser.profileImageUrl,
         role: requestUser.role
       }
     });

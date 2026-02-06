@@ -24,6 +24,9 @@ export class User {
   @Column({ nullable: true })
   phone!: string;
 
+  @Column({ nullable: true })
+  profileImageUrl!: string;
+
   // Identification Documents
   @Column({ nullable: true })
   nationalId!: string;

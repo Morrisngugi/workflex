@@ -24,6 +24,7 @@ export interface User {
   updatedAt: string;
   temporaryPassword?: string; // Only in API response for newly created users
   companyLogo?: string;
+  profileImageUrl?: string;
 }
 
 export interface Company {
