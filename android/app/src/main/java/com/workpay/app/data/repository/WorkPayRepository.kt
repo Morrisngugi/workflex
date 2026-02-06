@@ -907,7 +907,7 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
-    suspend fun downloadMyPayslip(payslipId: Int): retrofit2.Response<Void> {
+    suspend fun downloadMyPayslip(payslipId: Int): okhttp3.ResponseBody? {
         val token = preferencesManager.token.first()
         return apiService.downloadMyPayslip("Bearer $token", payslipId)
     }

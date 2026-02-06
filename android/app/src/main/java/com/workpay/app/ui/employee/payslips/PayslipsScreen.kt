@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import android.content.Context
+import android.os.Environment
 import androidx.core.content.FileProvider
 import android.content.Intent
 import android.widget.Toast
@@ -708,35 +709,32 @@ suspend fun downloadPayslip(
 ) {
     try {
         withContext(Dispatchers.IO) {
-            val response = repository.downloadMyPayslip(payslipId)
+            val responseBody = repository.downloadMyPayslip(payslipId)
             
-            if (response.isSuccessful) {
-                val inputStream = response.raw().body?.byteStream()
+            if (responseBody != null) {
+                val inputStream = responseBody.byteStream()
                 
-                if (inputStream != null) {
-                    // Save to app's private cache directory (no permissions needed)
-                    val cacheDir = context.cacheDir
-                    val fileName = "payslip_${payslipId}_${System.currentTimeMillis()}.pdf"
-                    val pdfFile = File(cacheDir, fileName)
-                    
-                    // Write the file
-                    pdfFile.outputStream().use { fileOut ->
-                        inputStream.copyTo(fileOut)
-                    }
-                    
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Payslip downloaded successfully", Toast.LENGTH_SHORT).show()
-                        openPdfFile(context, pdfFile)
-                    }
-                } else {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Failed to download payslip", Toast.LENGTH_SHORT).show()
-                    }
+                // Save to phone's Download folder
+                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!downloadsDir.exists()) {
+                    downloadsDir.mkdirs()
+                }
+                
+                val fileName = "payslip_${payslipId}_${System.currentTimeMillis()}.pdf"
+                val pdfFile = File(downloadsDir, fileName)
+                
+                // Write the file
+                pdfFile.outputStream().use { fileOut ->
+                    inputStream.copyTo(fileOut)
+                }
+                
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Payslip saved to Downloads", Toast.LENGTH_SHORT).show()
+                    openPdfFile(context, pdfFile)
                 }
             } else {
-                val errorBody = response.errorBody()?.string() ?: "Unknown error"
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Download failed: ${response.code()} - $errorBody", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Failed to download payslip", Toast.LENGTH_SHORT).show()
                 }
             }
         }
