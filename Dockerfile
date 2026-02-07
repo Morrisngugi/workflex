@@ -39,6 +39,10 @@ COPY package*.json ./
 COPY ormconfig.json ./
 COPY --from=build /app/dist ./dist
 
+# Create uploads directory for profile images and documents
+RUN mkdir -p /app/uploads/profiles /app/uploads/payslips /app/uploads/logos && \
+    chmod 755 /app/uploads /app/uploads/profiles /app/uploads/payslips /app/uploads/logos
+
 # Upgrade base OS packages to include latest security fixes
 RUN apk upgrade --no-cache
 
