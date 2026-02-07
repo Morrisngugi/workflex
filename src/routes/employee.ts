@@ -589,7 +589,21 @@ router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
  * - Relative path + (API_URL - /api suffix) = Full image URL
  */
 // Update employee profile
-router.put('/profile', authenticateJWT, uploadProfileImage.single('profileImage'), async (req, res) => {
+router.put('/profile', authenticateJWT, (req, res, next) => {
+  uploadProfileImage.single('profileImage')(req, res, (err: any) => {
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'FILE_TOO_LARGE') {
+        return res.status(400).json({ message: 'File size exceeds 5MB limit' });
+      }
+      console.error('Multer error:', err);
+      return res.status(400).json({ message: 'File upload error: ' + err.message });
+    } else if (err) {
+      console.error('File upload error:', err);
+      return res.status(400).json({ message: 'File upload error: ' + err.message });
+    }
+    next();
+  });
+}, async (req, res) => {
   try {
     const { name, email, phone } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -614,19 +628,25 @@ router.put('/profile', authenticateJWT, uploadProfileImage.single('profileImage'
 
     // Handle profile image upload
     if (req.file) {
-      // Delete old image if it exists
-      if (requestUser.profileImageUrl) {
-        try {
-          const oldImagePath = path.join(__dirname, '../../uploads', requestUser.profileImageUrl.split('/uploads/')[1]);
-          if (fs.existsSync(oldImagePath)) {
-            fs.unlinkSync(oldImagePath);
+      try {
+        // Delete old image if it exists
+        if (requestUser.profileImageUrl) {
+          try {
+            const oldImagePath = path.join(__dirname, '../../uploads', requestUser.profileImageUrl.split('/uploads/')[1]);
+            if (fs.existsSync(oldImagePath)) {
+              fs.unlinkSync(oldImagePath);
+            }
+          } catch (err) {
+            console.error('Error deleting old profile image:', err);
           }
-        } catch (err) {
-          console.error('Error deleting old profile image:', err);
         }
+        // Set new image path - relative to uploads directory
+        requestUser.profileImageUrl = `/uploads/profiles/${req.file.filename}`;
+        console.log('Profile image uploaded successfully:', requestUser.profileImageUrl);
+      } catch (uploadErr) {
+        console.error('Error handling profile image upload:', uploadErr);
+        return res.status(500).json({ message: 'Failed to process image upload' });
       }
-      // Set new image path - relative to uploads directory
-      requestUser.profileImageUrl = `/uploads/profiles/${req.file.filename}`;
     }
 
     await userRepo.save(requestUser);
@@ -644,7 +664,8 @@ router.put('/profile', authenticateJWT, uploadProfileImage.single('profileImage'
     });
   } catch (error) {
     console.error('Error updating profile:', error);
-    res.status(500).json({ message: 'Server error' });
+    const errorMessage = error instanceof Error ? error.message : 'Server error';
+    res.status(500).json({ message: 'Failed to update profile: ' + errorMessage });
   }
 });
 

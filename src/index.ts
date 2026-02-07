@@ -15,6 +15,30 @@ import { seedDefaultPayrollDeductions } from './services/seedDeductions';
 
 // Load environment variables based on NODE_ENV
 import fs from 'fs';
+
+// Ensure uploads directory exists
+const uploadsDir = 'uploads';
+const profilesDir = 'uploads/profiles';
+const payslipsDir = 'uploads/payslips';
+const logosDir = 'uploads/logos';
+
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  console.log('Created uploads directory');
+}
+if (!fs.existsSync(profilesDir)) {
+  fs.mkdirSync(profilesDir, { recursive: true });
+  console.log('Created uploads/profiles directory');
+}
+if (!fs.existsSync(payslipsDir)) {
+  fs.mkdirSync(payslipsDir, { recursive: true });
+  console.log('Created uploads/payslips directory');
+}
+if (!fs.existsSync(logosDir)) {
+  fs.mkdirSync(logosDir, { recursive: true });
+  console.log('Created uploads/logos directory');
+}
+
 const envFile = process.env.NODE_ENV === 'production'
   ? (fs.existsSync('.env.render') ? '.env.render' : '.env')
   : (fs.existsSync('.env.development') ? '.env.development' : '.env');
@@ -25,11 +49,13 @@ app.use(cors({
   origin: [
     'http://localhost:3000',
     'http://localhost:3001',
-    'https://workpay-frontend.onrender.com'
+    'https://workpay-frontend.onrender.com',
+    '*'  // Allow all origins for Android app and API clients
   ],
   credentials: true
 }));
 app.use(express.json());
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Serve uploaded files
 app.use('/uploads', express.static('uploads'));
