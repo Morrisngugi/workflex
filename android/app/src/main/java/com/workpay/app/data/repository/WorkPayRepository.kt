@@ -6,7 +6,9 @@ import com.workpay.app.data.remote.ApiService
 import kotlinx.coroutines.flow.first
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -777,9 +779,9 @@ class WorkPayRepository @Inject constructor(
                 return Result.Error("Not authenticated")
             }
 
-            val nameBody = name?.let { okhttp3.RequestBody.create(okhttp3.MediaType.parse("text/plain"), it) }
-            val emailBody = email?.let { okhttp3.RequestBody.create(okhttp3.MediaType.parse("text/plain"), it) }
-            val phoneBody = phone?.let { okhttp3.RequestBody.create(okhttp3.MediaType.parse("text/plain"), it) }
+            val nameBody = name?.let { it.toRequestBody("text/plain".toMediaType()) }
+            val emailBody = email?.let { it.toRequestBody("text/plain".toMediaType()) }
+            val phoneBody = phone?.let { it.toRequestBody("text/plain".toMediaType()) }
 
             val response = apiService.updateProfileWithImage(
                 "Bearer $token",

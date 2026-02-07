@@ -157,7 +157,7 @@ export default function EmployeeProfilePage() {
       </div>
 
       {/* Action Buttons */}
-      <div className="flex gap-3">
+      <div className="mb-8 pb-8 border-b border-gray-200">
         <button 
           onClick={handleSave} 
           disabled={saving} 
@@ -165,6 +165,56 @@ export default function EmployeeProfilePage() {
         >
           {saving ? "Saving…" : "Save Changes"}
         </button>
+      </div>
+
+      {/* Leave Balance Section */}
+      <div>
+        <h3 className="text-xl font-bold text-gray-900 mb-6">Leave Balance</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Annual Leave Card */}
+          <div className="bg-blue-50 rounded-lg border border-blue-200 p-6">
+            <h4 className="text-sm font-semibold text-gray-700 mb-4">Annual Leave</h4>
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <p className="text-xs text-gray-600 mb-1">Used</p>
+                <p className="text-2xl font-bold text-red-600">{profile?.annualLeaveTaken || 0}</p>
+                <p className="text-xs text-gray-500">days</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-600 mb-1">Remaining</p>
+                <p className="text-2xl font-bold text-blue-600">{(profile?.annualLeaveBalance || 0) - (profile?.annualLeaveTaken || 0)}</p>
+                <p className="text-xs text-gray-500">days</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-600 mb-1">Total</p>
+                <p className="text-2xl font-bold text-gray-900">{profile?.annualLeaveBalance || 0}</p>
+                <p className="text-xs text-gray-500">days</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Sick Leave Card */}
+          <div className="bg-orange-50 rounded-lg border border-orange-200 p-6">
+            <h4 className="text-sm font-semibold text-gray-700 mb-4">Sick Leave</h4>
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <p className="text-xs text-gray-600 mb-1">Used</p>
+                <p className="text-2xl font-bold text-red-600">{profile?.sickLeaveTaken || 0}</p>
+                <p className="text-xs text-gray-500">days</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-600 mb-1">Remaining</p>
+                <p className="text-2xl font-bold text-blue-600">{(profile?.sickLeaveBalance || 0) - (profile?.sickLeaveTaken || 0)}</p>
+                <p className="text-xs text-gray-500">days</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-600 mb-1">Total</p>
+                <p className="text-2xl font-bold text-gray-900">{profile?.sickLeaveBalance || 0}</p>
+                <p className="text-xs text-gray-500">days</p>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
