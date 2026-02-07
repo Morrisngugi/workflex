@@ -592,7 +592,7 @@ router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
 router.put('/profile', authenticateJWT, (req, res, next) => {
   uploadProfileImage.single('profileImage')(req, res, (err: any) => {
     if (err instanceof multer.MulterError) {
-      if (err.code === 'FILE_TOO_LARGE') {
+      if (err.code === 'LIMIT_FILE_SIZE') {
         return res.status(400).json({ message: 'File size exceeds 5MB limit' });
       }
       console.error('Multer error:', err);
