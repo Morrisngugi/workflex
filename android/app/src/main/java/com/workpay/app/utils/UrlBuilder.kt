@@ -32,9 +32,17 @@ object UrlBuilder {
      */
     fun getProfileImageUrl(profileImagePath: String?): String? {
         if (profileImagePath.isNullOrEmpty()) return null
-        // If it's already an absolute URL (Cloudinary or http/https), return as-is
-        if (profileImagePath.startsWith("http")) return profileImagePath
-        if (profileImagePath.startsWith("https")) return profileImagePath
+        
+        // If it's already an absolute URL (Cloudinary or http/https)
+        if (profileImagePath.startsWith("http://") || profileImagePath.startsWith("https://")) {
+            // If it's a Cloudinary URL, add format conversion for better compatibility
+            // f_auto tells Cloudinary to choose the best format for the device
+            if (profileImagePath.contains("res.cloudinary.com")) {
+                return profileImagePath.replace("/image/upload/", "/image/upload/f_auto/")
+            }
+            return profileImagePath
+        }
+        
         // Otherwise, construct from base URL (for relative paths)
         return "${getImageBaseUrl()}${profileImagePath}"
     }
