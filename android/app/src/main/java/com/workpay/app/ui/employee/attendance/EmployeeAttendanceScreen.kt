@@ -26,11 +26,54 @@ import androidx.compose.ui.platform.LocalContext
 import com.google.android.gms.location.LocationServices
 import kotlin.math.sqrt
 import kotlin.math.atan2
+import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import android.Manifest
+
+const val TAG = "WorkPayCheckout"
+
+fun hasLocationPermission(context: Context): Boolean {
+    return ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+    ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+}
 
 fun getCurrentLocation(context: Context, onLocation: (Location?) -> Unit) {
-    val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
-    fusedLocationClient.lastLocation.addOnSuccessListener { location: Location? ->
-        onLocation(location)
+    Log.d(TAG, "getCurrentLocation called")
+    try {
+        val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
+        fusedLocationClient.lastLocation
+            .addOnSuccessListener { location: Location? ->
+                Log.d(TAG, "lastLocation success: $location")
+                if (location != null) {
+                    Log.d(TAG, "Location found: lat=${location.latitude}, lng=${location.longitude}")
+                    onLocation(location)
+                } else {
+                    Log.w(TAG, "lastLocation returned null - no cached location available")
+                    onLocation(null)
+                }
+            }
+            .addOnFailureListener { exception ->
+                Log.e(TAG, "Location request failed", exception)
+                onLocation(null)
+            }
+            .addOnCanceledListener {
+                Log.w(TAG, "Location request was cancelled")
+                onLocation(null)
+            }
+    } catch (e: SecurityException) {
+        Log.e(TAG, "SecurityException - location permission denied", e)
+        onLocation(null)
+    } catch (e: Exception) {
+        Log.e(TAG, "Exception in getCurrentLocation", e)
+        onLocation(null)
     }
 }
 
@@ -54,11 +97,27 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCheckInConfirmation by remember { mutableStateOf(false) }
     var showCheckOutConfirmation by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val context = LocalContext.current
+    
+    // Permission request launcher
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        Log.d(TAG, "Location permission result: $isGranted")
+        if (isGranted) {
+            Log.d(TAG, "Permission granted, executing pending action")
+            pendingAction?.invoke()
+            pendingAction = null
+        } else {
+            Log.w(TAG, "Location permission denied")
+            viewModel.setError("Location permission is required for check-in/out. Please enable it in Settings.")
+        }
+    }
     
     LaunchedEffect(uiState.successMessage, uiState.error) {
         if (uiState.successMessage != null || uiState.error != null) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(5000)
             viewModel.clearMessages()
         }
     }
@@ -73,14 +132,31 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                 TextButton(
                     onClick = {
                         showCheckInConfirmation = false
-                        // Get location and then check in
-                        getCurrentLocation(context) { location ->
-                            if (location != null) {
-                                viewModel.checkIn(location.latitude, location.longitude)
-                            } else {
-                                // Show error if location cannot be obtained
-                                viewModel.setError("Unable to get current location. Please ensure location permission is enabled.")
+                        Log.d(TAG, "Checkin button tapped - checking permission")
+                        
+                        // Set up location retrieval as pending action
+                        pendingAction = {
+                            getCurrentLocation(context) { location ->
+                                Log.d(TAG, "Location callback received: $location")
+                                if (location != null) {
+                                    Log.d(TAG, "Checkin with location - lat: ${location.latitude}, lng: ${location.longitude}")
+                                    viewModel.checkIn(location.latitude, location.longitude)
+                                } else {
+                                    // Show error if location cannot be obtained
+                                    Log.e(TAG, "Location is null")
+                                    viewModel.setError("Unable to get current location. Please ensure:\n1. Location permission is granted\n2. Location services are enabled\n3. You have GPS signal")
+                                }
                             }
+                        }
+                        
+                        // Request permission if needed
+                        if (!hasLocationPermission(context)) {
+                            Log.d(TAG, "CheckIn: Requesting location permission")
+                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        } else {
+                            Log.d(TAG, "CheckIn: Permission already granted, proceeding with location retrieval")
+                            pendingAction?.invoke()
+                            pendingAction = null
                         }
                     }
                 ) {
@@ -105,14 +181,31 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                 TextButton(
                     onClick = {
                         showCheckOutConfirmation = false
-                        // Get location and then check out
-                        getCurrentLocation(context) { location ->
-                            if (location != null) {
-                                viewModel.checkOut(location.latitude, location.longitude)
-                            } else {
-                                // Show error if location cannot be obtained
-                                viewModel.setError("Unable to get current location. Please ensure location permission is enabled.")
+                        Log.d(TAG, "Checkout button tapped - checking permission")
+                        
+                        // Set up location retrieval as pending action
+                        pendingAction = {
+                            getCurrentLocation(context) { location ->
+                                Log.d(TAG, "Location callback received: $location")
+                                if (location != null) {
+                                    Log.d(TAG, "Checkout with location - lat: ${location.latitude}, lng: ${location.longitude}")
+                                    viewModel.checkOut(location.latitude, location.longitude)
+                                } else {
+                                    // Show error if location cannot be obtained
+                                    Log.e(TAG, "Location is null")
+                                    viewModel.setError("Unable to get current location. Please ensure:\n1. Location permission is granted\n2. Location services are enabled\n3. You have GPS signal")
+                                }
                             }
+                        }
+                        
+                        // Request permission if needed
+                        if (!hasLocationPermission(context)) {
+                            Log.d(TAG, "CheckOut: Requesting location permission")
+                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        } else {
+                            Log.d(TAG, "CheckOut: Permission already granted, proceeding with location retrieval")
+                            pendingAction?.invoke()
+                            pendingAction = null
                         }
                     }
                 ) {

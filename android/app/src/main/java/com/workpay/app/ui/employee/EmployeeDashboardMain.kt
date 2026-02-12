@@ -258,7 +258,7 @@ fun EmployeeDashboardMain(
                         if (location != null) {
                             viewModel.checkIn(location.latitude, location.longitude)
                         } else {
-                            viewModel.setError("Unable to get current location. Please ensure location permission is enabled.")
+                            viewModel.setError("Unable to get current location. Please ensure:\n1. Location permission is granted\n2. Location services are enabled\n3. You have GPS signal")
                         }
                     }
                 }) {
@@ -285,7 +285,7 @@ fun EmployeeDashboardMain(
                         if (location != null) {
                             viewModel.checkOut(location.latitude, location.longitude)
                         } else {
-                            viewModel.setError("Unable to get current location. Please ensure location permission is enabled.")
+                            viewModel.setError("Unable to get current location. Please ensure:\n1. Location permission is granted\n2. Location services are enabled\n3. You have GPS signal")
                         }
                     }
                 }) {

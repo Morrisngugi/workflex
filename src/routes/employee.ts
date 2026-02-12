@@ -11,23 +11,28 @@ import { authenticateJWT } from '../middleware/auth';
 import path from 'path';
 import fs from 'fs';
 import multer from 'multer';
+import { v2 as cloudinary } from 'cloudinary';
+import { CloudinaryStorage } from 'multer-storage-cloudinary';
 
 const router = Router();
 
-// Configure multer for profile image upload
-const profileImagesDir = path.join(__dirname, '../../uploads/profiles');
-if (!fs.existsSync(profileImagesDir)) {
-  fs.mkdirSync(profileImagesDir, { recursive: true });
-}
+// Configure Cloudinary
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET
+});
 
-const profileImageStorage = multer.diskStorage({
-  destination: (req: any, file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
-    cb(null, profileImagesDir);
-  },
-  filename: (req: any, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
+// Configure multer with Cloudinary storage
+const profileImageStorage = new CloudinaryStorage({
+  cloudinary: cloudinary,
+  params: (req: any, file: Express.Multer.File) => {
     const userId = (req as any).user.id;
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, 'profile-' + userId + '-' + uniqueSuffix + path.extname(file.originalname));
+    return {
+      folder: `workpay/profiles`,
+      public_id: `profile-${userId}-${Date.now()}`,
+      resource_type: 'auto'
+    };
   }
 });
 
@@ -748,20 +753,16 @@ router.put('/profile', authenticateJWT, (req, res, next) => {
     // Handle profile image upload
     if (req.file) {
       try {
-        // Delete old image if it exists
-        if (requestUser.profileImageUrl) {
-          try {
-            const oldImagePath = path.join(__dirname, '../../uploads', requestUser.profileImageUrl.split('/uploads/')[1]);
-            if (fs.existsSync(oldImagePath)) {
-              fs.unlinkSync(oldImagePath);
-            }
-          } catch (err) {
-            console.error('Error deleting old profile image:', err);
-          }
+        // Cloudinary returns the full URL in req.file.path or req.file.secure_url
+        // Store the Cloudinary URL directly (it's permanently accessible)
+        const cloudinaryUrl = (req.file as any).secure_url || (req.file as any).path;
+        if (cloudinaryUrl) {
+          requestUser.profileImageUrl = cloudinaryUrl;
+          console.log('Profile image uploaded successfully to Cloudinary:', requestUser.profileImageUrl);
+        } else {
+          console.error('No Cloudinary URL in upload response');
+          return res.status(500).json({ message: 'Failed to get image URL from cloud storage' });
         }
-        // Set new image path - relative to uploads directory
-        requestUser.profileImageUrl = `/uploads/profiles/${req.file.filename}`;
-        console.log('Profile image uploaded successfully:', requestUser.profileImageUrl);
       } catch (uploadErr) {
         console.error('Error handling profile image upload:', uploadErr);
         return res.status(500).json({ message: 'Failed to process image upload' });
