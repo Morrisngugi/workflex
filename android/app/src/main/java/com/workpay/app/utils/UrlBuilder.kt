@@ -27,12 +27,15 @@ object UrlBuilder {
     
     /**
      * Build full URL for profile images
-     * @param profileImagePath Relative path from backend (e.g., /uploads/profiles/image.jpg)
+     * @param profileImagePath Absolute Cloudinary URL or relative path from backend
      * @return Full accessible URL (null if path is null)
      */
     fun getProfileImageUrl(profileImagePath: String?): String? {
         if (profileImagePath.isNullOrEmpty()) return null
-        if (profileImagePath.startsWith("http")) return profileImagePath // Already absolute URL
+        // If it's already an absolute URL (Cloudinary or http/https), return as-is
+        if (profileImagePath.startsWith("http")) return profileImagePath
+        if (profileImagePath.startsWith("https")) return profileImagePath
+        // Otherwise, construct from base URL (for relative paths)
         return "${getImageBaseUrl()}${profileImagePath}"
     }
     
