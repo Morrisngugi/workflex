@@ -22,8 +22,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import com.workpay.app.ui.employee.attendance.EmployeeAttendanceScreen
+import com.workpay.app.ui.employee.attendance.getCurrentLocation
 import com.workpay.app.ui.employee.home.HomeScreen
 import com.workpay.app.ui.employee.leaves.EmployeeLeavesScreen
 import com.workpay.app.ui.employee.payslips.PayslipsScreen
@@ -89,8 +91,46 @@ fun EmployeeDashboardMain(
     
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { 
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(
+                        onClick = { selectedTab = EmployeeTab.Profile },
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) {
+                        if (uiState.userProfileImageUrl != null) {
+                            AsyncImage(
+                                model = UrlBuilder.getProfileImageUrl(uiState.userProfileImageUrl),
+                                contentDescription = "Profile Photo",
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            val initials = uiState.userName.split(" ")
+                                .mapNotNull { it.firstOrNull()?.toString() }
+                                .take(2)
+                                .joinToString("")
+                                .uppercase()
+                                .ifEmpty { "E" }
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = initials,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                },
+                title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -111,49 +151,7 @@ fun EmployeeDashboardMain(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                ),
                 actions = {
-                    // Profile Image Button
-                    IconButton(
-                        onClick = { selectedTab = EmployeeTab.Profile },
-                        modifier = Modifier.padding(end = 8.dp)
-                    ) {
-                        if (uiState.userProfileImageUrl != null) {
-                            AsyncImage(
-                                model = UrlBuilder.getProfileImageUrl(uiState.userProfileImageUrl),
-                                contentDescription = "Profile Photo",
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            val initials = uiState.userName.split(" ")
-                                .mapNotNull { it.firstOrNull()?.toString() }
-                                .take(2)
-                                .joinToString("")
-                                .uppercase()
-                                .ifEmpty { "E" }
-                            
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = initials,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
-                    }
                     // Notification Icon
                     IconButton(onClick = { showNotificationsDialog = true }) {
                         Column(
@@ -198,7 +196,11 @@ fun EmployeeDashboardMain(
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                )
             )
         },
         bottomBar = {
@@ -242,6 +244,8 @@ fun EmployeeDashboardMain(
         }
     }
     
+    val context = LocalContext.current
+    
     if (showCheckInConfirmation) {
         AlertDialog(
             onDismissRequest = { showCheckInConfirmation = false },
@@ -250,7 +254,13 @@ fun EmployeeDashboardMain(
             confirmButton = {
                 Button(onClick = {
                     showCheckInConfirmation = false
-                    viewModel.checkIn()
+                    getCurrentLocation(context) { location ->
+                        if (location != null) {
+                            viewModel.checkIn(location.latitude, location.longitude)
+                        } else {
+                            viewModel.setError("Unable to get current location. Please ensure location permission is enabled.")
+                        }
+                    }
                 }) {
                     Text("Check In")
                 }
@@ -271,7 +281,13 @@ fun EmployeeDashboardMain(
             confirmButton = {
                 Button(onClick = {
                     showCheckOutConfirmation = false
-                    viewModel.checkOut()
+                    getCurrentLocation(context) { location ->
+                        if (location != null) {
+                            viewModel.checkOut(location.latitude, location.longitude)
+                        } else {
+                            viewModel.setError("Unable to get current location. Please ensure location permission is enabled.")
+                        }
+                    }
                 }) {
                     Text("Check Out")
                 }

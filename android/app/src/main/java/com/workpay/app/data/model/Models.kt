@@ -140,7 +140,14 @@ data class ApiResponse(
     val message: String,
     val timestamp: String? = null,
     val hoursLateOrEarly: Double? = null,
-    val hoursWorked: Double? = null
+    val hoursWorked: Double? = null,
+    val lateEarlyStatus: LateEarlyStatus? = null
+)
+
+data class LateEarlyStatus(
+    val type: String, // "late", "early", "ontime"
+    val minutes: Double,
+    val display: String
 )
 
 data class CompaniesResponse(
@@ -371,4 +378,14 @@ data class UpdatePayrollSettingsRequest(
 
 data class PayrollDeductionsResponse(
     val deductions: List<com.workpay.app.ui.hr.settings.PayrollDeduction>
+)
+
+data class CheckInRequest(
+    val latitude: Double,
+    val longitude: Double
+)
+
+data class CheckOutRequest(
+    val latitude: Double,
+    val longitude: Double
 )

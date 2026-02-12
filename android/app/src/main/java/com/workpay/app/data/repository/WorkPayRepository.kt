@@ -24,6 +24,25 @@ class WorkPayRepository @Inject constructor(
     private val preferencesManager: PreferencesManager
 ) {
     
+    suspend fun fetchAndSaveCurrentUserProfile(): Result<User> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            val response = apiService.getProfile("Bearer $token")
+            if (response.isSuccessful && response.body() != null) {
+                val user = response.body()!!.user
+                preferencesManager.saveUser(user)
+                Result.Success(user)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     private fun parseErrorMessage(errorBody: String?): String {
         return try {
             if (errorBody == null) return "Unknown error"
@@ -612,14 +631,15 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
-    suspend fun checkIn(): Result<ApiResponse> {
+    suspend fun checkIn(latitude: Double, longitude: Double): Result<ApiResponse> {
         return try {
             val token = preferencesManager.token.first()
             if (token.isNullOrEmpty()) {
                 return Result.Error("Not authenticated")
             }
             
-            val response = apiService.checkIn("Bearer $token")
+            val request = CheckInRequest(latitude, longitude)
+            val response = apiService.checkIn("Bearer $token", request)
             
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
@@ -631,14 +651,15 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
-    suspend fun checkOut(): Result<ApiResponse> {
+    suspend fun checkOut(latitude: Double, longitude: Double): Result<ApiResponse> {
         return try {
             val token = preferencesManager.token.first()
             if (token.isNullOrEmpty()) {
                 return Result.Error("Not authenticated")
             }
             
-            val response = apiService.checkOut("Bearer $token")
+            val request = CheckOutRequest(latitude, longitude)
+            val response = apiService.checkOut("Bearer $token", request)
             
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
