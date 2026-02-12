@@ -493,6 +493,33 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
   }
 });
 
+// Get employee profile
+router.get('/profile', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'employee') {
+      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    }
+
+    res.json({
+      user: {
+        id: requestUser.id,
+        name: requestUser.name,
+        email: requestUser.email,
+        phone: requestUser.phone,
+        profileImageUrl: requestUser.profileImageUrl,
+        role: requestUser.role,
+        companyId: requestUser.companyId,
+        annualLeaveBalance: requestUser.annualLeaveBalance,
+        sickLeaveBalance: requestUser.sickLeaveBalance
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching profile:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Get notifications for employee
 router.get('/notifications', authenticateJWT, async (req, res) => {
   try {
