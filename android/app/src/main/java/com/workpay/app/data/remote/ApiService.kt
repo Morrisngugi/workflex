@@ -155,12 +155,14 @@ interface ApiService {
     // Employee Attendance endpoints
     @POST("employee/check-in")
     suspend fun checkIn(
-        @Header("Authorization") token: String
+        @Header("Authorization") token: String,
+        @Body request: CheckInRequest
     ): Response<ApiResponse>
     
     @POST("employee/check-out")
     suspend fun checkOut(
-        @Header("Authorization") token: String
+        @Header("Authorization") token: String,
+        @Body request: CheckOutRequest
     ): Response<ApiResponse>
     
     @GET("employee/attendance/weekly")

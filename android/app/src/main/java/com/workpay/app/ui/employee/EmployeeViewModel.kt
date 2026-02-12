@@ -155,11 +155,11 @@ class EmployeeViewModel @Inject constructor(
         }
     }
     
-    fun checkIn() {
+    fun checkIn(latitude: Double, longitude: Double) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
             
-            when (val result = repository.checkIn()) {
+            when (val result = repository.checkIn(latitude, longitude)) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
@@ -183,11 +183,11 @@ class EmployeeViewModel @Inject constructor(
         }
     }
     
-    fun checkOut() {
+    fun checkOut(latitude: Double, longitude: Double) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
             
-            when (val result = repository.checkOut()) {
+            when (val result = repository.checkOut(latitude, longitude)) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
