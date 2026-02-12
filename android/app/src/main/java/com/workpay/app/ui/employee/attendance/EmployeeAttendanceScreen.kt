@@ -162,15 +162,28 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
         
         // Show success/error snackbar
         if (uiState.successMessage != null) {
+            val lateEarlyStatus = uiState.lateEarlyStatus
+            val displayMessage = if (lateEarlyStatus != null) {
+                "${uiState.successMessage}\n${lateEarlyStatus.display}"
+            } else {
+                uiState.successMessage!!
+            }
+            
+            val containerColor = if (lateEarlyStatus != null && lateEarlyStatus.type == "late") {
+                Color(0xFFD32F2F) // Red for late
+            } else {
+                Color(0xFF4CAF50) // Green for on-time or early
+            }
+            
             Snackbar(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(16.dp),
-                containerColor = Color(0xFF4CAF50),
+                containerColor = containerColor,
                 contentColor = Color.White
             ) {
                 Text(
-                    text = uiState.successMessage!!,
+                    text = displayMessage,
                     fontWeight = FontWeight.Bold
                 )
             }
