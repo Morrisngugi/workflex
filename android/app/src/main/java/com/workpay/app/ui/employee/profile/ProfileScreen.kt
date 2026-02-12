@@ -797,22 +797,6 @@ fun ProfileHeaderCard(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                
-                // Camera icon overlay
-                IconButton(
-                    onClick = { onImageSelect() },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(40.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
-                ) {
-                    Icon(
-                        Icons.Default.PhotoCamera,
-                        contentDescription = "Change Photo",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
             }
             
             Spacer(modifier = Modifier.height(16.dp))

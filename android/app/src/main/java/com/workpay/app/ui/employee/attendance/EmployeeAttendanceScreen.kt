@@ -54,6 +54,7 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCheckInConfirmation by remember { mutableStateOf(false) }
     var showCheckOutConfirmation by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     
     LaunchedEffect(uiState.successMessage, uiState.error) {
         if (uiState.successMessage != null || uiState.error != null) {
@@ -72,7 +73,15 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                 TextButton(
                     onClick = {
                         showCheckInConfirmation = false
-                        viewModel.checkIn()
+                        // Get location and then check in
+                        getCurrentLocation(context) { location ->
+                            if (location != null) {
+                                viewModel.checkIn(location.latitude, location.longitude)
+                            } else {
+                                // Show error if location cannot be obtained
+                                viewModel.setError("Unable to get current location. Please ensure location permission is enabled.")
+                            }
+                        }
                     }
                 ) {
                     Text("Confirm")
@@ -96,7 +105,15 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                 TextButton(
                     onClick = {
                         showCheckOutConfirmation = false
-                        viewModel.checkOut()
+                        // Get location and then check out
+                        getCurrentLocation(context) { location ->
+                            if (location != null) {
+                                viewModel.checkOut(location.latitude, location.longitude)
+                            } else {
+                                // Show error if location cannot be obtained
+                                viewModel.setError("Unable to get current location. Please ensure location permission is enabled.")
+                            }
+                        }
                     }
                 ) {
                     Text("Confirm")
@@ -162,15 +179,28 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
         
         // Show success/error snackbar
         if (uiState.successMessage != null) {
+            val lateEarlyStatus = uiState.lateEarlyStatus
+            val displayMessage = if (lateEarlyStatus != null) {
+                "${uiState.successMessage}\n${lateEarlyStatus.display}"
+            } else {
+                uiState.successMessage!!
+            }
+            
+            val containerColor = if (lateEarlyStatus != null && lateEarlyStatus.type == "late") {
+                Color(0xFFD32F2F) // Red for late
+            } else {
+                Color(0xFF4CAF50) // Green for on-time or early
+            }
+            
             Snackbar(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(16.dp),
-                containerColor = Color(0xFF4CAF50),
+                containerColor = containerColor,
                 contentColor = Color.White
             ) {
                 Text(
-                    text = uiState.successMessage!!,
+                    text = displayMessage,
                     fontWeight = FontWeight.Bold
                 )
             }
