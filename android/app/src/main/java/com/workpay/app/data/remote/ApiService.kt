@@ -191,6 +191,11 @@ interface ApiService {
         @Header("Authorization") token: String
     ): Response<ApiResponse>
     
+    @GET("employee/profile")
+    suspend fun getProfile(
+        @Header("Authorization") token: String
+    ): Response<UpdateProfileResponse>
+
     @PUT("employee/profile")
     suspend fun updateProfile(
         @Header("Authorization") token: String,

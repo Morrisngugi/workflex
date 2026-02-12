@@ -22,6 +22,24 @@
 				"$tsc"
 			],
 			"group": "build"
+		},
+		{
+			"label": "Build and Install",
+			"type": "shell",
+			"command": "npm install && npm run build",
+			"problemMatcher": [
+				"$tsc"
+			],
+			"group": "build"
+		},
+		{
+			"label": "Build and Install",
+			"type": "shell",
+			"command": "npm install; npm run build",
+			"problemMatcher": [
+				"$tsc"
+			],
+			"group": "build"
 		}
 	]
 }
