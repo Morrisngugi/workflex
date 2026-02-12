@@ -6,6 +6,7 @@ import com.workpay.app.data.model.LeaveRequest
 import com.workpay.app.data.model.Notification
 import com.workpay.app.data.model.Company
 import com.workpay.app.data.model.Payslip
+import com.workpay.app.data.model.LateEarlyStatus
 import com.workpay.app.data.repository.Result
 import com.workpay.app.data.repository.WorkPayRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,6 +52,7 @@ data class EmployeeUiState(
     val isCheckedIn: Boolean = false,
     val hoursLateOrEarly: Double? = null,
     val hoursWorked: Double? = null,
+    val lateEarlyStatus: LateEarlyStatus? = null,
     // Notifications
     val notifications: List<Notification> = emptyList(),
     val unreadNotificationCount: Int = 0,
@@ -164,6 +166,7 @@ class EmployeeViewModel @Inject constructor(
                         successMessage = result.data.message,
                         isCheckedIn = true,
                         hoursLateOrEarly = result.data.hoursLateOrEarly,
+                        lateEarlyStatus = result.data.lateEarlyStatus,
                         hoursWorked = null // Reset hours worked on new check-in
                     )
                     loadWeeklyAttendance()

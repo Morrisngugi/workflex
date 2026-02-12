@@ -238,6 +238,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
 
     const checkInTime = new Date();
     let hoursLateOrEarly = null;
+    let lateEarlyStatus: { type: 'late' | 'early' | 'ontime', minutes: number, display: string } | null = null;
 
     // Calculate hours late or early based on company working hours (in EAT timezone)
     if (requestUser.company && requestUser.company.workingHours) {
@@ -255,7 +256,36 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
         expectedStartTime.setHours(startHour, startMinute, 0, 0);
 
         const diffMs = eatTime.getTime() - expectedStartTime.getTime();
+        const diffMinutes = diffMs / (1000 * 60);
         hoursLateOrEarly = diffMs / (1000 * 60 * 60); // Convert to hours
+        
+        // Apply grace period: 30 mins for weekdays (Mon-Fri), 0 mins for Saturday
+        const dayOfWeek = eatTime.getDay();
+        const gracePeriodMinutes = (dayOfWeek === 6) ? 0 : 30; // 6 = Saturday
+        
+        // Calculate adjusted difference (after grace period)
+        const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
+        
+        if (adjustedDiffMinutes > 0) {
+          // Late
+          const hours = Math.floor(adjustedDiffMinutes / 60);
+          const mins = Math.round(adjustedDiffMinutes % 60);
+          const display = hours > 0 
+            ? `${hours}hr${hours > 1 ? 's' : ''} ${mins}min${mins !== 1 ? 's' : ''} late`
+            : `${mins}min${mins !== 1 ? 's' : ''} late`;
+          lateEarlyStatus = { type: 'late', minutes: adjustedDiffMinutes, display };
+        } else if (adjustedDiffMinutes < 0) {
+          // Early
+          const absMinutes = Math.abs(adjustedDiffMinutes);
+          const hours = Math.floor(absMinutes / 60);
+          const mins = Math.round(absMinutes % 60);
+          const display = hours > 0 
+            ? `${hours}hr${hours > 1 ? 's' : ''} ${mins}min${mins !== 1 ? 's' : ''} early`
+            : `${mins}min${mins !== 1 ? 's' : ''} early`;
+          lateEarlyStatus = { type: 'early', minutes: absMinutes, display };
+        } else {
+          lateEarlyStatus = { type: 'ontime', minutes: 0, display: 'On time' };
+        }
       }
     }
 
@@ -272,7 +302,8 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     res.json({ 
       message: 'Checked in successfully', 
       checkInTime: attendance.timestamp_in,
-      hoursLateOrEarly: hoursLateOrEarly
+      hoursLateOrEarly: hoursLateOrEarly,
+      lateEarlyStatus: lateEarlyStatus
     });
   } catch (error) {
     console.error('Error checking in:', error);

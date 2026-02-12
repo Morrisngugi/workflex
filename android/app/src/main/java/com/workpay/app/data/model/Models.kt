@@ -140,7 +140,14 @@ data class ApiResponse(
     val message: String,
     val timestamp: String? = null,
     val hoursLateOrEarly: Double? = null,
-    val hoursWorked: Double? = null
+    val hoursWorked: Double? = null,
+    val lateEarlyStatus: LateEarlyStatus? = null
+)
+
+data class LateEarlyStatus(
+    val type: String, // "late", "early", "ontime"
+    val minutes: Double,
+    val display: String
 )
 
 data class CompaniesResponse(
