@@ -379,3 +379,13 @@ data class UpdatePayrollSettingsRequest(
 data class PayrollDeductionsResponse(
     val deductions: List<com.workpay.app.ui.hr.settings.PayrollDeduction>
 )
+
+data class CheckInRequest(
+    val latitude: Double,
+    val longitude: Double
+)
+
+data class CheckOutRequest(
+    val latitude: Double,
+    val longitude: Double
+)

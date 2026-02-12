@@ -631,14 +631,15 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
-    suspend fun checkIn(): Result<ApiResponse> {
+    suspend fun checkIn(latitude: Double, longitude: Double): Result<ApiResponse> {
         return try {
             val token = preferencesManager.token.first()
             if (token.isNullOrEmpty()) {
                 return Result.Error("Not authenticated")
             }
             
-            val response = apiService.checkIn("Bearer $token")
+            val request = CheckInRequest(latitude, longitude)
+            val response = apiService.checkIn("Bearer $token", request)
             
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
@@ -650,14 +651,15 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
-    suspend fun checkOut(): Result<ApiResponse> {
+    suspend fun checkOut(latitude: Double, longitude: Double): Result<ApiResponse> {
         return try {
             val token = preferencesManager.token.first()
             if (token.isNullOrEmpty()) {
                 return Result.Error("Not authenticated")
             }
             
-            val response = apiService.checkOut("Bearer $token")
+            val request = CheckOutRequest(latitude, longitude)
+            val response = apiService.checkOut("Bearer $token", request)
             
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
