@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.MultipartBody
 import javax.inject.Inject
+import android.util.Log
+
+private const val TAG = "WorkPayCheckout"
 
 data class EmployeeUiState(
     val isLoading: Boolean = false,
@@ -156,11 +159,13 @@ class EmployeeViewModel @Inject constructor(
     }
     
     fun checkIn(latitude: Double, longitude: Double) {
+        Log.d(TAG, "ViewModel.checkIn called with lat=$latitude, lng=$longitude")
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
             
             when (val result = repository.checkIn(latitude, longitude)) {
                 is Result.Success -> {
+                    Log.d(TAG, "CheckIn success: ${result.data.message}")
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         successMessage = result.data.message,
@@ -173,6 +178,7 @@ class EmployeeViewModel @Inject constructor(
                     loadAttendanceHistory()
                 }
                 is Result.Error -> {
+                    Log.e(TAG, "CheckIn error: ${result.message}")
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         error = result.message
@@ -184,11 +190,13 @@ class EmployeeViewModel @Inject constructor(
     }
     
     fun checkOut(latitude: Double, longitude: Double) {
+        Log.d(TAG, "ViewModel.checkOut called with lat=$latitude, lng=$longitude")
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
             
             when (val result = repository.checkOut(latitude, longitude)) {
                 is Result.Success -> {
+                    Log.d(TAG, "CheckOut success: ${result.data.message}")
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         successMessage = result.data.message,
@@ -199,6 +207,7 @@ class EmployeeViewModel @Inject constructor(
                     loadAttendanceHistory()
                 }
                 is Result.Error -> {
+                    Log.e(TAG, "CheckOut error: ${result.message}")
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         error = result.message

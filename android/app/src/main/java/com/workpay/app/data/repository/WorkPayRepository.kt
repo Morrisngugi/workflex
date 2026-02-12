@@ -11,6 +11,9 @@ import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import javax.inject.Inject
 import javax.inject.Singleton
+import android.util.Log
+
+private const val TAG = "WorkPayCheckout"
 
 sealed class Result<out T> {
     data class Success<T>(val data: T) : Result<T>()
@@ -632,6 +635,7 @@ class WorkPayRepository @Inject constructor(
     }
     
     suspend fun checkIn(latitude: Double, longitude: Double): Result<ApiResponse> {
+        Log.d(TAG, "Repository.checkIn called with lat=$latitude, lng=$longitude")
         return try {
             val token = preferencesManager.token.first()
             if (token.isNullOrEmpty()) {
@@ -639,19 +643,26 @@ class WorkPayRepository @Inject constructor(
             }
             
             val request = CheckInRequest(latitude, longitude)
+            Log.d(TAG, "Sending checkIn request: $request")
             val response = apiService.checkIn("Bearer $token", request)
+            Log.d(TAG, "CheckIn response code: ${response.code()}")
             
             if (response.isSuccessful && response.body() != null) {
+                Log.d(TAG, "CheckIn API success: ${response.body()?.message}")
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+                val errorMsg = parseErrorMessage(response.errorBody()?.string())
+                Log.e(TAG, "CheckIn API error: $errorMsg")
+                Result.Error(errorMsg)
             }
         } catch (e: Exception) {
+            Log.e(TAG, "CheckIn exception: ${e.message}", e)
             Result.Error(e.message ?: "Network error")
         }
     }
     
     suspend fun checkOut(latitude: Double, longitude: Double): Result<ApiResponse> {
+        Log.d(TAG, "Repository.checkOut called with lat=$latitude, lng=$longitude")
         return try {
             val token = preferencesManager.token.first()
             if (token.isNullOrEmpty()) {
@@ -659,12 +670,17 @@ class WorkPayRepository @Inject constructor(
             }
             
             val request = CheckOutRequest(latitude, longitude)
+            Log.d(TAG, "Sending checkOut request: $request")
             val response = apiService.checkOut("Bearer $token", request)
+            Log.d(TAG, "CheckOut response code: ${response.code()}")
             
             if (response.isSuccessful && response.body() != null) {
+                Log.d(TAG, "CheckOut API success: ${response.body()?.message}")
                 Result.Success(response.body()!!)
             } else {
-                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+                val errorMsg = parseErrorMessage(response.errorBody()?.string())
+                Log.e(TAG, "CheckOut API error: $errorMsg")
+                Result.Error(errorMsg)
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")
