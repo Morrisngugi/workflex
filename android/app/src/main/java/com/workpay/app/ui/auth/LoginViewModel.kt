@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 data class LoginUiState(
@@ -30,14 +31,25 @@ class LoginViewModel @Inject constructor(
     fun login(email: String, password: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
-            
             when (val result = repository.login(email, password)) {
                 is Result.Success -> {
-                    _uiState.value = LoginUiState(
-                        isLoading = false,
-                        user = result.data.user,
-                        isSuccess = true
-                    )
+                    // After login, fetch latest user profile from backend
+                    when (val profileResult = repository.fetchAndSaveCurrentUserProfile()) {
+                        is Result.Success -> {
+                            _uiState.value = LoginUiState(
+                                isLoading = false,
+                                user = profileResult.data,
+                                isSuccess = true
+                            )
+                        }
+                        is Result.Error -> {
+                            _uiState.value = LoginUiState(
+                                isLoading = false,
+                                error = profileResult.message
+                            )
+                        }
+                        else -> {}
+                    }
                 }
                 is Result.Error -> {
                     _uiState.value = LoginUiState(
