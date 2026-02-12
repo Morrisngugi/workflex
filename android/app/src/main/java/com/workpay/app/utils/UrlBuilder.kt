@@ -49,12 +49,22 @@ object UrlBuilder {
     
     /**
      * Build full URL for company logos
-     * @param logoPath Relative path from backend (e.g., /uploads/logos/logo.png)
-     * @return Full accessible URL, or splash screen if null
+     * @param logoPath Absolute Cloudinary URL or relative path from backend
+     * @return Full accessible URL, or empty string if null
      */
     fun getLogoUrl(logoPath: String?): String {
-        if (logoPath.isNullOrEmpty()) return "" // Caller will use error image
-        if (logoPath.startsWith("http")) return logoPath // Already absolute URL
+        if (logoPath.isNullOrEmpty()) return ""
+        
+        // If it's already an absolute URL (Cloudinary or http/https)
+        if (logoPath.startsWith("http://") || logoPath.startsWith("https://")) {
+            // If it's a Cloudinary URL, add format conversion for better compatibility
+            if (logoPath.contains("res.cloudinary.com")) {
+                return logoPath.replace("/image/upload/", "/image/upload/f_auto/")
+            }
+            return logoPath
+        }
+        
+        // Otherwise, construct from base URL (for relative paths)
         return "${getImageBaseUrl()}${logoPath}"
     }
 }
