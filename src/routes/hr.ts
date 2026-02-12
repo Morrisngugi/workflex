@@ -3,6 +3,8 @@ import bcrypt from 'bcrypt';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { v2 as cloudinary } from 'cloudinary';
+import { CloudinaryStorage } from 'multer-storage-cloudinary';
 import { getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { User } from '../entity/User';
@@ -11,6 +13,13 @@ import { Notification } from '../entity/Notification';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Holiday } from '../entity/Holiday';
 import { authenticateJWT } from '../middleware/auth';
+
+// Configure Cloudinary
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET
+});
 
 const router = Router();
 
@@ -75,28 +84,24 @@ router.post('/change-password', authenticateJWT, async (req, res) => {
   }
 });
 
-// Ensure uploads directory exists
-const uploadsDir = path.join(__dirname, '../../uploads/logos');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-
-// Configure multer for logo upload
-const storage = multer.diskStorage({
-  destination: (req: any, file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) => {
-    cb(null, uploadsDir);
-  },
-  filename: (req: any, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, 'company-' + uniqueSuffix + path.extname(file.originalname));
+// Configure multer for company logo upload with Cloudinary storage
+const logoStorage = new CloudinaryStorage({
+  cloudinary: cloudinary,
+  params: (req: any, file: Express.Multer.File) => {
+    const companyId = (req as any).user.companyId;
+    return {
+      folder: `workpay/logos`,
+      public_id: `logo-${companyId}-${Date.now()}`,
+      resource_type: 'auto'
+    };
   }
 });
 
 const upload = multer({ 
-  storage,
+  storage: logoStorage,
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
   fileFilter: (req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
-    const allowedTypes = /jpeg|jpg|png|gif/;
+    const allowedTypes = /jpeg|jpg|png|gif|webp/;
     const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
     const mimetype = allowedTypes.test(file.mimetype);
     if (extname && mimetype) {
@@ -259,7 +264,8 @@ router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req,
       return res.status(404).json({ message: 'Company not found' });
     }
     
-    company.logo = `/uploads/logos/${req.file.filename}`;
+    const cloudinaryUrl = (req.file as any).secure_url || (req.file as any).path;
+    company.logo = cloudinaryUrl;
     await companyRepo.save(company);
     
     res.json({ 
