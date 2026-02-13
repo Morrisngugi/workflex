@@ -73,14 +73,17 @@ class EmployeeViewModel @Inject constructor(
     val uiState: StateFlow<EmployeeUiState> = _uiState.asStateFlow()
     
     init {
+        Log.d("WorkPayCheckout", "EmployeeViewModel init started")
         loadEmployeeData()
         loadLeaveBalance()
         loadLeaveRequests()
         loadWeeklyAttendance()
+        Log.d("WorkPayCheckout", "About to call loadAttendanceHistoryWithStatus")
         loadAttendanceHistoryWithStatus()
         loadNotifications()
         loadCompanyInfo()
         loadPayslips()
+        Log.d("WorkPayCheckout", "EmployeeViewModel init completed")
     }
 
     private fun loadEmployeeData() {
