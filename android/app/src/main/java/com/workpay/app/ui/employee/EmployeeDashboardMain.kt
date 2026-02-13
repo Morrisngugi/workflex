@@ -93,16 +93,42 @@ fun EmployeeDashboardMain(
         topBar = {
             TopAppBar(
                 navigationIcon = {
+                    if (uiState.companyLogo != null) {
+                        AsyncImage(
+                            model = UrlBuilder.getLogoUrl(uiState.companyLogo),
+                            contentDescription = "Company Logo",
+                            modifier = Modifier
+                                .size(40.dp)
+                                .padding(8.dp)
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                },
+                title = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentWidth(Alignment.CenterHorizontally),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = selectedTab.title,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+                },
+                actions = {
+                    // Profile Icon
                     IconButton(
-                        onClick = { selectedTab = EmployeeTab.Profile },
-                        modifier = Modifier.padding(start = 8.dp)
+                        onClick = { selectedTab = EmployeeTab.Profile }
                     ) {
                         if (uiState.userProfileImageUrl != null) {
                             AsyncImage(
                                 model = UrlBuilder.getProfileImageUrl(uiState.userProfileImageUrl),
                                 contentDescription = "Profile Photo",
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(32.dp)
                                     .clip(CircleShape),
                                 contentScale = ContentScale.Crop
                             )
@@ -115,7 +141,7 @@ fun EmployeeDashboardMain(
                                 .ifEmpty { "E" }
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(32.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
@@ -129,29 +155,6 @@ fun EmployeeDashboardMain(
                             }
                         }
                     }
-                },
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (uiState.companyLogo != null) {
-                            AsyncImage(
-                                model = UrlBuilder.getLogoUrl(uiState.companyLogo),
-                                contentDescription = "Company Logo",
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                        }
-                        Text(
-                            text = selectedTab.title,
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                    }
-                },
-                actions = {
                     // Notification Icon
                     IconButton(onClick = { showNotificationsDialog = true }) {
                         Column(
@@ -308,29 +311,34 @@ fun EmployeeDashboardMain(
     } else {
         Scaffold(
             topBar = {
-                CenterAlignedTopAppBar(
+                TopAppBar(
+                    navigationIcon = {
+                        if (uiState.companyLogo != null) {
+                            AsyncImage(
+                                model = UrlBuilder.getLogoUrl(uiState.companyLogo),
+                                contentDescription = "Company Logo",
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .padding(8.dp)
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                    },
                     title = { 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .wrapContentWidth(Alignment.CenterHorizontally),
+                            contentAlignment = Alignment.Center
                         ) {
-                            if (uiState.companyLogo != null) {
-                                AsyncImage(
-                                    model = UrlBuilder.getLogoUrl(uiState.companyLogo),
-                                    contentDescription = "Company Logo",
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape),
-                                    contentScale = ContentScale.Crop
-                                )
-                            }
                             Text(
                                 text = selectedTab.title,
                                 style = MaterialTheme.typography.titleLarge
                             )
                         }
                     },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
                         titleContentColor = MaterialTheme.colorScheme.onSurface
                     ),
