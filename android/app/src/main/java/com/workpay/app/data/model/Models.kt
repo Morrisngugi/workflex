@@ -238,7 +238,8 @@ data class AttendanceRecord(
     val status: String,
     val isCurrentlyCheckedIn: Boolean? = null,
     val hoursLateOrEarly: Double? = null,
-    val hoursWorked: Double? = null
+    val hoursWorked: Double? = null,
+    val lateEarlyStatusDisplay: String? = null  // Display string like "2h 15m late" or "30m early"
 )
 
 data class AttendanceHistoryResponse(

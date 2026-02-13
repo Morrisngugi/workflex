@@ -515,30 +515,47 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                     )
                 }
                 
-                // Show hours late/early after check-in
-                record.hoursLateOrEarly?.let { hours ->
+                // Show lateness/earliness status after check-in
+                record.lateEarlyStatusDisplay?.let { statusDisplay ->
                     Spacer(modifier = Modifier.height(4.dp))
-                    val absHours = kotlin.math.abs(hours)
-                    val hoursInt = absHours.toInt()
-                    val minutes = ((absHours - hoursInt) * 60).toInt()
-                    val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
-                    val statusText = if (hours > 0) "Late by: $timeStr" else "Early by: $timeStr"
-                    
-                    // Color based on threshold: <30 min = warning, >=30 min = error
-                    val isLate = hours > 0
-                    val isVeryLate = hours >= 0.5
+                    val isLate = statusDisplay.contains("late", ignoreCase = true)
                     val textColor = when {
                         !isLate -> Color(0xFF00897B) // Teal for early
-                        isVeryLate -> Color(0xFFD32F2F) // Red for very late
-                        else -> Color(0xFFF57C00) // Orange for warning
+                        else -> Color(0xFFD32F2F) // Red for late
                     }
                     
                     Text(
-                        text = statusText,
+                        text = statusDisplay,
                         style = MaterialTheme.typography.labelMedium,
                         color = textColor,
                         fontWeight = FontWeight.Medium
                     )
+                } ?: run {
+                    // Fallback to calculating from hoursLateOrEarly if display string not available
+                    record.hoursLateOrEarly?.let { hours ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val absHours = kotlin.math.abs(hours)
+                        val hoursInt = absHours.toInt()
+                        val minutes = ((absHours - hoursInt) * 60).toInt()
+                        val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
+                        val statusText = if (hours > 0) "Late by: $timeStr" else "Early by: $timeStr"
+                        
+                        // Color based on threshold: <30 min = warning, >=30 min = error
+                        val isLate = hours > 0
+                        val isVeryLate = hours >= 0.5
+                        val textColor = when {
+                            !isLate -> Color(0xFF00897B) // Teal for early
+                            isVeryLate -> Color(0xFFD32F2F) // Red for very late
+                            else -> Color(0xFFF57C00) // Orange for warning
+                        }
+                        
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = textColor,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
                 
                 if (record.checkOut != null) {
