@@ -39,11 +39,41 @@ export const getImageBaseUrl = () => {
   return apiUrl.replace(/\/api\/?$/, "");
 };
 
+// Encode URL for use as query parameter
+const encodeUrlParam = (url: string): string => {
+  return encodeURIComponent(url);
+};
+
 // Convert relative logo path to full URL
 export const getLogoUrl = (logoPath: string | null | undefined): string => {
   if (!logoPath) return "/splashscreen.jpeg";
+  
+  // If it's a Cloudinary URL, proxy through backend
+  if (logoPath.includes("res.cloudinary.com")) {
+    return `${getImageBaseUrl()}/api/images/proxy?url=${encodeUrlParam(logoPath)}`;
+  }
+  
+  // If it's already an absolute URL (but not Cloudinary)
   if (logoPath.startsWith("http")) return logoPath;
+  
+  // Otherwise, construct from base URL (for relative paths)
   return `${getImageBaseUrl()}${logoPath}`;
+};
+
+// Convert relative profile image path to full URL
+export const getProfileImageUrl = (imagePath: string | null | undefined): string | null => {
+  if (!imagePath) return null;
+  
+  // If it's a Cloudinary URL, proxy through backend
+  if (imagePath.includes("res.cloudinary.com")) {
+    return `${getImageBaseUrl()}/api/images/proxy?url=${encodeUrlParam(imagePath)}`;
+  }
+  
+  // If it's already an absolute URL (but not Cloudinary)
+  if (imagePath.startsWith("http")) return imagePath;
+  
+  // Otherwise, construct from base URL (for relative paths)
+  return `${getImageBaseUrl()}${imagePath}`;
 };
 
 
