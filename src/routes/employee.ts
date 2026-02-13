@@ -531,6 +531,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
     });
     
     const company = employee?.company;
+    console.log(`[ATTENDANCE_HISTORY_V2] Company: ${company?.name}, WorkingHours: ${JSON.stringify(company?.workingHours)}`);
     
     // Group records by date and calculate total hours
     const groupedByDate = new Map<string, any>();
