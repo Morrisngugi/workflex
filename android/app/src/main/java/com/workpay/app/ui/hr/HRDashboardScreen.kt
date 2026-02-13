@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.workpay.app.BuildConfig
 import com.workpay.app.ui.hr.employees.CreateEmployeeDialog
+import com.workpay.app.utils.UrlBuilder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,24 +40,22 @@ fun HRDashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        val companyLogo = uiState.company?.logo
-                        if (companyLogo != null) {
-                            AsyncImage(
-                                model = "${BuildConfig.BASE_URL.replace("/api/", "")}$companyLogo",
-                                contentDescription = "Company Logo",
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                        }
-                        Text("HR Manager Dashboard")
+                navigationIcon = {
+                    val companyLogo = uiState.company?.logo
+                    if (companyLogo != null) {
+                        AsyncImage(
+                            model = UrlBuilder.getLogoUrl(companyLogo),
+                            contentDescription = "Company Logo",
+                            modifier = Modifier
+                                .size(40.dp)
+                                .padding(8.dp)
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
                     }
+                },
+                title = {
+                    Text("HR Manager Dashboard")
                 },
                 actions = {
                     IconButton(onClick = { viewModel.loadEmployees() }) {
