@@ -145,7 +145,7 @@ fun ProfileScreen(
                     )
                     Divider()
                     ProfileMenuItem(
-                        icon = Icons.Default.Add,
+                        icon = Icons.Default.Description,
                         title = "Documents",
                         subtitle = "View your documents",
                         onClick = { showDocumentsDialog = true }
