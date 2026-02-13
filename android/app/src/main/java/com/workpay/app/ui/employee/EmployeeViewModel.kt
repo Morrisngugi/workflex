@@ -486,6 +486,26 @@ class EmployeeViewModel @Inject constructor(
         }
     }
     
+    fun checkIfClockInAllowed(callback: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                when (val result = repository.checkIfClockInAllowed()) {
+                    is Result.Success -> {
+                        callback(result.data.allowed, result.data.reason)
+                    }
+                    is Result.Error -> {
+                        // Allow clock-in if API fails
+                        callback(true, null)
+                        Log.e("WorkPayCheckout", "Error checking clock-in: ${result.message}")
+                    }
+                }
+            } catch (e: Exception) {
+                callback(true, null)
+                Log.e("WorkPayCheckout", "Exception checking clock-in", e)
+            }
+        }
+    }
+    
     fun getRepository(): WorkPayRepository {
         return repository
     }

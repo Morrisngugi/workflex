@@ -153,6 +153,11 @@ interface ApiService {
     ): Response<LeaveBalanceResponse>
     
     // Employee Attendance endpoints
+    @GET("employee/check-in/is-allowed")
+    suspend fun checkIfClockInAllowed(
+        @Header("Authorization") token: String
+    ): Response<ClockInAllowedResponse>
+    
     @POST("employee/check-in")
     suspend fun checkIn(
         @Header("Authorization") token: String,

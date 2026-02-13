@@ -228,6 +228,14 @@ data class WeeklyAttendanceResponse(
     val workingDays: List<String>
 )
 
+data class ClockInAllowedResponse(
+    val allowed: Boolean,
+    val reason: String,
+    val clockInTime: String,
+    val clockOutTime: String,
+    val workingDays: List<String>
+)
+
 data class AttendanceRecord(
     val id: Int,
     val date: String,
