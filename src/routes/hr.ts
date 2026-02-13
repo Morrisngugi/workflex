@@ -13,6 +13,11 @@ import { Notification } from '../entity/Notification';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Holiday } from '../entity/Holiday';
 import { authenticateJWT } from '../middleware/auth';
+import {
+  sendLeaveApprovedEmail,
+  sendLeaveRejectedEmail,
+  sendLeaveStatusUpdateToHREmail
+} from '../services/emailService';
 
 // Configure Cloudinary
 cloudinary.config({
@@ -896,6 +901,49 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     }
     
     await leaveRequestRepo.save(leaveRequest);
+    
+    // Send email notifications
+    const days = Math.ceil((new Date(leaveRequest.end_date).getTime() - new Date(leaveRequest.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    const startDateFormatted = new Date(leaveRequest.start_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const endDateFormatted = new Date(leaveRequest.end_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    
+    // Send email to employee
+    if (status === 'Approved') {
+      await sendLeaveApprovedEmail(
+        leaveRequest.employee.name,
+        leaveRequest.employee.email,
+        leaveRequest.type,
+        startDateFormatted,
+        endDateFormatted,
+        days
+      );
+    } else if (status === 'Rejected') {
+      await sendLeaveRejectedEmail(
+        leaveRequest.employee.name,
+        leaveRequest.employee.email,
+        leaveRequest.type,
+        startDateFormatted,
+        endDateFormatted,
+        rejectionReason || 'No reason provided'
+      );
+    }
+    
+    // Send notification email to all HR managers in company
+    const hrManagers = await getRepository(User).find({
+      where: { companyId: requestUser.companyId, role: 'hr_manager' }
+    });
+    
+    for (const hrManager of hrManagers) {
+      await sendLeaveStatusUpdateToHREmail(
+        hrManager.email,
+        leaveRequest.employee.name,
+        leaveRequest.type,
+        startDateFormatted,
+        endDateFormatted,
+        status,
+        rejectionReason
+      );
+    }
     
     // Create notification for employee
     const notificationRepo = getRepository(Notification);
