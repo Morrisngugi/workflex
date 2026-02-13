@@ -93,63 +93,64 @@ fun EmployeeDashboardMain(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(
-                        onClick = { selectedTab = EmployeeTab.Profile },
-                        modifier = Modifier.padding(start = 8.dp)
-                    ) {
-                        if (uiState.userProfileImageUrl != null) {
-                            AsyncImage(
-                                model = UrlBuilder.getProfileImageUrl(uiState.userProfileImageUrl),
-                                contentDescription = "Profile Photo",
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            val initials = uiState.userName.split(" ")
-                                .mapNotNull { it.firstOrNull()?.toString() }
-                                .take(2)
-                                .joinToString("")
-                                .uppercase()
-                                .ifEmpty { "E" }
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = initials,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
-                    }
-                },
-                title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(start = 8.dp)
                     ) {
                         if (uiState.companyLogo != null) {
                             AsyncImage(
                                 model = UrlBuilder.getLogoUrl(uiState.companyLogo),
                                 contentDescription = "Company Logo",
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(36.dp)
                                     .clip(CircleShape),
                                 contentScale = ContentScale.Crop
                             )
                         }
-                        Text(
-                            text = selectedTab.title,
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                        IconButton(
+                            onClick = { selectedTab = EmployeeTab.Profile },
+                            modifier = Modifier.padding(0.dp)
+                        ) {
+                            if (uiState.userProfileImageUrl != null) {
+                                AsyncImage(
+                                    model = UrlBuilder.getProfileImageUrl(uiState.userProfileImageUrl),
+                                    contentDescription = "Profile Photo",
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                val initials = uiState.userName.split(" ")
+                                    .mapNotNull { it.firstOrNull()?.toString() }
+                                    .take(2)
+                                    .joinToString("")
+                                    .uppercase()
+                                    .ifEmpty { "E" }
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = initials,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
                     }
+                },
+                title = {
+                    Text(
+                        text = selectedTab.title,
+                        style = MaterialTheme.typography.titleLarge
+                    )
                 },
                 actions = {
                     // Notification Icon
