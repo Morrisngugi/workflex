@@ -591,12 +591,14 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           try {
             const checkInTime = dayData.firstCheckIn;
             const dayOfWeek = checkInTime.getDay();
+            console.log(`[DEBUG] Calculating lateness for ${dayData.date}: checkInTime=${checkInTime.toISOString()}, dayOfWeek=${dayOfWeek}, hasWorkingHours=${!!company.workingHours}`);
             
             // Get day name from day of week (0 = Sunday, 1 = Monday, etc)
             const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
             const dayName = dayNames[dayOfWeek] as keyof typeof company.workingHours;
             
             const dayHours = company.workingHours[dayName];
+            console.log(`[DEBUG] Day: ${dayName}, DayHours: ${JSON.stringify(dayHours)}`);
             
             if (dayHours && dayHours.enabled && dayHours.start) {
               const [startHour, startMin] = dayHours.start.split(':').map(Number);
@@ -614,11 +616,16 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
               const graceEndTime = new Date(startOfDay.getTime() + gracePeriodMinutes * 60 * 1000);
               const diffMinutes = (checkInTime.getTime() - graceEndTime.getTime()) / (1000 * 60);
               hoursLateOrEarly = diffMinutes / 60; // Convert to hours
+              console.log(`[DEBUG] Calculated: startOfDay=${startOfDay.toISOString()}, graceEndTime=${graceEndTime.toISOString()}, diffMinutes=${diffMinutes}, hoursLateOrEarly=${hoursLateOrEarly}`);
+            } else {
+              console.log(`[DEBUG] No working hours configured for ${dayName}`);
             }
           } catch (error) {
             console.error('Error calculating lateness:', error);
             hoursLateOrEarly = null;
           }
+        } else if (hoursLateOrEarly === null) {
+          console.log(`[DEBUG] No calculation needed: hoursLateOrEarly=${hoursLateOrEarly}, hasWorkingHours=${!!company?.workingHours}`);
         }
         
         // Format lateness display string
