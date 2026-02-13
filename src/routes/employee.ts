@@ -479,11 +479,13 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
     const today = new Date();
     const endDate = today < weekEnd ? today : weekEnd;
     let totalWorkingDays = 0;
-    for (let d = new Date(weekStart); d <= endDate; d.setDate(d.getDate() + 1)) {
-      const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
+    let currentDate = new Date(weekStart);
+    while (currentDate <= endDate) {
+      const dayName = currentDate.toLocaleDateString('en-US', { weekday: 'long' });
       if (workingDays.includes(dayName)) {
         totalWorkingDays++;
       }
+      currentDate.setDate(currentDate.getDate() + 1);
     }
 
     // Count unique dates for present days (multiple check-ins on same day = 1 day)
