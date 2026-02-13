@@ -706,6 +706,25 @@ class WorkPayRepository @Inject constructor(
         }
     }
     
+    suspend fun checkIfClockInAllowed(): Result<ClockInAllowedResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.checkIfClockInAllowed("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     suspend fun getAttendanceHistory(limit: Int = 30): Result<List<AttendanceRecord>> {
         return try {
             val token = preferencesManager.token.first()

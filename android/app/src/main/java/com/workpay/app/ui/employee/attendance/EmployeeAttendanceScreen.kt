@@ -323,8 +323,21 @@ fun CheckInOutCard(
     viewModel: EmployeeViewModel
 ) {
     var isLocationAllowed by remember { mutableStateOf(false) }
+    var isClockInAllowed by remember { mutableStateOf(true) }
+    var clockInDisabledReason by remember { mutableStateOf<String?>(null) }
+    var isCheckingClockIn by remember { mutableStateOf(true) }
     val context = LocalContext.current
     val clockInLocation = viewModel.uiState.value.company?.clockInLocation
+    
+    // Check if clock-in is allowed based on time
+    LaunchedEffect(Unit) {
+        viewModel.checkIfClockInAllowed { allowed, reason ->
+            isClockInAllowed = allowed
+            clockInDisabledReason = reason
+            isCheckingClockIn = false
+        }
+    }
+    
     LaunchedEffect(clockInLocation) {
         getCurrentLocation(context) { location ->
             if (location != null && clockInLocation != null) {
@@ -391,17 +404,29 @@ fun CheckInOutCard(
                     Text("Check Out", color = Color.Black)
                 }
             } else {
-                // Show Check In button - Green with tick icon
+                // Show Check In button - Green with tick icon, disabled if not allowed
                 Button(
                     onClick = onCheckIn,
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = isClockInAllowed,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF4CAF50) // Green color
+                        containerColor = Color(0xFF4CAF50), // Green color
+                        disabledContainerColor = Color.LightGray
                     )
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Check In")
+                }
+                
+                // Show reason if clock-in is disabled
+                if (!isClockInAllowed && clockInDisabledReason != null) {
+                    Text(
+                        text = clockInDisabledReason!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFF44336),
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
                 }
             }
         }
