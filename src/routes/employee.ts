@@ -537,7 +537,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           status: record.status,
           firstCheckIn: record.timestamp_in,
           lastCheckOut: record.timestamp_out,
-          hasActiveCheckIn: false
+          hasActiveCheckIn: false,
+          hoursLateOrEarly: record.hoursLateOrEarly // Capture from first record
         });
       }
       
@@ -580,7 +581,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         totalHours: Math.floor(dayData.totalMinutes / 60),
         totalMinutes: Math.round(dayData.totalMinutes % 60),
         status: dayData.status,
-        isCurrentlyCheckedIn: dayData.hasActiveCheckIn
+        isCurrentlyCheckedIn: dayData.hasActiveCheckIn,
+        hoursLateOrEarly: dayData.hoursLateOrEarly
       }));
 
     res.json({ attendanceRecords: formattedRecords });
