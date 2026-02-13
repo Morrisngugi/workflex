@@ -68,6 +68,9 @@ export class Company {
   @Column({ default: '17:00' })
   clockOutTime!: string; // Expected clock-out time (HH:mm format, e.g., "17:00")
 
+  @Column({ default: '08:00' })
+  clockInTime!: string; // Expected clock-in time (HH:mm format, e.g., "08:00")
+
   // HR-set allowed clock-in geolocation (for clock-in/clock-out)
   @Column('simple-json', { nullable: true })
   clockInLocation?: {
