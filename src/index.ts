@@ -8,6 +8,7 @@ import adminRoutes from './routes/admin';
 import hrRoutes from './routes/hr';
 import employeeRoutes from './routes/employee';
 import payrollRoutes from './routes/payroll';
+import imagingRoutes from './routes/imaging';
 import { authenticateJWT } from './middleware/auth';
 import { seedDefaultAdmin } from './services/seedAdmin';
 import { seedDefaultHolidays } from './services/seedHolidays';
@@ -67,6 +68,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/hr', hrRoutes);
 app.use('/api/employee', employeeRoutes);
 app.use('/api/payroll', payrollRoutes);
+app.use('/api/images', imagingRoutes);
 
 // Use environment variables for database connection in production
 const isProd = process.env.NODE_ENV === 'production';
