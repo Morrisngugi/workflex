@@ -13,6 +13,8 @@ import { authenticateJWT } from './middleware/auth';
 import { seedDefaultAdmin } from './services/seedAdmin';
 import { seedDefaultHolidays } from './services/seedHolidays';
 import { seedDefaultPayrollDeductions } from './services/seedDeductions';
+import { initializeEmailService } from './services/emailService';
+import { startAttendanceScheduler } from './services/attendanceNotificationService';
 
 // Load environment variables based on NODE_ENV
 import fs from 'fs';
@@ -100,6 +102,12 @@ createConnection(connectionOptions).then(async () => {
   await seedDefaultAdmin();
   await seedDefaultHolidays();
   await seedDefaultPayrollDeductions();
+  
+  // Initialize email service
+  await initializeEmailService();
+  
+  // Start attendance notification scheduler
+  startAttendanceScheduler();
   
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on port ${PORT}`);

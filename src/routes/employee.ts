@@ -8,6 +8,12 @@ import { Holiday } from '../entity/Holiday';
 import { Notification } from '../entity/Notification';
 import { Payslip } from '../entity/Payslip';
 import { authenticateJWT } from '../middleware/auth';
+import { 
+  sendLeaveApplicationEmail,
+  sendLeaveApprovedEmail,
+  sendLeaveRejectedEmail,
+  sendLeaveStatusUpdateToHREmail
+} from '../services/emailService';
 import path from 'path';
 import fs from 'fs';
 import multer from 'multer';
@@ -95,6 +101,7 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
       
       const notificationRepo = getRepository(Notification);
       const formatDate = (date: Date) => date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      const days = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
       
       for (const hrManager of hrManagers) {
         const notification = notificationRepo.create({
@@ -106,6 +113,17 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
           isRead: false
         });
         await notificationRepo.save(notification);
+        
+        // Send email to HR manager
+        await sendLeaveApplicationEmail(
+          requestUser.name,
+          hrManager.email,
+          type,
+          formatDate(start),
+          formatDate(end),
+          days,
+          reason
+        );
       }
     }
     
@@ -214,6 +232,86 @@ router.get('/leave-balance', authenticateJWT, async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching leave balance:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Helper function to check if clock-in is allowed
+const isClockInAllowed = (
+  clockInTime: string,
+  clockOutTime: string,
+  workingDays: string[],
+  currentDate?: Date
+): { allowed: boolean; reason: string } => {
+  const now = currentDate || new Date();
+  const dayName = now.toLocaleDateString('en-US', { weekday: 'long' });
+
+  // Check if today is a working day
+  if (!workingDays.includes(dayName)) {
+    return { allowed: false, reason: `${dayName} is not a working day` };
+  }
+
+  const [inHour, inMin] = clockInTime.split(':').map(Number);
+  const [outHour, outMin] = clockOutTime.split(':').map(Number);
+
+  // Calculate times in minutes
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const clockInMinutes = inHour * 60 + inMin;
+  const clockOutMinutes = outHour * 60 + outMin;
+  const clockInStartMinutes = clockInMinutes - 120; // 2 hours before clock-in
+  const clockOutBlockMinutes = clockOutMinutes + 30; // 30 minutes after clock-out
+
+  // Disabled: 30 min after clock-out until 2 hrs before next clock-in
+  if (currentMinutes >= clockOutBlockMinutes) {
+    const nextDayClockInStart = clockInStartMinutes + 1440; // Next day, 2 hrs before clock-in
+    if (currentMinutes < nextDayClockInStart) {
+      return {
+        allowed: false,
+        reason: `Clock-in disabled until ${String(Math.floor(clockInStartMinutes / 60)).padStart(2, '0')}:${String(clockInStartMinutes % 60).padStart(2, '0')} tomorrow`
+      };
+    }
+  }
+
+  // Enabled: 2 hours before clock-in until 30 min after clock-out
+  if (currentMinutes >= clockInStartMinutes && currentMinutes <= clockOutBlockMinutes) {
+    return { allowed: true, reason: 'Clock-in available' };
+  }
+
+  // Before 2 hours before clock-in
+  return {
+    allowed: false,
+    reason: `Clock-in available from ${String(Math.floor(clockInStartMinutes / 60)).padStart(2, '0')}:${String(clockInStartMinutes % 60).padStart(2, '0')}`
+  };
+};
+
+// Check if clock-in is allowed (GET)
+router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({
+      where: { id: (req as any).user.id },
+      relations: ['company']
+    });
+
+    if (!requestUser || requestUser.role !== 'employee' || !requestUser.company) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    const company = requestUser.company;
+    const clockInTime = company.clockInTime || '08:00';
+    const clockOutTime = company.clockOutTime || '17:00';
+    const workingDays = company.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+
+    const result = isClockInAllowed(clockInTime, clockOutTime, workingDays);
+
+    res.json({
+      allowed: result.allowed,
+      reason: result.reason,
+      clockInTime,
+      clockOutTime,
+      workingDays
+    });
+  } catch (error) {
+    console.error('Error checking clock-in availability:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
