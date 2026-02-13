@@ -305,8 +305,8 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
           const hours = Math.floor(adjustedDiffMinutes / 60);
           const mins = Math.round(adjustedDiffMinutes % 60);
           const display = hours > 0 
-            ? `${hours}hr${hours > 1 ? 's' : ''} ${mins}min${mins !== 1 ? 's' : ''} late`
-            : `${mins}min${mins !== 1 ? 's' : ''} late`;
+            ? `${hours}h ${mins}m late`
+            : `${mins}m late`;
           lateEarlyStatus = { type: 'late', minutes: adjustedDiffMinutes, display };
         } else if (adjustedDiffMinutes < 0) {
           // Early
@@ -314,8 +314,8 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
           const hours = Math.floor(absMinutes / 60);
           const mins = Math.round(absMinutes % 60);
           const display = hours > 0 
-            ? `${hours}hr${hours > 1 ? 's' : ''} ${mins}min${mins !== 1 ? 's' : ''} early`
-            : `${mins}min${mins !== 1 ? 's' : ''} early`;
+            ? `${hours}h ${mins}m early`
+            : `${mins}m early`;
           lateEarlyStatus = { type: 'early', minutes: absMinutes, display };
         } else {
           lateEarlyStatus = { type: 'ontime', minutes: 0, display: 'On time' };
@@ -537,7 +537,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           status: record.status,
           firstCheckIn: record.timestamp_in,
           lastCheckOut: record.timestamp_out,
-          hasActiveCheckIn: false
+          hasActiveCheckIn: false,
+          hoursLateOrEarly: record.hoursLateOrEarly // Capture from first record
         });
       }
       
@@ -572,16 +573,39 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
     // Convert to array and format
     const formattedRecords = Array.from(groupedByDate.values())
       .slice(0, Number(limit))
-      .map((dayData, index) => ({
-        id: index + 1,
-        date: dayData.date,
-        checkIn: dayData.firstCheckIn.toISOString(),
-        checkOut: dayData.lastCheckOut ? dayData.lastCheckOut.toISOString() : null,
-        totalHours: Math.floor(dayData.totalMinutes / 60),
-        totalMinutes: Math.round(dayData.totalMinutes % 60),
-        status: dayData.status,
-        isCurrentlyCheckedIn: dayData.hasActiveCheckIn
-      }));
+      .map((dayData, index) => {
+        // Format lateness display string
+        let lateEarlyStatusDisplay = null;
+        if (dayData.hoursLateOrEarly !== null) {
+          const hours = Math.floor(Math.abs(dayData.hoursLateOrEarly));
+          const mins = Math.round((Math.abs(dayData.hoursLateOrEarly) % 1) * 60);
+          
+          if (dayData.hoursLateOrEarly > 0) {
+            // Late
+            lateEarlyStatusDisplay = hours > 0 
+              ? `${hours}h ${mins}m late`
+              : `${mins}m late`;
+          } else if (dayData.hoursLateOrEarly < 0) {
+            // Early
+            lateEarlyStatusDisplay = hours > 0 
+              ? `${hours}h ${mins}m early`
+              : `${mins}m early`;
+          }
+        }
+        
+        return {
+          id: index + 1,
+          date: dayData.date,
+          checkIn: dayData.firstCheckIn.toISOString(),
+          checkOut: dayData.lastCheckOut ? dayData.lastCheckOut.toISOString() : null,
+          totalHours: Math.floor(dayData.totalMinutes / 60),
+          totalMinutes: Math.round(dayData.totalMinutes % 60),
+          status: dayData.status,
+          isCurrentlyCheckedIn: dayData.hasActiveCheckIn,
+          hoursLateOrEarly: dayData.hoursLateOrEarly,
+          lateEarlyStatusDisplay
+        };
+      });
 
     res.json({ attendanceRecords: formattedRecords });
   } catch (error) {
