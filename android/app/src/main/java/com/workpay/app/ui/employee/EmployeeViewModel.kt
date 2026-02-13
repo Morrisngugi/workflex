@@ -498,6 +498,10 @@ class EmployeeViewModel @Inject constructor(
                         callback(true, null)
                         Log.e("WorkPayCheckout", "Error checking clock-in: ${result.message}")
                     }
+                    is Result.Loading -> {
+                        // Loading state - allow by default
+                        callback(true, null)
+                    }
                 }
             } catch (e: Exception) {
                 callback(true, null)
