@@ -516,6 +516,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
     }
 
     const { limit = 30 } = req.query;
+    console.log(`Fetching attendance history for user ${requestUser.id}, limit: ${limit}`);
 
     const attendanceRecords = await getRepository(AttendanceRecord)
       .createQueryBuilder('attendance')
@@ -608,6 +609,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       });
 
     res.json({ attendanceRecords: formattedRecords });
+    console.log(`Sent ${formattedRecords.length} attendance records with lateEarlyStatusDisplay`);
   } catch (error) {
     console.error('Error fetching attendance history:', error);
     res.status(500).json({ message: 'Server error' });

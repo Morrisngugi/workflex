@@ -259,12 +259,18 @@ class EmployeeViewModel @Inject constructor(
                     // Check if currently checked in using the backend field
                     val isCurrentlyCheckedIn = result.data.firstOrNull()?.isCurrentlyCheckedIn == true
                     
+                    Log.d("WorkPayCheckout", "ViewModel: Received ${result.data.size} attendance records")
+                    result.data.forEach { record ->
+                        Log.d("WorkPayCheckout", "ViewModel: ${record.date} - lateEarlyStatusDisplay=${record.lateEarlyStatusDisplay}")
+                    }
+                    
                     _uiState.value = _uiState.value.copy(
                         attendanceHistory = result.data,
                         isCheckedIn = isCurrentlyCheckedIn
                     )
                 }
                 is Result.Error -> {
+                    Log.e("WorkPayCheckout", "Error loading attendance history: ${result.message}")
                     // Silently fail for attendance history
                 }
                 else -> {}
