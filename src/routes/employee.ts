@@ -1058,4 +1058,46 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
     }
   });
 
+// DEBUG ENDPOINT: Check raw attendance database
+router.get('/debug/attendance-raw', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'hr_manager')) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    const userId = requestUser.role === 'hr_manager' ? 7 : requestUser.id; // Show Morris Ngugi's records
+    console.log(`\n[DEBUG_RAW] Fetching raw attendance for userId ${userId}`);
+
+    const records = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .where('attendance.userId = :userId', { userId })
+      .orderBy('attendance.timestamp_in', 'DESC')
+      .limit(10)
+      .getMany();
+
+    console.log(`[DEBUG_RAW] Found ${records.length} records`);
+    records.forEach(r => {
+      console.log(`[DEBUG_RAW] ID: ${r.id}, DateIn: ${r.timestamp_in?.toISOString()}, DateOut: ${r.timestamp_out?.toISOString()}, Status: ${r.status}, HoursLateOrEarly: ${r.hoursLateOrEarly}`);
+    });
+
+    res.json({
+      debug: true,
+      userId,
+      totalRecords: records.length,
+      records: records.map(r => ({
+        id: r.id,
+        checkIn: r.timestamp_in?.toISOString(),
+        checkOut: r.timestamp_out?.toISOString(),
+        status: r.status,
+        hoursLateOrEarly: r.hoursLateOrEarly,
+        hasValue: r.hoursLateOrEarly !== null && r.hoursLateOrEarly !== undefined
+      }))
+    });
+  } catch (error) {
+    console.error('[DEBUG_RAW] Error:', error);
+    res.status(500).json({ message: String(error) });
+  }
+});
+
 export default router;
