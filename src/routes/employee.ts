@@ -488,12 +488,15 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
       currentDate.setDate(currentDate.getDate() + 1);
     }
 
-    // Count unique dates for present days (multiple check-ins on same day = 1 day)
-    const uniqueDates = new Set(
-      attendanceRecords.map(record => 
-        record.timestamp_in.toISOString().split('T')[0]
-      )
-    );
+    // Count unique dates for present days (account for both check-in and check-out dates)
+    // This handles overnight shifts where check-out is on a different day than check-in
+    const uniqueDates = new Set<string>();
+    attendanceRecords.forEach(record => {
+      uniqueDates.add(record.timestamp_in.toISOString().split('T')[0]);
+      if (record.timestamp_out) {
+        uniqueDates.add(record.timestamp_out.toISOString().split('T')[0]);
+      }
+    });
     const presentDays = uniqueDates.size;
     const absentDays = Math.max(0, totalWorkingDays - presentDays - leaveDays);
 
