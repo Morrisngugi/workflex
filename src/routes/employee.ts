@@ -8,6 +8,12 @@ import { Holiday } from '../entity/Holiday';
 import { Notification } from '../entity/Notification';
 import { Payslip } from '../entity/Payslip';
 import { authenticateJWT } from '../middleware/auth';
+import { 
+  sendLeaveApplicationEmail,
+  sendLeaveApprovedEmail,
+  sendLeaveRejectedEmail,
+  sendLeaveStatusUpdateToHREmail
+} from '../services/emailService';
 import path from 'path';
 import fs from 'fs';
 import multer from 'multer';
@@ -95,6 +101,7 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
       
       const notificationRepo = getRepository(Notification);
       const formatDate = (date: Date) => date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      const days = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
       
       for (const hrManager of hrManagers) {
         const notification = notificationRepo.create({
@@ -106,6 +113,17 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
           isRead: false
         });
         await notificationRepo.save(notification);
+        
+        // Send email to HR manager
+        await sendLeaveApplicationEmail(
+          requestUser.name,
+          hrManager.email,
+          type,
+          formatDate(start),
+          formatDate(end),
+          days,
+          reason
+        );
       }
     }
     
