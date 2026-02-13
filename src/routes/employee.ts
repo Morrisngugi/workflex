@@ -603,14 +603,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
               const startOfDay = new Date(checkInTime);
               startOfDay.setHours(startHour, startMin, 0, 0);
               
-              // Grace period: 30 min on weekdays, 0 on Saturday (6) and Sunday (0)
-              let gracePeriodMinutes = 0;
-              if (dayOfWeek !== 6 && dayOfWeek !== 0) { // Not Saturday or Sunday
-                gracePeriodMinutes = 30;
-              }
-              
-              const graceEndTime = new Date(startOfDay.getTime() + gracePeriodMinutes * 60 * 1000);
-              const diffMinutes = (checkInTime.getTime() - graceEndTime.getTime()) / (1000 * 60);
+              // Calculate actual lateness from start time (not grace period)
+              const diffMinutes = (checkInTime.getTime() - startOfDay.getTime()) / (1000 * 60);
               hoursLateOrEarly = diffMinutes / 60; // Convert to hours
             }
           } catch (error) {
@@ -622,25 +616,29 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         // Format lateness display string with grace period consideration
         let lateEarlyStatusDisplay = null;
         if (hoursLateOrEarly !== null && hoursLateOrEarly !== undefined) {
-          // Apply grace period when displaying
+          // Determine grace period for this day
           const gracePeriodMinutes = (dayOfWeek !== 6 && dayOfWeek !== 0) ? 30 : 0;
-          const adjustedLateness = hoursLateOrEarly - (gracePeriodMinutes / 60);
+          const gracePeriodHours = gracePeriodMinutes / 60;
           
-          const hours = Math.floor(Math.abs(adjustedLateness));
-          const mins = Math.floor((Math.abs(adjustedLateness) % 1) * 60);
+          // Calculate hours and minutes from actual lateness
+          const hours = Math.floor(Math.abs(hoursLateOrEarly));
+          const mins = Math.floor((Math.abs(hoursLateOrEarly) % 1) * 60);
           
-          if (adjustedLateness > 0) {
-            // Late after grace period
+          if (hoursLateOrEarly > gracePeriodHours) {
+            // Late beyond grace period - show actual lateness
             lateEarlyStatusDisplay = hours > 0 
               ? `${hours}h ${mins}m late`
               : `${mins}m late`;
-          } else if (adjustedLateness < 0) {
-            // Early
+          } else if (hoursLateOrEarly > 0) {
+            // Late but within grace period - show "On time"
+            lateEarlyStatusDisplay = 'On time';
+          } else if (hoursLateOrEarly < 0) {
+            // Early (negative means before start time)
             lateEarlyStatusDisplay = hours > 0 
               ? `${hours}h ${mins}m early`
               : `${mins}m early`;
           } else {
-            // On time (within grace period)
+            // Exactly on time
             lateEarlyStatusDisplay = 'On time';
           }
         }
