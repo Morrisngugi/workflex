@@ -591,16 +591,20 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
             const checkInTime = dayData.firstCheckIn;
             const dayOfWeek = checkInTime.getDay();
             
-            // Parse working hours (e.g., "09:00-17:00")
-            if (company.workingHours && company.workingHours.trim()) {
-              const [startTimeStr] = company.workingHours.split('-');
-              const [startHour, startMin] = startTimeStr.trim().split(':').map(Number);
+            // Get day name from day of week (0 = Sunday, 1 = Monday, etc)
+            const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+            const dayName = dayNames[dayOfWeek] as keyof typeof company.workingHours;
+            
+            const dayHours = company.workingHours[dayName];
+            
+            if (dayHours && dayHours.enabled && dayHours.start) {
+              const [startHour, startMin] = dayHours.start.split(':').map(Number);
               
-              // Create  a start time for the check-in date
+              // Create a start time for the check-in date
               const startOfDay = new Date(checkInTime);
               startOfDay.setHours(startHour, startMin, 0, 0);
               
-              // Grace period: 30 min on weekdays, 0 on Saturday (6), flexible on Sunday (0)
+              // Grace period: 30 min on weekdays, 0 on Saturday (6) and Sunday (0)
               let gracePeriodMinutes = 0;
               if (dayOfWeek !== 6 && dayOfWeek !== 0) { // Not Saturday or Sunday
                 gracePeriodMinutes = 30;
