@@ -46,7 +46,7 @@ fun ProfileScreen(
         viewModel.loadLeaveBalance()
     }
     var showPersonalInfoDialog by remember { mutableStateOf(false) }
-    var showPhoneDialog by remember { mutableStateOf(false) }
+    var showEditHeaderDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDocumentsDialog by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
@@ -86,8 +86,10 @@ fun ProfileScreen(
             ProfileHeaderCard(
                 userName = uiState.userName,
                 userEmail = uiState.userEmail,
+                userPhone = uiState.userPhone,
                 profileImageUrl = uiState.userProfileImageUrl,
-                onImageSelect = { imagePickerLauncher.launch("image/*") }
+                onImageSelect = { imagePickerLauncher.launch("image/*") },
+                onEditClick = { showEditHeaderDialog = true }
             )
         }
         
@@ -106,13 +108,6 @@ fun ProfileScreen(
                         title = "Personal Information",
                         subtitle = "View and edit your profile",
                         onClick = { showPersonalInfoDialog = true }
-                    )
-                    Divider()
-                    ProfileMenuItem(
-                        icon = Icons.Default.Phone,
-                        title = "Phone",
-                        subtitle = uiState.userPhone.ifEmpty { "Not provided" },
-                        onClick = { showPhoneDialog = true }
                     )
                 }
             }
@@ -468,20 +463,22 @@ fun ProfileScreen(
         }
     }
     
-    if (showPhoneDialog) {
+    if (showEditHeaderDialog) {
+        var editableEmail by remember { mutableStateOf(uiState.userEmail) }
         var editablePhone by remember { mutableStateOf(uiState.userPhone) }
-        var isEditing by remember { mutableStateOf(false) }
+        var isEditingEmail by remember { mutableStateOf(false) }
+        var isEditingPhone by remember { mutableStateOf(false) }
         
         AlertDialog(
-            onDismissRequest = { showPhoneDialog = false },
+            onDismissRequest = { showEditHeaderDialog = false },
             icon = {
                 Icon(
-                    Icons.Default.Phone,
+                    Icons.Default.Edit,
                     contentDescription = null
                 )
             },
             title = {
-                Text("Phone Number")
+                Text("Edit Contact Information")
             },
             text = {
                 Column(
@@ -489,17 +486,34 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     OutlinedTextField(
+                        value = editableEmail,
+                        onValueChange = { editableEmail = it },
+                        label = { Text("Email Address") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        readOnly = !isEditingEmail,
+                        trailingIcon = {
+                            IconButton(onClick = { isEditingEmail = !isEditingEmail }) {
+                                Icon(
+                                    if (isEditingEmail) Icons.Default.Check else Icons.Default.Edit,
+                                    contentDescription = if (isEditingEmail) "Done" else "Edit"
+                                )
+                            }
+                        }
+                    )
+                    
+                    OutlinedTextField(
                         value = editablePhone,
                         onValueChange = { editablePhone = it },
                         label = { Text("Phone Number") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        readOnly = !isEditing,
+                        readOnly = !isEditingPhone,
                         trailingIcon = {
-                            IconButton(onClick = { isEditing = !isEditing }) {
+                            IconButton(onClick = { isEditingPhone = !isEditingPhone }) {
                                 Icon(
-                                    if (isEditing) Icons.Default.Check else Icons.Default.Edit,
-                                    contentDescription = if (isEditing) "Done" else "Edit"
+                                    if (isEditingPhone) Icons.Default.Check else Icons.Default.Edit,
+                                    contentDescription = if (isEditingPhone) "Done" else "Edit"
                                 )
                             }
                         }
@@ -517,7 +531,7 @@ fun ProfileScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.updateProfile(uiState.userName, uiState.userEmail, editablePhone)
+                        viewModel.updateProfile(uiState.userName, editableEmail, editablePhone)
                     },
                     enabled = !uiState.isLoading
                 ) {
@@ -533,7 +547,7 @@ fun ProfileScreen(
             },
             dismissButton = {
                 TextButton(onClick = { 
-                    showPhoneDialog = false
+                    showEditHeaderDialog = false
                     viewModel.clearError()
                 }) {
                     Text("Cancel")
@@ -543,7 +557,7 @@ fun ProfileScreen(
         
         LaunchedEffect(uiState.successMessage) {
             if (uiState.successMessage == "Profile updated successfully") {
-                showPhoneDialog = false
+                showEditHeaderDialog = false
                 viewModel.clearMessages()
             }
         }
@@ -746,8 +760,10 @@ fun ProfileScreen(
 fun ProfileHeaderCard(
     userName: String,
     userEmail: String,
+    userPhone: String,
     profileImageUrl: String? = null,
-    onImageSelect: () -> Unit = {}
+    onImageSelect: () -> Unit = {},
+    onEditClick: () -> Unit = {}
 ) {
     val initials = userName.split(" ")
         .mapNotNull { it.firstOrNull()?.toString() }
@@ -810,11 +826,40 @@ fun ProfileHeaderCard(
             
             Spacer(modifier = Modifier.height(4.dp))
             
-            Text(
-                text = userEmail,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = userEmail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                        maxLines = 1
+                    )
+                    Text(
+                        text = userPhone.ifEmpty { "No phone" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                        maxLines = 1
+                    )
+                }
+                IconButton(
+                    onClick = onEditClick,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "Edit",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
             
             Spacer(modifier = Modifier.height(8.dp))
             
