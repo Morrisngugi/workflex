@@ -484,20 +484,43 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
         shape = RoundedCornerShape(12.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            // Date and Status
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = formatDate(record.date),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFF4CAF50).copy(alpha = 0.1f)
+                ) {
+                    Text(
+                        text = record.status.capitalize(),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF4CAF50),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            
+            // Check-in time and lateness/earliness on same line
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -515,13 +538,13 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                     )
                 }
                 
-                // Show lateness/earliness status after check-in
+                // Lateness/earliness status
                 record.lateEarlyStatusDisplay?.let { statusDisplay ->
-                    Spacer(modifier = Modifier.height(4.dp))
                     val isLate = statusDisplay.contains("late", ignoreCase = true)
                     val textColor = when {
-                        !isLate -> Color(0xFF00897B) // Teal for early
-                        else -> Color(0xFFD32F2F) // Red for late
+                        statusDisplay.contains("On time", ignoreCase = true) -> Color(0xFF00897B) // Teal for on time
+                        isLate -> Color(0xFFD32F2F) // Red for late
+                        else -> Color(0xFF00897B) // Teal for early
                     }
                     
                     Text(
@@ -531,22 +554,17 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                         fontWeight = FontWeight.Medium
                     )
                 } ?: run {
-                    // Fallback to calculating from hoursLateOrEarly if display string not available
                     record.hoursLateOrEarly?.let { hours ->
-                        Spacer(modifier = Modifier.height(4.dp))
                         val absHours = kotlin.math.abs(hours)
                         val hoursInt = absHours.toInt()
                         val minutes = ((absHours - hoursInt) * 60).toInt()
                         val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
-                        val statusText = if (hours > 0) "Late by: $timeStr" else "Early by: $timeStr"
+                        val statusText = if (hours > 0) "Late: $timeStr" else "Early: $timeStr"
                         
-                        // Color based on threshold: <30 min = warning, >=30 min = error
                         val isLate = hours > 0
-                        val isVeryLate = hours >= 0.5
                         val textColor = when {
-                            !isLate -> Color(0xFF00897B) // Teal for early
-                            isVeryLate -> Color(0xFFD32F2F) // Red for very late
-                            else -> Color(0xFFF57C00) // Orange for warning
+                            !isLate -> Color(0xFF00897B)
+                            else -> Color(0xFFD32F2F)
                         }
                         
                         Text(
@@ -557,9 +575,15 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                         )
                     }
                 }
-                
-                if (record.checkOut != null) {
-                    Spacer(modifier = Modifier.height(2.dp))
+            }
+            
+            // Check-out time and hours worked on same line
+            if (record.checkOut != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -577,9 +601,8 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                         )
                     }
                     
-                    // Show hours worked after check-out
+                    // Hours worked
                     record.hoursWorked?.let { hours ->
-                        Spacer(modifier = Modifier.height(4.dp))
                         val hoursInt = hours.toInt()
                         val minutes = ((hours - hoursInt) * 60).toInt()
                         Text(
@@ -588,18 +611,10 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium
                         )
-                    }
-                    
-                    // Display work duration (legacy)
-                    if (record.hoursWorked == null && ((record.totalHours ?: 0) > 0 || (record.totalMinutes ?: 0) > 0)) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                        ) {
+                    } ?: run {
+                        if ((record.totalHours ?: 0) > 0 || (record.totalMinutes ?: 0) > 0) {
                             Text(
                                 text = formatWorkDuration(record.totalHours, record.totalMinutes),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
@@ -607,19 +622,6 @@ fun AttendanceHistoryItem(record: com.workpay.app.data.model.AttendanceRecord) {
                         }
                     }
                 }
-            }
-            
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = Color(0xFF4CAF50).copy(alpha = 0.1f)
-            ) {
-                Text(
-                    text = record.status.capitalize(),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF4CAF50),
-                    fontWeight = FontWeight.Medium
-                )
             }
         }
     }
