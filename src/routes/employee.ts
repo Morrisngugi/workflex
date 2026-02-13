@@ -277,7 +277,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     // Calculate hours late or early based on company working hours (in EAT timezone)
     if (requestUser.company && requestUser.company.workingHours) {
       // Convert current UTC time to EAT (UTC+3)
-      const eatTime = new Date(checkInTime.toLocaleString('en-US', { timeZone: 'Africa/Nairobi' }));
+      const eatTime = new Date(checkInTime.getTime() + 3 * 60 * 60 * 1000);
 
       const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
       const today = dayNames[eatTime.getDay()];
@@ -295,29 +295,30 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
         
         // Apply grace period: 30 mins for weekdays (Mon-Fri), 0 mins for Saturday
         const dayOfWeek = eatTime.getDay();
-        const gracePeriodMinutes = (dayOfWeek === 6) ? 0 : 30; // 6 = Saturday
+        const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 30; // 6 = Saturday, 0 = Sunday
         
-        // Calculate adjusted difference (after grace period)
+        // Calculate adjusted difference (after grace period) - used to determine if late/early/ontime
         const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
         
         if (adjustedDiffMinutes > 0) {
-          // Late
-          const hours = Math.floor(adjustedDiffMinutes / 60);
-          const mins = Math.round(adjustedDiffMinutes % 60);
+          // Late - display actual lateness (not grace-adjusted)
+          const hours = Math.floor(diffMinutes / 60);
+          const mins = Math.floor(diffMinutes % 60);
           const display = hours > 0 
             ? `${hours}h ${mins}m late`
             : `${mins}m late`;
-          lateEarlyStatus = { type: 'late', minutes: adjustedDiffMinutes, display };
+          lateEarlyStatus = { type: 'late', minutes: diffMinutes, display };
         } else if (adjustedDiffMinutes < 0) {
-          // Early
-          const absMinutes = Math.abs(adjustedDiffMinutes);
+          // Early - display actual earliness (not grace-adjusted)
+          const absMinutes = Math.abs(diffMinutes);
           const hours = Math.floor(absMinutes / 60);
-          const mins = Math.round(absMinutes % 60);
+          const mins = Math.floor(absMinutes % 60);
           const display = hours > 0 
             ? `${hours}h ${mins}m early`
             : `${mins}m early`;
           lateEarlyStatus = { type: 'early', minutes: absMinutes, display };
         } else {
+          // Within grace period - On time
           lateEarlyStatus = { type: 'ontime', minutes: 0, display: 'On time' };
         }
       }
@@ -516,7 +517,6 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
     }
 
     const { limit = 30 } = req.query;
-    console.log(`Fetching attendance history for user ${requestUser.id}, limit: ${limit}`);
 
     const attendanceRecords = await getRepository(AttendanceRecord)
       .createQueryBuilder('attendance')
@@ -531,7 +531,6 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
     });
     
     const company = employee?.company;
-    console.log(`[ATTENDANCE_HISTORY_V2] Company: ${company?.name}, WorkingHours: ${JSON.stringify(company?.workingHours)}`);
     
     // Group records by date and calculate total hours
     const groupedByDate = new Map<string, any>();
@@ -585,20 +584,17 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       .slice(0, Number(limit))
       .map((dayData, index) => {
         let hoursLateOrEarly = dayData.hoursLateOrEarly;
+        const checkInTime = dayData.firstCheckIn;
+        const dayOfWeek = checkInTime.getDay();
         
         // Calculate lateness if not already calculated
         if (hoursLateOrEarly === null && company?.workingHours) {
           try {
-            const checkInTime = dayData.firstCheckIn;
-            const dayOfWeek = checkInTime.getDay();
-            console.log(`[DEBUG] Calculating lateness for ${dayData.date}: checkInTime=${checkInTime.toISOString()}, dayOfWeek=${dayOfWeek}, hasWorkingHours=${!!company.workingHours}`);
-            
             // Get day name from day of week (0 = Sunday, 1 = Monday, etc)
             const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
             const dayName = dayNames[dayOfWeek] as keyof typeof company.workingHours;
             
             const dayHours = company.workingHours[dayName];
-            console.log(`[DEBUG] Day: ${dayName}, DayHours: ${JSON.stringify(dayHours)}`);
             
             if (dayHours && dayHours.enabled && dayHours.start) {
               const [startHour, startMin] = dayHours.start.split(':').map(Number);
@@ -616,53 +612,53 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
               const graceEndTime = new Date(startOfDay.getTime() + gracePeriodMinutes * 60 * 1000);
               const diffMinutes = (checkInTime.getTime() - graceEndTime.getTime()) / (1000 * 60);
               hoursLateOrEarly = diffMinutes / 60; // Convert to hours
-              console.log(`[DEBUG] Calculated: startOfDay=${startOfDay.toISOString()}, graceEndTime=${graceEndTime.toISOString()}, diffMinutes=${diffMinutes}, hoursLateOrEarly=${hoursLateOrEarly}`);
-            } else {
-              console.log(`[DEBUG] No working hours configured for ${dayName}`);
             }
           } catch (error) {
             console.error('Error calculating lateness:', error);
             hoursLateOrEarly = null;
           }
-        } else if (hoursLateOrEarly === null) {
-          console.log(`[DEBUG] No calculation needed: hoursLateOrEarly=${hoursLateOrEarly}, hasWorkingHours=${!!company?.workingHours}`);
         }
         
-        // Format lateness display string
+        // Format lateness display string with grace period consideration
         let lateEarlyStatusDisplay = null;
         if (hoursLateOrEarly !== null && hoursLateOrEarly !== undefined) {
-          const hours = Math.floor(Math.abs(hoursLateOrEarly));
-          const mins = Math.round((Math.abs(hoursLateOrEarly) % 1) * 60);
+          // Apply grace period when displaying
+          const gracePeriodMinutes = (dayOfWeek !== 6 && dayOfWeek !== 0) ? 30 : 0;
+          const adjustedLateness = hoursLateOrEarly - (gracePeriodMinutes / 60);
           
-          if (hoursLateOrEarly > 0) {
-            // Late
+          const hours = Math.floor(Math.abs(adjustedLateness));
+          const mins = Math.floor((Math.abs(adjustedLateness) % 1) * 60);
+          
+          if (adjustedLateness > 0) {
+            // Late after grace period
             lateEarlyStatusDisplay = hours > 0 
               ? `${hours}h ${mins}m late`
               : `${mins}m late`;
-          } else if (hoursLateOrEarly < 0) {
+          } else if (adjustedLateness < 0) {
             // Early
             lateEarlyStatusDisplay = hours > 0 
               ? `${hours}h ${mins}m early`
               : `${mins}m early`;
+          } else {
+            // On time (within grace period)
+            lateEarlyStatusDisplay = 'On time';
           }
         }
         
         return {
           id: index + 1,
           date: dayData.date,
-          checkIn: dayData.firstCheckIn.toISOString(),
-          checkOut: dayData.lastCheckOut ? dayData.lastCheckOut.toISOString() : null,
+          checkInTime: dayData.firstCheckIn.toISOString(),
+          lateEarlyStatus: lateEarlyStatusDisplay,
+          checkOutTime: dayData.lastCheckOut ? dayData.lastCheckOut.toISOString() : null,
           totalHours: Math.floor(dayData.totalMinutes / 60),
           totalMinutes: Math.round(dayData.totalMinutes % 60),
           status: dayData.status,
-          isCurrentlyCheckedIn: dayData.hasActiveCheckIn,
-          hoursLateOrEarly,
-          lateEarlyStatusDisplay
+          isCurrentlyCheckedIn: dayData.hasActiveCheckIn
         };
       });
 
     res.json({ attendanceRecords: formattedRecords });
-    console.log(`Sent ${formattedRecords.length} attendance records with lateEarlyStatusDisplay`);
   } catch (error) {
     console.error('Error fetching attendance history:', error);
     res.status(500).json({ message: 'Server error' });
@@ -837,7 +833,6 @@ router.put('/profile', authenticateJWT, (req, res, next) => {
         const cloudinaryUrl = (req.file as any).secure_url || (req.file as any).path;
         if (cloudinaryUrl) {
           requestUser.profileImageUrl = cloudinaryUrl;
-          console.log('Profile image uploaded successfully to Cloudinary:', requestUser.profileImageUrl);
         } else {
           console.error('No Cloudinary URL in upload response');
           return res.status(500).json({ message: 'Failed to get image URL from cloud storage' });
@@ -1067,7 +1062,6 @@ router.get('/debug/attendance-raw', authenticateJWT, async (req, res) => {
     }
 
     const userId = requestUser.role === 'hr_manager' ? 7 : requestUser.id; // Show Morris Ngugi's records
-    console.log(`\n[DEBUG_RAW] Fetching raw attendance for userId ${userId}`);
 
     const records = await getRepository(AttendanceRecord)
       .createQueryBuilder('attendance')
@@ -1076,10 +1070,6 @@ router.get('/debug/attendance-raw', authenticateJWT, async (req, res) => {
       .limit(10)
       .getMany();
 
-    console.log(`[DEBUG_RAW] Found ${records.length} records`);
-    records.forEach(r => {
-      console.log(`[DEBUG_RAW] ID: ${r.id}, DateIn: ${r.timestamp_in?.toISOString()}, DateOut: ${r.timestamp_out?.toISOString()}, Status: ${r.status}, HoursLateOrEarly: ${r.hoursLateOrEarly}`);
-    });
 
     res.json({
       debug: true,
