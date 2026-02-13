@@ -531,6 +531,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
     });
     
     const company = employee?.company;
+    console.log(`[ATTENDANCE_HISTORY_V2] Company: ${company?.name}, WorkingHours: ${JSON.stringify(company?.workingHours)}`);
     
     // Group records by date and calculate total hours
     const groupedByDate = new Map<string, any>();
@@ -590,12 +591,14 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           try {
             const checkInTime = dayData.firstCheckIn;
             const dayOfWeek = checkInTime.getDay();
+            console.log(`[DEBUG] Calculating lateness for ${dayData.date}: checkInTime=${checkInTime.toISOString()}, dayOfWeek=${dayOfWeek}, hasWorkingHours=${!!company.workingHours}`);
             
             // Get day name from day of week (0 = Sunday, 1 = Monday, etc)
             const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
             const dayName = dayNames[dayOfWeek] as keyof typeof company.workingHours;
             
             const dayHours = company.workingHours[dayName];
+            console.log(`[DEBUG] Day: ${dayName}, DayHours: ${JSON.stringify(dayHours)}`);
             
             if (dayHours && dayHours.enabled && dayHours.start) {
               const [startHour, startMin] = dayHours.start.split(':').map(Number);
@@ -613,11 +616,16 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
               const graceEndTime = new Date(startOfDay.getTime() + gracePeriodMinutes * 60 * 1000);
               const diffMinutes = (checkInTime.getTime() - graceEndTime.getTime()) / (1000 * 60);
               hoursLateOrEarly = diffMinutes / 60; // Convert to hours
+              console.log(`[DEBUG] Calculated: startOfDay=${startOfDay.toISOString()}, graceEndTime=${graceEndTime.toISOString()}, diffMinutes=${diffMinutes}, hoursLateOrEarly=${hoursLateOrEarly}`);
+            } else {
+              console.log(`[DEBUG] No working hours configured for ${dayName}`);
             }
           } catch (error) {
             console.error('Error calculating lateness:', error);
             hoursLateOrEarly = null;
           }
+        } else if (hoursLateOrEarly === null) {
+          console.log(`[DEBUG] No calculation needed: hoursLateOrEarly=${hoursLateOrEarly}, hasWorkingHours=${!!company?.workingHours}`);
         }
         
         // Format lateness display string
@@ -1049,5 +1057,47 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       res.status(500).json({ message: 'Server error' });
     }
   });
+
+// DEBUG ENDPOINT: Check raw attendance database
+router.get('/debug/attendance-raw', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'hr_manager')) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    const userId = requestUser.role === 'hr_manager' ? 7 : requestUser.id; // Show Morris Ngugi's records
+    console.log(`\n[DEBUG_RAW] Fetching raw attendance for userId ${userId}`);
+
+    const records = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .where('attendance.userId = :userId', { userId })
+      .orderBy('attendance.timestamp_in', 'DESC')
+      .limit(10)
+      .getMany();
+
+    console.log(`[DEBUG_RAW] Found ${records.length} records`);
+    records.forEach(r => {
+      console.log(`[DEBUG_RAW] ID: ${r.id}, DateIn: ${r.timestamp_in?.toISOString()}, DateOut: ${r.timestamp_out?.toISOString()}, Status: ${r.status}, HoursLateOrEarly: ${r.hoursLateOrEarly}`);
+    });
+
+    res.json({
+      debug: true,
+      userId,
+      totalRecords: records.length,
+      records: records.map(r => ({
+        id: r.id,
+        checkIn: r.timestamp_in?.toISOString(),
+        checkOut: r.timestamp_out?.toISOString(),
+        status: r.status,
+        hoursLateOrEarly: r.hoursLateOrEarly,
+        hasValue: r.hoursLateOrEarly !== null && r.hoursLateOrEarly !== undefined
+      }))
+    });
+  } catch (error) {
+    console.error('[DEBUG_RAW] Error:', error);
+    res.status(500).json({ message: String(error) });
+  }
+});
 
 export default router;
