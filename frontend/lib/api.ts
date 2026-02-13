@@ -39,6 +39,19 @@ export const getImageBaseUrl = () => {
   return apiUrl.replace(/\/api\/?$/, "");
 };
 
+// Get company logo from user object (handles both company.logo and companyLogo)
+export const getCompanyLogoFromUser = (user: any): string | null | undefined => {
+  // Try company.logo first (from profile/company relation)
+  if (user?.company?.logo) {
+    return user.company.logo;
+  }
+  // Fallback to companyLogo (from login response)
+  if (user?.companyLogo) {
+    return user.companyLogo;
+  }
+  return null;
+};
+
 // Encode URL for use as query parameter
 const encodeUrlParam = (url: string): string => {
   return encodeURIComponent(url);

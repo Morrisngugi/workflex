@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { apiClient, getLogoUrl, getImageBaseUrl } from "@/lib/api";
+import { apiClient, getLogoUrl, getImageBaseUrl, getCompanyLogoFromUser } from "@/lib/api";
 import { User } from "@/lib/types";
 
 interface MenuItem {
@@ -133,7 +133,7 @@ export default function DashboardLayout({
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 flex-shrink-0">
               <img
-                src={getLogoUrl(user?.companyLogo)}
+                src={getLogoUrl(getCompanyLogoFromUser(user))}
                 alt="Company Logo"
                 className="w-full h-full object-cover rounded-lg"
                 onError={(e) => { (e.target as HTMLImageElement).src = "/splashscreen.jpeg"; }}
@@ -176,7 +176,7 @@ export default function DashboardLayout({
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 flex-shrink-0">
                   <img
-                    src={getLogoUrl(user?.companyLogo)}
+                    src={getLogoUrl(getCompanyLogoFromUser(user))}
                     alt="Company Logo"
                     className="w-full h-full object-cover rounded-lg"
                     onError={(e) => { (e.target as HTMLImageElement).src = "/splashscreen.jpeg"; }}
