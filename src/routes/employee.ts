@@ -648,13 +648,14 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         return {
           id: index + 1,
           date: dayData.date,
-          checkInTime: dayData.firstCheckIn.toISOString(),
-          lateEarlyStatus: lateEarlyStatusDisplay,
-          checkOutTime: dayData.lastCheckOut ? dayData.lastCheckOut.toISOString() : null,
+          checkIn: dayData.firstCheckIn.toISOString(),
+          checkOut: dayData.lastCheckOut ? dayData.lastCheckOut.toISOString() : null,
           totalHours: Math.floor(dayData.totalMinutes / 60),
           totalMinutes: Math.round(dayData.totalMinutes % 60),
           status: dayData.status,
-          isCurrentlyCheckedIn: dayData.hasActiveCheckIn
+          isCurrentlyCheckedIn: dayData.hasActiveCheckIn,
+          hoursLateOrEarly,
+          lateEarlyStatusDisplay
         };
       });
 
