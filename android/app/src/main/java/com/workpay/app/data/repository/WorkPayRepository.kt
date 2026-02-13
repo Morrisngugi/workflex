@@ -716,11 +716,17 @@ class WorkPayRepository @Inject constructor(
             val response = apiService.getAttendanceHistory("Bearer $token", limit)
             
             if (response.isSuccessful && response.body() != null) {
-                Result.Success(response.body()!!.attendanceRecords)
+                val records = response.body()!!.attendanceRecords
+                Log.d(TAG, "Attendance history records: ${records.size}")
+                records.forEach { record ->
+                    Log.d(TAG, "Record: date=${record.date}, checkIn=${record.checkIn}, lateEarlyStatusDisplay=${record.lateEarlyStatusDisplay}, hoursLateOrEarly=${record.hoursLateOrEarly}")
+                }
+                Result.Success(records)
             } else {
                 Result.Error(parseErrorMessage(response.errorBody()?.string()))
             }
         } catch (e: Exception) {
+            Log.e(TAG, "Error fetching attendance history", e)
             Result.Error(e.message ?: "Network error")
         }
     }
