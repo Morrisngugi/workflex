@@ -248,6 +248,26 @@ const isClockInAllowed = (
 
   // Check if today is a working day
   if (!workingDays.includes(dayName)) {
+    // Find next working day
+    let nextWorkingDate = new Date(now);
+    let daysChecked = 0;
+    
+    while (daysChecked < 7) {
+      nextWorkingDate.setDate(nextWorkingDate.getDate() + 1);
+      const nextDayName = nextWorkingDate.toLocaleDateString('en-US', { weekday: 'long' });
+      
+      if (workingDays.includes(nextDayName)) {
+        const [inHour, inMin] = clockInTime.split(':').map(Number);
+        const timeStr = `${String(inHour).padStart(2, '0')}:${String(inMin).padStart(2, '0')}`;
+        return {
+          allowed: false,
+          reason: `Wait for ${nextDayName} at ${timeStr}`
+        };
+      }
+      daysChecked++;
+    }
+    
+    // Fallback (should not reach here if workingDays is configured)
     return { allowed: false, reason: `${dayName} is not a working day` };
   }
 
