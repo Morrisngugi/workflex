@@ -98,8 +98,8 @@ fun EmployeeDashboardMain(
                             model = UrlBuilder.getLogoUrl(uiState.companyLogo),
                             contentDescription = "Company Logo",
                             modifier = Modifier
-                                .size(40.dp)
-                                .padding(8.dp)
+                                .size(56.dp)
+                                .padding(4.dp)
                                 .clip(CircleShape),
                             contentScale = ContentScale.Crop
                         )
@@ -318,8 +318,8 @@ fun EmployeeDashboardMain(
                                 model = UrlBuilder.getLogoUrl(uiState.companyLogo),
                                 contentDescription = "Company Logo",
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .padding(8.dp)
+                                    .size(56.dp)
+                                    .padding(4.dp)
                                     .clip(CircleShape),
                                 contentScale = ContentScale.Crop
                             )
