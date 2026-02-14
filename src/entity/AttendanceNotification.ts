@@ -20,12 +20,12 @@ export class AttendanceNotification {
   @JoinColumn({ name: 'userId' })
   user!: User;
 
-  @Column()
+  @Column({ nullable: true })
   attendanceRecordId!: number;
 
-  // Type of notification: 'clock_in_reminder' or 'clock_out_reminder'
+  // Type of notification: clock reminders or leave reminders
   @Column()
-  notificationType!: 'clock_in_reminder' | 'clock_out_reminder';
+  notificationType!: 'clock_in_reminder' | 'clock_out_reminder' | 'leave_reminder' | 'return_reminder' | 'leave_pending_reminder';
 
   @Column({ nullable: true })
   emailSent!: boolean;

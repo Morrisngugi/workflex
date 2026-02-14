@@ -103,9 +103,11 @@ createConnection(connectionOptions).then(async () => {
   await seedDefaultHolidays();
   await seedDefaultPayrollDeductions();
   
-  // Initialize email service
+  // Initialize email service (non-blocking - won't delay startup)
   console.log('[INIT] Initializing email service...');
-  await initializeEmailService();
+  initializeEmailService().catch((error) => {
+    console.warn('[INIT] Email service initialization error (non-blocking):', error);
+  });
   
   // Start attendance notification scheduler
   console.log('[INIT] Starting attendance notification scheduler...');

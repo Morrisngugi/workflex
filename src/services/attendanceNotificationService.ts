@@ -3,10 +3,12 @@ import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { User } from '../entity/User';
 import { Company } from '../entity/Company';
 import { AttendanceNotification } from '../entity/AttendanceNotification';
+import { LeaveRequest } from '../entity/LeaveRequest';
 import { sendClockOutReminderEmail, sendClockInReminderEmail, isEmailServiceReady } from './emailService';
+import { sendLeaveReminderEmail, sendReturnToWorkReminderEmail, sendLeavePendingReminderEmail } from './emailService';
 
-const CLOCK_IN_REMINDER_MINUTES = 20; // Send reminder 20 min after clock-in
-const CLOCK_OUT_REMINDER_MINUTES = 30; // Send reminder 30 min past expected clock-out
+const CLOCK_IN_REMINDER_BEFORE_MINUTES = 20; // Send reminder 20 min BEFORE expected clock-in
+const CLOCK_OUT_REMINDER_AFTER_MINUTES = 30; // Send reminder 30 min AFTER expected clock-out
 const IGNORE_AFTER_HOURS = 3; // Stop sending reminders after 3 hours past clock-out
 
 export const checkAndSendAttendanceNotifications = async () => {
@@ -15,127 +17,273 @@ export const checkAndSendAttendanceNotifications = async () => {
     console.log(`[ATTENDANCE_SCHEDULER] Notification check at ${now.toISOString()}`);
     console.log(`[ATTENDANCE_SCHEDULER] Email service ready: ${isEmailServiceReady()}`);
 
-    // Get all incomplete attendance records (no clock-out)
-    const incompleteRecords = await getRepository(AttendanceRecord)
-      .createQueryBuilder('attendance')
-      .where('attendance.timestamp_out IS NULL')
-      .leftJoinAndSelect('attendance.user', 'user')
-      .leftJoinAndSelect('user.company', 'company')
-      .getMany();
+    const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const todayName = dayNames[now.getDay()];
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
-    console.log(`[ATTENDANCE_SCHEDULER] Found ${incompleteRecords.length} incomplete records`);
+    // Get all active employees
+    const employees = await getRepository(User).find({
+      where: { role: 'employee' },
+      relations: ['company']
+    });
 
-    for (const record of incompleteRecords) {
-      const employee = record.user;
-      const company = employee.company;
+    console.log(`[ATTENDANCE_SCHEDULER] Checking ${employees.length} employees for reminders`);
 
-      if (!employee || !employee.email) {
-        console.warn(`[ATTENDANCE_SCHEDULER] Employee ${employee?.id} has no email`);
+    for (const employee of employees) {
+      if (!employee.company || !employee.email) {
         continue;
       }
 
-      const checkInTime = new Date(record.timestamp_in);
-      const now = new Date();
-      const minutesElapsed = Math.floor((now.getTime() - checkInTime.getTime()) / (1000 * 60));
+      const company = employee.company;
+      
+      // Determine if today is a working day and get working hours
+      const isWorkingDay = company.workingDays?.includes(dayNames[now.getDay()].charAt(0).toUpperCase() + dayNames[now.getDay()].slice(1)) || false;
+      const hasWorkingHours = company.workingHours && (company.workingHours as any)[todayName] && (company.workingHours as any)[todayName].enabled;
+      
+      if (!isWorkingDay && !hasWorkingHours) {
+        continue; // Not a working day for this employee
+      }
 
-      // === CHECK 1: CLOCK-IN REMINDER (20+ minutes since check-in) ===
-      if (minutesElapsed >= CLOCK_IN_REMINDER_MINUTES) {
-        const clockInReminder = await getRepository(AttendanceNotification)
+      // Get clock-in and clock-out times for today
+      let clockInTime = company.clockInTime || '08:00';
+      let clockOutTime = company.clockOutTime || '17:00';
+      
+      if (hasWorkingHours) {
+        const todayHours = (company.workingHours as any)[todayName];
+        clockInTime = todayHours.start || clockInTime;
+        clockOutTime = todayHours.end || clockOutTime;
+      }
+
+      const [inHour, inMin] = clockInTime.split(':').map(Number);
+      const [outHour, outMin] = clockOutTime.split(':').map(Number);
+      const clockInMinutes = inHour * 60 + inMin;
+      const clockOutMinutes = outHour * 60 + outMin;
+      const reminderMinutes = clockInMinutes - CLOCK_IN_REMINDER_BEFORE_MINUTES;
+
+      // === CHECK 1: CLOCK-IN REMINDER (20 minutes BEFORE expected clock-in) ===
+      // Only send to employees who haven't clocked in yet today
+      const todayClockIn = await getRepository(AttendanceRecord)
+        .createQueryBuilder('attendance')
+        .where('attendance.userId = :userId', { userId: employee.id })
+        .andWhere('DATE(attendance.timestamp_in) = CURRENT_DATE')
+        .getOne();
+
+      if (!todayClockIn && currentMinutes >= reminderMinutes && currentMinutes < clockInMinutes) {
+        // Check if reminder already sent today
+        const reminderSent = await getRepository(AttendanceNotification)
           .createQueryBuilder('notification')
           .where('notification.userId = :userId', { userId: employee.id })
-          .andWhere('notification.attendanceRecordId = :recordId', { recordId: record.id })
           .andWhere('notification.notificationType = :type', { type: 'clock_in_reminder' })
+          .andWhere('DATE(notification.createdAt) = CURRENT_DATE')
           .getOne();
 
-        if (!clockInReminder) {
+        if (!reminderSent) {
           console.log(
-            `[ATTENDANCE_SCHEDULER] Sending clock-in reminder to ${employee.name} (${minutesElapsed} min elapsed)`
+            `[ATTENDANCE_SCHEDULER] Sending clock-in reminder to ${employee.name} (remind at ${String(inHour).padStart(2, '0')}:${String(inMin).padStart(2, '0')})`
           );
 
           const sent = await sendClockInReminderEmail(
             employee.name,
             employee.email,
-            checkInTime.toLocaleTimeString(),
-            minutesElapsed
+            clockInTime,
+            `You have ${CLOCK_IN_REMINDER_BEFORE_MINUTES} minutes to clock in`
           );
 
           if (sent) {
             const notification = new AttendanceNotification();
             notification.userId = employee.id;
-            notification.attendanceRecordId = record.id;
             notification.notificationType = 'clock_in_reminder';
             notification.emailSent = true;
-            notification.minutesLate = minutesElapsed;
             await getRepository(AttendanceNotification).save(notification);
           }
         }
       }
 
-      // === CHECK 2: CLOCK-OUT REMINDER (30+ min past expected, but < 3 hours) ===
-      // Use company's working hours for today if available, otherwise use default clock-out time
-      let companyClockOutTime = company?.clockOutTime || '17:00'; // Default 5 PM
-      
-      if (company?.workingHours) {
-        const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-        const today = dayNames[checkInTime.getDay()];
-        const todayHours = (company.workingHours as any)[today];
-        if (todayHours && todayHours.enabled && todayHours.end) {
-          companyClockOutTime = todayHours.end;
-        }
-      }
-      
-      const [outHour, outMin] = companyClockOutTime.split(':').map(Number);
-      const expectedClockOut = new Date(checkInTime);
-      expectedClockOut.setHours(outHour, outMin, 0, 0);
+      // === CHECK 2: CLOCK-OUT REMINDER (30+ min past expected) ===
+      // For employees who have clocked in but not clocked out
+      const incompleteCheckIn = await getRepository(AttendanceRecord)
+        .createQueryBuilder('attendance')
+        .where('attendance.userId = :userId', { userId: employee.id })
+        .andWhere('attendance.timestamp_out IS NULL')
+        .andWhere('DATE(attendance.timestamp_in) = CURRENT_DATE')
+        .getOne();
 
-      const minutesPastClockOut = Math.floor(
-        (now.getTime() - expectedClockOut.getTime()) / (1000 * 60)
-      );
-      const hoursPastClockOut = minutesPastClockOut / 60;
+      if (incompleteCheckIn) {
+        const minutesPastClockOut = currentMinutes - clockOutMinutes;
+        const hoursPastClockOut = minutesPastClockOut / 60;
 
-      if (
-        minutesPastClockOut >= CLOCK_OUT_REMINDER_MINUTES &&
-        hoursPastClockOut < IGNORE_AFTER_HOURS
-      ) {
-        const clockOutReminder = await getRepository(AttendanceNotification)
-          .createQueryBuilder('notification')
-          .where('notification.userId = :userId', { userId: employee.id })
-          .andWhere('notification.attendanceRecordId = :recordId', { recordId: record.id })
-          .andWhere('notification.notificationType = :type', { type: 'clock_out_reminder' })
-          .getOne();
+        if (minutesPastClockOut >= CLOCK_OUT_REMINDER_AFTER_MINUTES && hoursPastClockOut < IGNORE_AFTER_HOURS) {
+          const clockOutReminder = await getRepository(AttendanceNotification)
+            .createQueryBuilder('notification')
+            .where('notification.userId = :userId', { userId: employee.id })
+            .andWhere('notification.attendanceRecordId = :recordId', { recordId: incompleteCheckIn.id })
+            .andWhere('notification.notificationType = :type', { type: 'clock_out_reminder' })
+            .getOne();
 
-        if (!clockOutReminder) {
-          console.log(
-            `[ATTENDANCE_SCHEDULER] Sending clock-out reminder to ${employee.name} (${minutesPastClockOut} min late)`
-          );
+          if (!clockOutReminder) {
+            console.log(
+              `[ATTENDANCE_SCHEDULER] Sending clock-out reminder to ${employee.name} (${minutesPastClockOut} min late)`
+            );
 
-          const sent = await sendClockOutReminderEmail(
-            employee.name,
-            employee.email,
-            Math.floor(hoursPastClockOut),
-            companyClockOutTime
-          );
+            const sent = await sendClockOutReminderEmail(
+              employee.name,
+              employee.email,
+              Math.floor(hoursPastClockOut),
+              clockOutTime
+            );
 
-          if (sent) {
-            const notification = new AttendanceNotification();
-            notification.userId = employee.id;
-            notification.attendanceRecordId = record.id;
-            notification.notificationType = 'clock_out_reminder';
-            notification.emailSent = true;
-            notification.minutesLate = minutesPastClockOut;
-            await getRepository(AttendanceNotification).save(notification);
+            if (sent) {
+              const notification = new AttendanceNotification();
+              notification.userId = employee.id;
+              notification.attendanceRecordId = incompleteCheckIn.id;
+              notification.notificationType = 'clock_out_reminder';
+              notification.emailSent = true;
+              notification.minutesLate = minutesPastClockOut;
+              await getRepository(AttendanceNotification).save(notification);
+            }
           }
         }
-      } else if (hoursPastClockOut >= IGNORE_AFTER_HOURS) {
-        console.log(
-          `[ATTENDANCE_SCHEDULER] Ignoring ${employee.name} (${hoursPastClockOut.toFixed(1)} hrs past clock-out)`
-        );
       }
     }
+
+    // === CHECK 3: LEAVE REMINDERS ===
+    await checkAndSendLeaveReminders();
 
     console.log('[ATTENDANCE_SCHEDULER] Notification check completed');
   } catch (error) {
     console.error('[ATTENDANCE_SCHEDULER] Error during notification check:', error);
+  }
+};
+
+// Leave reminder checks
+const checkAndSendLeaveReminders = async () => {
+  try {
+    console.log('[LEAVE_SCHEDULER] Starting leave reminder checks...');
+    
+    const now = new Date();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+    const todayStr = now.toISOString().split('T')[0];
+
+    // === PRE-LEAVE REMINDER (1 day before leave starts) ===
+    const leaveStartingTomorrow = await getRepository(LeaveRequest)
+      .createQueryBuilder('leave')
+      .where('DATE(leave.start_date) = :date', { date: tomorrowStr })
+      .andWhere('leave.status = :status', { status: 'Approved' })
+      .leftJoinAndSelect('leave.employee', 'employee')
+      .getMany();
+
+    for (const leave of leaveStartingTomorrow) {
+      const alreadySent = await getRepository(AttendanceNotification)
+        .createQueryBuilder('notification')
+        .where('notification.userId = :userId', { userId: leave.employee.id })
+        .andWhere('notification.notificationType = :type', { type: 'leave_reminder' })
+        .andWhere('DATE(notification.createdAt) = :date', { date: todayStr })
+        .getOne();
+
+      if (!alreadySent && leave.employee.email) {
+        console.log(`[LEAVE_SCHEDULER] Sending pre-leave reminder to ${leave.employee.name}`);
+        const startDate = new Date(leave.start_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const sent = await sendLeaveReminderEmail(
+          leave.employee.name,
+          leave.employee.email,
+          leave.type,
+          startDate
+        );
+
+        if (sent) {
+          const notification = new AttendanceNotification();
+          notification.userId = leave.employee.id;
+          notification.notificationType = 'leave_reminder';
+          notification.emailSent = true;
+          await getRepository(AttendanceNotification).save(notification);
+        }
+      }
+    }
+
+    // === RETURN-TO-WORK REMINDER (day of return) ===
+    // Employee returns the day after leave ends, so find leaves that ended yesterday
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = yesterday.toISOString().split('T')[0];
+    
+    const returningToday = await getRepository(LeaveRequest)
+      .createQueryBuilder('leave')
+      .where('DATE(leave.end_date) = :date', { date: yesterdayStr })
+      .andWhere('leave.status = :status', { status: 'Approved' })
+      .leftJoinAndSelect('leave.employee', 'employee')
+      .getMany();
+
+    for (const leave of returningToday) {
+      const alreadySent = await getRepository(AttendanceNotification)
+        .createQueryBuilder('notification')
+        .where('notification.userId = :userId', { userId: leave.employee.id })
+        .andWhere('notification.notificationType = :type', { type: 'return_reminder' })
+        .andWhere('DATE(notification.createdAt) = :date', { date: todayStr })
+        .getOne();
+
+      if (!alreadySent && leave.employee.email) {
+        console.log(`[LEAVE_SCHEDULER] Sending return-to-work reminder to ${leave.employee.name}`);
+        const sent = await sendReturnToWorkReminderEmail(
+          leave.employee.name,
+          leave.employee.email,
+          leave.type
+        );
+
+        if (sent) {
+          const notification = new AttendanceNotification();
+          notification.userId = leave.employee.id;
+          notification.notificationType = 'return_reminder';
+          notification.emailSent = true;
+          await getRepository(AttendanceNotification).save(notification);
+        }
+      }
+    }
+
+    // === LEAVE PENDING REMINDER (if pending >3 days) ===
+    const thresholdDate = new Date(now);
+    thresholdDate.setDate(thresholdDate.getDate() - 3); // 3+ days old
+
+    const oldPendingLeaves = await getRepository(LeaveRequest)
+      .createQueryBuilder('leave')
+      .where('leave.status = :status', { status: 'Pending' })
+      .andWhere('leave.createdAt < :threshold', { threshold: thresholdDate })
+      .leftJoinAndSelect('leave.employee', 'employee')
+      .getMany();
+
+    for (const leave of oldPendingLeaves) {
+      const alreadySent = await getRepository(AttendanceNotification)
+        .createQueryBuilder('notification')
+        .where('notification.userId = :userId', { userId: leave.employee.id })
+        .andWhere('notification.notificationType = :type', { type: 'leave_pending_reminder' })
+        .andWhere('DATE(notification.createdAt) = :date', { date: todayStr })
+        .getOne();
+
+      if (!alreadySent && leave.employee.email) {
+        const daysWaiting = Math.floor((now.getTime() - leave.createdAt.getTime()) / (1000 * 60 * 60 * 24));
+        console.log(`[LEAVE_SCHEDULER] Sending pending leave reminder to ${leave.employee.name} (waiting ${daysWaiting} days)`);
+        
+        const sent = await sendLeavePendingReminderEmail(
+          leave.employee.name,
+          leave.employee.email,
+          leave.type,
+          daysWaiting
+        );
+
+        if (sent) {
+          const notification = new AttendanceNotification();
+          notification.userId = leave.employee.id;
+          notification.notificationType = 'leave_pending_reminder';
+          notification.emailSent = true;
+          await getRepository(AttendanceNotification).save(notification);
+        }
+      }
+    }
+
+    console.log('[LEAVE_SCHEDULER] Leave reminder checks completed');
+  } catch (error) {
+    console.error('[LEAVE_SCHEDULER] Error during leave reminder checks:', error);
   }
 };
 
