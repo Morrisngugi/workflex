@@ -849,6 +849,7 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
     const { status, rejectionReason } = req.body;
+    console.log(`[LEAVE_APPROVAL] HR processing leave request ID ${id} - Status: ${status}`);
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'hr_manager') {
@@ -909,7 +910,7 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     
     // Send email to employee
     if (status === 'Approved') {
-      await sendLeaveApprovedEmail(
+      const sent = await sendLeaveApprovedEmail(
         leaveRequest.employee.name,
         leaveRequest.employee.email,
         leaveRequest.type,
@@ -917,8 +918,9 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
         endDateFormatted,
         days
       );
+      if (!sent) console.warn(`[LEAVE_APPROVAL] Failed to send approval email to ${leaveRequest.employee.email}`);
     } else if (status === 'Rejected') {
-      await sendLeaveRejectedEmail(
+      const sent = await sendLeaveRejectedEmail(
         leaveRequest.employee.name,
         leaveRequest.employee.email,
         leaveRequest.type,
@@ -926,6 +928,7 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
         endDateFormatted,
         rejectionReason || 'No reason provided'
       );
+      if (!sent) console.warn(`[LEAVE_APPROVAL] Failed to send rejection email to ${leaveRequest.employee.email}`);
     }
     
     // Send notification email to all HR managers in company
@@ -934,7 +937,7 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     });
     
     for (const hrManager of hrManagers) {
-      await sendLeaveStatusUpdateToHREmail(
+      const sent = await sendLeaveStatusUpdateToHREmail(
         hrManager.email,
         leaveRequest.employee.name,
         leaveRequest.type,
@@ -943,6 +946,7 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
         status,
         rejectionReason
       );
+      if (!sent) console.warn(`[LEAVE_APPROVAL] Failed to send status update email to HR ${hrManager.email}`);
     }
     
     // Create notification for employee

@@ -61,6 +61,7 @@ const uploadProfileImage = multer({
 router.post('/leave-requests', authenticateJWT, async (req, res) => {
   try {
     const { type, startDate, endDate, reason } = req.body;
+    console.log(`[LEAVE_REQUEST] New leave request from employee ${(req as any).user.id} - Type: ${type}`);
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'employee') {
@@ -115,7 +116,7 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
         await notificationRepo.save(notification);
         
         // Send email to HR manager
-        await sendLeaveApplicationEmail(
+        const emailSent = await sendLeaveApplicationEmail(
           requestUser.name,
           hrManager.email,
           type,
@@ -124,6 +125,9 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
           days,
           reason
         );
+        if (!emailSent) {
+          console.warn(`[LEAVE_REQUEST] Failed to send leave application email to ${hrManager.email}`);
+        }
       }
     }
     
@@ -241,27 +245,39 @@ const isClockInAllowed = (
   clockInTime: string,
   clockOutTime: string,
   workingDays: string[],
+  workingHours?: any,
   currentDate?: Date
 ): { allowed: boolean; reason: string } => {
   const now = currentDate || new Date();
   const dayName = now.toLocaleDateString('en-US', { weekday: 'long' });
+  const dayLower = dayName.toLowerCase();
 
-  // Check if today is a working day
-  if (!workingDays.includes(dayName)) {
+  // Check if today is a working day OR has specific working hours configured
+  const isWorkingDay = workingDays.includes(dayName);
+  const hasWorkingHours = workingHours && workingHours[dayLower] && workingHours[dayLower].enabled;
+  
+  if (!isWorkingDay && !hasWorkingHours) {
     // Find next working day
     let nextWorkingDate = new Date(now);
     let daysChecked = 0;
+    let nextDayName = '';
+    let nextDayLower = '';
     
     while (daysChecked < 7) {
       nextWorkingDate.setDate(nextWorkingDate.getDate() + 1);
-      const nextDayName = nextWorkingDate.toLocaleDateString('en-US', { weekday: 'long' });
+      nextDayName = nextWorkingDate.toLocaleDateString('en-US', { weekday: 'long' });
+      nextDayLower = nextDayName.toLowerCase();
       
-      if (workingDays.includes(nextDayName)) {
-        const [inHour, inMin] = clockInTime.split(':').map(Number);
-        const timeStr = `${String(inHour).padStart(2, '0')}:${String(inMin).padStart(2, '0')}`;
+      if (workingDays.includes(nextDayName) || (workingHours && workingHours[nextDayLower] && workingHours[nextDayLower].enabled)) {
+        // Use custom working hours for next day if available, otherwise use default
+        let nextDayClockInTime = clockInTime;
+        if (workingHours && workingHours[nextDayLower] && workingHours[nextDayLower].enabled && workingHours[nextDayLower].start) {
+          nextDayClockInTime = workingHours[nextDayLower].start;
+        }
+        
         return {
           allowed: false,
-          reason: `Wait for ${nextDayName} at ${timeStr}`
+          reason: `${dayName} is not a working day. Resume on ${nextDayName} at ${nextDayClockInTime}`
         };
       }
       daysChecked++;
@@ -271,8 +287,17 @@ const isClockInAllowed = (
     return { allowed: false, reason: `${dayName} is not a working day` };
   }
 
-  const [inHour, inMin] = clockInTime.split(':').map(Number);
-  const [outHour, outMin] = clockOutTime.split(':').map(Number);
+  // Use custom working hours if available, otherwise use default clock times
+  let effectiveClockInTime = clockInTime;
+  let effectiveClockOutTime = clockOutTime;
+  
+  if (hasWorkingHours) {
+    effectiveClockInTime = workingHours[dayLower].start || clockInTime;
+    effectiveClockOutTime = workingHours[dayLower].end || clockOutTime;
+  }
+
+  const [inHour, inMin] = effectiveClockInTime.split(':').map(Number);
+  const [outHour, outMin] = effectiveClockOutTime.split(':').map(Number);
 
   // Calculate times in minutes
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
@@ -285,22 +310,38 @@ const isClockInAllowed = (
   if (currentMinutes >= clockOutBlockMinutes) {
     const nextDayClockInStart = clockInStartMinutes + 1440; // Next day, 2 hrs before clock-in
     if (currentMinutes < nextDayClockInStart) {
+      const nextDayStartHour = Math.floor(clockInStartMinutes / 60);
+      const nextDayStartMin = clockInStartMinutes % 60;
+      const timeStr = `${String(nextDayStartHour).padStart(2, '0')}:${String(nextDayStartMin).padStart(2, '0')}`;
       return {
         allowed: false,
-        reason: `Clock-in disabled until ${String(Math.floor(clockInStartMinutes / 60)).padStart(2, '0')}:${String(clockInStartMinutes % 60).padStart(2, '0')} tomorrow`
+        reason: `Work session closed. Clock-in opens tomorrow at ${timeStr} (${dayName})`
       };
     }
   }
 
   // Enabled: 2 hours before clock-in until 30 min after clock-out
   if (currentMinutes >= clockInStartMinutes && currentMinutes <= clockOutBlockMinutes) {
-    return { allowed: true, reason: 'Clock-in available' };
+    const clockOutTimeStr = `${String(outHour).padStart(2, '0')}:${String(outMin).padStart(2, '0')}`;
+    return { 
+      allowed: true, 
+      reason: `Clock-in available • Work hours: ${effectiveClockInTime}-${clockOutTimeStr}` 
+    };
   }
 
   // Before 2 hours before clock-in
+  const clockInStartHour = Math.floor(clockInStartMinutes / 60);
+  const clockInStartMin = clockInStartMinutes % 60;
+  const readyTimeStr = `${String(clockInStartHour).padStart(2, '0')}:${String(clockInStartMin).padStart(2, '0')}`;
+  const hoursUntil = Math.floor((clockInStartMinutes - currentMinutes) / 60);
+  const minutesUntil = (clockInStartMinutes - currentMinutes) % 60;
+  const untilStr = hoursUntil > 0 
+    ? `${hoursUntil}h ${minutesUntil}m`
+    : `${minutesUntil}m`;
+  
   return {
     allowed: false,
-    reason: `Clock-in available from ${String(Math.floor(clockInStartMinutes / 60)).padStart(2, '0')}:${String(clockInStartMinutes % 60).padStart(2, '0')}`
+    reason: `Too early. Clock-in opens at ${readyTimeStr} (in ${untilStr})`
   };
 };
 
@@ -320,8 +361,9 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
     const clockInTime = company.clockInTime || '08:00';
     const clockOutTime = company.clockOutTime || '17:00';
     const workingDays = company.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const workingHours = company.workingHours;
 
-    const result = isClockInAllowed(clockInTime, clockOutTime, workingDays);
+    const result = isClockInAllowed(clockInTime, clockOutTime, workingDays, workingHours);
 
     res.json({
       allowed: result.allowed,
