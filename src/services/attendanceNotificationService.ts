@@ -3,7 +3,7 @@ import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { User } from '../entity/User';
 import { Company } from '../entity/Company';
 import { AttendanceNotification } from '../entity/AttendanceNotification';
-import { sendClockOutReminderEmail, sendClockInReminderEmail } from './emailService';
+import { sendClockOutReminderEmail, sendClockInReminderEmail, isEmailServiceReady } from './emailService';
 
 const CLOCK_IN_REMINDER_MINUTES = 20; // Send reminder 20 min after clock-in
 const CLOCK_OUT_REMINDER_MINUTES = 30; // Send reminder 30 min past expected clock-out
@@ -11,7 +11,9 @@ const IGNORE_AFTER_HOURS = 3; // Stop sending reminders after 3 hours past clock
 
 export const checkAndSendAttendanceNotifications = async () => {
   try {
-    console.log('[ATTENDANCE_SCHEDULER] Starting notification check...');
+    const now = new Date();
+    console.log(`[ATTENDANCE_SCHEDULER] Notification check at ${now.toISOString()}`);
+    console.log(`[ATTENDANCE_SCHEDULER] Email service ready: ${isEmailServiceReady()}`);
 
     // Get all incomplete attendance records (no clock-out)
     const incompleteRecords = await getRepository(AttendanceRecord)
@@ -70,7 +72,18 @@ export const checkAndSendAttendanceNotifications = async () => {
       }
 
       // === CHECK 2: CLOCK-OUT REMINDER (30+ min past expected, but < 3 hours) ===
-      const companyClockOutTime = company?.clockOutTime || '17:00'; // Default 5 PM
+      // Use company's working hours for today if available, otherwise use default clock-out time
+      let companyClockOutTime = company?.clockOutTime || '17:00'; // Default 5 PM
+      
+      if (company?.workingHours) {
+        const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+        const today = dayNames[checkInTime.getDay()];
+        const todayHours = (company.workingHours as any)[today];
+        if (todayHours && todayHours.enabled && todayHours.end) {
+          companyClockOutTime = todayHours.end;
+        }
+      }
+      
       const [outHour, outMin] = companyClockOutTime.split(':').map(Number);
       const expectedClockOut = new Date(checkInTime);
       expectedClockOut.setHours(outHour, outMin, 0, 0);
@@ -128,11 +141,16 @@ export const checkAndSendAttendanceNotifications = async () => {
 
 // Run every 15 minutes
 export const startAttendanceScheduler = () => {
-  console.log('⏰ Starting attendance notification scheduler (every 15 minutes)');
+  console.log('[ATTENDANCE_SCHEDULER] ⏰ Starting attendance notification scheduler');
+  console.log('[ATTENDANCE_SCHEDULER] Scheduler runs every 15 minutes');
   
   // Run immediately on startup
+  console.log('[ATTENDANCE_SCHEDULER] Running initial check...');
   checkAndSendAttendanceNotifications();
   
   // Then run every 15 minutes
-  setInterval(checkAndSendAttendanceNotifications, 15 * 60 * 1000);
+  setInterval(() => {
+    console.log('[ATTENDANCE_SCHEDULER] Running scheduled check...');
+    checkAndSendAttendanceNotifications();
+  }, 15 * 60 * 1000);
 };
