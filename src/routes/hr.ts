@@ -15,8 +15,7 @@ import { Holiday } from '../entity/Holiday';
 import { authenticateJWT } from '../middleware/auth';
 import {
   sendLeaveApprovedEmail,
-  sendLeaveRejectedEmail,
-  sendLeaveStatusUpdateToHREmail
+  sendLeaveRejectedEmail
 } from '../services/emailService';
 
 // Configure Cloudinary
@@ -932,23 +931,6 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     }
     
     // Send notification email to all HR managers in company
-    const hrManagers = await getRepository(User).find({
-      where: { companyId: requestUser.companyId, role: 'hr_manager' }
-    });
-    
-    for (const hrManager of hrManagers) {
-      const sent = await sendLeaveStatusUpdateToHREmail(
-        hrManager.email,
-        leaveRequest.employee.name,
-        leaveRequest.type,
-        startDateFormatted,
-        endDateFormatted,
-        status,
-        rejectionReason
-      );
-      if (!sent) console.warn(`[LEAVE_APPROVAL] Failed to send status update email to HR ${hrManager.email}`);
-    }
-    
     // Create notification for employee
     const notificationRepo = getRepository(Notification);
     const createdDate = new Date(leaveRequest.createdAt).toLocaleDateString('en-US', { 
@@ -959,11 +941,11 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     
     const notification = notificationRepo.create({
       userId: leaveRequest.employee.id,
-      title: `Leave Request ${status}`,
-      message: status === 'Approved' 
+      title: `Leave Request ${leaveRequest.status}`,
+      message: leaveRequest.status === 'Approved' 
         ? `Dear ${leaveRequest.employee.name}, your ${leaveRequest.type} request created on ${createdDate} has been approved.`
         : `Dear ${leaveRequest.employee.name}, your ${leaveRequest.type} request created on ${createdDate} has been rejected. Reason: ${rejectionReason || 'No reason provided'}.`,
-      type: status === 'Approved' ? 'success' : 'error',
+      type: leaveRequest.status === 'Approved' ? 'success' : 'error',
       isRead: false
     });
     await notificationRepo.save(notification);
@@ -1193,7 +1175,10 @@ router.get('/notifications', authenticateJWT, async (req, res) => {
       .orderBy('notification.createdAt', 'DESC')
       .getMany();
 
-    res.json({ notifications });
+    // Remove type field from response - only needed for styling, not display
+    const notificationsWithoutType = notifications.map(({ type, ...rest }) => rest);
+
+    res.json({ notifications: notificationsWithoutType });
   } catch (error) {
     console.error('Error fetching notifications:', error);
     res.status(500).json({ message: 'Server error' });

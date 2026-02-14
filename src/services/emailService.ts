@@ -173,18 +173,16 @@ export const sendClockOutReminderEmail = async (
   hoursLate: number,
   expectedClockOutTime: string
 ) => {
-  const subject = `⏰ Clock-Out Reminder - ${employeeName}`;
+  console.log(`[CLOCK_OUT_EMAIL] Sending clock-out reminder to ${employeeName} (${employeeEmail})`);
+  const subject = `⏰ Clock-Out Reminder`;
+  const appUrl = process.env.FRONTEND_APP_URL || 'https://workpay.vercel.app';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #d9534f;">Clock-Out Reminder</h2>
-      <p>Hi,</p>
-      <p><strong>${employeeName}</strong> has not clocked out.</p>
-      <ul>
-        <li><strong>Expected Clock-Out Time:</strong> ${expectedClockOutTime}</li>
-        <li><strong>Time Overdue:</strong> ${hoursLate} hour(s)</li>
-      </ul>
-      <p style="background-color: #f5f5f5; padding: 10px; border-left: 4px solid #d9534f;">
-        Please contact the employee to ensure they clock out properly.
+      <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>Kindly remember to clock out today.</p>
+      <p style="background-color: #ffebee; padding: 10px; border-left: 4px solid #d9534f;">
+        <a href="${appUrl}" style="color: #d9534f; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: white; border: 2px solid #d9534f; border-radius: 4px;">👉 Open WorkPay App</a>
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkPay
@@ -203,6 +201,7 @@ export const sendClockInReminderEmail = async (
 ) => {
   console.log(`[CLOCK_IN_EMAIL] Sending clock-in reminder to ${employeeName} (${employeeEmail}) at ${clockInTime}`);
   const subject = `⏰ Clock-In Reminder`;
+  const appUrl = process.env.FRONTEND_APP_URL || 'https://workpay.vercel.app';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #0275d8;">Clock-In Reminder</h2>
@@ -210,7 +209,7 @@ export const sendClockInReminderEmail = async (
       <p>This is a friendly reminder to clock in at <strong>${clockInTime}</strong>.</p>
       <p><strong>${message}</strong></p>
       <p style="background-color: #e3f2fd; padding: 10px; border-left: 4px solid #0275d8;">
-        Open the WorkPay app to clock in now.
+        <a href="${appUrl}" style="color: #0275d8; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #e3f2fd; border: 2px solid #0275d8; border-radius: 4px;">👉 Open WorkPay App</a>
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkPay
@@ -232,6 +231,7 @@ export const sendLeaveApplicationEmail = async (
 ) => {
   console.log(`[LEAVE_EMAIL] Sending leave application notification for ${employeeName} (${leaveType}) to HR: ${hrEmail}`);
   const subject = `🏖️ Leave Application Received - ${employeeName}`;
+  const dashboardUrl = process.env.FRONTEND_DASHBOARD_URL || 'https://workpay.vercel.app/dashboard';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #1976d2;">New Leave Application</h2>
@@ -263,8 +263,8 @@ export const sendLeaveApplicationEmail = async (
           <td style="padding: 10px; border: 1px solid #ddd;">${reason || 'Not provided'}</td>
         </tr>
       </table>
-      <p style="background-color: #e3f2fd; padding: 10px; border-left: 4px solid #1976d2;">
-        Please log in to WorkPay to review and approve/reject this leave request.
+      <p style="background-color: #e3f2fd; padding: 10px; border-left: 4px solid #1976d2; text-align: center;">
+        <a href="${dashboardUrl}/leave" style="color: #1976d2; text-decoration: none; font-weight: bold; display: inline-block; padding: 10px 20px; background-color: white; border: 2px solid #1976d2; border-radius: 4px;">👉 Review & Approve Leave Request</a>
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkPay
@@ -428,6 +428,7 @@ export const sendLeaveReminderEmail = async (
 ) => {
   console.log(`[LEAVE_EMAIL] Sending pre-leave reminder to ${employeeName} (${employeeEmail}) - ${leaveType} starting ${startDate}`);
   const subject = `🏖️ Your Leave Starts Tomorrow`;
+  const appUrl = process.env.FRONTEND_APP_URL || 'https://workpay.vercel.app';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #1976d2;">Your Leave Starts Tomorrow</h2>
@@ -439,6 +440,9 @@ export const sendLeaveReminderEmail = async (
         ✓ Set your out-of-office status
       </p>
       <p>Enjoy your well-deserved time off!</p>
+      <p style="text-align: center; margin-top: 15px;">
+        <a href="${appUrl}" style="color: #1976d2; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #e3f2fd; border: 2px solid #1976d2; border-radius: 4px;">👉 Open WorkPay App</a>
+      </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkPay
       </p>
@@ -455,6 +459,7 @@ export const sendReturnToWorkReminderEmail = async (
 ) => {
   console.log(`[LEAVE_EMAIL] Sending return-to-work reminder to ${employeeName} (${employeeEmail})`);
   const subject = `👋 Welcome Back! Time to Clock In`;
+  const appUrl = process.env.FRONTEND_APP_URL || 'https://workpay.vercel.app';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #4caf50;">Welcome Back!</h2>
@@ -462,6 +467,9 @@ export const sendReturnToWorkReminderEmail = async (
       <p>We hope you had a great time during your <strong>${leaveType}</strong> leave!</p>
       <p style="background-color: #e8f5e9; padding: 10px; border-left: 4px solid #4caf50;">
         <strong>Today is your first day back.</strong> Don't forget to clock in when you arrive!
+      </p>
+      <p style="text-align: center; margin-top: 15px;">
+        <a href="${appUrl}" style="color: #4caf50; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #e8f5e9; border: 2px solid #4caf50; border-radius: 4px;">👉 Open WorkPay App to Clock In</a>
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkPay
@@ -480,6 +488,7 @@ export const sendLeavePendingReminderEmail = async (
 ) => {
   console.log(`[LEAVE_EMAIL] Sending pending leave reminder to ${employeeName} (${employeeEmail}) - waiting ${daysWaiting} days`);
   const subject = `⏳ Pending Leave Request - Action Required`;
+  const dashboardUrl = process.env.FRONTEND_DASHBOARD_URL || 'https://workpay.vercel.app/dashboard';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #ff9800;">Pending Leave Request</h2>
@@ -487,6 +496,9 @@ export const sendLeavePendingReminderEmail = async (
       <p>Your <strong>${leaveType}</strong> leave request has been pending for <strong>${daysWaiting} days</strong> and is awaiting HR approval.</p>
       <p style="background-color: #fff3e0; padding: 10px; border-left: 4px solid #ff9800;">
         <strong>Next Step:</strong> Check with your HR department or resend your request if necessary.
+      </p>
+      <p style="text-align: center; margin-top: 15px;">
+        <a href="${dashboardUrl}/leave" style="color: #ff9800; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #fff3e0; border: 2px solid #ff9800; border-radius: 4px;">👉 Check Leave Status</a>
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkPay

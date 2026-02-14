@@ -11,8 +11,7 @@ import { authenticateJWT } from '../middleware/auth';
 import { 
   sendLeaveApplicationEmail,
   sendLeaveApprovedEmail,
-  sendLeaveRejectedEmail,
-  sendLeaveStatusUpdateToHREmail
+  sendLeaveRejectedEmail
 } from '../services/emailService';
 import path from 'path';
 import fs from 'fs';
@@ -872,8 +871,11 @@ router.get('/notifications', authenticateJWT, async (req, res) => {
 
     const unreadCount = notifications.filter(n => !n.isRead).length;
 
+    // Remove type field from response - only needed for styling, not display
+    const notificationsWithoutType = notifications.map(({ type, ...rest }) => rest);
+
     res.json({ 
-      notifications,
+      notifications: notificationsWithoutType,
       unreadCount
     });
   } catch (error) {
