@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 
-let transporter: nodemailer.Transporter;
+let transporter: nodemailer.Transporter | null = null;
+let emailServiceReady = false;
 
 export const initializeEmailService = async () => {
   const smtpHost = process.env.SMTP_HOST;
@@ -8,40 +9,54 @@ export const initializeEmailService = async () => {
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
 
+  console.log('[EMAIL_SERVICE] Checking configuration...');
+  console.log(`[EMAIL_SERVICE] SMTP_HOST: ${smtpHost ? '✓' : '✗ Missing'}`);
+  console.log(`[EMAIL_SERVICE] SMTP_USER: ${smtpUser ? '✓' : '✗ Missing'}`);
+  console.log(`[EMAIL_SERVICE] SMTP_PASS: ${smtpPass ? '✓' : '✗ Missing'}`);
+  console.log(`[EMAIL_SERVICE] FROM_EMAIL: ${process.env.FROM_EMAIL ? '✓' : 'Using SMTP_USER'}`);
+
   if (!smtpHost || !smtpUser || !smtpPass) {
     console.warn('⚠️  Email service not configured. Notifications will be disabled.');
+    console.warn('Add these to your .env: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, FROM_EMAIL');
+    emailServiceReady = false;
     return null;
   }
 
-  transporter = nodemailer.createTransport({
-    host: smtpHost,
-    port: smtpPort,
-    secure: smtpPort === 465, // true for 465, false for other ports
-    auth: {
-      user: smtpUser,
-      pass: smtpPass
-    }
-  });
-
-  // Verify connection
   try {
+    transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort,
+      secure: smtpPort === 465, // true for 465, false for other ports
+      auth: {
+        user: smtpUser,
+        pass: smtpPass
+      }
+    });
+
+    console.log('[EMAIL_SERVICE] Testing SMTP connection...');
     await transporter.verify();
+    emailServiceReady = true;
     console.log('✅ Email service initialized successfully');
+    return transporter;
   } catch (error) {
     console.error('❌ Email service verification failed:', error);
+    console.error('Please check your SMTP credentials and server settings');
+    transporter = null;
+    emailServiceReady = false;
     return null;
   }
-
-  return transporter;
 };
+
+export const isEmailServiceReady = () => emailServiceReady;
 
 export const sendEmail = async (to: string, subject: string, html: string) => {
   try {
-    if (!transporter) {
-      console.warn('Email service not initialized');
+    if (!transporter || !emailServiceReady) {
+      console.warn(`[EMAIL] Service not ready. Email to ${to} not sent.`);
       return false;
     }
 
+    console.log(`[EMAIL] Attempting to send "${subject}" to ${to}`);
     await transporter.sendMail({
       from: process.env.FROM_EMAIL || process.env.SMTP_USER,
       to,
@@ -52,7 +67,7 @@ export const sendEmail = async (to: string, subject: string, html: string) => {
     console.log(`✅ Email sent to ${to}`);
     return true;
   } catch (error) {
-    console.error('❌ Failed to send email:', error);
+    console.error(`❌ Failed to send email to ${to}:`, error);
     return false;
   }
 };
@@ -122,6 +137,7 @@ export const sendLeaveApplicationEmail = async (
   days: number,
   reason: string
 ) => {
+  console.log(`[LEAVE_EMAIL] Sending leave application notification for ${employeeName} (${leaveType}) to HR: ${hrEmail}`);
   const subject = `🏖️ Leave Application Received - ${employeeName}`;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -174,6 +190,7 @@ export const sendLeaveApprovedEmail = async (
   endDate: string,
   days: number
 ) => {
+  console.log(`[LEAVE_EMAIL] Sending leave APPROVED notification to ${employeeName} (${employeeEmail}) - ${leaveType}`);
   const subject = `✅ Leave Request Approved - ${leaveType}`;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -218,6 +235,7 @@ export const sendLeaveRejectedEmail = async (
   endDate: string,
   reason?: string
 ) => {
+  console.log(`[LEAVE_EMAIL] Sending leave REJECTED notification to ${employeeName} (${employeeEmail}) - ${leaveType}${reason ? ` - Reason: ${reason}` : ''}`);
   const subject = `❌ Leave Request Rejected - ${leaveType}`;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -265,6 +283,7 @@ export const sendLeaveStatusUpdateToHREmail = async (
   status: 'Approved' | 'Rejected',
   reason?: string
 ) => {
+  console.log(`[LEAVE_EMAIL] Sending leave status update to HR (${hrEmail}) - ${employeeName} ${status} for ${leaveType}`);
   const subject = `📋 Leave Request ${status} - ${employeeName}`;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
