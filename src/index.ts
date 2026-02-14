@@ -104,13 +104,15 @@ createConnection(connectionOptions).then(async () => {
   await seedDefaultPayrollDeductions();
   
   // Initialize email service
+  console.log('[INIT] Initializing email service...');
   await initializeEmailService();
   
   // Start attendance notification scheduler
+  console.log('[INIT] Starting attendance notification scheduler...');
   startAttendanceScheduler();
   
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on port ${PORT}`);
+    console.log(`[INIT] ✅ Server running on port ${PORT}`);
   });
 }).catch((error) => {
   console.error('Database connection error:', error);
