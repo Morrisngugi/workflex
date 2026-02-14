@@ -1,16 +1,43 @@
 import nodemailer from 'nodemailer';
+import axios from 'axios';
 
 let transporter: nodemailer.Transporter | null = null;
 let emailServiceReady = false;
+let useBrevoAPI = false;
+let brevoAPIKey = '';
 
 export const initializeEmailService = async () => {
   const smtpHost = process.env.SMTP_HOST;
-  const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT) : 587;
+  const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT) : 465;
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
+  const brevoKey = process.env.BREVO_API_KEY;
 
   console.log('[EMAIL_SERVICE] Checking configuration...');
+  
+  // Check if using Brevo API
+  if (brevoKey) {
+    console.log('[EMAIL_SERVICE] Using Brevo API (recommended for PaaS platforms)');
+    console.log(`[EMAIL_SERVICE] BREVO_API_KEY: ✓`);
+    console.log(`[EMAIL_SERVICE] FROM_EMAIL: ${process.env.FROM_EMAIL ? '✓' : '✗ Missing'}`);
+    
+    if (!process.env.FROM_EMAIL) {
+      console.warn('⚠️  FROM_EMAIL is required for Brevo API');
+      emailServiceReady = false;
+      return null;
+    }
+
+    useBrevoAPI = true;
+    brevoAPIKey = brevoKey;
+    emailServiceReady = true;
+    console.log('✅ Email service initialized with Brevo API');
+    return { type: 'brevo' };
+  }
+
+  // Fallback to SMTP
+  console.log('[EMAIL_SERVICE] Using SMTP configuration');
   console.log(`[EMAIL_SERVICE] SMTP_HOST: ${smtpHost ? '✓' : '✗ Missing'}`);
+  console.log(`[EMAIL_SERVICE] SMTP_PORT: ${smtpPort}`);
   console.log(`[EMAIL_SERVICE] SMTP_USER: ${smtpUser ? '✓' : '✗ Missing'}`);
   console.log(`[EMAIL_SERVICE] SMTP_PASS: ${smtpPass ? '✓' : '✗ Missing'}`);
   console.log(`[EMAIL_SERVICE] FROM_EMAIL: ${process.env.FROM_EMAIL ? '✓' : 'Using SMTP_USER'}`);
@@ -26,21 +53,41 @@ export const initializeEmailService = async () => {
     transporter = nodemailer.createTransport({
       host: smtpHost,
       port: smtpPort,
-      secure: smtpPort === 465, // true for 465, false for other ports
+      secure: smtpPort === 465,
       auth: {
         user: smtpUser,
         pass: smtpPass
-      }
+      },
+      connectionTimeout: 5000,
+      socketTimeout: 5000
     });
 
-    console.log('[EMAIL_SERVICE] Testing SMTP connection...');
-    await transporter.verify();
-    emailServiceReady = true;
-    console.log('✅ Email service initialized successfully');
-    return transporter;
+    console.log(`[EMAIL_SERVICE] Testing SMTP connection on port ${smtpPort} (5 second timeout)...`);
+    
+    const verifyPromise = transporter.verify();
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('SMTP verification timeout')), 5000)
+    );
+
+    try {
+      await Promise.race([verifyPromise, timeoutPromise]);
+      emailServiceReady = true;
+      console.log('✅ Email service initialized with SMTP');
+      return transporter;
+    } catch (verifyError: any) {
+      if (verifyError.message?.includes('timeout') || verifyError.code === 'ETIMEDOUT') {
+        console.warn('⚠️  Email service verification timed out.');
+        console.warn('Your hosting platform may not support outbound SMTP connections.');
+        console.warn('Try: BREVO_API_KEY environment variable (recommended for Render.com)');
+        emailServiceReady = false;
+        transporter = null;
+        return null;
+      }
+      throw verifyError;
+    }
   } catch (error) {
     console.error('❌ Email service verification failed:', error);
-    console.error('Please check your SMTP credentials and server settings');
+    console.warn('⚠️  Continuing without email notifications');
     transporter = null;
     emailServiceReady = false;
     return null;
@@ -49,14 +96,62 @@ export const initializeEmailService = async () => {
 
 export const isEmailServiceReady = () => emailServiceReady;
 
+// Brevo API email sender
+const sendEmailViaBrevo = async (to: string, subject: string, html: string): Promise<boolean> => {
+  try {
+    if (!brevoAPIKey || !process.env.FROM_EMAIL) {
+      console.warn('[BREVO] API key or FROM_EMAIL not configured');
+      return false;
+    }
+
+    const response = await axios.post(
+      'https://api.brevo.com/v3/smtp/email',
+      {
+        to: [{ email: to }],
+        sender: {
+          name: 'WorkPay',
+          email: process.env.FROM_EMAIL
+        },
+        subject,
+        htmlContent: html
+      },
+      {
+        headers: {
+          'api-key': brevoAPIKey,
+          'Content-Type': 'application/json'
+        },
+        timeout: 5000
+      }
+    );
+
+    console.log(`✅ Email sent via Brevo to ${to}`);
+    return true;
+  } catch (error: any) {
+    console.error(`❌ Brevo API error for ${to}:`, error.response?.data || error.message);
+    return false;
+  }
+};
+
 export const sendEmail = async (to: string, subject: string, html: string) => {
   try {
-    if (!transporter || !emailServiceReady) {
+    if (!emailServiceReady) {
       console.warn(`[EMAIL] Service not ready. Email to ${to} not sent.`);
       return false;
     }
 
-    console.log(`[EMAIL] Attempting to send "${subject}" to ${to}`);
+    // Use Brevo API if configured
+    if (useBrevoAPI) {
+      console.log(`[EMAIL] Sending via Brevo API to ${to}`);
+      return await sendEmailViaBrevo(to, subject, html);
+    }
+
+    // Fall back to SMTP
+    if (!transporter) {
+      console.warn(`[EMAIL] Service not ready. Email to ${to} not sent.`);
+      return false;
+    }
+
+    console.log(`[EMAIL] Attempting to send via SMTP to ${to}`);
     await transporter.sendMail({
       from: process.env.FROM_EMAIL || process.env.SMTP_USER,
       to,
@@ -78,18 +173,16 @@ export const sendClockOutReminderEmail = async (
   hoursLate: number,
   expectedClockOutTime: string
 ) => {
-  const subject = `⏰ Clock-Out Reminder - ${employeeName}`;
+  console.log(`[CLOCK_OUT_EMAIL] Sending clock-out reminder to ${employeeName} (${employeeEmail})`);
+  const subject = `⏰ Clock-Out Reminder`;
+  const appUrl = process.env.FRONTEND_APP_URL || 'https://workpay.vercel.app';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #d9534f;">Clock-Out Reminder</h2>
-      <p>Hi,</p>
-      <p><strong>${employeeName}</strong> has not clocked out.</p>
-      <ul>
-        <li><strong>Expected Clock-Out Time:</strong> ${expectedClockOutTime}</li>
-        <li><strong>Time Overdue:</strong> ${hoursLate} hour(s)</li>
-      </ul>
-      <p style="background-color: #f5f5f5; padding: 10px; border-left: 4px solid #d9534f;">
-        Please contact the employee to ensure they clock out properly.
+      <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>Kindly remember to clock out today.</p>
+      <p style="background-color: #ffebee; padding: 10px; border-left: 4px solid #d9534f;">
+        <a href="${appUrl}" style="color: #d9534f; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: white; border: 2px solid #d9534f; border-radius: 4px;">👉 Open WorkPay App</a>
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkPay
@@ -103,21 +196,20 @@ export const sendClockOutReminderEmail = async (
 export const sendClockInReminderEmail = async (
   employeeName: string,
   employeeEmail: string,
-  checkInTime: string,
-  minutesOverdue: number
+  clockInTime: string,
+  message: string
 ) => {
-  const subject = `📱 Clock-In Reminder - ${employeeName}`;
+  console.log(`[CLOCK_IN_EMAIL] Sending clock-in reminder to ${employeeName} (${employeeEmail}) at ${clockInTime}`);
+  const subject = `⏰ Clock-In Reminder`;
+  const appUrl = process.env.FRONTEND_APP_URL || 'https://workpay.vercel.app';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-      <h2 style="color: #0275d8;">Pending Clock-Out</h2>
+      <h2 style="color: #0275d8;">Clock-In Reminder</h2>
       <p>Hi <strong>${employeeName}</strong>,</p>
-      <p>You checked in but have not clocked out yet.</p>
-      <ul>
-        <li><strong>Clock-In Time:</strong> ${checkInTime}</li>
-        <li><strong>Time Elapsed:</strong> ${minutesOverdue} minutes</li>
-      </ul>
-      <p style="background-color: #f5f5f5; padding: 10px; border-left: 4px solid #0275d8;">
-        Please remember to clock out when you finish work to maintain accurate attendance records.
+      <p>This is a friendly reminder to clock in at <strong>${clockInTime}</strong>.</p>
+      <p><strong>${message}</strong></p>
+      <p style="background-color: #e3f2fd; padding: 10px; border-left: 4px solid #0275d8;">
+        <a href="${appUrl}" style="color: #0275d8; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #e3f2fd; border: 2px solid #0275d8; border-radius: 4px;">👉 Open WorkPay App</a>
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkPay
@@ -139,6 +231,7 @@ export const sendLeaveApplicationEmail = async (
 ) => {
   console.log(`[LEAVE_EMAIL] Sending leave application notification for ${employeeName} (${leaveType}) to HR: ${hrEmail}`);
   const subject = `🏖️ Leave Application Received - ${employeeName}`;
+  const dashboardUrl = process.env.FRONTEND_DASHBOARD_URL || 'https://workpay.vercel.app/dashboard';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #1976d2;">New Leave Application</h2>
@@ -170,8 +263,8 @@ export const sendLeaveApplicationEmail = async (
           <td style="padding: 10px; border: 1px solid #ddd;">${reason || 'Not provided'}</td>
         </tr>
       </table>
-      <p style="background-color: #e3f2fd; padding: 10px; border-left: 4px solid #1976d2;">
-        Please log in to WorkPay to review and approve/reject this leave request.
+      <p style="background-color: #e3f2fd; padding: 10px; border-left: 4px solid #1976d2; text-align: center;">
+        <a href="${dashboardUrl}/leave" style="color: #1976d2; text-decoration: none; font-weight: bold; display: inline-block; padding: 10px 20px; background-color: white; border: 2px solid #1976d2; border-radius: 4px;">👉 Review & Approve Leave Request</a>
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkPay
@@ -325,4 +418,93 @@ export const sendLeaveStatusUpdateToHREmail = async (
   `;
 
   return sendEmail(hrEmail, subject, html);
+};
+
+export const sendLeaveReminderEmail = async (
+  employeeName: string,
+  employeeEmail: string,
+  leaveType: string,
+  startDate: string
+) => {
+  console.log(`[LEAVE_EMAIL] Sending pre-leave reminder to ${employeeName} (${employeeEmail}) - ${leaveType} starting ${startDate}`);
+  const subject = `🏖️ Your Leave Starts Tomorrow`;
+  const appUrl = process.env.FRONTEND_APP_URL || 'https://workpay.vercel.app';
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2 style="color: #1976d2;">Your Leave Starts Tomorrow</h2>
+      <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>This is a reminder that your <strong>${leaveType}</strong> leave starts on <strong>${startDate}</strong>.</p>
+      <p style="background-color: #e3f2fd; padding: 10px; border-left: 4px solid #1976d2;">
+        ✓ Make sure to inform your team<br>
+        ✓ Handover any pending tasks<br>
+        ✓ Set your out-of-office status
+      </p>
+      <p>Enjoy your well-deserved time off!</p>
+      <p style="text-align: center; margin-top: 15px;">
+        <a href="${appUrl}" style="color: #1976d2; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #e3f2fd; border: 2px solid #1976d2; border-radius: 4px;">👉 Open WorkPay App</a>
+      </p>
+      <p style="color: #666; font-size: 12px; margin-top: 20px;">
+        This is an automated notification from WorkPay
+      </p>
+    </div>
+  `;
+
+  return sendEmail(employeeEmail, subject, html);
+};
+
+export const sendReturnToWorkReminderEmail = async (
+  employeeName: string,
+  employeeEmail: string,
+  leaveType: string
+) => {
+  console.log(`[LEAVE_EMAIL] Sending return-to-work reminder to ${employeeName} (${employeeEmail})`);
+  const subject = `👋 Welcome Back! Time to Clock In`;
+  const appUrl = process.env.FRONTEND_APP_URL || 'https://workpay.vercel.app';
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2 style="color: #4caf50;">Welcome Back!</h2>
+      <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>We hope you had a great time during your <strong>${leaveType}</strong> leave!</p>
+      <p style="background-color: #e8f5e9; padding: 10px; border-left: 4px solid #4caf50;">
+        <strong>Today is your first day back.</strong> Don't forget to clock in when you arrive!
+      </p>
+      <p style="text-align: center; margin-top: 15px;">
+        <a href="${appUrl}" style="color: #4caf50; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #e8f5e9; border: 2px solid #4caf50; border-radius: 4px;">👉 Open WorkPay App to Clock In</a>
+      </p>
+      <p style="color: #666; font-size: 12px; margin-top: 20px;">
+        This is an automated notification from WorkPay
+      </p>
+    </div>
+  `;
+
+  return sendEmail(employeeEmail, subject, html);
+};
+
+export const sendLeavePendingReminderEmail = async (
+  employeeName: string,
+  employeeEmail: string,
+  leaveType: string,
+  daysWaiting: number
+) => {
+  console.log(`[LEAVE_EMAIL] Sending pending leave reminder to ${employeeName} (${employeeEmail}) - waiting ${daysWaiting} days`);
+  const subject = `⏳ Pending Leave Request - Action Required`;
+  const dashboardUrl = process.env.FRONTEND_DASHBOARD_URL || 'https://workpay.vercel.app/dashboard';
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2 style="color: #ff9800;">Pending Leave Request</h2>
+      <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>Your <strong>${leaveType}</strong> leave request has been pending for <strong>${daysWaiting} days</strong> and is awaiting HR approval.</p>
+      <p style="background-color: #fff3e0; padding: 10px; border-left: 4px solid #ff9800;">
+        <strong>Next Step:</strong> Check with your HR department or resend your request if necessary.
+      </p>
+      <p style="text-align: center; margin-top: 15px;">
+        <a href="${dashboardUrl}/leave" style="color: #ff9800; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #fff3e0; border: 2px solid #ff9800; border-radius: 4px;">👉 Check Leave Status</a>
+      </p>
+      <p style="color: #666; font-size: 12px; margin-top: 20px;">
+        This is an automated notification from WorkPay
+      </p>
+    </div>
+  `;
+
+  return sendEmail(employeeEmail, subject, html);
 };
