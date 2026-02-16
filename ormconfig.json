@@ -4,7 +4,7 @@
   "port": 5432,
   "username": "workpay",
   "password": "workpaypass",
-  "database": "workpay",
+  "database": "workpay_dev",
   "synchronize": true,
   "logging": false,
   "entities": ["src/entity/**/*.ts", "dist/entity/**/*.js"],

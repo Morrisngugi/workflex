@@ -169,7 +169,7 @@ fun NotificationCard(
             
             // Notification icon based on type
             Surface(
-                color = when (notification.type.lowercase()) {
+                color = when (notification.type?.lowercase() ?: "info") {
                     "error" -> MaterialTheme.colorScheme.errorContainer
                     "warning" -> MaterialTheme.colorScheme.tertiaryContainer
                     "success" -> MaterialTheme.colorScheme.primaryContainer
@@ -182,14 +182,14 @@ fun NotificationCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = when (notification.type.lowercase()) {
+                        imageVector = when (notification.type?.lowercase() ?: "info") {
                             "error" -> Icons.Default.Error
                             "warning" -> Icons.Default.Warning
                             "success" -> Icons.Default.CheckCircle
                             else -> Icons.Default.Info
                         },
                         contentDescription = null,
-                        tint = when (notification.type.lowercase()) {
+                        tint = when (notification.type?.lowercase() ?: "info") {
                             "error" -> MaterialTheme.colorScheme.onErrorContainer
                             "warning" -> MaterialTheme.colorScheme.onTertiaryContainer
                             "success" -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -266,7 +266,7 @@ fun NotificationDetailDialog(
             ) {
                 // Colored header based on notification type
                 Surface(
-                    color = when (notification.type.lowercase()) {
+                    color = when (notification.type?.lowercase() ?: "info") {
                         "error" -> MaterialTheme.colorScheme.errorContainer
                         "warning" -> MaterialTheme.colorScheme.tertiaryContainer
                         "success" -> MaterialTheme.colorScheme.primaryContainer
@@ -287,14 +287,14 @@ fun NotificationDetailDialog(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = when (notification.type.lowercase()) {
+                                imageVector = when (notification.type?.lowercase() ?: "info") {
                                     "error" -> Icons.Default.Error
                                     "warning" -> Icons.Default.Warning
                                     "success" -> Icons.Default.CheckCircle
                                     else -> Icons.Default.Info
                                 },
                                 contentDescription = null,
-                                tint = when (notification.type.lowercase()) {
+                                tint = when (notification.type?.lowercase() ?: "info") {
                                     "error" -> MaterialTheme.colorScheme.onErrorContainer
                                     "warning" -> MaterialTheme.colorScheme.onTertiaryContainer
                                     "success" -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -304,10 +304,10 @@ fun NotificationDetailDialog(
                             )
                             Column {
                                 Text(
-                                    text = notification.title,
+                                    text = notification.title ?: "Notification",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = when (notification.type.lowercase()) {
+                                    color = when (notification.type?.lowercase() ?: "info") {
                                         "error" -> MaterialTheme.colorScheme.onErrorContainer
                                         "warning" -> MaterialTheme.colorScheme.onTertiaryContainer
                                         "success" -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -315,9 +315,9 @@ fun NotificationDetailDialog(
                                     }
                                 )
                                 Text(
-                                    text = formatNotificationDate(notification.createdAt),
+                                    text = formatNotificationDate(notification.createdAt ?: ""),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = when (notification.type.lowercase()) {
+                                    color = when (notification.type?.lowercase() ?: "info") {
                                         "error" -> MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.7f)
                                         "warning" -> MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
                                         "success" -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
@@ -368,7 +368,7 @@ fun NotificationDetailDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = notification.type.replaceFirstChar { it.uppercaseChar() },
+                                text = (notification.type ?: "info").replaceFirstChar { it.uppercaseChar() },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -388,7 +388,7 @@ fun NotificationDetailDialog(
                             .padding(16.dp)
                     ) {
                         Text(
-                            text = notification.message,
+                            text = notification.message ?: "No message",
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.2f
                             ),
