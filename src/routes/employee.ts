@@ -89,21 +89,25 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
     });
     
     await leaveRequestRepo.save(leaveRequest);
+    console.log(`[LEAVE_REQUEST] Leave request saved with ID: ${leaveRequest.id}`);
     
     // Create notification for HR managers in the same company
     if (requestUser.companyId) {
+      console.log(`[LEAVE_REQUEST] Employee company ID: ${requestUser.companyId}, looking for HR managers...`);
       const hrManagers = await getRepository(User).find({
         where: {
           companyId: requestUser.companyId,
           role: 'hr_manager'
         }
       });
+      console.log(`[LEAVE_REQUEST] Found ${hrManagers.length} HR manager(s) in company`);
       
       const notificationRepo = getRepository(Notification);
       const formatDate = (date: Date) => date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
       const days = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
       
       for (const hrManager of hrManagers) {
+        console.log(`[LEAVE_REQUEST] Processing HR manager: ${hrManager.email}`);
         const notification = notificationRepo.create({
           userId: hrManager.id,
           user: hrManager,
@@ -113,8 +117,10 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
           isRead: false
         });
         await notificationRepo.save(notification);
+        console.log(`[LEAVE_REQUEST] Notification created for ${hrManager.email}`);
         
         // Send email to HR manager
+        console.log(`[LEAVE_REQUEST] Attempting to send email to ${hrManager.email}...`);
         const emailSent = await sendLeaveApplicationEmail(
           requestUser.name,
           hrManager.email,
@@ -124,10 +130,14 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
           days,
           reason
         );
-        if (!emailSent) {
-          console.warn(`[LEAVE_REQUEST] Failed to send leave application email to ${hrManager.email}`);
+        if (emailSent) {
+          console.log(`[LEAVE_REQUEST] ✅ Email sent successfully to ${hrManager.email}`);
+        } else {
+          console.warn(`[LEAVE_REQUEST] ❌ Failed to send leave application email to ${hrManager.email}`);
         }
       }
+    } else {
+      console.log(`[LEAVE_REQUEST] No company ID for user - skipping email notifications`);
     }
     
     res.status(201).json({ 
@@ -482,15 +492,14 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'Already checked in. Please check out first before checking in again' });
     }
 
-    const checkInTime = new Date();
+    // Get current time in EAT (all times must be in EAT for consistency)
+    const eatTime = getCurrentTimeInEAT();
+    
     let hoursLateOrEarly = null;
     let lateEarlyStatus: { type: 'late' | 'early' | 'ontime', minutes: number, display: string } | null = null;
 
     // Calculate hours late or early based on company working hours (in EAT timezone)
     if (requestUser.company && requestUser.company.workingHours) {
-      // Get current time in EAT (East African Time - UTC+3)
-      const eatTime = getCurrentTimeInEAT();
-
       const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
       const today = dayNames[eatTime.getDay()];
       const todayHours = (requestUser.company.workingHours as any)[today];
@@ -539,7 +548,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     const attendanceRepo = getRepository(AttendanceRecord);
     const attendance = attendanceRepo.create({
       user: requestUser,
-      timestamp_in: checkInTime,
+      timestamp_in: eatTime,
       status: 'present',
       ...(hoursLateOrEarly !== null && { hoursLateOrEarly })
     });
@@ -610,7 +619,7 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'Not checked in. Please check in first before checking out' });
     }
 
-    const checkOutTime = new Date();
+    const checkOutTime = getCurrentTimeInEAT();
     attendanceRecord.timestamp_out = checkOutTime;
     
     // Calculate hours worked
@@ -764,7 +773,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           firstCheckIn: record.timestamp_in,
           lastCheckOut: record.timestamp_out,
           hasActiveCheckIn: false,
-          hoursLateOrEarly: record.hoursLateOrEarly // Capture from first record
+          hoursLateOrEarly: record.hoursLateOrEarly // Capture from first clock-in record
         });
       }
       
@@ -790,9 +799,11 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         }
       }
       
-      // Update first check-in if this is earlier
+      // Update first check-in if this is EARLIER (pick the earliest clock-in of the day for lateness)
       if (record.timestamp_in < dayData.firstCheckIn) {
         dayData.firstCheckIn = record.timestamp_in;
+        // Use the hoursLateOrEarly from the FIRST clock-in of the day
+        dayData.hoursLateOrEarly = record.hoursLateOrEarly;
       }
     });
 

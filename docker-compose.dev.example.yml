@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: workpay
+      POSTGRES_PASSWORD: your_db_password_here
+      POSTGRES_DB: workpay_dev
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workpay"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: development
+      DB_HOST: db
+      DB_USERNAME: workpay
+      DB_PASSWORD: your_db_password_here
+      DB_NAME: workpay_dev
+      JWT_SECRET: your_jwt_secret_here
+      FROM_EMAIL: your_verified_email@gmail.com
+      SMTP_USER: your_verified_email@gmail.com
+      SMTP_PASS: your_app_password_here
+      BREVO_API_KEY: your_brevo_api_key_here
+      BREVO_FROM_EMAIL: your_verified_email@gmail.com
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api
+    depends_on:
+      - backend
