@@ -113,7 +113,7 @@ export const checkAndSendAttendanceNotifications = async () => {
           .createQueryBuilder('notification')
           .where('notification.userId = :userId', { userId: employee.id })
           .andWhere('notification.notificationType = :type', { type: 'clock_in_reminder' })
-          .andWhere('DATE(notification.createdAt AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
+          .andWhere('DATE("notification"."sentAt" AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
           .getOne();
 
         if (!reminderSent) {
@@ -157,7 +157,7 @@ export const checkAndSendAttendanceNotifications = async () => {
             .where('notification.userId = :userId', { userId: employee.id })
             .andWhere('notification.attendanceRecordId = :recordId', { recordId: incompleteCheckIn.id })
             .andWhere('notification.notificationType = :type', { type: 'clock_out_reminder' })
-            .andWhere('DATE(notification.createdAt AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
+            .andWhere('DATE("notification"."sentAt" AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
             .getOne();
 
           if (!clockOutReminder) {
@@ -219,7 +219,7 @@ const checkAndSendLeaveReminders = async () => {
         .createQueryBuilder('notification')
         .where('notification.userId = :userId', { userId: leave.employee.id })
         .andWhere('notification.notificationType = :type', { type: 'leave_reminder' })
-        .andWhere('DATE(notification.createdAt AT TIME ZONE \'Africa/Nairobi\') = :date', { date: todayStr })
+        .andWhere('DATE("notification"."sentAt" AT TIME ZONE \'Africa/Nairobi\') = :date', { date: todayStr })
         .getOne();
 
       if (!alreadySent && leave.employee.email) {
@@ -260,7 +260,7 @@ const checkAndSendLeaveReminders = async () => {
         .createQueryBuilder('notification')
         .where('notification.userId = :userId', { userId: leave.employee.id })
         .andWhere('notification.notificationType = :type', { type: 'return_reminder' })
-        .andWhere('DATE(notification.createdAt) = :date', { date: todayStr })
+        .andWhere('DATE("notification"."sentAt" AT TIME ZONE \'Africa/Nairobi\') = :date', { date: todayStr })
         .getOne();
 
       if (!alreadySent && leave.employee.email) {
@@ -297,7 +297,7 @@ const checkAndSendLeaveReminders = async () => {
         .createQueryBuilder('notification')
         .where('notification.userId = :userId', { userId: leave.employee.id })
         .andWhere('notification.notificationType = :type', { type: 'leave_pending_reminder' })
-        .andWhere('DATE(notification.createdAt AT TIME ZONE \'Africa/Nairobi\') = :date', { date: todayStr })
+        .andWhere('DATE("notification"."sentAt" AT TIME ZONE \'Africa/Nairobi\') = :date', { date: todayStr })
         .getOne();
 
       if (!alreadySent && leave.employee.email) {
