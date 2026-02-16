@@ -99,20 +99,21 @@ export const checkAndSendAttendanceNotifications = async () => {
       const reminderMinutes = clockInMinutes - CLOCK_IN_REMINDER_BEFORE_MINUTES;
 
       // === CHECK 1: CLOCK-IN REMINDER (20 minutes BEFORE expected clock-in) ===
-      // Only send to employees who haven't clocked in yet today
+      // Only send to employees who haven't clocked in yet today (in EAT timezone)
+      const eatDateStr = now.toISOString().split('T')[0]; // Get date in EAT
       const todayClockIn = await getRepository(AttendanceRecord)
         .createQueryBuilder('attendance')
         .where('attendance.userId = :userId', { userId: employee.id })
-        .andWhere('DATE(attendance.timestamp_in) = CURRENT_DATE')
+        .andWhere('DATE(attendance.timestamp_in AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
         .getOne();
 
       if (!todayClockIn && currentMinutes >= reminderMinutes && currentMinutes < clockInMinutes) {
-        // Check if reminder already sent today
+        // Check if reminder already sent today (in EAT timezone)
         const reminderSent = await getRepository(AttendanceNotification)
           .createQueryBuilder('notification')
           .where('notification.userId = :userId', { userId: employee.id })
           .andWhere('notification.notificationType = :type', { type: 'clock_in_reminder' })
-          .andWhere('DATE(notification.createdAt) = CURRENT_DATE')
+          .andWhere('DATE(notification.createdAt AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
           .getOne();
 
         if (!reminderSent) {
@@ -138,12 +139,12 @@ export const checkAndSendAttendanceNotifications = async () => {
       }
 
       // === CHECK 2: CLOCK-OUT REMINDER (30+ min past expected) ===
-      // For employees who have clocked in but not clocked out
+      // For employees who have clocked in but not clocked out (in EAT timezone)
       const incompleteCheckIn = await getRepository(AttendanceRecord)
         .createQueryBuilder('attendance')
         .where('attendance.userId = :userId', { userId: employee.id })
         .andWhere('attendance.timestamp_out IS NULL')
-        .andWhere('DATE(attendance.timestamp_in) = CURRENT_DATE')
+        .andWhere('DATE(attendance.timestamp_in AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
         .getOne();
 
       if (incompleteCheckIn) {
@@ -156,6 +157,7 @@ export const checkAndSendAttendanceNotifications = async () => {
             .where('notification.userId = :userId', { userId: employee.id })
             .andWhere('notification.attendanceRecordId = :recordId', { recordId: incompleteCheckIn.id })
             .andWhere('notification.notificationType = :type', { type: 'clock_out_reminder' })
+            .andWhere('DATE(notification.createdAt AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
             .getOne();
 
           if (!clockOutReminder) {
@@ -207,7 +209,7 @@ const checkAndSendLeaveReminders = async () => {
     // === PRE-LEAVE REMINDER (1 day before leave starts) ===
     const leaveStartingTomorrow = await getRepository(LeaveRequest)
       .createQueryBuilder('leave')
-      .where('DATE(leave.start_date) = :date', { date: tomorrowStr })
+      .where('DATE(leave.start_date AT TIME ZONE \'Africa/Nairobi\') = :date', { date: tomorrowStr })
       .andWhere('leave.status = :status', { status: 'Approved' })
       .leftJoinAndSelect('leave.employee', 'employee')
       .getMany();
@@ -217,7 +219,7 @@ const checkAndSendLeaveReminders = async () => {
         .createQueryBuilder('notification')
         .where('notification.userId = :userId', { userId: leave.employee.id })
         .andWhere('notification.notificationType = :type', { type: 'leave_reminder' })
-        .andWhere('DATE(notification.createdAt) = :date', { date: todayStr })
+        .andWhere('DATE(notification.createdAt AT TIME ZONE \'Africa/Nairobi\') = :date', { date: todayStr })
         .getOne();
 
       if (!alreadySent && leave.employee.email) {
@@ -248,7 +250,7 @@ const checkAndSendLeaveReminders = async () => {
     
     const returningToday = await getRepository(LeaveRequest)
       .createQueryBuilder('leave')
-      .where('DATE(leave.end_date) = :date', { date: yesterdayStr })
+      .where('DATE(leave.end_date AT TIME ZONE \'Africa/Nairobi\') = :date', { date: yesterdayStr })
       .andWhere('leave.status = :status', { status: 'Approved' })
       .leftJoinAndSelect('leave.employee', 'employee')
       .getMany();
@@ -295,7 +297,7 @@ const checkAndSendLeaveReminders = async () => {
         .createQueryBuilder('notification')
         .where('notification.userId = :userId', { userId: leave.employee.id })
         .andWhere('notification.notificationType = :type', { type: 'leave_pending_reminder' })
-        .andWhere('DATE(notification.createdAt) = :date', { date: todayStr })
+        .andWhere('DATE(notification.createdAt AT TIME ZONE \'Africa/Nairobi\') = :date', { date: todayStr })
         .getOne();
 
       if (!alreadySent && leave.employee.email) {
@@ -328,15 +330,15 @@ const checkAndSendLeaveReminders = async () => {
 // Run every 15 minutes
 export const startAttendanceScheduler = () => {
   console.log('[ATTENDANCE_SCHEDULER] ⏰ Starting attendance notification scheduler');
-  console.log('[ATTENDANCE_SCHEDULER] Scheduler runs every 15 minutes');
+  console.log('[ATTENDANCE_SCHEDULER] Scheduler runs every 5 minutes');
   
   // Run immediately on startup
   console.log('[ATTENDANCE_SCHEDULER] Running initial check...');
   checkAndSendAttendanceNotifications();
   
-  // Then run every 15 minutes
+  // Then run every 5 minutes for better accuracy
   setInterval(() => {
     console.log('[ATTENDANCE_SCHEDULER] Running scheduled check...');
     checkAndSendAttendanceNotifications();
-  }, 15 * 60 * 1000);
+  }, 5 * 60 * 1000);
 };
