@@ -27,6 +27,29 @@ cloudinary.config({
 
 const router = Router();
 
+// Helper function to get current time in EAT (UTC+3)
+const getCurrentTimeInEAT = (): Date => {
+  // Get current time in EAT (East African Time is UTC+3)
+  const now = new Date();
+  
+  const utcFormatter = new Intl.DateTimeFormat('en-CA', {
+    hour: '2-digit',
+    hour12: false,
+    timeZone: 'UTC'
+  });
+  const eatTestFormatter = new Intl.DateTimeFormat('en-CA', {
+    hour: '2-digit',
+    hour12: false,
+    timeZone: 'Africa/Nairobi'
+  });
+  
+  const utcHour = parseInt(utcFormatter.format(now), 10);
+  const eatHour = parseInt(eatTestFormatter.format(now), 10);
+  const offsetMillis = (eatHour - utcHour) * 60 * 60 * 1000;
+  
+  return new Date(now.getTime() + offsetMillis);
+};
+
 // Update HR manager profile (HR Manager only)
 router.put('/profile', authenticateJWT, async (req, res) => {
   try {
@@ -395,11 +418,12 @@ router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
     // All employees in this company
     const totalEmployees = await userRepo.count({ where: { companyId: requestUser.companyId, role: 'employee' as any } });
 
-    // Today boundaries in UTC
-    const startOfDay = new Date();
-    startOfDay.setUTCHours(0, 0, 0, 0);
-    const endOfDay = new Date();
-    endOfDay.setUTCHours(23, 59, 59, 999);
+    // Today boundaries in EAT timezone (not UTC)
+    const eatNow = getCurrentTimeInEAT();
+    const startOfDay = new Date(eatNow);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(eatNow);
+    endOfDay.setHours(23, 59, 59, 999);
 
     // Present today: distinct users with a check-in today in this company
     const presentRows = await attendanceRepo.createQueryBuilder('a')

@@ -482,15 +482,14 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'Already checked in. Please check out first before checking in again' });
     }
 
-    const checkInTime = new Date();
+    // Get current time in EAT (all times must be in EAT for consistency)
+    const eatTime = getCurrentTimeInEAT();
+    
     let hoursLateOrEarly = null;
     let lateEarlyStatus: { type: 'late' | 'early' | 'ontime', minutes: number, display: string } | null = null;
 
     // Calculate hours late or early based on company working hours (in EAT timezone)
     if (requestUser.company && requestUser.company.workingHours) {
-      // Get current time in EAT (East African Time - UTC+3)
-      const eatTime = getCurrentTimeInEAT();
-
       const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
       const today = dayNames[eatTime.getDay()];
       const todayHours = (requestUser.company.workingHours as any)[today];
@@ -539,7 +538,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     const attendanceRepo = getRepository(AttendanceRecord);
     const attendance = attendanceRepo.create({
       user: requestUser,
-      timestamp_in: checkInTime,
+      timestamp_in: eatTime,
       status: 'present',
       ...(hoursLateOrEarly !== null && { hoursLateOrEarly })
     });
@@ -610,7 +609,7 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'Not checked in. Please check in first before checking out' });
     }
 
-    const checkOutTime = new Date();
+    const checkOutTime = getCurrentTimeInEAT();
     attendanceRecord.timestamp_out = checkOutTime;
     
     // Calculate hours worked
@@ -764,7 +763,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           firstCheckIn: record.timestamp_in,
           lastCheckOut: record.timestamp_out,
           hasActiveCheckIn: false,
-          hoursLateOrEarly: record.hoursLateOrEarly // Capture from first record
+          hoursLateOrEarly: record.hoursLateOrEarly // Capture from first clock-in record
         });
       }
       
@@ -790,9 +789,11 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         }
       }
       
-      // Update first check-in if this is earlier
+      // Update first check-in if this is EARLIER (pick the earliest clock-in of the day for lateness)
       if (record.timestamp_in < dayData.firstCheckIn) {
         dayData.firstCheckIn = record.timestamp_in;
+        // Use the hoursLateOrEarly from the FIRST clock-in of the day
+        dayData.hoursLateOrEarly = record.hoursLateOrEarly;
       }
     });
 
