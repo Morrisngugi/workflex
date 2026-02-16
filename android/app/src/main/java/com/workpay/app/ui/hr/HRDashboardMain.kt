@@ -70,6 +70,7 @@ fun HRDashboardMain(
     var selectedTab by remember { mutableStateOf<HRTab>(HRTab.Employees) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
+    var selectedLeaveRequestId by remember { mutableStateOf<Int?>(null) }
     val uiState by viewModel.uiState.collectAsState()
     
     // Load company info for logo
@@ -80,7 +81,12 @@ fun HRDashboardMain(
     if (showNotifications) {
         NotificationsScreen(
             viewModel = viewModel,
-            onBack = { showNotifications = false }
+            onBack = { showNotifications = false },
+            onViewLeaveRequest = { leaveRequestId ->
+                selectedLeaveRequestId = leaveRequestId
+                selectedTab = HRTab.Leaves
+                showNotifications = false
+            }
         )
     } else {
         Scaffold(
@@ -174,7 +180,11 @@ fun HRDashboardMain(
                 when (tab) {
                     HRTab.Employees -> EmployeesScreen(viewModel)
                     HRTab.Attendance -> AttendanceScreen(viewModel)
-                    HRTab.Leaves -> LeavesScreen(viewModel)
+                    HRTab.Leaves -> LeavesScreen(
+                        viewModel = viewModel,
+                        selectedLeaveRequestId = selectedLeaveRequestId,
+                        onLeaveRequestSelected = { selectedLeaveRequestId = null }
+                    )
                     HRTab.Settings -> SettingsScreen(
                         viewModel = viewModel,
                         onNavigateToNotifications = { showNotifications = true }

@@ -3,6 +3,7 @@ package com.workpay.app.ui.hr.leaves
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -18,13 +19,31 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun LeavesScreen(viewModel: HRViewModel) {
+fun LeavesScreen(
+    viewModel: HRViewModel,
+    selectedLeaveRequestId: Int? = null,
+    onLeaveRequestSelected: () -> Unit = {}
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     
     // Use real leave requests from the ViewModel
     val leaveRequests = uiState.leaveRequests
     
     var selectedTab by remember { mutableStateOf("Pending") }
+    var expandedLeaveId by remember { mutableStateOf(selectedLeaveRequestId) }
+    
+    // Update expanded leave when selectedLeaveRequestId changes
+    LaunchedEffect(selectedLeaveRequestId) {
+        if (selectedLeaveRequestId != null) {
+            expandedLeaveId = selectedLeaveRequestId
+            // Switch to the tab containing this leave request
+            val leave = leaveRequests.find { it.id == selectedLeaveRequestId }
+            if (leave != null) {
+                selectedTab = leave.status
+            }
+            onLeaveRequestSelected()
+        }
+    }
     
     Column(
         modifier = Modifier
@@ -101,6 +120,7 @@ fun LeavesScreen(viewModel: HRViewModel) {
                 items(filteredRequests) { leave ->
                     LeaveRequestCard(
                         leave = leave,
+                        isSelected = expandedLeaveId == leave.id,
                         onApprove = { leaveId ->
                             viewModel.approveLeaveRequest(leaveId)
                         },
@@ -151,13 +171,27 @@ fun LeaveSummaryCard(
 @Composable
 fun LeaveRequestCard(
     leave: LeaveRequest,
+    isSelected: Boolean = false,
     onApprove: (Int) -> Unit = {},
     onReject: (Int) -> Unit = {},
     onRejectWithReason: (Int, String) -> Unit = { _, _ -> }
 ) {
     var showRejectDialog by remember { mutableStateOf(false) }
     
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isSelected) Modifier.border(
+                    2.dp,
+                    MaterialTheme.colorScheme.primary,
+                    shape = MaterialTheme.shapes.medium
+                ) else Modifier
+            ),
+        colors = if (isSelected) CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+        ) else CardDefaults.cardColors()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

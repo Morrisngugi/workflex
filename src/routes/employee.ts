@@ -113,7 +113,9 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
           title: 'New Leave Request',
           message: `${requestUser.name} has requested ${type} from ${formatDate(start)} to ${formatDate(end)}`,
           type: 'info',
-          isRead: false
+          isRead: false,
+          relatedId: leaveRequest.id,
+          relatedType: 'leave_request'
         });
         await notificationRepo.save(notification);
         console.log(`[LEAVE_REQUEST] Notification created for ${hrManager.email}`);
