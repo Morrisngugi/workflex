@@ -11,10 +11,48 @@ const CLOCK_IN_REMINDER_BEFORE_MINUTES = 20; // Send reminder 20 min BEFORE expe
 const CLOCK_OUT_REMINDER_AFTER_MINUTES = 30; // Send reminder 30 min AFTER expected clock-out
 const IGNORE_AFTER_HOURS = 3; // Stop sending reminders after 3 hours past clock-out
 
+// Helper function to get current time in EAT (UTC+3)
+const getCurrentTimeInEAT = (): Date => {
+  const now = new Date();
+  const eatFormatter = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+    timeZone: 'Africa/Nairobi'
+  });
+  
+  const eatTimeString = eatFormatter.format(now);
+  const [eatDate, eatTime] = eatTimeString.split(', ');
+  const [year, month, day] = eatDate.split('-').map(Number);
+  const [hour, minute, second] = eatTime.split(':').map(Number);
+  
+  // Get offset between UTC and EAT
+  const utcFormatter = new Intl.DateTimeFormat('en-CA', {
+    hour: '2-digit',
+    hour12: false,
+    timeZone: 'UTC'
+  });
+  const eatTestFormatter = new Intl.DateTimeFormat('en-CA', {
+    hour: '2-digit',
+    hour12: false,
+    timeZone: 'Africa/Nairobi'
+  });
+  
+  const utcHour = parseInt(utcFormatter.format(now), 10);
+  const eatHour = parseInt(eatTestFormatter.format(now), 10);
+  const offsetMillis = (eatHour - utcHour) * 60 * 60 * 1000;
+  
+  return new Date(now.getTime() + offsetMillis);
+};
+
 export const checkAndSendAttendanceNotifications = async () => {
   try {
-    const now = new Date();
-    console.log(`[ATTENDANCE_SCHEDULER] Notification check at ${now.toISOString()}`);
+    const now = getCurrentTimeInEAT();
+    console.log(`[ATTENDANCE_SCHEDULER] Notification check at ${now.toISOString()} (EAT)`);
     console.log(`[ATTENDANCE_SCHEDULER] Email service ready: ${isEmailServiceReady()}`);
 
     const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -160,7 +198,7 @@ const checkAndSendLeaveReminders = async () => {
   try {
     console.log('[LEAVE_SCHEDULER] Starting leave reminder checks...');
     
-    const now = new Date();
+    const now = getCurrentTimeInEAT();
     const tomorrow = new Date(now);
     tomorrow.setDate(tomorrow.getDate() + 1);
     const tomorrowStr = tomorrow.toISOString().split('T')[0];

@@ -981,12 +981,28 @@ router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
       where: { companyId: requestUser.companyId, role: 'employee' }
     });
     
-    // Get today's attendance records
+    // Get today's attendance records (in EAT timezone)
     const today = new Date();
-    const startOfDay = new Date(today);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(today);
-    endOfDay.setHours(23, 59, 59, 999);
+    
+    // Convert to EAT timezone for consistent date calculations
+    const eatFormatter = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: 'Africa/Nairobi'
+    });
+    
+    const eatTimeString = eatFormatter.format(today);
+    const [eatDate] = eatTimeString.split(', ');
+    const [year, month, day] = eatDate.split('-').map(Number);
+    
+    // Create date range for today in EAT
+    const startOfDay = new Date(Date.UTC(year, month - 1, day, 0, 0, 0));
+    const endOfDay = new Date(Date.UTC(year, month - 1, day, 23, 59, 59));
     
     const attendanceRecords = await getRepository(AttendanceRecord)
       .createQueryBuilder('attendance')
