@@ -1,21 +1,78 @@
 services:
+  db:
+    image: postgres:18-alpine
+    container_name: workpay-db-dev
+    environment:
+      POSTGRES_USER: workpay
+      POSTGRES_PASSWORD: workpaypass
+      POSTGRES_DB: workpay_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workpay"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   backend:
     build:
       context: .
       dockerfile: Dockerfile.dev
+    container_name: workpay-backend-dev
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      # Database
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USERNAME: workpay
+      DB_PASSWORD: workpaypass
+      DB_NAME: workpay_dev
+      # JWT
+      JWT_SECRET: f546d9c091ba27b1281b9d1188d81ee8
+      JWT_EXPIRES_IN: 7d
+      # Email (Brevo)
+      BREVO_API_KEY: xsmtpsib-3d1fec398567a284ce5bc4df28184f1cbd68c17e4a7b49fcb3418b3f8b0bfa8f-BCFJPD8oRijuEOcp
+      FROM_EMAIL: ngugimorry@gmail.com
+      # Fallback SMTP (optional - only used if BREVO_API_KEY is empty)
+      SMTP_HOST: smtp-relay.brevo.com
+      SMTP_PORT: "587"
+      SMTP_USER: a25e09001@smtp-brevo.com
+      SMTP_PASS: xsmtpsib-3d1fec398567a284ce5bc4df28184f1cbd68c17e4a7b49fcb3418b3f8b0bfa8f-BCFJPD8oRijuEOcp
+      # Cloudinary
+      CLOUDINARY_CLOUD_NAME: dapxiywuk
+      CLOUDINARY_API_KEY: 688196619651634
+      CLOUDINARY_API_SECRET: e5CrnY3kl5mZmgIgYalhYxpsTxc
+      # Frontend URLs
+      FRONTEND_APP_URL: http://localhost:3000
+      FRONTEND_DASHBOARD_URL: http://localhost:3000/dashboard
     volumes:
       - ./src:/app/src
       - ./package.json:/app/package.json
       - ./tsconfig.json:/app/tsconfig.json
       - ./ormconfig.json:/app/ormconfig.json
       - ./uploads:/app/uploads
-      - backend_node_modules:/app/node_modules
     command: sh -c "npm run dev"
+    depends_on:
+      db:
+        condition: service_healthy
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile.dev
+    container_name: workpay-frontend-dev
+    ports:
+      - "3000:3000"
+    environment:
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: 1000
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api
     volumes:
       - ./frontend/app:/app/app
       - ./frontend/lib:/app/lib
@@ -24,18 +81,11 @@ services:
       - ./frontend/next.config.ts:/app/next.config.ts
       - ./frontend/tsconfig.json:/app/tsconfig.json
       - ./frontend/postcss.config.mjs:/app/postcss.config.mjs
-      - ./frontend/.env.local:/app/.env.local
-      # Exclude .next to avoid permission issues
       - frontend_next:/app/.next
-      - frontend_node_modules:/app/node_modules
     command: npm run dev
-    environment:
-      - WATCHPACK_POLLING=true
-      - CHOKIDAR_USEPOLLING=true
-      - CHOKIDAR_INTERVAL=1000
-      - NEXT_PUBLIC_API_URL=http://localhost:4000/api
+    depends_on:
+      - backend
 
 volumes:
-  backend_node_modules:
-  frontend_node_modules:
+  db_data:
   frontend_next:
