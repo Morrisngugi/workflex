@@ -239,6 +239,58 @@ router.get('/leave-balance', authenticateJWT, async (req, res) => {
   }
 });
 
+// Helper function to get current time in EAT (UTC+3)
+const getCurrentTimeInEAT = (): Date => {
+  // Get current time in EAT (East African Time is UTC+3)
+  // We use Intl to format the current date/time in EAT timezone
+  const now = new Date();
+  
+  // Create formatter for EAT timezone
+  const eatFormatter = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+    timeZone: 'Africa/Nairobi'
+  });
+  
+  // Format current time as YYYY-MM-DD HH:mm:ss in EAT
+  const formattedEAT = eatFormatter.format(now);
+  // Result format: YYYY-MM-DD HH:mm:ss (from en-CA locale in 24-hour format)
+  const [datePart, timePart] = formattedEAT.split(', ');
+  const [year, month, day] = datePart.split('-').map(Number);
+  const [hour, minute, second] = timePart.split(':').map(Number);
+  
+  // Create a new Date object treating these values as local/EAT time
+  // By using UTC constructor, when we later call getHours(), it will return the hour we set
+  // However, this won't work because Date always interprets in local timezone
+  // 
+  // The proper solution: Get UTC time, calculate offset, return adjusted date
+  const utcTime = now.getTime();
+  
+  // Get the offset between UTC and EAT by checking what hour UTC time represents in the timezone
+  const utcFormatter = new Intl.DateTimeFormat('en-CA', {
+    hour: '2-digit',
+    hour12: false,
+    timeZone: 'UTC'
+  });
+  const eatTestFormatter = new Intl.DateTimeFormat('en-CA', {
+    hour: '2-digit',
+    hour12: false,
+    timeZone: 'Africa/Nairobi'
+  });
+  
+  const utcHour = parseInt(utcFormatter.format(now), 10);
+  const eatHour = parseInt(eatTestFormatter.format(now), 10);
+  const offsetMillis = (eatHour - utcHour) * 60 * 60 * 1000;
+  
+  // Return a date adjusted by the offset
+  return new Date(utcTime + offsetMillis);
+};
+
 // Helper function to check if clock-in is allowed
 const isClockInAllowed = (
   clockInTime: string,
@@ -247,7 +299,8 @@ const isClockInAllowed = (
   workingHours?: any,
   currentDate?: Date
 ): { allowed: boolean; reason: string } => {
-  const now = currentDate || new Date();
+  // Use EAT timezone for all time calculations
+  const now = currentDate || getCurrentTimeInEAT();
   const dayName = now.toLocaleDateString('en-US', { weekday: 'long' });
   const dayLower = dayName.toLowerCase();
 
@@ -435,8 +488,8 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
 
     // Calculate hours late or early based on company working hours (in EAT timezone)
     if (requestUser.company && requestUser.company.workingHours) {
-      // Convert current UTC time to EAT (UTC+3)
-      const eatTime = new Date(checkInTime.getTime() + 3 * 60 * 60 * 1000);
+      // Get current time in EAT (East African Time - UTC+3)
+      const eatTime = getCurrentTimeInEAT();
 
       const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
       const today = dayNames[eatTime.getDay()];
@@ -591,8 +644,8 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied. Employee only.' });
     }
 
-    // Get start of current week (Monday)
-    const now = new Date();
+    // Get start of current week (Monday) - using EAT timezone
+    const now = getCurrentTimeInEAT();
     const dayOfWeek = now.getDay();
     const diff = dayOfWeek === 0 ? -6 : 1 - dayOfWeek; // If Sunday, go back 6 days, else go to Monday
     const weekStart = new Date(now);
@@ -634,8 +687,8 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
     const company = await getRepository(Company).findOne({ where: { id: requestUser.companyId } });
     const workingDays = company?.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
     
-    // Calculate total working days in the week up to today
-    const today = new Date();
+    // Calculate total working days in the week up to today (in EAT)
+    const today = getCurrentTimeInEAT();
     const endDate = today < weekEnd ? today : weekEnd;
     let totalWorkingDays = 0;
     let currentDate = new Date(weekStart);
