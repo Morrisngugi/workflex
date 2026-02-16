@@ -30,6 +30,8 @@ export const initializeEmailService = async () => {
     useBrevoAPI = true;
     brevoAPIKey = brevoKey;
     emailServiceReady = true;
+    const keyPreview = brevoKey ? `${brevoKey.substring(0, 20)}...${brevoKey.substring(brevoKey.length - 10)}` : 'EMPTY';
+    console.log(`[EMAIL_SERVICE] Brevo API Key (preview): ${keyPreview}`);
     console.log('✅ Email service initialized with Brevo API');
     return { type: 'brevo' };
   }
@@ -104,6 +106,11 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
       return false;
     }
 
+    const keyPreview = brevoAPIKey ? `${brevoAPIKey.substring(0, 10)}...${brevoAPIKey.substring(brevoAPIKey.length - 5)}` : 'EMPTY';
+    console.log(`[BREVO] Sending email with key preview: ${keyPreview}`);
+    console.log(`[BREVO] From: ${process.env.FROM_EMAIL}, To: ${to}`);
+    console.log(`[BREVO] Subject: ${subject}`);
+
     const response = await axios.post(
       'https://api.brevo.com/v3/smtp/email',
       {
@@ -125,9 +132,19 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
     );
 
     console.log(`✅ Email sent via Brevo to ${to}`);
+    console.log(`[BREVO] Response status: ${response.status}, Message ID: ${response.data?.messageId || 'N/A'}`);
     return true;
   } catch (error: any) {
-    console.error(`❌ Brevo API error for ${to}:`, error.response?.data || error.message);
+    console.error(`❌ Brevo API error for ${to}:`);
+    console.error(`   Status: ${error.response?.status}`);
+    console.error(`   Data: ${JSON.stringify(error.response?.data)}`);
+    console.error(`   Message: ${error.message}`);
+    if (error.response?.data?.message) {
+      console.error(`   Brevo Error: ${error.response.data.message}`);
+    }
+    if (error.response?.data?.errors) {
+      console.error(`   Brevo Errors: ${JSON.stringify(error.response.data.errors)}`);
+    }
     return false;
   }
 };

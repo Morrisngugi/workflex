@@ -36,13 +36,13 @@ services:
       JWT_SECRET: f546d9c091ba27b1281b9d1188d81ee8
       JWT_EXPIRES_IN: 7d
       # Email (Brevo)
-      BREVO_API_KEY: xsmtpsib-3d1fec398567a284ce5bc4df28184f1cbd68c17e4a7b49fcb3418b3f8b0bfa8f-BCFJPD8oRijuEOcp
+      BREVO_API_KEY: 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
       FROM_EMAIL: ngugimorry@gmail.com
       # Fallback SMTP (optional - only used if BREVO_API_KEY is empty)
       SMTP_HOST: smtp-relay.brevo.com
       SMTP_PORT: "587"
-      SMTP_USER: a25e09001@smtp-brevo.com
-      SMTP_PASS: xsmtpsib-3d1fec398567a284ce5bc4df28184f1cbd68c17e4a7b49fcb3418b3f8b0bfa8f-BCFJPD8oRijuEOcp
+      SMTP_USER: ngugimorry@gmail.com
+      SMTP_PASS: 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
       # Cloudinary
       CLOUDINARY_CLOUD_NAME: dapxiywuk
       CLOUDINARY_API_KEY: 688196619651634
