@@ -970,7 +970,9 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
         ? `Dear ${leaveRequest.employee.name}, your ${leaveRequest.type} request created on ${createdDate} has been approved.`
         : `Dear ${leaveRequest.employee.name}, your ${leaveRequest.type} request created on ${createdDate} has been rejected. Reason: ${rejectionReason || 'No reason provided'}.`,
       type: leaveRequest.status === 'Approved' ? 'success' : 'error',
-      isRead: false
+      isRead: false,
+      relatedId: leaveRequest.id,
+      relatedType: 'leave_request'
     });
     await notificationRepo.save(notification);
     
@@ -1215,10 +1217,7 @@ router.get('/notifications', authenticateJWT, async (req, res) => {
       .orderBy('notification.createdAt', 'DESC')
       .getMany();
 
-    // Remove type field from response - only needed for styling, not display
-    const notificationsWithoutType = notifications.map(({ type, ...rest }) => rest);
-
-    res.json({ notifications: notificationsWithoutType });
+    res.json({ notifications });
   } catch (error) {
     console.error('Error fetching notifications:', error);
     res.status(500).json({ message: 'Server error' });

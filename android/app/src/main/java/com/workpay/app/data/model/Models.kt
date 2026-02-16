@@ -260,7 +260,9 @@ data class Notification(
     val message: String,
     val type: String,
     val isRead: Boolean,
-    val createdAt: String
+    val createdAt: String,
+    val relatedId: Int? = null,
+    val relatedType: String? = null
 )
 
 data class NotificationsResponse(
