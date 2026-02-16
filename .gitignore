@@ -64,3 +64,12 @@ backups/
 
 # Misc caches
 .cache/
+# Docker Compose files (contain sensitive credentials)
+docker-compose.dev.yml
+docker-compose.override.yml
+docker-compose.local.yml
+
+# YAML configuration files with sensitive data
+*.yaml
+*.yml
+!render.yaml
