@@ -123,21 +123,21 @@ export default function AttendancePage() {
       {/* Summary Cards */}
       {attendanceData?.summary && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-white rounded-lg shadow p-6">
-            <div className="text-sm text-gray-600 mb-1">Total Employees</div>
-            <div className="text-3xl font-bold text-gray-900">
+          <div className="bg-blue-50 rounded-lg shadow p-6 border border-blue-200">
+            <div className="text-sm text-blue-700 mb-1">Total Employees</div>
+            <div className="text-3xl font-bold text-blue-900">
               {attendanceData.summary.total}
             </div>
           </div>
-          <div className="bg-white rounded-lg shadow p-6">
-            <div className="text-sm text-gray-600 mb-1">Present</div>
-            <div className="text-3xl font-bold text-green-600">
+          <div className="bg-green-50 rounded-lg shadow p-6 border border-green-200">
+            <div className="text-sm text-green-700 mb-1">Present</div>
+            <div className="text-3xl font-bold text-green-900">
               {attendanceData.summary.present}
             </div>
           </div>
-          <div className="bg-white rounded-lg shadow p-6">
-            <div className="text-sm text-gray-600 mb-1">Absent</div>
-            <div className="text-3xl font-bold text-red-600">
+          <div className="bg-red-50 rounded-lg shadow p-6 border border-red-200">
+            <div className="text-sm text-red-700 mb-1">Absent</div>
+            <div className="text-3xl font-bold text-red-900">
               {attendanceData.summary.absent}
             </div>
           </div>
@@ -160,6 +160,9 @@ export default function AttendancePage() {
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Total Hours
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Hours Worked
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Late/Early
@@ -189,16 +192,24 @@ export default function AttendancePage() {
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                   {record.totalHours}
                 </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  {record.status.toLowerCase() === 'checked out' && record.hoursWorked !== null
+                    ? `${record.hoursWorked} hrs`
+                    : record.status.toLowerCase() === 'absent'
+                    ? '-'
+                    : 'In Progress'
+                  }
+                </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm">
                   <span
                     className={
                       record.status.toLowerCase() === 'absent'
                         ? "text-gray-400 font-medium"
                         : record.hoursLateOrEarly === null || record.hoursLateOrEarly === 0
-                        ? "text-gray-600 font-medium"
-                        : record.hoursLateOrEarly > 0
+                        ? "text-green-600 font-medium"
+                        : record.hoursLateOrEarly >= 0.5
                         ? "text-red-600 font-semibold"
-                        : "text-green-600 font-semibold"
+                        : "text-orange-600 font-semibold"
                     }
                   >
                     {formatLateOrEarly(record.hoursLateOrEarly, record.status)}

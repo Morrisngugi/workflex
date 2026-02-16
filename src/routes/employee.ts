@@ -14,7 +14,6 @@ import {
   sendLeaveRejectedEmail
 } from '../services/emailService';
 import path from 'path';
-import fs from 'fs';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
@@ -892,12 +891,12 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get employee profile
+// Get user profile (works for any authenticated user: employee, hr_manager, admin, etc.)
 router.get('/profile', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     res.json({
@@ -919,12 +918,12 @@ router.get('/profile', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get notifications for employee
+// Get notifications for authenticated user
 router.get('/notifications', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     const notificationRepo = getRepository(Notification);
@@ -955,8 +954,8 @@ router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
     if (Array.isArray(id)) id = id[0];
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     const notificationRepo = getRepository(Notification);
@@ -985,8 +984,8 @@ router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     const notificationRepo = getRepository(Notification);
@@ -1037,8 +1036,8 @@ router.put('/profile', authenticateJWT, (req, res, next) => {
     const { name, email, phone } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     const userRepo = getRepository(User);
@@ -1282,42 +1281,5 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       res.status(500).json({ message: 'Server error' });
     }
   });
-
-// DEBUG ENDPOINT: Check raw attendance database
-router.get('/debug/attendance-raw', authenticateJWT, async (req, res) => {
-  try {
-    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'hr_manager')) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
-
-    const userId = requestUser.role === 'hr_manager' ? 7 : requestUser.id; // Show Morris Ngugi's records
-
-    const records = await getRepository(AttendanceRecord)
-      .createQueryBuilder('attendance')
-      .where('attendance.userId = :userId', { userId })
-      .orderBy('attendance.timestamp_in', 'DESC')
-      .limit(10)
-      .getMany();
-
-
-    res.json({
-      debug: true,
-      userId,
-      totalRecords: records.length,
-      records: records.map(r => ({
-        id: r.id,
-        checkIn: r.timestamp_in?.toISOString(),
-        checkOut: r.timestamp_out?.toISOString(),
-        status: r.status,
-        hoursLateOrEarly: r.hoursLateOrEarly,
-        hasValue: r.hoursLateOrEarly !== null && r.hoursLateOrEarly !== undefined
-      }))
-    });
-  } catch (error) {
-    console.error('[DEBUG_RAW] Error:', error);
-    res.status(500).json({ message: String(error) });
-  }
-});
 
 export default router;
