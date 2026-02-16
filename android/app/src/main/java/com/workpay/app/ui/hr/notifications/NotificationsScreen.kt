@@ -117,7 +117,10 @@ fun NotificationsScreen(
                 items(sortedNotifications) { notification ->
                     NotificationCard(
                         notification = notification,
-                        onClick = { selectedNotification = notification },
+                        onClick = { 
+                            // Always open the detail dialog when clicking a notification
+                            selectedNotification = notification
+                        },
                         onMarkAsRead = { viewModel.markNotificationAsRead(notification.id) }
                     )
                 }
@@ -255,9 +258,15 @@ fun NotificationDetailDialog(
     onMarkAsRead: () -> Unit,
     onViewLeaveRequest: (Int) -> Unit = {}
 ) {
-    // Auto-mark as read when dialog opens
+    // Track if this is the first time opening (before marking as read)
+    var isFirstOpening by remember(notification.id) { mutableStateOf(true) }
+    
+    // Auto-mark as read when dialog opens for the first time
     LaunchedEffect(notification.id) {
-        onMarkAsRead()
+        if (isFirstOpening) {
+            onMarkAsRead()
+            isFirstOpening = false
+        }
     }
     
     Dialog(
@@ -416,8 +425,8 @@ fun NotificationDetailDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // View Leave Request button (if applicable)
-                    if (notification.relatedType == "leave_request" && notification.relatedId != null) {
+                    // View Leave Request button (only on first opening - when unread)
+                    if (notification.relatedType == "leave_request" && notification.relatedId != null && isFirstOpening) {
                         Button(
                             onClick = {
                                 onViewLeaveRequest(notification.relatedId)
@@ -447,7 +456,7 @@ fun NotificationDetailDialog(
                         modifier = Modifier
                             .height(40.dp)
                             .then(
-                                if (notification.relatedType == "leave_request" && notification.relatedId != null) {
+                                if (notification.relatedType == "leave_request" && notification.relatedId != null && isFirstOpening) {
                                     Modifier.width(80.dp)
                                 } else {
                                     Modifier.fillMaxWidth()
