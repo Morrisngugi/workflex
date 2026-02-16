@@ -32,6 +32,11 @@ fun LeavesScreen(
     var selectedTab by remember { mutableStateOf("Pending") }
     var expandedLeaveId by remember { mutableStateOf(selectedLeaveRequestId) }
     
+    // Load leave requests when screen opens
+    LaunchedEffect(Unit) {
+        viewModel.loadLeaveRequests()
+    }
+    
     // Update expanded leave when selectedLeaveRequestId changes
     LaunchedEffect(selectedLeaveRequestId) {
         if (selectedLeaveRequestId != null) {
@@ -40,8 +45,11 @@ fun LeavesScreen(
             val leave = leaveRequests.find { it.id == selectedLeaveRequestId }
             if (leave != null) {
                 selectedTab = leave.status
+                onLeaveRequestSelected()
+            } else {
+                // If not found yet, reload and try again
+                viewModel.loadLeaveRequests()
             }
-            onLeaveRequestSelected()
         }
     }
     
