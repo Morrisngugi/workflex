@@ -89,21 +89,25 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
     });
     
     await leaveRequestRepo.save(leaveRequest);
+    console.log(`[LEAVE_REQUEST] Leave request saved with ID: ${leaveRequest.id}`);
     
     // Create notification for HR managers in the same company
     if (requestUser.companyId) {
+      console.log(`[LEAVE_REQUEST] Employee company ID: ${requestUser.companyId}, looking for HR managers...`);
       const hrManagers = await getRepository(User).find({
         where: {
           companyId: requestUser.companyId,
           role: 'hr_manager'
         }
       });
+      console.log(`[LEAVE_REQUEST] Found ${hrManagers.length} HR manager(s) in company`);
       
       const notificationRepo = getRepository(Notification);
       const formatDate = (date: Date) => date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
       const days = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
       
       for (const hrManager of hrManagers) {
+        console.log(`[LEAVE_REQUEST] Processing HR manager: ${hrManager.email}`);
         const notification = notificationRepo.create({
           userId: hrManager.id,
           user: hrManager,
@@ -113,8 +117,10 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
           isRead: false
         });
         await notificationRepo.save(notification);
+        console.log(`[LEAVE_REQUEST] Notification created for ${hrManager.email}`);
         
         // Send email to HR manager
+        console.log(`[LEAVE_REQUEST] Attempting to send email to ${hrManager.email}...`);
         const emailSent = await sendLeaveApplicationEmail(
           requestUser.name,
           hrManager.email,
@@ -124,10 +130,14 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
           days,
           reason
         );
-        if (!emailSent) {
-          console.warn(`[LEAVE_REQUEST] Failed to send leave application email to ${hrManager.email}`);
+        if (emailSent) {
+          console.log(`[LEAVE_REQUEST] ✅ Email sent successfully to ${hrManager.email}`);
+        } else {
+          console.warn(`[LEAVE_REQUEST] ❌ Failed to send leave application email to ${hrManager.email}`);
         }
       }
+    } else {
+      console.log(`[LEAVE_REQUEST] No company ID for user - skipping email notifications`);
     }
     
     res.status(201).json({ 
