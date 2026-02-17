@@ -27,6 +27,9 @@ import javax.inject.Inject
 data class HRUiState(
     val isLoading: Boolean = false,
     val userEmail: String = "",
+    val hrName: String = "",
+    val hrPhone: String = "",
+    val hrProfileImageUrl: String? = null,
     val employees: List<User> = emptyList(),
     val selectedEmployee: User? = null,
     val isLoadingEmployeeDetails: Boolean = false,
@@ -71,6 +74,7 @@ class HRViewModel @Inject constructor(
     
     init {
         loadUserData()
+        loadProfileData()
         loadEmployees()
         loadLeaveRequests()
         loadNotifications()
@@ -89,6 +93,24 @@ class HRViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
+                    error = e.message
+                )
+            }
+        }
+    }
+    
+    private fun loadProfileData() {
+        viewModelScope.launch {
+            try {
+                repository.getCurrentUser().collect { user ->
+                    _uiState.value = _uiState.value.copy(
+                        hrName = user?.name ?: "",
+                        hrPhone = user?.phone ?: "",
+                        hrProfileImageUrl = user?.profileImageUrl
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
                     error = e.message
                 )
             }
@@ -776,6 +798,66 @@ class HRViewModel @Inject constructor(
             } catch (e: Exception) {
                 _errorMessage.value = e.message ?: "Failed to initialize default deductions"
                 _isLoading.value = false
+            }
+        }
+    }
+    
+    fun updateProfile(name: String, email: String, phone: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.updateProfile(name, email, phone)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Profile updated successfully",
+                        hrName = name,
+                        userEmail = email,
+                        hrPhone = phone
+                    )
+                    // Refresh profile data
+                    loadProfileData()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isLoading = false)
+                }
+            }
+        }
+    }
+    
+    fun updateProfileWithImage(
+        name: String,
+        email: String,
+        phone: String,
+        profileImagePart: MultipartBody.Part
+    ) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.updateProfileWithImage(name, email, phone, profileImagePart)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Profile updated successfully"
+                    )
+                    // Refresh profile data
+                    loadProfileData()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isLoading = false)
+                }
             }
         }
     }
