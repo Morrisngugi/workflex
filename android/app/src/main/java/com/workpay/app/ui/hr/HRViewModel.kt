@@ -364,6 +364,8 @@ class HRViewModel @Inject constructor(
         }
     }
     
+
+    
     fun loadCompanyInfo() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoadingCompany = true, error = null)

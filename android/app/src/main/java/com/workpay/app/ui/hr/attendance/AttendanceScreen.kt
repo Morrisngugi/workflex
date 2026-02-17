@@ -244,7 +244,8 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                                 } ?: "N/A",
                                 totalHours = attendance.totalHours,
                                 hoursLateOrEarly = attendance.hoursLateOrEarly,
-                                hoursWorked = attendance.hoursWorked
+                                hoursWorked = attendance.hoursWorked,
+                                statusDisplay = attendance.statusDisplay
                             )
                         }
                     }
@@ -336,7 +337,8 @@ fun AttendanceEmployeeCard(
     checkOut: String,
     totalHours: String = "0h 0m",
     hoursLateOrEarly: Double? = null,
-    hoursWorked: Double? = null
+    hoursWorked: Double? = null,
+    statusDisplay: String? = null
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -372,15 +374,33 @@ fun AttendanceEmployeeCard(
                     )
                 }
                 if (status != "Absent") {
-                    // Show hours late/early after check-in
-                    hoursLateOrEarly?.let { hours ->
+                    // Show hours late/early after check-in (using statusDisplay from backend with grace period applied)
+                    statusDisplay?.let { display ->
+                        val isLate = display.lowercase().contains("late")
+                        val isEarly = display.lowercase().contains("early")
+                        val isOnTime = display.lowercase().contains("on time")
+                        
+                        val color = when {
+                            isOnTime -> MaterialTheme.colorScheme.primary // Green for on time
+                            isEarly -> MaterialTheme.colorScheme.secondary // Blue for early
+                            isLate -> MaterialTheme.colorScheme.error // Red for late
+                            else -> MaterialTheme.colorScheme.onSurface // Default color
+                        }
+                        
+                        Text(
+                            text = display,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = color,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    } ?: hoursLateOrEarly?.let { hours ->
+                        // Fallback if statusDisplay is not available (shouldn't happen)
                         val absHours = kotlin.math.abs(hours)
                         val hoursInt = absHours.toInt()
                         val minutes = ((absHours - hoursInt) * 60).toInt()
                         val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
                         val statusText = if (hours > 0) "Late by: $timeStr" else "Early by: $timeStr"
                         
-                        // Color based on threshold: <30 min = warning, >=30 min = error
                         val isLate = hours > 0
                         val isVeryLate = hours >= 0.5
                         val color = when {
