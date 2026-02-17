@@ -92,11 +92,9 @@ export default function EmployeeAttendancePage() {
               <thead>
                 <tr className="bg-gray-50 text-left text-sm text-gray-600">
                   <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Check In</th>
-                  <th className="px-4 py-3">Check Out</th>
-                    <th className="px-4 py-3">Clock In</th>
-                    <th className="px-4 py-3">Clock Out</th>
-                  <th className="px-4 py-3">Total</th>
+                  <th className="px-4 py-3">Clock In</th>
+                  <th className="px-4 py-3">Clock Out</th>
+                  <th className="px-4 py-3">Total Hrs Worked</th>
                   <th className="px-4 py-3">Status</th>
                 </tr>
               </thead>
