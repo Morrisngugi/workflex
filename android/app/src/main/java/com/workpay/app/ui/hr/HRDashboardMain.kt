@@ -187,7 +187,8 @@ fun HRDashboardMain(
                     )
                     HRTab.Settings -> SettingsScreen(
                         viewModel = viewModel,
-                        onNavigateToNotifications = { showNotifications = true }
+                        onNavigateToNotifications = { showNotifications = true },
+                        onLogout = onLogout
                     )
                 }
             }
