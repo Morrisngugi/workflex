@@ -13,6 +13,7 @@ interface AttendanceData {
   totalMinutes: number;
   hoursLateOrEarly: number | null;
   hoursWorked: number | null;
+  statusDisplay: string | null;
   status: string;
 }
 
@@ -205,14 +206,18 @@ export default function AttendancePage() {
                     className={
                       record.status.toLowerCase() === 'absent'
                         ? "text-gray-400 font-medium"
-                        : record.hoursLateOrEarly === null || record.hoursLateOrEarly === 0
+                        : record.statusDisplay === 'On time'
                         ? "text-green-600 font-medium"
-                        : record.hoursLateOrEarly >= 0.5
+                        : record.statusDisplay?.includes('early')
+                        ? "text-green-600 font-medium"
+                        : record.statusDisplay?.includes('h') && record.statusDisplay?.includes('late')
                         ? "text-red-600 font-semibold"
-                        : "text-orange-600 font-semibold"
+                        : record.statusDisplay?.includes('late')
+                        ? "text-orange-600 font-semibold"
+                        : "text-gray-400 font-medium"
                     }
                   >
-                    {formatLateOrEarly(record.hoursLateOrEarly, record.status)}
+                    {record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}
                   </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">

@@ -291,7 +291,8 @@ data class EmployeeAttendance(
     val totalMinutes: Int,
     val status: String,
     val hoursLateOrEarly: Double? = null,
-    val hoursWorked: Double? = null
+    val hoursWorked: Double? = null,
+    val statusDisplay: String? = null
 )
 
 data class AttendanceSummary(

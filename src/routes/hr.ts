@@ -1130,11 +1130,17 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       }
     });
     
+    // Get company working hours for grace period calculation
+    const company = await getRepository(Company).findOne({ 
+      where: { id: requestUser.companyId } 
+    });
+
     // Calculate total hours for each employee
     const attendanceData = Array.from(attendanceMap.values()).map((empData: any) => {
       let totalMinutes = 0;
       let hoursLateOrEarly = null;
       let hoursWorked = null;
+      let statusDisplay = null;
       
       empData.records.forEach((record: AttendanceRecord) => {
         if (record.timestamp_out) {
@@ -1145,9 +1151,52 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         }
       });
       
-      // Get hours late/early from the first check-in
+      // Get hours late/early from the first check-in and calculate status display with grace period
       if (empData.records.length > 0) {
         hoursLateOrEarly = empData.records[0].hoursLateOrEarly;
+        
+        // Calculate statusDisplay with grace period logic
+        if (company && company.workingHours && hoursLateOrEarly !== null) {
+          // Treat stored timestamp as EAT (local time), not UTC
+          const checkInTime = new Date(empData.records[0].timestamp_in);
+          const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+          const dayOfWeek = checkInTime.getDay();
+          const dayName = dayNames[dayOfWeek];
+          const todayHours = (company.workingHours as any)[dayName];
+          if (todayHours && todayHours.enabled && todayHours.start) {
+            const [startHour, startMinute] = todayHours.start.split(':').map(Number);
+            // Expected start time in EAT
+            const expectedStart = new Date(checkInTime);
+            expectedStart.setHours(startHour, startMinute, 0, 0);
+            // Calculate difference in minutes
+            const diffMs = checkInTime.getTime() - expectedStart.getTime();
+            const diffMinutes = diffMs / (1000 * 60);
+            // Apply grace period: 30 mins for weekdays (Mon-Fri), 0 mins for Saturday/Sunday
+            const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 30;
+            // Calculate adjusted difference (after grace period)
+            const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
+            if (adjustedDiffMinutes > 0) {
+              // Late - display actual lateness (not grace-adjusted)
+              const hours = Math.floor(diffMinutes / 60);
+              const mins = Math.floor(Math.abs(diffMinutes) % 60);
+              statusDisplay = hours > 0 
+                ? `${hours}h ${mins}m late`
+                : `${mins}m late`;
+            } else if (adjustedDiffMinutes < 0 && diffMinutes < 0) {
+              // Early - came before start time (not within grace period)
+              const absMinutes = Math.abs(diffMinutes);
+              const hours = Math.floor(absMinutes / 60);
+              const mins = Math.floor(absMinutes % 60);
+              statusDisplay = hours > 0 
+                ? `${hours}h ${mins}m early`
+                : `${mins}m early`;
+            } else {
+              // Within grace period or exactly on time - On time
+              statusDisplay = 'On time';
+            }
+          }
+        }
+        
         // If checked out, use the hoursWorked from the last record
         if (empData.lastCheckOut && empData.records[empData.records.length - 1].hoursWorked) {
           hoursWorked = empData.records[empData.records.length - 1].hoursWorked;
@@ -1167,6 +1216,7 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         totalMinutes: Math.floor(totalMinutes),
         hoursLateOrEarly: hoursLateOrEarly,
         hoursWorked: hoursWorked,
+        statusDisplay: statusDisplay,
         status: empData.lastCheckOut ? 'Checked Out' : 'Checked In'
       };
     });
