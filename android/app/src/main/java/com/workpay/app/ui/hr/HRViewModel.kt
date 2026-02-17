@@ -865,4 +865,24 @@ class HRViewModel @Inject constructor(
             }
         }
     }
-}
+
+    fun loadDepartments(onComplete: (departments: List<com.workpay.app.data.model.Department>, error: String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val result = repository.getDepartments()
+                when (result) {
+                    is Result.Success -> {
+                        onComplete(result.data, null)
+                    }
+                    is Result.Error -> {
+                        onComplete(emptyList(), result.message)
+                    }
+                    else -> {
+                        onComplete(emptyList(), "Unknown error")
+                    }
+                }
+            } catch (e: Exception) {
+                onComplete(emptyList(), e.message ?: "Failed to load departments")
+            }
+        }
+    }}

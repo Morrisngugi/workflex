@@ -28,6 +28,7 @@ fun SettingsScreen(
     var showChangePassword by remember { mutableStateOf(false) }
     var showPayrollSettings by remember { mutableStateOf(false) }
     var showComingSoon by remember { mutableStateOf(false) }
+    var showDepartments by remember { mutableStateOf(false) }
     
     if (showProfile) {
         HRProfileScreen(
@@ -64,6 +65,11 @@ fun SettingsScreen(
             viewModel = viewModel,
             onBack = { showPayrollSettings = false }
         )
+    } else if (showDepartments) {
+        DepartmentsScreen(
+            viewModel = viewModel,
+            onBack = { showDepartments = false }
+        )
     } else {
         SettingsMainScreen(
             onProfileClick = { showProfile = true },
@@ -71,6 +77,7 @@ fun SettingsScreen(
             onWorkingHoursClick = { showWorkingHours = true },
             onHolidayCalendarClick = { showHolidayCalendar = true },
             onPayrollSettingsClick = { showPayrollSettings = true },
+            onDepartmentsClick = { showDepartments = true },
             onComingSoonClick = { showComingSoon = true }
         )
     }
@@ -107,6 +114,7 @@ private fun SettingsMainScreen(
     onWorkingHoursClick: () -> Unit,
     onHolidayCalendarClick: () -> Unit,
     onPayrollSettingsClick: () -> Unit,
+    onDepartmentsClick: () -> Unit,
     onComingSoonClick: () -> Unit
 ) {
     LazyColumn(
@@ -181,7 +189,7 @@ private fun SettingsMainScreen(
                 title = "Departments",
                 subtitle = "Create and manage departments",
                 icon = Icons.Default.Build,
-                onClick = onComingSoonClick
+                onClick = onDepartmentsClick
             )
         }
         

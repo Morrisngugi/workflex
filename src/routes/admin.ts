@@ -5,6 +5,7 @@ import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
 import { PayrollSetting } from '../entity/PayrollSetting';
+import { seedDefaultDepartments } from '../services/seedDepartments';
 
 const router = Router();
 
@@ -112,6 +113,9 @@ router.post('/companies', authenticateJWT, async (req, res) => {
       housingLevyEmployerRate: 1.5
     });
     await payrollSettingRepo.save(defaultPayrollSetting);
+    
+    // Seed default departments for the new company
+    await seedDefaultDepartments(company.id);
     
     let hrManager = null;
     

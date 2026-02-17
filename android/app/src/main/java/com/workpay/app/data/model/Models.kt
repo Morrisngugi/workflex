@@ -401,3 +401,17 @@ data class CheckOutRequest(
     val latitude: Double,
     val longitude: Double
 )
+data class Department(
+    val id: Int,
+    val name: String,
+    val description: String? = null,
+    val manager: String? = null,
+    val budget: Double? = null,
+    val companyId: Int,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+data class DepartmentsResponse(
+    val departments: List<Department>
+)

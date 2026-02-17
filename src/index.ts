@@ -13,6 +13,7 @@ import { authenticateJWT } from './middleware/auth';
 import { seedDefaultAdmin } from './services/seedAdmin';
 import { seedDefaultHolidays } from './services/seedHolidays';
 import { seedDefaultPayrollDeductions } from './services/seedDeductions';
+import { seedMissingDepartments } from './services/seedDepartments';
 import { initializeEmailService } from './services/emailService';
 import { startAttendanceScheduler } from './services/attendanceNotificationService';
 
@@ -99,9 +100,15 @@ const connectionOptions: any = {
 
 createConnection(connectionOptions).then(async () => {
   // Seed default admin on startup
+  console.log('[INIT] Running seeders...');
   await seedDefaultAdmin();
   await seedDefaultHolidays();
   await seedDefaultPayrollDeductions();
+  console.log('[INIT] About to run seedMissingDepartments...');
+  await seedMissingDepartments().catch((error) => {
+    console.error('[INIT] Error in seedMissingDepartments:', error);
+  });
+  console.log('[INIT] Seeders complete');
   
   // Initialize email service (non-blocking - won't delay startup)
   console.log('[INIT] Initializing email service...');

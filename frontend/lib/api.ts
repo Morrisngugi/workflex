@@ -424,6 +424,45 @@ class ApiClient {
     });
   }
 
+  // Department endpoints
+  async getDepartments(): Promise<any[]> {
+    return this.fetch<any[]>("/hr/departments");
+  }
+
+  async getDepartment(id: number): Promise<any> {
+    return this.fetch<any>(`/hr/departments/${id}`);
+  }
+
+  async createDepartment(data: {
+    name: string;
+    description?: string;
+    manager?: string;
+    budget?: number;
+  }): Promise<any> {
+    return this.fetch<any>("/hr/departments", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateDepartment(id: number, data: Partial<{
+    name: string;
+    description?: string;
+    manager?: string;
+    budget?: number;
+  }>): Promise<any> {
+    return this.fetch<any>(`/hr/departments/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteDepartment(id: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/hr/departments/${id}`, {
+      method: "DELETE",
+    });
+  }
+
   // Payroll settings
   async getPayrollSettings(companyId: number): Promise<PayrollSetting> {
     const response = await this.fetch<{ payrollSetting: PayrollSetting }>(`/payroll/settings/${companyId}`);
