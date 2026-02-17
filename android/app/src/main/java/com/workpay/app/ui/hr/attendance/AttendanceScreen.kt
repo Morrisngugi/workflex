@@ -255,14 +255,31 @@ fun AttendanceScreen(viewModel: HRViewModel) {
     }
 }
 
-// Helper function to format time
-private fun formatTime(timestamp: String): String {
+// Helper function to format time - extract directly from EAT ISO string
+private fun formatTime(timestamp: String?): String {
+    // Handle null or empty strings
+    if (timestamp.isNullOrBlank()) {
+        return "N/A"
+    }
+    
     return try {
-        val inputFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.getDefault())
-        inputFormat.timeZone = TimeZone.getTimeZone("UTC")
-        val date = inputFormat.parse(timestamp)
-        val outputFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
-        date?.let { outputFormat.format(it) } ?: "N/A"
+        // Extract time directly from EAT ISO string format: "2026-02-17T07:30:45Z" or "2026-02-17T07:30:45.000Z"
+        // Time is already in EAT, no conversion needed
+        if (!timestamp.contains("T") || !timestamp.contains("Z")) {
+            // If not in expected format, try parsing as ISO instant
+            val instant = java.time.Instant.parse(timestamp)
+            val zdt = instant.atZone(java.time.ZoneId.of("Africa/Nairobi"))
+            zdt.format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a"))
+        } else {
+            var timePart = timestamp.split("T")[1].split("Z")[0] // Gets "07:30:45" or "07:30:45.000"
+            // Remove milliseconds if present (everything after the first decimal point)
+            if (timePart.contains(".")) {
+                timePart = timePart.split(".")[0] // Gets just "07:30:45"
+            }
+            val timeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+            val localTime = java.time.LocalTime.parse(timePart, timeFormatter)
+            localTime.format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a"))
+        }
     } catch (e: Exception) {
         "N/A"
     }
@@ -381,9 +398,9 @@ fun AttendanceEmployeeCard(
                         val isOnTime = display.lowercase().contains("on time")
                         
                         val color = when {
-                            isOnTime -> MaterialTheme.colorScheme.primary // Green for on time
-                            isEarly -> MaterialTheme.colorScheme.secondary // Blue for early
-                            isLate -> MaterialTheme.colorScheme.error // Red for late
+                            isOnTime || isEarly -> Color(0xFF059669) // Green (like web app)
+                            isLate && display.contains("h") && display.contains("late") -> Color(0xFFDC2626) // Red for hours late (like web app)
+                            isLate -> Color(0xFFEA580C) // Orange for minutes late (like web app)
                             else -> MaterialTheme.colorScheme.onSurface // Default color
                         }
                         
@@ -404,9 +421,9 @@ fun AttendanceEmployeeCard(
                         val isLate = hours > 0
                         val isVeryLate = hours >= 0.5
                         val color = when {
-                            !isLate -> MaterialTheme.colorScheme.tertiary
-                            isVeryLate -> MaterialTheme.colorScheme.error
-                            else -> Color(0xFFF57C00) // Orange for warning
+                            !isLate -> Color(0xFF059669) // Green for early (like web app)
+                            isVeryLate -> Color(0xFFDC2626) // Red for hours late (like web app)
+                            else -> Color(0xFFEA580C) // Orange for minutes late (like web app)
                         }
                         
                         Text(

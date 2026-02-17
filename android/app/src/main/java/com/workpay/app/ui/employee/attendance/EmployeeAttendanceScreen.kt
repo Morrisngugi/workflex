@@ -661,16 +661,33 @@ fun formatDate(dateStr: String): String {
     }
 }
 
-fun formatTime(timeStr: String): String {
+fun formatTime(timeStr: String?): String {
+    // Handle null or empty strings
+    if (timeStr.isNullOrBlank()) {
+        return "N/A"
+    }
+    
     return try {
-        // Parse ISO datetime with UTC timezone
-        val instant = java.time.Instant.parse(timeStr)
-        // Convert to EAT timezone (Africa/Nairobi - UTC+3)
-        val eatZone = java.time.ZoneId.of("Africa/Nairobi")
-        val eatDateTime = java.time.ZonedDateTime.ofInstant(instant, eatZone)
-        eatDateTime.format(DateTimeFormatter.ofPattern("hh:mm a"))
+        // Extract time directly from EAT ISO string format: "2026-02-17T07:30:45Z" or "2026-02-17T07:30:45.000Z"
+        // Time is already in EAT, no conversion needed
+        if (!timeStr.contains("T") || !timeStr.contains("Z")) {
+            // If not in expected format, try parsing as ISO instant
+            val instant = java.time.Instant.parse(timeStr)
+            val zdt = instant.atZone(java.time.ZoneId.of("Africa/Nairobi"))
+            zdt.format(DateTimeFormatter.ofPattern("hh:mm a"))
+        } else {
+            var timePart = timeStr.split("T")[1].split("Z")[0] // Gets "07:30:45" or "07:30:45.000"
+            // Remove milliseconds if present (everything after the first decimal point)
+            if (timePart.contains(".")) {
+                timePart = timePart.split(".")[0] // Gets just "07:30:45"
+            }
+            val timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
+            val localTime = java.time.LocalTime.parse(timePart, timeFormatter)
+            localTime.format(DateTimeFormatter.ofPattern("hh:mm a"))
+        }
     } catch (e: Exception) {
-        timeStr
+        Log.w("formatTime", "Failed to format time: $timeStr - ${e.message}")
+        "N/A"
     }
 }
 
