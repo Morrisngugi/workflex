@@ -33,7 +33,8 @@ fun SettingsScreen(
         HRProfileScreen(
             viewModel = viewModel,
             onLogout = onLogout,
-            onNavigateToNotifications = onNavigateToNotifications
+            onNavigateToNotifications = onNavigateToNotifications,
+            onBack = { showProfile = false }
         )
     } else if (showCompanyInfo) {
         CompanyInfoScreen(

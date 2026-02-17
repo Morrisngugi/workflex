@@ -38,7 +38,8 @@ import okhttp3.RequestBody.Companion.asRequestBody
 fun HRProfileScreen(
     viewModel: HRViewModel,
     onLogout: () -> Unit,
-    onNavigateToNotifications: () -> Unit = {}
+    onNavigateToNotifications: () -> Unit = {},
+    onBack: () -> Unit = {}
 ) {
     // Auto-refresh notifications when profile is opened
     LaunchedEffect(Unit) {
@@ -46,7 +47,6 @@ fun HRProfileScreen(
     }
     
     var showPersonalInfoDialog by remember { mutableStateOf(false) }
-    var showEditHeaderDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -74,21 +74,33 @@ fun HRProfileScreen(
         }
     }
     
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("My Profile") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         item {
             ProfileHeaderCard(
                 hrName = uiState.hrName,
                 hrEmail = uiState.userEmail,
                 hrPhone = uiState.hrPhone,
                 profileImageUrl = uiState.hrProfileImageUrl,
-                onImageSelect = { imagePickerLauncher.launch("image/*") },
-                onEditClick = { showEditHeaderDialog = true }
+                onImageSelect = { imagePickerLauncher.launch("image/*") }
             )
         }
         
@@ -316,107 +328,6 @@ fun HRProfileScreen(
         }
     }
     
-    // Edit Header Dialog (email and phone)
-    if (showEditHeaderDialog) {
-        var editableEmail by remember { mutableStateOf(uiState.userEmail) }
-        var editablePhone by remember { mutableStateOf(uiState.hrPhone) }
-        var isEditingEmail by remember { mutableStateOf(false) }
-        var isEditingPhone by remember { mutableStateOf(false) }
-        
-        AlertDialog(
-            onDismissRequest = { showEditHeaderDialog = false },
-            icon = {
-                Icon(
-                    Icons.Default.Edit,
-                    contentDescription = null
-                )
-            },
-            title = {
-                Text("Edit Contact Information")
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    OutlinedTextField(
-                        value = editableEmail,
-                        onValueChange = { editableEmail = it },
-                        label = { Text("Email Address") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        readOnly = !isEditingEmail,
-                        trailingIcon = {
-                            IconButton(onClick = { isEditingEmail = !isEditingEmail }) {
-                                Icon(
-                                    if (isEditingEmail) Icons.Default.Check else Icons.Default.Edit,
-                                    contentDescription = if (isEditingEmail) "Done" else "Edit"
-                                )
-                            }
-                        }
-                    )
-                    
-                    OutlinedTextField(
-                        value = editablePhone,
-                        onValueChange = { editablePhone = it },
-                        label = { Text("Phone Number") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        readOnly = !isEditingPhone,
-                        trailingIcon = {
-                            IconButton(onClick = { isEditingPhone = !isEditingPhone }) {
-                                Icon(
-                                    if (isEditingPhone) Icons.Default.Check else Icons.Default.Edit,
-                                    contentDescription = if (isEditingPhone) "Done" else "Edit"
-                                )
-                            }
-                        }
-                    )
-                    
-                    uiState.error?.let { error ->
-                        Text(
-                            text = error,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.updateProfile(uiState.hrName, editableEmail, editablePhone)
-                    },
-                    enabled = !uiState.isLoading
-                ) {
-                    if (uiState.isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text("Save")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { 
-                    showEditHeaderDialog = false
-                    viewModel.clearError()
-                }) {
-                    Text("Cancel")
-                }
-            }
-        )
-        
-        LaunchedEffect(uiState.successMessage) {
-            if (uiState.successMessage == "Profile updated successfully") {
-                showEditHeaderDialog = false
-                viewModel.clearMessages()
-            }
-        }
-    }
-    
     // Change Password Dialog
     if (showChangePasswordDialog) {
         var oldPassword by remember { mutableStateOf("") }
@@ -575,6 +486,7 @@ fun HRProfileScreen(
                 viewModel.clearMessages()
             }
         }
+        }
     }
 }
 
@@ -584,8 +496,7 @@ fun ProfileHeaderCard(
     hrEmail: String,
     hrPhone: String,
     profileImageUrl: String? = null,
-    onImageSelect: () -> Unit = {},
-    onEditClick: () -> Unit = {}
+    onImageSelect: () -> Unit = {}
 ) {
     val initials = hrName.split(" ")
         .mapNotNull { it.firstOrNull()?.toString() }
@@ -597,41 +508,40 @@ fun ProfileHeaderCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
+            containerColor = MaterialTheme.colorScheme.surface
         ),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Profile photo with clickable camera icon overlay
+            // Profile photo - clickable for upload
             Box(
                 modifier = Modifier
-                    .size(120.dp)
+                    .size(100.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
                     .clickable { onImageSelect() },
                 contentAlignment = Alignment.Center
             ) {
                 if (profileImageUrl != null) {
-                    // Show uploaded image from server
                     AsyncImage(
                         model = UrlBuilder.getProfileImageUrl(profileImageUrl),
                         contentDescription = "Profile Photo",
                         modifier = Modifier
-                            .size(120.dp)
+                            .size(100.dp)
                             .clip(CircleShape),
                         contentScale = ContentScale.Crop
                     )
                 } else {
-                    // Show initials
                     Text(
                         text = initials,
-                        style = MaterialTheme.typography.displayMedium,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -639,62 +549,78 @@ fun ProfileHeaderCard(
             
             Spacer(modifier = Modifier.height(16.dp))
             
-            Text(
-                text = hrName.ifEmpty { "HR Manager" },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            
-            Spacer(modifier = Modifier.height(4.dp))
-            
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = hrEmail,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-                        maxLines = 1
-                    )
-                    Text(
-                        text = hrPhone.ifEmpty { "No phone" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-                        maxLines = 1
-                    )
-                }
-                IconButton(
-                    onClick = onEditClick,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Edit,
-                        contentDescription = "Edit",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+            // Name
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Full Name",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = hrName.ifEmpty { "Not set" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             
-            Spacer(modifier = Modifier.height(8.dp))
+            Divider(modifier = Modifier.padding(vertical = 12.dp))
             
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-            ) {
+            // Phone
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "HR Manager",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    text = "Phone",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    fontWeight = FontWeight.Medium
                 )
+                Text(
+                    text = hrPhone.ifEmpty { "Not set" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            
+            Divider(modifier = Modifier.padding(vertical = 12.dp))
+            
+            // Email
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Email",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = hrEmail.ifEmpty { "Not set" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            
+            Divider(modifier = Modifier.padding(vertical = 12.dp))
+            
+            // Role
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Role",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    fontWeight = FontWeight.Medium
+                )
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "HR Manager",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }

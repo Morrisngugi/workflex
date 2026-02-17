@@ -81,33 +81,37 @@ class HRViewModel @Inject constructor(
     }
     
     private fun loadUserData() {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true)
-            try {
-                repository.getCurrentUser().collect { user ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        userEmail = user?.email ?: ""
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    error = e.message
-                )
-            }
-        }
+        // User data is now loaded in loadProfileData() which fetches from API
+        // This function is kept for potential future use
     }
     
     private fun loadProfileData() {
         viewModelScope.launch {
             try {
-                repository.getCurrentUser().collect { user ->
-                    _uiState.value = _uiState.value.copy(
-                        hrName = user?.name ?: "",
-                        hrPhone = user?.phone ?: "",
-                        hrProfileImageUrl = user?.profileImageUrl
-                    )
+                // First, try to fetch fresh data from API
+                val result = repository.fetchAndSaveCurrentUserProfile()
+                when (result) {
+                    is Result.Success -> {
+                        val user = result.data
+                        _uiState.value = _uiState.value.copy(
+                            userEmail = user.email,
+                            hrName = user.name ?: "",
+                            hrPhone = user.phone ?: "",
+                            hrProfileImageUrl = user.profileImageUrl
+                        )
+                    }
+                    is Result.Error -> {
+                        // If API fetch fails, fall back to stored preferences
+                        repository.getCurrentUser().collect { user ->
+                            _uiState.value = _uiState.value.copy(
+                                userEmail = user?.email ?: "",
+                                hrName = user?.name ?: "",
+                                hrPhone = user?.phone ?: "",
+                                hrProfileImageUrl = user?.profileImageUrl
+                            )
+                        }
+                    }
+                    else -> {} // Ignore Loading state
                 }
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
