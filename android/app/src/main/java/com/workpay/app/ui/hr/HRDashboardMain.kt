@@ -28,6 +28,7 @@ import com.workpay.app.ui.hr.employees.EmployeesScreen
 import com.workpay.app.ui.hr.leaves.LeavesScreen
 import com.workpay.app.ui.hr.settings.SettingsScreen
 import com.workpay.app.ui.hr.notifications.NotificationsScreen
+import com.workpay.app.utils.UrlBuilder
 
 sealed class HRTab(
     val title: String,
@@ -91,64 +92,83 @@ fun HRDashboardMain(
     } else {
         Scaffold(
             topBar = {
-            CenterAlignedTopAppBar(
-                title = { 
+            TopAppBar(
+                navigationIcon = {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(start = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (uiState.company?.logo != null) {
                             AsyncImage(
-                                model = "${BuildConfig.BASE_URL.replace("/api/", "")}${uiState.company?.logo}",
+                                model = UrlBuilder.getLogoUrl(uiState.company?.logo),
                                 contentDescription = "Company Logo",
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(56.dp)
+                                    .padding(4.dp)
                                     .clip(CircleShape),
                                 contentScale = ContentScale.Crop
                             )
                         }
+                    }
+                },
+                title = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentWidth(Alignment.CenterHorizontally),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
                             text = selectedTab.title,
                             style = MaterialTheme.typography.titleLarge
                         )
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 actions = {
-                    // Notification icon for pending leave requests
-                    Box(
-                        contentAlignment = Alignment.Center
-                    ) {
-                        IconButton(
-                            onClick = { showNotifications = true }
+                    // Notification Icon
+                    IconButton(onClick = { showNotifications = true }) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                            BadgedBox(
+                                badge = {
+                                    if (uiState.unreadNotificationsCount > 0) {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.error
+                                        ) {
+                                            Text(
+                                                text = uiState.unreadNotificationsCount.toString(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
                             ) {
                                 Icon(
                                     Icons.Default.Notifications,
                                     contentDescription = "Notifications",
                                     tint = MaterialTheme.colorScheme.onSurface
                                 )
-                                if (uiState.unreadNotificationsCount > 0) {
-                                    Text(
-                                        text = uiState.unreadNotificationsCount.toString(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                            }
+                            if (uiState.unreadNotificationsCount > 0) {
+                                Text(
+                                    text = "${uiState.unreadNotificationsCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
                             }
                         }
                     }
-                    
+                    // Logout Icon
                     IconButton(onClick = { showLogoutDialog = true }) {
                         Icon(
-                            Icons.Default.Logout,
+                            Icons.Default.Logout, 
                             contentDescription = "Logout",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
@@ -175,7 +195,7 @@ fun HRDashboardMain(
                     fadeIn(animationSpec = tween(300)) togetherWith
                             fadeOut(animationSpec = tween(300))
                 },
-                label = "hr_tab_transition"
+                label = "tab_transition"
             ) { tab ->
                 when (tab) {
                     HRTab.Employees -> EmployeesScreen(viewModel)
