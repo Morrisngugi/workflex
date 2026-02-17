@@ -53,10 +53,22 @@ export default function AttendancePage() {
 
   const formatTime = (timestamp: string | null) => {
     if (!timestamp) return "-";
-    return new Date(timestamp).toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    
+    try {
+      // Extract time directly from EAT ISO string format: "2026-02-17T07:30:45Z"
+      // Time is already in EAT format, no conversion needed
+      const timePart = timestamp.split('T')[1].split('Z')[0]; // Gets "07:30:45"
+      const [hours, minutes] = timePart.split(':');
+      
+      // Convert to 12-hour format
+      const hour = parseInt(hours);
+      const period = hour >= 12 ? 'PM' : 'AM';
+      const displayHour = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour);
+      
+      return `${String(displayHour).padStart(2, '0')}:${minutes} ${period}`;
+    } catch (e) {
+      return "-";
+    }
   };
 
   const formatLateOrEarly = (hours: number | null, status: string) => {

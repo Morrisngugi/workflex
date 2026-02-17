@@ -29,25 +29,88 @@ const router = Router();
 
 // Helper function to get current time in EAT (UTC+3)
 const getCurrentTimeInEAT = (): Date => {
-  // Get current time in EAT (East African Time is UTC+3)
-  const now = new Date();
+  // Get current UTC time
+  const utcNow = new Date();
   
-  const utcFormatter = new Intl.DateTimeFormat('en-CA', {
+  // Convert to EAT (UTC+3) using Intl.DateTimeFormat for accurate timezone conversion
+  const eatFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     hour: '2-digit',
-    hour12: false,
-    timeZone: 'UTC'
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
   });
-  const eatTestFormatter = new Intl.DateTimeFormat('en-CA', {
+  
+  const parts = eatFormatter.formatToParts(utcNow);
+  const partsMap = new Map(parts.map(p => [p.type, p.value]));
+  
+  // Return a Date object where getHours/getMinutes represent EAT time
+  return new Date(
+    parseInt(partsMap.get('year')!),
+    parseInt(partsMap.get('month')!) - 1,
+    parseInt(partsMap.get('day')!),
+    parseInt(partsMap.get('hour')!),
+    parseInt(partsMap.get('minute')!),
+    parseInt(partsMap.get('second')!)
+  );
+};
+
+// Helper function to get current time as EAT ISO string for storage
+// Format: "2026-02-17T07:30:45Z" - stored in database (treated as UTC representation of EAT time)
+// NO timezone offset - we store the EAT time value directly
+const getEATTimestampString = (): string => {
+  const utcNow = new Date();
+  
+  const eatFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     hour: '2-digit',
-    hour12: false,
-    timeZone: 'Africa/Nairobi'
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
   });
   
-  const utcHour = parseInt(utcFormatter.format(now), 10);
-  const eatHour = parseInt(eatTestFormatter.format(now), 10);
-  const offsetMillis = (eatHour - utcHour) * 60 * 60 * 1000;
+  const parts = eatFormatter.formatToParts(utcNow);
+  const partsMap = new Map(parts.map(p => [p.type, p.value]));
   
-  return new Date(now.getTime() + offsetMillis);
+  // Return EAT time WITHOUT timezone offset - store as-is (as if it's UTC)
+  return `${partsMap.get('year')}-${partsMap.get('month')}-${partsMap.get('day')}T${partsMap.get('hour')}:${partsMap.get('minute')}:${partsMap.get('second')}Z`;
+};
+
+// Helper function to parse EAT timestamp string WITHOUT any timezone conversion
+// Input: "2026-02-17T07:30:45Z" (EAT time stored directly)
+// Output: Date object where .getHours() returns the EAT hour value
+// This reads timestamps directly from the database as-is, with ZERO conversion
+const parseEATTimestampString = (eatTimestampStr: string | Date): Date => {
+  // If it's already a Date, return it as-is
+  if (eatTimestampStr instanceof Date) {
+    return eatTimestampStr;
+  }
+  
+  // Parse "2026-02-17T07:30:45Z" without any timezone interpretation
+  const match = eatTimestampStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+  if (!match) {
+    throw new Error(`Invalid EAT timestamp format: ${eatTimestampStr}`);
+  }
+  
+  const [, year, month, day, hour, minute, second] = match;
+  
+  // Create Date using UTC constructor to preserve the EAT time values as-is
+  // When we call .getHours() on this Date in any timezone, it will represent
+  // the correct EAT time because the values are already in EAT
+  return new Date(Date.UTC(
+    parseInt(year),
+    parseInt(month) - 1,
+    parseInt(day),
+    parseInt(hour),
+    parseInt(minute),
+    parseInt(second)
+  ));
 };
 
 // Update HR manager profile (HR Manager only)
@@ -1118,14 +1181,22 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       empData.records.push(record);
       
       // Update first check-in if this is earlier
-      if (new Date(record.timestamp_in) < new Date(empData.firstCheckIn)) {
+      const currentCheckIn = parseEATTimestampString(record.timestamp_in as any);
+      const existingCheckIn = parseEATTimestampString(empData.firstCheckIn as any);
+      if (currentCheckIn < existingCheckIn) {
         empData.firstCheckIn = record.timestamp_in;
       }
       
       // Update last check-out if this is later
       if (record.timestamp_out) {
-        if (!empData.lastCheckOut || new Date(record.timestamp_out) > new Date(empData.lastCheckOut)) {
+        if (!empData.lastCheckOut) {
           empData.lastCheckOut = record.timestamp_out;
+        } else {
+          const currentCheckOut = parseEATTimestampString(record.timestamp_out as any);
+          const existingCheckOut = parseEATTimestampString(empData.lastCheckOut as any);
+          if (currentCheckOut > existingCheckOut) {
+            empData.lastCheckOut = record.timestamp_out;
+          }
         }
       }
     });
@@ -1144,8 +1215,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       
       empData.records.forEach((record: AttendanceRecord) => {
         if (record.timestamp_out) {
-          const checkIn = new Date(record.timestamp_in);
-          const checkOut = new Date(record.timestamp_out);
+          const checkIn = parseEATTimestampString(record.timestamp_in as any);
+          const checkOut = parseEATTimestampString(record.timestamp_out as any);
           const diffMs = checkOut.getTime() - checkIn.getTime();
           totalMinutes += diffMs / (1000 * 60);
         }
@@ -1157,8 +1228,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         
         // Calculate statusDisplay with grace period logic
         if (company && company.workingHours && hoursLateOrEarly !== null) {
-          // Treat stored timestamp as EAT (local time), not UTC
-          const checkInTime = new Date(empData.records[0].timestamp_in);
+          // Treat stored timestamp as EAT (local time), not UTC - parse without conversion
+          const checkInTime = parseEATTimestampString(empData.records[0].timestamp_in as any);
           const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
           const dayOfWeek = checkInTime.getDay();
           const dayName = dayNames[dayOfWeek];
