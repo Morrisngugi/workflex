@@ -93,16 +93,21 @@ fun EmployeeDashboardMain(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    if (uiState.companyLogo != null) {
-                        AsyncImage(
-                            model = UrlBuilder.getLogoUrl(uiState.companyLogo),
-                            contentDescription = "Company Logo",
-                            modifier = Modifier
-                                .size(56.dp)
-                                .padding(4.dp)
-                                .clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
+                    Row(
+                        modifier = Modifier.padding(start = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (uiState.companyLogo != null) {
+                            AsyncImage(
+                                model = UrlBuilder.getLogoUrl(uiState.companyLogo),
+                                contentDescription = "Company Logo",
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .padding(4.dp)
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     }
                 },
                 title = {
