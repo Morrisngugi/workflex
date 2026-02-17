@@ -398,8 +398,8 @@ class ApiClient {
   }
 
   // Holiday endpoints
-  async getHolidays(): Promise<Holiday[]> {
-    return this.fetch<Holiday[]>("/hr/holidays");
+  async getHolidays(): Promise<{ holidays: Holiday[] }> {
+    return this.fetch<{ holidays: Holiday[] }>("/hr/holidays");
   }
 
   // Employee view: upcoming holidays
@@ -409,18 +409,75 @@ class ApiClient {
 
   async createHoliday(data: {
     name: string;
-    date: string;
-    isRecurring: boolean;
+    date: Date | string;
   }): Promise<Holiday> {
+    const body = {
+      name: data.name,
+      date: data.date instanceof Date ? data.date.toISOString().split('T')[0] : data.date,
+    };
     return this.fetch<Holiday>("/hr/holidays", {
       method: "POST",
-      body: JSON.stringify(data),
+      body: JSON.stringify(body),
     });
   }
 
   async deleteHoliday(id: number): Promise<{ message: string }> {
     return this.fetch<{ message: string }>(`/hr/holidays/${id}`, {
       method: "DELETE",
+    });
+  }
+
+  // Leave Policy endpoints
+  async getLeavePolices(): Promise<any[]> {
+    return this.fetch<any[]>("/hr/leave-policies");
+  }
+
+  async createLeavePolicy(data: {
+    leaveType: string;
+    daysPerYear: number;
+    description?: string;
+    accrualPeriod?: string;
+    isCarryoverAllowed?: boolean;
+    maxCarryoverDays?: number;
+    requiresApproval?: boolean;
+    canRequestPartial?: boolean;
+  }): Promise<any> {
+    return this.fetch<any>("/hr/leave-policies", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateLeavePolicy(id: number, data: any): Promise<any> {
+    return this.fetch<any>(`/hr/leave-policies/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteLeavePolicy(id: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/hr/leave-policies/${id}`, {
+      method: "DELETE",
+    });
+  }
+
+  // Company Info endpoints
+  async getCompanyInfo(): Promise<{ company: any }> {
+    return this.fetch<{ company: any }>("/hr/company");
+  }
+
+  async updateCompanyInfo(data: any): Promise<{ company: any }> {
+    return this.fetch<{ company: any }>("/hr/company", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Working Hours endpoints
+  async updateWorkingHours(workingHours: any): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>("/hr/company", {
+      method: "PUT",
+      body: JSON.stringify({ workingHours }),
     });
   }
 
