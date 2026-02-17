@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getRepository } from 'typeorm';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
+import { LeavePolicy } from '../entity/LeavePolicy';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Company } from '../entity/Company';
 import { Holiday } from '../entity/Holiday';
@@ -1326,5 +1327,31 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       res.status(500).json({ message: 'Server error' });
     }
   });
+
+// Get leave policies for employee's company
+router.get('/leave-policies', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser) {
+      return res.status(403).json({ message: 'Access denied.' });
+    }
+
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'User not associated with any company' });
+    }
+
+    const policyRepository = getRepository(LeavePolicy);
+    const policies = await policyRepository.find({
+      where: { companyId: requestUser.companyId, isActive: true },
+      order: { leaveType: 'ASC' }
+    });
+
+    res.json(policies);
+  } catch (error) {
+    console.error('Error fetching leave policies:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
 
 export default router;

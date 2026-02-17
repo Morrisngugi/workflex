@@ -9,6 +9,7 @@ import { getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
+import { LeavePolicy } from '../entity/LeavePolicy';
 import { Notification } from '../entity/Notification';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Holiday } from '../entity/Holiday';
@@ -1697,6 +1698,189 @@ router.delete('/departments/:id', authenticateJWT, async (req, res) => {
     res.json({ message: 'Department deleted successfully' });
   } catch (error) {
     console.error('Error deleting department:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// ===== LEAVE POLICY ENDPOINTS =====
+
+// Get all leave policies for a company
+router.get('/leave-policies', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    
+    if (user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const policyRepository = getRepository(LeavePolicy);
+    const policies = await policyRepository.find({
+      where: { companyId: user.companyId },
+      order: { leaveType: 'ASC' }
+    });
+    
+    res.json(policies);
+  } catch (error) {
+    console.error('Error fetching leave policies:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Get single leave policy
+router.get('/leave-policies/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    
+    if (user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const policyRepository = getRepository(LeavePolicy);
+    const policy = await policyRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!policy) {
+      return res.status(404).json({ message: 'Leave policy not found' });
+    }
+    
+    res.json(policy);
+  } catch (error) {
+    console.error('Error fetching leave policy:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Create new leave policy
+router.post('/leave-policies', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const { leaveType, daysPerYear, description, accrualPeriod, isCarryoverAllowed, maxCarryoverDays, requiresApproval, canRequestPartial } = req.body;
+    
+    if (user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!leaveType || daysPerYear === undefined) {
+      return res.status(400).json({ message: 'Leave type and days per year are required' });
+    }
+    
+    const policyRepository = getRepository(LeavePolicy);
+    
+    // Check if policy already exists
+    const existing = await policyRepository.findOne({
+      where: { leaveType, companyId: user.companyId }
+    });
+    
+    if (existing) {
+      return res.status(400).json({ message: 'Leave policy for this type already exists' });
+    }
+    
+    const policy = policyRepository.create({
+      leaveType,
+      daysPerYear,
+      description,
+      accrualPeriod: accrualPeriod || 'calendar_year',
+      isCarryoverAllowed: isCarryoverAllowed || false,
+      maxCarryoverDays: maxCarryoverDays || 0,
+      requiresApproval: requiresApproval !== undefined ? requiresApproval : true,
+      canRequestPartial: canRequestPartial || false,
+      companyId: user.companyId
+    });
+    
+    await policyRepository.save(policy);
+    res.status(201).json(policy);
+  } catch (error) {
+    console.error('Error creating leave policy:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Update leave policy
+router.put('/leave-policies/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    
+    if (user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const { leaveType, daysPerYear, description, accrualPeriod, isCarryoverAllowed, maxCarryoverDays, requiresApproval, canRequestPartial, isActive } = req.body;
+    
+    const policyRepository = getRepository(LeavePolicy);
+    const policy = await policyRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!policy) {
+      return res.status(404).json({ message: 'Leave policy not found' });
+    }
+    
+    // Check if new leave type conflicts with another policy
+    if (leaveType && leaveType !== policy.leaveType) {
+      const existing = await policyRepository.findOne({
+        where: { leaveType, companyId: user.companyId }
+      });
+      if (existing) {
+        return res.status(400).json({ message: 'Leave policy for this type already exists' });
+      }
+    }
+    
+    if (leaveType !== undefined) policy.leaveType = leaveType;
+    if (daysPerYear !== undefined) policy.daysPerYear = daysPerYear;
+    if (description !== undefined) policy.description = description;
+    if (accrualPeriod !== undefined) policy.accrualPeriod = accrualPeriod;
+    if (isCarryoverAllowed !== undefined) policy.isCarryoverAllowed = isCarryoverAllowed;
+    if (maxCarryoverDays !== undefined) policy.maxCarryoverDays = maxCarryoverDays;
+    if (requiresApproval !== undefined) policy.requiresApproval = requiresApproval;
+    if (canRequestPartial !== undefined) policy.canRequestPartial = canRequestPartial;
+    if (isActive !== undefined) policy.isActive = isActive;
+    
+    await policyRepository.save(policy);
+    res.json(policy);
+  } catch (error) {
+    console.error('Error updating leave policy:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Delete leave policy
+router.delete('/leave-policies/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    
+    if (user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const policyRepository = getRepository(LeavePolicy);
+    const policy = await policyRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!policy) {
+      return res.status(404).json({ message: 'Leave policy not found' });
+    }
+    
+    await policyRepository.remove(policy);
+    res.json({ message: 'Leave policy deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting leave policy:', error);
     res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
   }
 });

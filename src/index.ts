@@ -14,6 +14,7 @@ import { seedDefaultAdmin } from './services/seedAdmin';
 import { seedDefaultHolidays } from './services/seedHolidays';
 import { seedDefaultPayrollDeductions } from './services/seedDeductions';
 import { seedMissingDepartments } from './services/seedDepartments';
+import { seedMissingLeavePolicies } from './services/seedLeavePolicies';
 import { initializeEmailService } from './services/emailService';
 import { startAttendanceScheduler } from './services/attendanceNotificationService';
 
@@ -107,6 +108,10 @@ createConnection(connectionOptions).then(async () => {
   console.log('[INIT] About to run seedMissingDepartments...');
   await seedMissingDepartments().catch((error) => {
     console.error('[INIT] Error in seedMissingDepartments:', error);
+  });
+  console.log('[INIT] About to run seedMissingLeavePolicies...');
+  await seedMissingLeavePolicies().catch((error) => {
+    console.error('[INIT] Error in seedMissingLeavePolicies:', error);
   });
   console.log('[INIT] Seeders complete');
   

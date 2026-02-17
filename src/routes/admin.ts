@@ -6,6 +6,7 @@ import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
 import { PayrollSetting } from '../entity/PayrollSetting';
 import { seedDefaultDepartments } from '../services/seedDepartments';
+import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
 
 const router = Router();
 
@@ -116,6 +117,9 @@ router.post('/companies', authenticateJWT, async (req, res) => {
     
     // Seed default departments for the new company
     await seedDefaultDepartments(company.id);
+    
+    // Seed default leave policies for the new company
+    await seedDefaultLeavePolicies(company.id);
     
     let hrManager = null;
     
