@@ -463,6 +463,26 @@ class WorkPayRepository @Inject constructor(
             Result.Error(e.message ?: "Network error")
         }
     }
+
+    // Department methods
+    suspend fun getDepartments(): Result<List<com.workpay.app.data.model.Department>> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getDepartments("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
     
     // HR Notification methods
     suspend fun getHRNotifications(): Result<List<Notification>> {

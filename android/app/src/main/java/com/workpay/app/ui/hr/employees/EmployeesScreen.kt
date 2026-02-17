@@ -503,6 +503,8 @@ fun CreateEmployeeDialog(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
+    var departments by remember { mutableStateOf<List<com.workpay.app.data.model.Department>>(emptyList()) }
+    var departmentExpanded by remember { mutableStateOf(false) }
     
     // Identification Documents
     var nationalId by remember { mutableStateOf("") }
@@ -528,10 +530,17 @@ fun CreateEmployeeDialog(
     val scope = rememberCoroutineScope()
     val employees by viewModel.uiState.collectAsState()
     
-    // Auto-generate employee number on dialog open
+    // Auto-generate employee number on dialog open and load departments
     LaunchedEffect(Unit) {
         scope.launch {
             try {
+                // Load departments
+                viewModel.loadDepartments { depts, error ->
+                    if (error == null) {
+                        departments = depts
+                    }
+                }
+                
                 // Get company info from view model
                 val result = viewModel.getCompanyInfo()
                 if (result is com.workpay.app.data.repository.Result.Success) {
@@ -747,14 +756,47 @@ fun CreateEmployeeDialog(
                         singleLine = true
                     )
                     
-                    OutlinedTextField(
-                        value = department,
-                        onValueChange = { department = it },
-                        label = { Text("Department") },
-                        modifier = Modifier.fillMaxWidth(),
-                        leadingIcon = { Icon(Icons.Default.Star, null) },
-                        singleLine = true
-                    )
+                    
+                    ExposedDropdownMenuBox(
+                        expanded = departmentExpanded,
+                        onExpandedChange = { departmentExpanded = !departmentExpanded },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = department,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Department") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor(),
+                            leadingIcon = { Icon(Icons.Default.Star, null) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = departmentExpanded) },
+                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = departmentExpanded,
+                            onDismissRequest = { departmentExpanded = false }
+                        ) {
+                            if (departments.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("No departments available") },
+                                    onClick = {},
+                                    enabled = false
+                                )
+                            } else {
+                                departments.forEach { dept ->
+                                    DropdownMenuItem(
+                                        text = { Text(dept.name) },
+                                        onClick = {
+                                            department = dept.name
+                                            departmentExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     
                     Spacer(modifier = Modifier.height(8.dp))
                     

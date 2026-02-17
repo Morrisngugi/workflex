@@ -1,5 +1,6 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { Company } from './Company';
+import { Department } from './Department';
 
 @Entity()
 export class User {
@@ -83,6 +84,13 @@ export class User {
 
   @Column({ nullable: true })
   companyId?: number;
+
+  @ManyToOne(() => Department, department => department.employees, { nullable: true })
+  @JoinColumn({ name: 'departmentId' })
+  departmentEntity?: Department;
+
+  @Column({ nullable: true })
+  departmentId?: number;
 
   @CreateDateColumn()
   createdAt!: Date;

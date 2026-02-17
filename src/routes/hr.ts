@@ -12,6 +12,7 @@ import { LeaveRequest } from '../entity/LeaveRequest';
 import { Notification } from '../entity/Notification';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Holiday } from '../entity/Holiday';
+import { Department } from '../entity/Department';
 import { authenticateJWT } from '../middleware/auth';
 import {
   sendLeaveApprovedEmail,
@@ -1533,6 +1534,170 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
     if (!res.headersSent) {
       res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
     }
+  }
+});
+
+// ===== DEPARTMENT ENDPOINTS =====
+
+// Get all departments for a company
+router.get('/departments', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const departmentRepository = getRepository(Department);
+    
+    const departments = await departmentRepository.find({
+      where: { companyId: user.companyId },
+      order: { name: 'ASC' }
+    });
+    
+    res.json(departments);
+  } catch (error) {
+    console.error('Error fetching departments:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Get single department
+router.get('/departments/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    const departmentRepository = getRepository(Department);
+    
+    const department = await departmentRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!department) {
+      return res.status(404).json({ message: 'Department not found' });
+    }
+    
+    res.json(department);
+  } catch (error) {
+    console.error('Error fetching department:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Create new department
+router.post('/departments', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const { name, description, manager, budget } = req.body;
+    
+    if (!name) {
+      return res.status(400).json({ message: 'Department name is required' });
+    }
+    
+    const departmentRepository = getRepository(Department);
+    
+    // Check if department already exists
+    const existing = await departmentRepository.findOne({
+      where: { name, companyId: user.companyId }
+    });
+    
+    if (existing) {
+      return res.status(400).json({ message: 'Department with this name already exists' });
+    }
+    
+    const department = departmentRepository.create({
+      name,
+      description,
+      manager,
+      budget,
+      companyId: user.companyId
+    });
+    
+    await departmentRepository.save(department);
+    res.status(201).json(department);
+  } catch (error) {
+    console.error('Error creating department:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Update department
+router.put('/departments/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    const { name, description, manager, budget } = req.body;
+    
+    const departmentRepository = getRepository(Department);
+    
+    const department = await departmentRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!department) {
+      return res.status(404).json({ message: 'Department not found' });
+    }
+    
+    // Check if new name conflicts with another department
+    if (name && name !== department.name) {
+      const existing = await departmentRepository.findOne({
+        where: { name, companyId: user.companyId }
+      });
+      if (existing) {
+        return res.status(400).json({ message: 'Department with this name already exists' });
+      }
+    }
+    
+    if (name) department.name = name;
+    if (description !== undefined) department.description = description;
+    if (manager !== undefined) department.manager = manager;
+    if (budget !== undefined) department.budget = budget;
+    
+    await departmentRepository.save(department);
+    res.json(department);
+  } catch (error) {
+    console.error('Error updating department:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Delete department
+router.delete('/departments/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    const departmentRepository = getRepository(Department);
+    
+    const department = await departmentRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!department) {
+      return res.status(404).json({ message: 'Department not found' });
+    }
+    
+    // Check if any employees belong to this department
+    const userRepository = getRepository(User);
+    const employeeCount = await userRepository.count({
+      where: { departmentId: department.id }
+    });
+    
+    if (employeeCount > 0) {
+      return res.status(400).json({ message: `Cannot delete department with ${employeeCount} employee(s)` });
+    }
+    
+    await departmentRepository.remove(department);
+    res.json({ message: 'Department deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting department:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
   }
 });
 
