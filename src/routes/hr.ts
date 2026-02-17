@@ -616,24 +616,13 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
         id: parseInt(id), 
         companyId: requestUser.companyId, 
         role: 'employee' 
-      },
-      select: [
-        'id', 'email', 'name', 'phone', 'employeeNumber', 'role', 'companyId', 
-        'requirePasswordChange', 'isTemporaryPassword', 
-        'annualLeaveBalance', 'sickLeaveBalance', 
-        'nationalId', 'kraPin',
-        'nssfNumber', 'nhifNumber',
-        'bankAccountNumber', 'bankAccountName', 'bankName',
-        'position', 'department',
-        'grossSalary',
-        'createdAt'
-      ]
+      }
     });
     
     if (!employee) {
       return res.status(404).json({ message: 'Employee not found' });
     }
-    
+
     // Calculate approved leave days taken
     const leaveRequestRepo = getRepository(LeaveRequest);
     const approvedLeaves = await leaveRequestRepo
@@ -654,10 +643,13 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
         annualLeaveTaken += days;
       }
     });
+
+    // Sanitize response - remove sensitive fields
+    const { password, ...sanitizedEmployee } = employee as any;
     
     res.json({ 
       employee: {
-        ...employee,
+        ...sanitizedEmployee,
         annualLeaveTaken,
         sickLeaveTaken
       }

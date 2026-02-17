@@ -26,9 +26,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.workpay.app.data.model.User
 import com.workpay.app.ui.hr.HRViewModel
+import com.workpay.app.utils.UrlBuilder
 import kotlinx.coroutines.launch
+import androidx.compose.material3.contentColorFor
+import androidx.compose.ui.layout.ContentScale
 
 @Composable
 fun EmployeesScreen(viewModel: HRViewModel) {
@@ -348,19 +352,36 @@ fun EmployeeCard(employee: User, onClick: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Profile Avatar with fallback
                 Box(
                     modifier = Modifier
                         .size(56.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                        .background(
+                            if (employee.profileImageUrl.isNullOrEmpty()) 
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                            else
+                                Color.Transparent
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = (employee.name?.take(2) ?: "??").uppercase(),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (!employee.profileImageUrl.isNullOrEmpty()) {
+                        AsyncImage(
+                            model = UrlBuilder.getProfileImageUrl(employee.profileImageUrl),
+                            contentDescription = employee.name,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Text(
+                            text = (employee.name?.take(2) ?: "??").uppercase(),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
                 
                 Column(modifier = Modifier.weight(1f)) {
