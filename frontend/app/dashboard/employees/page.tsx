@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { apiClient } from "@/lib/api";
+import { apiClient, getProfileImageUrl } from "@/lib/api";
 import { User, CreateEmployeeRequest } from "@/lib/types";
 
 export default function EmployeesPage() {
@@ -124,9 +124,17 @@ export default function EmployeesPage() {
               <tr key={employee.id} className="hover:bg-[#ffe55c]/10 transition duration-150">
                 <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                   <div className="flex items-center">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-medium shadow-sm">
-                      {initials}
-                    </div>
+                    {employee.profileImageUrl ? (
+                      <img 
+                        src={getProfileImageUrl(employee.profileImageUrl) || ''} 
+                        alt={name}
+                        className="w-10 h-10 rounded-full object-cover shadow-sm"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-medium shadow-sm">
+                        {initials}
+                      </div>
+                    )}
                     <div className="ml-4">
                       <div className="text-sm font-medium text-gray-900">
                         {name}
@@ -793,11 +801,24 @@ function EmployeeDetailModal({
         <div className="bg-gradient-to-br from-white to-gray-50 rounded-2xl shadow-2xl p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-200">
           {/* Header */}
           <div className="flex justify-between items-start mb-8">
-            <div>
-              <h2 className="text-3xl font-bold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
-                {employeeName}
-              </h2>
-              <p className="text-gray-600 mt-1">{employee.email}</p>
+            <div className="flex items-start gap-4">
+              {employee.profileImageUrl ? (
+                <img 
+                  src={getProfileImageUrl(employee.profileImageUrl) || ''} 
+                  alt={employeeName}
+                  className="w-20 h-20 rounded-full object-cover shadow-lg border-4 border-[#e6b42b]/20"
+                />
+              ) : (
+                <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-bold text-2xl shadow-lg border-4 border-[#e6b42b]/20">
+                  {employeeName.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div>
+                <h2 className="text-3xl font-bold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
+                  {employeeName}
+                </h2>
+                <p className="text-gray-600 mt-1">{employee.email}</p>
+              </div>
             </div>
             <button
               onClick={onClose}
