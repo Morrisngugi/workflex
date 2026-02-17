@@ -98,13 +98,26 @@ export default function DashboardLayout({
         router.push("/login");
         return;
       }
-      setUser(userData as User);
+      
+      // Fetch latest profile data from server to get updated profileImageUrl
+      const fetchLatestProfile = async () => {
+        try {
+          const latestProfile = await apiClient.getProfile();
+          setUser(latestProfile as User);
+        } catch (error) {
+          console.error("Failed to fetch latest profile:", error);
+          // Fall back to localStorage data if fetch fails
+          setUser(userData as User);
+        } finally {
+          setLoading(false);
+        }
+      };
+      
+      fetchLatestProfile();
     } catch {
       router.push("/login");
       return;
     }
-
-    setLoading(false);
   }, [router]);
 
   const handleLogout = () => {
@@ -241,7 +254,7 @@ export default function DashboardLayout({
               >
                 {user?.profileImageUrl ? (
                   <img
-                    src={`${getImageBaseUrl()}${user.profileImageUrl}`}
+                    src={user.profileImageUrl.startsWith('http') ? user.profileImageUrl : `${getImageBaseUrl()}${user.profileImageUrl}`}
                     alt="Profile"
                     className="w-9 h-9 rounded-full object-cover shadow-md ring-2 ring-white"
                     onError={(e) => { (e.target as HTMLImageElement).src = ""; }}
