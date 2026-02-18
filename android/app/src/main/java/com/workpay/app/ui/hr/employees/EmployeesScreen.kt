@@ -26,9 +26,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.workpay.app.data.model.User
 import com.workpay.app.ui.hr.HRViewModel
+import com.workpay.app.utils.UrlBuilder
 import kotlinx.coroutines.launch
+import androidx.compose.material3.contentColorFor
+import androidx.compose.ui.layout.ContentScale
 
 @Composable
 fun EmployeesScreen(viewModel: HRViewModel) {
@@ -348,19 +352,36 @@ fun EmployeeCard(employee: User, onClick: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Profile Avatar with fallback
                 Box(
                     modifier = Modifier
                         .size(56.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                        .background(
+                            if (employee.profileImageUrl.isNullOrEmpty()) 
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                            else
+                                Color.Transparent
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = (employee.name?.take(2) ?: "??").uppercase(),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (!employee.profileImageUrl.isNullOrEmpty()) {
+                        AsyncImage(
+                            model = UrlBuilder.getProfileImageUrl(employee.profileImageUrl),
+                            contentDescription = employee.name,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Text(
+                            text = (employee.name?.take(2) ?: "??").uppercase(),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
                 
                 Column(modifier = Modifier.weight(1f)) {
@@ -482,6 +503,8 @@ fun CreateEmployeeDialog(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
+    var departments by remember { mutableStateOf<List<com.workpay.app.data.model.Department>>(emptyList()) }
+    var departmentExpanded by remember { mutableStateOf(false) }
     
     // Identification Documents
     var nationalId by remember { mutableStateOf("") }
@@ -507,10 +530,17 @@ fun CreateEmployeeDialog(
     val scope = rememberCoroutineScope()
     val employees by viewModel.uiState.collectAsState()
     
-    // Auto-generate employee number on dialog open
+    // Auto-generate employee number on dialog open and load departments
     LaunchedEffect(Unit) {
         scope.launch {
             try {
+                // Load departments
+                viewModel.loadDepartments { depts, error ->
+                    if (error == null) {
+                        departments = depts
+                    }
+                }
+                
                 // Get company info from view model
                 val result = viewModel.getCompanyInfo()
                 if (result is com.workpay.app.data.repository.Result.Success) {
@@ -726,14 +756,47 @@ fun CreateEmployeeDialog(
                         singleLine = true
                     )
                     
-                    OutlinedTextField(
-                        value = department,
-                        onValueChange = { department = it },
-                        label = { Text("Department") },
-                        modifier = Modifier.fillMaxWidth(),
-                        leadingIcon = { Icon(Icons.Default.Star, null) },
-                        singleLine = true
-                    )
+                    
+                    ExposedDropdownMenuBox(
+                        expanded = departmentExpanded,
+                        onExpandedChange = { departmentExpanded = !departmentExpanded },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = department,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Department") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor(),
+                            leadingIcon = { Icon(Icons.Default.Star, null) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = departmentExpanded) },
+                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = departmentExpanded,
+                            onDismissRequest = { departmentExpanded = false }
+                        ) {
+                            if (departments.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("No departments available") },
+                                    onClick = {},
+                                    enabled = false
+                                )
+                            } else {
+                                departments.forEach { dept ->
+                                    DropdownMenuItem(
+                                        text = { Text(dept.name) },
+                                        onClick = {
+                                            department = dept.name
+                                            departmentExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     
                     Spacer(modifier = Modifier.height(8.dp))
                     

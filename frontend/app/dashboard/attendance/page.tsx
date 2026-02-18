@@ -13,6 +13,7 @@ interface AttendanceData {
   totalMinutes: number;
   hoursLateOrEarly: number | null;
   hoursWorked: number | null;
+  statusDisplay: string | null;
   status: string;
 }
 
@@ -52,10 +53,22 @@ export default function AttendancePage() {
 
   const formatTime = (timestamp: string | null) => {
     if (!timestamp) return "-";
-    return new Date(timestamp).toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    
+    try {
+      // Extract time directly from EAT ISO string format: "2026-02-17T07:30:45Z"
+      // Time is already in EAT format, no conversion needed
+      const timePart = timestamp.split('T')[1].split('Z')[0]; // Gets "07:30:45"
+      const [hours, minutes] = timePart.split(':');
+      
+      // Convert to 12-hour format
+      const hour = parseInt(hours);
+      const period = hour >= 12 ? 'PM' : 'AM';
+      const displayHour = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour);
+      
+      return `${String(displayHour).padStart(2, '0')}:${minutes} ${period}`;
+    } catch (e) {
+      return "-";
+    }
   };
 
   const formatLateOrEarly = (hours: number | null, status: string) => {
@@ -123,21 +136,21 @@ export default function AttendancePage() {
       {/* Summary Cards */}
       {attendanceData?.summary && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-white rounded-lg shadow p-6">
-            <div className="text-sm text-gray-600 mb-1">Total Employees</div>
-            <div className="text-3xl font-bold text-gray-900">
+          <div className="bg-blue-50 rounded-lg shadow p-6 border border-blue-200">
+            <div className="text-sm text-blue-700 mb-1">Total Employees</div>
+            <div className="text-3xl font-bold text-blue-900">
               {attendanceData.summary.total}
             </div>
           </div>
-          <div className="bg-white rounded-lg shadow p-6">
-            <div className="text-sm text-gray-600 mb-1">Present</div>
-            <div className="text-3xl font-bold text-green-600">
+          <div className="bg-green-50 rounded-lg shadow p-6 border border-green-200">
+            <div className="text-sm text-green-700 mb-1">Present</div>
+            <div className="text-3xl font-bold text-green-900">
               {attendanceData.summary.present}
             </div>
           </div>
-          <div className="bg-white rounded-lg shadow p-6">
-            <div className="text-sm text-gray-600 mb-1">Absent</div>
-            <div className="text-3xl font-bold text-red-600">
+          <div className="bg-red-50 rounded-lg shadow p-6 border border-red-200">
+            <div className="text-sm text-red-700 mb-1">Absent</div>
+            <div className="text-3xl font-bold text-red-900">
               {attendanceData.summary.absent}
             </div>
           </div>
@@ -145,33 +158,36 @@ export default function AttendancePage() {
       )}
 
       {/* Attendance Table */}
-      <div className="bg-white rounded-lg shadow overflow-hidden">
+      <div className="bg-white rounded-lg shadow overflow-hidden border border-gray-200">
         <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
+          <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
                 Employee
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
                 Clock In
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
                 Clock Out
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
                 Total Hours
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
+                Hours Worked
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
                 Late/Early
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
                 Status
               </th>
             </tr>
           </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {attendanceData?.attendance.map((record) => (
-              <tr key={record.employeeId} className="hover:bg-gray-50">
+          <tbody className="divide-y divide-gray-200">
+            {attendanceData?.attendance.map((record, index) => (
+              <tr key={record.employeeId} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-blue-50/50 transition duration-200`}>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <div className="text-sm font-medium text-gray-900">
                     {record.employeeName}
@@ -189,19 +205,31 @@ export default function AttendancePage() {
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                   {record.totalHours}
                 </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  {record.status.toLowerCase() === 'checked out' && record.hoursWorked !== null
+                    ? `${record.hoursWorked} hrs`
+                    : record.status.toLowerCase() === 'absent'
+                    ? '-'
+                    : 'In Progress'
+                  }
+                </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm">
                   <span
                     className={
                       record.status.toLowerCase() === 'absent'
                         ? "text-gray-400 font-medium"
-                        : record.hoursLateOrEarly === null || record.hoursLateOrEarly === 0
-                        ? "text-gray-600 font-medium"
-                        : record.hoursLateOrEarly > 0
+                        : record.statusDisplay === 'On time'
+                        ? "text-green-600 font-medium"
+                        : record.statusDisplay?.includes('early')
+                        ? "text-green-600 font-medium"
+                        : record.statusDisplay?.includes('h') && record.statusDisplay?.includes('late')
                         ? "text-red-600 font-semibold"
-                        : "text-green-600 font-semibold"
+                        : record.statusDisplay?.includes('late')
+                        ? "text-orange-600 font-semibold"
+                        : "text-gray-400 font-medium"
                     }
                   >
-                    {formatLateOrEarly(record.hoursLateOrEarly, record.status)}
+                    {record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}
                   </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">

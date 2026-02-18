@@ -260,7 +260,9 @@ data class Notification(
     val message: String,
     val type: String,
     val isRead: Boolean,
-    val createdAt: String
+    val createdAt: String,
+    val relatedId: Int? = null,
+    val relatedType: String? = null
 )
 
 data class NotificationsResponse(
@@ -289,7 +291,8 @@ data class EmployeeAttendance(
     val totalMinutes: Int,
     val status: String,
     val hoursLateOrEarly: Double? = null,
-    val hoursWorked: Double? = null
+    val hoursWorked: Double? = null,
+    val statusDisplay: String? = null
 )
 
 data class AttendanceSummary(
@@ -397,4 +400,18 @@ data class CheckInRequest(
 data class CheckOutRequest(
     val latitude: Double,
     val longitude: Double
+)
+data class Department(
+    val id: Int,
+    val name: String,
+    val description: String? = null,
+    val manager: String? = null,
+    val budget: Double? = null,
+    val companyId: Int,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+data class DepartmentsResponse(
+    val departments: List<Department>
 )

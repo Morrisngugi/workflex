@@ -244,7 +244,8 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                                 } ?: "N/A",
                                 totalHours = attendance.totalHours,
                                 hoursLateOrEarly = attendance.hoursLateOrEarly,
-                                hoursWorked = attendance.hoursWorked
+                                hoursWorked = attendance.hoursWorked,
+                                statusDisplay = attendance.statusDisplay
                             )
                         }
                     }
@@ -254,14 +255,31 @@ fun AttendanceScreen(viewModel: HRViewModel) {
     }
 }
 
-// Helper function to format time
-private fun formatTime(timestamp: String): String {
+// Helper function to format time - extract directly from EAT ISO string
+private fun formatTime(timestamp: String?): String {
+    // Handle null or empty strings
+    if (timestamp.isNullOrBlank()) {
+        return "N/A"
+    }
+    
     return try {
-        val inputFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.getDefault())
-        inputFormat.timeZone = TimeZone.getTimeZone("UTC")
-        val date = inputFormat.parse(timestamp)
-        val outputFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
-        date?.let { outputFormat.format(it) } ?: "N/A"
+        // Extract time directly from EAT ISO string format: "2026-02-17T07:30:45Z" or "2026-02-17T07:30:45.000Z"
+        // Time is already in EAT, no conversion needed
+        if (!timestamp.contains("T") || !timestamp.contains("Z")) {
+            // If not in expected format, try parsing as ISO instant
+            val instant = java.time.Instant.parse(timestamp)
+            val zdt = instant.atZone(java.time.ZoneId.of("Africa/Nairobi"))
+            zdt.format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a"))
+        } else {
+            var timePart = timestamp.split("T")[1].split("Z")[0] // Gets "07:30:45" or "07:30:45.000"
+            // Remove milliseconds if present (everything after the first decimal point)
+            if (timePart.contains(".")) {
+                timePart = timePart.split(".")[0] // Gets just "07:30:45"
+            }
+            val timeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+            val localTime = java.time.LocalTime.parse(timePart, timeFormatter)
+            localTime.format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a"))
+        }
     } catch (e: Exception) {
         "N/A"
     }
@@ -336,7 +354,8 @@ fun AttendanceEmployeeCard(
     checkOut: String,
     totalHours: String = "0h 0m",
     hoursLateOrEarly: Double? = null,
-    hoursWorked: Double? = null
+    hoursWorked: Double? = null,
+    statusDisplay: String? = null
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -372,21 +391,39 @@ fun AttendanceEmployeeCard(
                     )
                 }
                 if (status != "Absent") {
-                    // Show hours late/early after check-in
-                    hoursLateOrEarly?.let { hours ->
+                    // Show hours late/early after check-in (using statusDisplay from backend with grace period applied)
+                    statusDisplay?.let { display ->
+                        val isLate = display.lowercase().contains("late")
+                        val isEarly = display.lowercase().contains("early")
+                        val isOnTime = display.lowercase().contains("on time")
+                        
+                        val color = when {
+                            isOnTime || isEarly -> Color(0xFF059669) // Green (like web app)
+                            isLate && display.contains("h") && display.contains("late") -> Color(0xFFDC2626) // Red for hours late (like web app)
+                            isLate -> Color(0xFFEA580C) // Orange for minutes late (like web app)
+                            else -> MaterialTheme.colorScheme.onSurface // Default color
+                        }
+                        
+                        Text(
+                            text = display,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = color,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    } ?: hoursLateOrEarly?.let { hours ->
+                        // Fallback if statusDisplay is not available (shouldn't happen)
                         val absHours = kotlin.math.abs(hours)
                         val hoursInt = absHours.toInt()
                         val minutes = ((absHours - hoursInt) * 60).toInt()
                         val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
                         val statusText = if (hours > 0) "Late by: $timeStr" else "Early by: $timeStr"
                         
-                        // Color based on threshold: <30 min = warning, >=30 min = error
                         val isLate = hours > 0
                         val isVeryLate = hours >= 0.5
                         val color = when {
-                            !isLate -> MaterialTheme.colorScheme.tertiary
-                            isVeryLate -> MaterialTheme.colorScheme.error
-                            else -> Color(0xFFF57C00) // Orange for warning
+                            !isLate -> Color(0xFF059669) // Green for early (like web app)
+                            isVeryLate -> Color(0xFFDC2626) // Red for hours late (like web app)
+                            else -> Color(0xFFEA580C) // Orange for minutes late (like web app)
                         }
                         
                         Text(

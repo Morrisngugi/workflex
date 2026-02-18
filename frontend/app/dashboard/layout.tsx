@@ -18,9 +18,6 @@ const hrMenuItems: MenuItem[] = [
   { name: "Attendance", href: "/dashboard/attendance", icon: "📅" },
   { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️" },
   { name: "Payroll", href: "/dashboard/payroll", icon: "💰" },
-  { name: "Holidays", href: "/dashboard/holidays", icon: "🎉" },
-  { name: "Company Info", href: "/dashboard/company-info", icon: "🏢" },
-  { name: "Working Hours", href: "/dashboard/working-hours", icon: "🕐" },
   { name: "Documents", href: "/dashboard/documents", icon: "📄" },
   { name: "Settings", href: "/dashboard/settings", icon: "⚙️" },
 ];
@@ -98,13 +95,26 @@ export default function DashboardLayout({
         router.push("/login");
         return;
       }
-      setUser(userData as User);
+      
+      // Fetch latest profile data from server to get updated profileImageUrl
+      const fetchLatestProfile = async () => {
+        try {
+          const latestProfile = await apiClient.getProfile();
+          setUser(latestProfile as User);
+        } catch (error) {
+          console.error("Failed to fetch latest profile:", error);
+          // Fall back to localStorage data if fetch fails
+          setUser(userData as User);
+        } finally {
+          setLoading(false);
+        }
+      };
+      
+      fetchLatestProfile();
     } catch {
       router.push("/login");
       return;
     }
-
-    setLoading(false);
   }, [router]);
 
   const handleLogout = () => {
@@ -241,7 +251,7 @@ export default function DashboardLayout({
               >
                 {user?.profileImageUrl ? (
                   <img
-                    src={`${getImageBaseUrl()}${user.profileImageUrl}`}
+                    src={user.profileImageUrl.startsWith('http') ? user.profileImageUrl : `${getImageBaseUrl()}${user.profileImageUrl}`}
                     alt="Profile"
                     className="w-9 h-9 rounded-full object-cover shadow-md ring-2 ring-white"
                     onError={(e) => { (e.target as HTMLImageElement).src = ""; }}

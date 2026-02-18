@@ -13,40 +13,88 @@ const IGNORE_AFTER_HOURS = 3; // Stop sending reminders after 3 hours past clock
 
 // Helper function to get current time in EAT (UTC+3)
 const getCurrentTimeInEAT = (): Date => {
-  const now = new Date();
-  const eatFormatter = new Intl.DateTimeFormat('en-CA', {
+  // Get current UTC time
+  const utcNow = new Date();
+  
+  // Convert to EAT (UTC+3) using Intl.DateTimeFormat for accurate timezone conversion
+  const eatFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Nairobi',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    hour12: false,
-    timeZone: 'Africa/Nairobi'
+    hour12: false
   });
   
-  const eatTimeString = eatFormatter.format(now);
-  const [eatDate, eatTime] = eatTimeString.split(', ');
-  const [year, month, day] = eatDate.split('-').map(Number);
-  const [hour, minute, second] = eatTime.split(':').map(Number);
+  const parts = eatFormatter.formatToParts(utcNow);
+  const partsMap = new Map(parts.map(p => [p.type, p.value]));
   
-  // Get offset between UTC and EAT
-  const utcFormatter = new Intl.DateTimeFormat('en-CA', {
+  // Return a Date object where getHours/getMinutes represent EAT time
+  return new Date(
+    parseInt(partsMap.get('year')!),
+    parseInt(partsMap.get('month')!) - 1,
+    parseInt(partsMap.get('day')!),
+    parseInt(partsMap.get('hour')!),
+    parseInt(partsMap.get('minute')!),
+    parseInt(partsMap.get('second')!)
+  );
+};
+
+// Helper function to get current time as EAT ISO string for storage
+// Format: "2026-02-17T07:30:45Z" - stored in database (treated as UTC representation of EAT time)
+// NO timezone offset - we store the EAT time value directly
+const getEATTimestampString = (): string => {
+  const utcNow = new Date();
+  
+  const eatFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     hour: '2-digit',
-    hour12: false,
-    timeZone: 'UTC'
-  });
-  const eatTestFormatter = new Intl.DateTimeFormat('en-CA', {
-    hour: '2-digit',
-    hour12: false,
-    timeZone: 'Africa/Nairobi'
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
   });
   
-  const utcHour = parseInt(utcFormatter.format(now), 10);
-  const eatHour = parseInt(eatTestFormatter.format(now), 10);
-  const offsetMillis = (eatHour - utcHour) * 60 * 60 * 1000;
+  const parts = eatFormatter.formatToParts(utcNow);
+  const partsMap = new Map(parts.map(p => [p.type, p.value]));
   
-  return new Date(now.getTime() + offsetMillis);
+  // Return EAT time WITHOUT timezone offset - store as-is (as if it's UTC)
+  return `${partsMap.get('year')}-${partsMap.get('month')}-${partsMap.get('day')}T${partsMap.get('hour')}:${partsMap.get('minute')}:${partsMap.get('second')}Z`;
+};
+
+// Helper function to parse EAT timestamp string WITHOUT any timezone conversion
+// Input: "2026-02-17T07:30:45Z" (EAT time stored directly)
+// Output: Date object where .getHours() returns the EAT hour value
+// This reads timestamps directly from the database as-is, with ZERO conversion
+const parseEATTimestampString = (eatTimestampStr: string | Date): Date => {
+  // If it's already a Date, return it as-is
+  if (eatTimestampStr instanceof Date) {
+    return eatTimestampStr;
+  }
+  
+  // Parse "2026-02-17T07:30:45Z" without any timezone interpretation
+  const match = eatTimestampStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+  if (!match) {
+    throw new Error(`Invalid EAT timestamp format: ${eatTimestampStr}`);
+  }
+  
+  const [, year, month, day, hour, minute, second] = match;
+  
+  // Create Date using UTC constructor to preserve the EAT time values as-is
+  // When we call .getHours() on this Date in any timezone, it will represent
+  // the correct EAT time because the values are already in EAT
+  return new Date(Date.UTC(
+    parseInt(year),
+    parseInt(month) - 1,
+    parseInt(day),
+    parseInt(hour),
+    parseInt(minute),
+    parseInt(second)
+  ));
 };
 
 export const checkAndSendAttendanceNotifications = async () => {

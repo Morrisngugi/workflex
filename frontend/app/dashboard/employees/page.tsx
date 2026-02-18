@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { apiClient } from "@/lib/api";
+import { apiClient, getProfileImageUrl } from "@/lib/api";
 import { User, CreateEmployeeRequest } from "@/lib/types";
 
 export default function EmployeesPage() {
@@ -106,27 +106,35 @@ export default function EmployeesPage() {
 
       <div className="bg-white rounded-xl shadow-xl overflow-x-auto border border-gray-200">
         <table className="min-w-full divide-y divide-gray-200 text-sm">
-          <thead className="bg-gray-100">
+          <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Employee</th>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Employee Number</th>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Email</th>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Role</th>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Gross Salary</th>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Actions</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee Number</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Email</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Role</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Gross Salary</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Actions</th>
             </tr>
           </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {employees.map((employee) => {
+          <tbody className="divide-y divide-gray-200">
+            {employees.map((employee, index) => {
               const name = employee.name || 'N/A';
               const initials = name.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase() || 'NA';
               return (
-              <tr key={employee.id} className="hover:bg-[#ffe55c]/10 transition duration-150">
+              <tr key={employee.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-[#ffe55c]/15 transition duration-200 border-b border-gray-100`}>
                 <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                   <div className="flex items-center">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-medium shadow-sm">
-                      {initials}
-                    </div>
+                    {employee.profileImageUrl ? (
+                      <img 
+                        src={getProfileImageUrl(employee.profileImageUrl) || ''} 
+                        alt={name}
+                        className="w-10 h-10 rounded-full object-cover shadow-sm"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-medium shadow-sm">
+                        {initials}
+                      </div>
+                    )}
                     <div className="ml-4">
                       <div className="text-sm font-medium text-gray-900">
                         {name}
@@ -215,6 +223,7 @@ function CreateEmployeeModal({
   const [companyName, setCompanyName] = useState("");
   const [companyPrefix, setCompanyPrefix] = useState("");
   const [employeeNumberSuffix, setEmployeeNumberSuffix] = useState("001");
+  const [departments, setDepartments] = useState<any[]>([]);
 
   const {
     register,
@@ -234,9 +243,17 @@ function CreateEmployeeModal({
   });
 
   useEffect(() => {
-    // Fetch company info and generate next employee number
+    // Fetch company info, employee number, and departments
     const fetchCompanyAndEmployeeNumber = async () => {
       try {
+        // Fetch departments
+        try {
+          const depts = await apiClient.getDepartments();
+          setDepartments(depts);
+        } catch (error) {
+          console.error('Failed to load departments:', error);
+        }
+
         const user = JSON.parse(localStorage.getItem("user") || "{}");
         if (user.companyId) {
           // Determine endpoint based on user role
@@ -472,12 +489,17 @@ function CreateEmployeeModal({
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Department
                 </label>
-                <input
-                  type="text"
+                <select
                   {...register("department")}
-                  placeholder="e.g., Engineering"
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
-                />
+                >
+                  <option value="">-- Select a Department --</option>
+                  {departments.map((dept) => (
+                    <option key={dept.id} value={dept.name}>
+                      {dept.name}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
@@ -793,11 +815,24 @@ function EmployeeDetailModal({
         <div className="bg-gradient-to-br from-white to-gray-50 rounded-2xl shadow-2xl p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-200">
           {/* Header */}
           <div className="flex justify-between items-start mb-8">
-            <div>
-              <h2 className="text-3xl font-bold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
-                {employeeName}
-              </h2>
-              <p className="text-gray-600 mt-1">{employee.email}</p>
+            <div className="flex items-start gap-4">
+              {employee.profileImageUrl ? (
+                <img 
+                  src={getProfileImageUrl(employee.profileImageUrl) || ''} 
+                  alt={employeeName}
+                  className="w-20 h-20 rounded-full object-cover shadow-lg border-4 border-[#e6b42b]/20"
+                />
+              ) : (
+                <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-bold text-2xl shadow-lg border-4 border-[#e6b42b]/20">
+                  {employeeName.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div>
+                <h2 className="text-3xl font-bold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
+                  {employeeName}
+                </h2>
+                <p className="text-gray-600 mt-1">{employee.email}</p>
+              </div>
             </div>
             <button
               onClick={onClose}

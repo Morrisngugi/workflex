@@ -9,9 +9,11 @@ import { getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
+import { LeavePolicy } from '../entity/LeavePolicy';
 import { Notification } from '../entity/Notification';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Holiday } from '../entity/Holiday';
+import { Department } from '../entity/Department';
 import { authenticateJWT } from '../middleware/auth';
 import {
   sendLeaveApprovedEmail,
@@ -29,25 +31,88 @@ const router = Router();
 
 // Helper function to get current time in EAT (UTC+3)
 const getCurrentTimeInEAT = (): Date => {
-  // Get current time in EAT (East African Time is UTC+3)
-  const now = new Date();
+  // Get current UTC time
+  const utcNow = new Date();
   
-  const utcFormatter = new Intl.DateTimeFormat('en-CA', {
+  // Convert to EAT (UTC+3) using Intl.DateTimeFormat for accurate timezone conversion
+  const eatFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     hour: '2-digit',
-    hour12: false,
-    timeZone: 'UTC'
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
   });
-  const eatTestFormatter = new Intl.DateTimeFormat('en-CA', {
+  
+  const parts = eatFormatter.formatToParts(utcNow);
+  const partsMap = new Map(parts.map(p => [p.type, p.value]));
+  
+  // Return a Date object where getHours/getMinutes represent EAT time
+  return new Date(
+    parseInt(partsMap.get('year')!),
+    parseInt(partsMap.get('month')!) - 1,
+    parseInt(partsMap.get('day')!),
+    parseInt(partsMap.get('hour')!),
+    parseInt(partsMap.get('minute')!),
+    parseInt(partsMap.get('second')!)
+  );
+};
+
+// Helper function to get current time as EAT ISO string for storage
+// Format: "2026-02-17T07:30:45Z" - stored in database (treated as UTC representation of EAT time)
+// NO timezone offset - we store the EAT time value directly
+const getEATTimestampString = (): string => {
+  const utcNow = new Date();
+  
+  const eatFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     hour: '2-digit',
-    hour12: false,
-    timeZone: 'Africa/Nairobi'
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
   });
   
-  const utcHour = parseInt(utcFormatter.format(now), 10);
-  const eatHour = parseInt(eatTestFormatter.format(now), 10);
-  const offsetMillis = (eatHour - utcHour) * 60 * 60 * 1000;
+  const parts = eatFormatter.formatToParts(utcNow);
+  const partsMap = new Map(parts.map(p => [p.type, p.value]));
   
-  return new Date(now.getTime() + offsetMillis);
+  // Return EAT time WITHOUT timezone offset - store as-is (as if it's UTC)
+  return `${partsMap.get('year')}-${partsMap.get('month')}-${partsMap.get('day')}T${partsMap.get('hour')}:${partsMap.get('minute')}:${partsMap.get('second')}Z`;
+};
+
+// Helper function to parse EAT timestamp string WITHOUT any timezone conversion
+// Input: "2026-02-17T07:30:45Z" (EAT time stored directly)
+// Output: Date object where .getHours() returns the EAT hour value
+// This reads timestamps directly from the database as-is, with ZERO conversion
+const parseEATTimestampString = (eatTimestampStr: string | Date): Date => {
+  // If it's already a Date, return it as-is
+  if (eatTimestampStr instanceof Date) {
+    return eatTimestampStr;
+  }
+  
+  // Parse "2026-02-17T07:30:45Z" without any timezone interpretation
+  const match = eatTimestampStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+  if (!match) {
+    throw new Error(`Invalid EAT timestamp format: ${eatTimestampStr}`);
+  }
+  
+  const [, year, month, day, hour, minute, second] = match;
+  
+  // Create Date using UTC constructor to preserve the EAT time values as-is
+  // When we call .getHours() on this Date in any timezone, it will represent
+  // the correct EAT time because the values are already in EAT
+  return new Date(Date.UTC(
+    parseInt(year),
+    parseInt(month) - 1,
+    parseInt(day),
+    parseInt(hour),
+    parseInt(minute),
+    parseInt(second)
+  ));
 };
 
 // Update HR manager profile (HR Manager only)
@@ -553,24 +618,13 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
         id: parseInt(id), 
         companyId: requestUser.companyId, 
         role: 'employee' 
-      },
-      select: [
-        'id', 'email', 'name', 'phone', 'employeeNumber', 'role', 'companyId', 
-        'requirePasswordChange', 'isTemporaryPassword', 
-        'annualLeaveBalance', 'sickLeaveBalance', 
-        'nationalId', 'kraPin',
-        'nssfNumber', 'nhifNumber',
-        'bankAccountNumber', 'bankAccountName', 'bankName',
-        'position', 'department',
-        'grossSalary',
-        'createdAt'
-      ]
+      }
     });
     
     if (!employee) {
       return res.status(404).json({ message: 'Employee not found' });
     }
-    
+
     // Calculate approved leave days taken
     const leaveRequestRepo = getRepository(LeaveRequest);
     const approvedLeaves = await leaveRequestRepo
@@ -591,10 +645,13 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
         annualLeaveTaken += days;
       }
     });
+
+    // Sanitize response - remove sensitive fields
+    const { password, ...sanitizedEmployee } = employee as any;
     
     res.json({ 
       employee: {
-        ...employee,
+        ...sanitizedEmployee,
         annualLeaveTaken,
         sickLeaveTaken
       }
@@ -970,7 +1027,9 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
         ? `Dear ${leaveRequest.employee.name}, your ${leaveRequest.type} request created on ${createdDate} has been approved.`
         : `Dear ${leaveRequest.employee.name}, your ${leaveRequest.type} request created on ${createdDate} has been rejected. Reason: ${rejectionReason || 'No reason provided'}.`,
       type: leaveRequest.status === 'Approved' ? 'success' : 'error',
-      isRead: false
+      isRead: false,
+      relatedId: leaveRequest.id,
+      relatedType: 'leave_request'
     });
     await notificationRepo.save(notification);
     
@@ -1116,36 +1175,93 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       empData.records.push(record);
       
       // Update first check-in if this is earlier
-      if (new Date(record.timestamp_in) < new Date(empData.firstCheckIn)) {
+      const currentCheckIn = parseEATTimestampString(record.timestamp_in as any);
+      const existingCheckIn = parseEATTimestampString(empData.firstCheckIn as any);
+      if (currentCheckIn < existingCheckIn) {
         empData.firstCheckIn = record.timestamp_in;
       }
       
       // Update last check-out if this is later
       if (record.timestamp_out) {
-        if (!empData.lastCheckOut || new Date(record.timestamp_out) > new Date(empData.lastCheckOut)) {
+        if (!empData.lastCheckOut) {
           empData.lastCheckOut = record.timestamp_out;
+        } else {
+          const currentCheckOut = parseEATTimestampString(record.timestamp_out as any);
+          const existingCheckOut = parseEATTimestampString(empData.lastCheckOut as any);
+          if (currentCheckOut > existingCheckOut) {
+            empData.lastCheckOut = record.timestamp_out;
+          }
         }
       }
     });
     
+    // Get company working hours for grace period calculation
+    const company = await getRepository(Company).findOne({ 
+      where: { id: requestUser.companyId } 
+    });
+
     // Calculate total hours for each employee
     const attendanceData = Array.from(attendanceMap.values()).map((empData: any) => {
       let totalMinutes = 0;
       let hoursLateOrEarly = null;
       let hoursWorked = null;
+      let statusDisplay = null;
       
       empData.records.forEach((record: AttendanceRecord) => {
         if (record.timestamp_out) {
-          const checkIn = new Date(record.timestamp_in);
-          const checkOut = new Date(record.timestamp_out);
+          const checkIn = parseEATTimestampString(record.timestamp_in as any);
+          const checkOut = parseEATTimestampString(record.timestamp_out as any);
           const diffMs = checkOut.getTime() - checkIn.getTime();
           totalMinutes += diffMs / (1000 * 60);
         }
       });
       
-      // Get hours late/early from the first check-in
+      // Get hours late/early from the first check-in and calculate status display with grace period
       if (empData.records.length > 0) {
         hoursLateOrEarly = empData.records[0].hoursLateOrEarly;
+        
+        // Calculate statusDisplay with grace period logic
+        if (company && company.workingHours && hoursLateOrEarly !== null) {
+          // Treat stored timestamp as EAT (local time), not UTC - parse without conversion
+          const checkInTime = parseEATTimestampString(empData.records[0].timestamp_in as any);
+          const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+          const dayOfWeek = checkInTime.getDay();
+          const dayName = dayNames[dayOfWeek];
+          const todayHours = (company.workingHours as any)[dayName];
+          if (todayHours && todayHours.enabled && todayHours.start) {
+            const [startHour, startMinute] = todayHours.start.split(':').map(Number);
+            // Expected start time in EAT
+            const expectedStart = new Date(checkInTime);
+            expectedStart.setHours(startHour, startMinute, 0, 0);
+            // Calculate difference in minutes
+            const diffMs = checkInTime.getTime() - expectedStart.getTime();
+            const diffMinutes = diffMs / (1000 * 60);
+            // Apply grace period: 30 mins for weekdays (Mon-Fri), 0 mins for Saturday/Sunday
+            const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 30;
+            // Calculate adjusted difference (after grace period)
+            const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
+            if (adjustedDiffMinutes > 0) {
+              // Late - display actual lateness (not grace-adjusted)
+              const hours = Math.floor(diffMinutes / 60);
+              const mins = Math.floor(Math.abs(diffMinutes) % 60);
+              statusDisplay = hours > 0 
+                ? `${hours}h ${mins}m late`
+                : `${mins}m late`;
+            } else if (adjustedDiffMinutes < 0 && diffMinutes < 0) {
+              // Early - came before start time (not within grace period)
+              const absMinutes = Math.abs(diffMinutes);
+              const hours = Math.floor(absMinutes / 60);
+              const mins = Math.floor(absMinutes % 60);
+              statusDisplay = hours > 0 
+                ? `${hours}h ${mins}m early`
+                : `${mins}m early`;
+            } else {
+              // Within grace period or exactly on time - On time
+              statusDisplay = 'On time';
+            }
+          }
+        }
+        
         // If checked out, use the hoursWorked from the last record
         if (empData.lastCheckOut && empData.records[empData.records.length - 1].hoursWorked) {
           hoursWorked = empData.records[empData.records.length - 1].hoursWorked;
@@ -1165,6 +1281,7 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         totalMinutes: Math.floor(totalMinutes),
         hoursLateOrEarly: hoursLateOrEarly,
         hoursWorked: hoursWorked,
+        statusDisplay: statusDisplay,
         status: empData.lastCheckOut ? 'Checked Out' : 'Checked In'
       };
     });
@@ -1215,10 +1332,7 @@ router.get('/notifications', authenticateJWT, async (req, res) => {
       .orderBy('notification.createdAt', 'DESC')
       .getMany();
 
-    // Remove type field from response - only needed for styling, not display
-    const notificationsWithoutType = notifications.map(({ type, ...rest }) => rest);
-
-    res.json({ notifications: notificationsWithoutType });
+    res.json({ notifications });
   } catch (error) {
     console.error('Error fetching notifications:', error);
     res.status(500).json({ message: 'Server error' });
@@ -1421,6 +1535,353 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
     if (!res.headersSent) {
       res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
     }
+  }
+});
+
+// ===== DEPARTMENT ENDPOINTS =====
+
+// Get all departments for a company
+router.get('/departments', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const departmentRepository = getRepository(Department);
+    
+    const departments = await departmentRepository.find({
+      where: { companyId: user.companyId },
+      order: { name: 'ASC' }
+    });
+    
+    res.json(departments);
+  } catch (error) {
+    console.error('Error fetching departments:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Get single department
+router.get('/departments/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    const departmentRepository = getRepository(Department);
+    
+    const department = await departmentRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!department) {
+      return res.status(404).json({ message: 'Department not found' });
+    }
+    
+    res.json(department);
+  } catch (error) {
+    console.error('Error fetching department:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Create new department
+router.post('/departments', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const { name, description, manager, budget } = req.body;
+    
+    if (!name) {
+      return res.status(400).json({ message: 'Department name is required' });
+    }
+    
+    const departmentRepository = getRepository(Department);
+    
+    // Check if department already exists
+    const existing = await departmentRepository.findOne({
+      where: { name, companyId: user.companyId }
+    });
+    
+    if (existing) {
+      return res.status(400).json({ message: 'Department with this name already exists' });
+    }
+    
+    const department = departmentRepository.create({
+      name,
+      description,
+      manager,
+      budget,
+      companyId: user.companyId
+    });
+    
+    await departmentRepository.save(department);
+    res.status(201).json(department);
+  } catch (error) {
+    console.error('Error creating department:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Update department
+router.put('/departments/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    const { name, description, manager, budget } = req.body;
+    
+    const departmentRepository = getRepository(Department);
+    
+    const department = await departmentRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!department) {
+      return res.status(404).json({ message: 'Department not found' });
+    }
+    
+    // Check if new name conflicts with another department
+    if (name && name !== department.name) {
+      const existing = await departmentRepository.findOne({
+        where: { name, companyId: user.companyId }
+      });
+      if (existing) {
+        return res.status(400).json({ message: 'Department with this name already exists' });
+      }
+    }
+    
+    if (name) department.name = name;
+    if (description !== undefined) department.description = description;
+    if (manager !== undefined) department.manager = manager;
+    if (budget !== undefined) department.budget = budget;
+    
+    await departmentRepository.save(department);
+    res.json(department);
+  } catch (error) {
+    console.error('Error updating department:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Delete department
+router.delete('/departments/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    const departmentRepository = getRepository(Department);
+    
+    const department = await departmentRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!department) {
+      return res.status(404).json({ message: 'Department not found' });
+    }
+    
+    // Check if any employees belong to this department
+    const userRepository = getRepository(User);
+    const employeeCount = await userRepository.count({
+      where: { departmentId: department.id }
+    });
+    
+    if (employeeCount > 0) {
+      return res.status(400).json({ message: `Cannot delete department with ${employeeCount} employee(s)` });
+    }
+    
+    await departmentRepository.remove(department);
+    res.json({ message: 'Department deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting department:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// ===== LEAVE POLICY ENDPOINTS =====
+
+// Get all leave policies for a company
+router.get('/leave-policies', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    
+    if (user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const policyRepository = getRepository(LeavePolicy);
+    const policies = await policyRepository.find({
+      where: { companyId: user.companyId },
+      order: { leaveType: 'ASC' }
+    });
+    
+    res.json(policies);
+  } catch (error) {
+    console.error('Error fetching leave policies:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Get single leave policy
+router.get('/leave-policies/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    
+    if (user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const policyRepository = getRepository(LeavePolicy);
+    const policy = await policyRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!policy) {
+      return res.status(404).json({ message: 'Leave policy not found' });
+    }
+    
+    res.json(policy);
+  } catch (error) {
+    console.error('Error fetching leave policy:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Create new leave policy
+router.post('/leave-policies', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const { leaveType, daysPerYear, description, accrualPeriod, isCarryoverAllowed, maxCarryoverDays, requiresApproval, canRequestPartial } = req.body;
+    
+    if (user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!leaveType || daysPerYear === undefined) {
+      return res.status(400).json({ message: 'Leave type and days per year are required' });
+    }
+    
+    const policyRepository = getRepository(LeavePolicy);
+    
+    // Check if policy already exists
+    const existing = await policyRepository.findOne({
+      where: { leaveType, companyId: user.companyId }
+    });
+    
+    if (existing) {
+      return res.status(400).json({ message: 'Leave policy for this type already exists' });
+    }
+    
+    const policy = policyRepository.create({
+      leaveType,
+      daysPerYear,
+      description,
+      accrualPeriod: accrualPeriod || 'calendar_year',
+      isCarryoverAllowed: isCarryoverAllowed || false,
+      maxCarryoverDays: maxCarryoverDays || 0,
+      requiresApproval: requiresApproval !== undefined ? requiresApproval : true,
+      canRequestPartial: canRequestPartial || false,
+      companyId: user.companyId
+    });
+    
+    await policyRepository.save(policy);
+    res.status(201).json(policy);
+  } catch (error) {
+    console.error('Error creating leave policy:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Update leave policy
+router.put('/leave-policies/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    
+    if (user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const { leaveType, daysPerYear, description, accrualPeriod, isCarryoverAllowed, maxCarryoverDays, requiresApproval, canRequestPartial, isActive } = req.body;
+    
+    const policyRepository = getRepository(LeavePolicy);
+    const policy = await policyRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!policy) {
+      return res.status(404).json({ message: 'Leave policy not found' });
+    }
+    
+    // Check if new leave type conflicts with another policy
+    if (leaveType && leaveType !== policy.leaveType) {
+      const existing = await policyRepository.findOne({
+        where: { leaveType, companyId: user.companyId }
+      });
+      if (existing) {
+        return res.status(400).json({ message: 'Leave policy for this type already exists' });
+      }
+    }
+    
+    if (leaveType !== undefined) policy.leaveType = leaveType;
+    if (daysPerYear !== undefined) policy.daysPerYear = daysPerYear;
+    if (description !== undefined) policy.description = description;
+    if (accrualPeriod !== undefined) policy.accrualPeriod = accrualPeriod;
+    if (isCarryoverAllowed !== undefined) policy.isCarryoverAllowed = isCarryoverAllowed;
+    if (maxCarryoverDays !== undefined) policy.maxCarryoverDays = maxCarryoverDays;
+    if (requiresApproval !== undefined) policy.requiresApproval = requiresApproval;
+    if (canRequestPartial !== undefined) policy.canRequestPartial = canRequestPartial;
+    if (isActive !== undefined) policy.isActive = isActive;
+    
+    await policyRepository.save(policy);
+    res.json(policy);
+  } catch (error) {
+    console.error('Error updating leave policy:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Delete leave policy
+router.delete('/leave-policies/:id', authenticateJWT, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    
+    if (user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    const policyRepository = getRepository(LeavePolicy);
+    const policy = await policyRepository.findOne({
+      where: {
+        id: parseInt(id),
+        companyId: user.companyId
+      }
+    });
+    
+    if (!policy) {
+      return res.status(404).json({ message: 'Leave policy not found' });
+    }
+    
+    await policyRepository.remove(policy);
+    res.json({ message: 'Leave policy deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting leave policy:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
   }
 });
 

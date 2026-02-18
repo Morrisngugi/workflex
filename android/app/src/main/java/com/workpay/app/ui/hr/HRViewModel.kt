@@ -27,6 +27,9 @@ import javax.inject.Inject
 data class HRUiState(
     val isLoading: Boolean = false,
     val userEmail: String = "",
+    val hrName: String = "",
+    val hrPhone: String = "",
+    val hrProfileImageUrl: String? = null,
     val employees: List<User> = emptyList(),
     val selectedEmployee: User? = null,
     val isLoadingEmployeeDetails: Boolean = false,
@@ -71,24 +74,47 @@ class HRViewModel @Inject constructor(
     
     init {
         loadUserData()
+        loadProfileData()
         loadEmployees()
         loadLeaveRequests()
         loadNotifications()
     }
     
     private fun loadUserData() {
+        // User data is now loaded in loadProfileData() which fetches from API
+        // This function is kept for potential future use
+    }
+    
+    private fun loadProfileData() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true)
             try {
-                repository.getCurrentUser().collect { user ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        userEmail = user?.email ?: ""
-                    )
+                // First, try to fetch fresh data from API
+                val result = repository.fetchAndSaveCurrentUserProfile()
+                when (result) {
+                    is Result.Success -> {
+                        val user = result.data
+                        _uiState.value = _uiState.value.copy(
+                            userEmail = user.email,
+                            hrName = user.name ?: "",
+                            hrPhone = user.phone ?: "",
+                            hrProfileImageUrl = user.profileImageUrl
+                        )
+                    }
+                    is Result.Error -> {
+                        // If API fetch fails, fall back to stored preferences
+                        repository.getCurrentUser().collect { user ->
+                            _uiState.value = _uiState.value.copy(
+                                userEmail = user?.email ?: "",
+                                hrName = user?.name ?: "",
+                                hrPhone = user?.phone ?: "",
+                                hrProfileImageUrl = user?.profileImageUrl
+                            )
+                        }
+                    }
+                    else -> {} // Ignore Loading state
                 }
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
-                    isLoading = false,
                     error = e.message
                 )
             }
@@ -363,6 +389,8 @@ class HRViewModel @Inject constructor(
             }
         }
     }
+    
+
     
     fun loadCompanyInfo() {
         viewModelScope.launch {
@@ -777,4 +805,84 @@ class HRViewModel @Inject constructor(
             }
         }
     }
-}
+    
+    fun updateProfile(name: String, email: String, phone: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.updateProfile(name, email, phone)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Profile updated successfully",
+                        hrName = name,
+                        userEmail = email,
+                        hrPhone = phone
+                    )
+                    // Refresh profile data
+                    loadProfileData()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isLoading = false)
+                }
+            }
+        }
+    }
+    
+    fun updateProfileWithImage(
+        name: String,
+        email: String,
+        phone: String,
+        profileImagePart: MultipartBody.Part
+    ) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            
+            when (val result = repository.updateProfileWithImage(name, email, phone, profileImagePart)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        successMessage = "Profile updated successfully"
+                    )
+                    // Refresh profile data
+                    loadProfileData()
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        error = result.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isLoading = false)
+                }
+            }
+        }
+    }
+
+    fun loadDepartments(onComplete: (departments: List<com.workpay.app.data.model.Department>, error: String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val result = repository.getDepartments()
+                when (result) {
+                    is Result.Success -> {
+                        onComplete(result.data, null)
+                    }
+                    is Result.Error -> {
+                        onComplete(emptyList(), result.message)
+                    }
+                    else -> {
+                        onComplete(emptyList(), "Unknown error")
+                    }
+                }
+            } catch (e: Exception) {
+                onComplete(emptyList(), e.message ?: "Failed to load departments")
+            }
+        }
+    }}

@@ -25,6 +25,12 @@ export class Notification {
   @Column()
   userId!: number;
 
+  @Column({ nullable: true })
+  relatedId?: number;
+
+  @Column({ nullable: true })
+  relatedType?: string;
+
   @CreateDateColumn()
   createdAt!: Date;
 }

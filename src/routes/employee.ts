@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getRepository } from 'typeorm';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
+import { LeavePolicy } from '../entity/LeavePolicy';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Company } from '../entity/Company';
 import { Holiday } from '../entity/Holiday';
@@ -14,7 +15,6 @@ import {
   sendLeaveRejectedEmail
 } from '../services/emailService';
 import path from 'path';
-import fs from 'fs';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
@@ -114,7 +114,9 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
           title: 'New Leave Request',
           message: `${requestUser.name} has requested ${type} from ${formatDate(start)} to ${formatDate(end)}`,
           type: 'info',
-          isRead: false
+          isRead: false,
+          relatedId: leaveRequest.id,
+          relatedType: 'leave_request'
         });
         await notificationRepo.save(notification);
         console.log(`[LEAVE_REQUEST] Notification created for ${hrManager.email}`);
@@ -251,54 +253,88 @@ router.get('/leave-balance', authenticateJWT, async (req, res) => {
 
 // Helper function to get current time in EAT (UTC+3)
 const getCurrentTimeInEAT = (): Date => {
-  // Get current time in EAT (East African Time is UTC+3)
-  // We use Intl to format the current date/time in EAT timezone
-  const now = new Date();
+  // Get current UTC time
+  const utcNow = new Date();
   
-  // Create formatter for EAT timezone
-  const eatFormatter = new Intl.DateTimeFormat('en-CA', {
+  // Convert to EAT (UTC+3) using Intl.DateTimeFormat for accurate timezone conversion
+  const eatFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Nairobi',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    hour12: false,
-    timeZone: 'Africa/Nairobi'
+    hour12: false
   });
   
-  // Format current time as YYYY-MM-DD HH:mm:ss in EAT
-  const formattedEAT = eatFormatter.format(now);
-  // Result format: YYYY-MM-DD HH:mm:ss (from en-CA locale in 24-hour format)
-  const [datePart, timePart] = formattedEAT.split(', ');
-  const [year, month, day] = datePart.split('-').map(Number);
-  const [hour, minute, second] = timePart.split(':').map(Number);
+  const parts = eatFormatter.formatToParts(utcNow);
+  const partsMap = new Map(parts.map(p => [p.type, p.value]));
   
-  // Create a new Date object treating these values as local/EAT time
-  // By using UTC constructor, when we later call getHours(), it will return the hour we set
-  // However, this won't work because Date always interprets in local timezone
-  // 
-  // The proper solution: Get UTC time, calculate offset, return adjusted date
-  const utcTime = now.getTime();
+  // Return a Date object where getHours/getMinutes represent EAT time
+  return new Date(
+    parseInt(partsMap.get('year')!),
+    parseInt(partsMap.get('month')!) - 1,
+    parseInt(partsMap.get('day')!),
+    parseInt(partsMap.get('hour')!),
+    parseInt(partsMap.get('minute')!),
+    parseInt(partsMap.get('second')!)
+  );
+};
+
+// Helper function to get current time as EAT ISO string for storage
+// Format: "2026-02-17T07:30:45Z" - stored in database (treated as UTC representation of EAT time)
+// NO timezone offset - we store the EAT time value directly
+const getEATTimestampString = (): string => {
+  const utcNow = new Date();
   
-  // Get the offset between UTC and EAT by checking what hour UTC time represents in the timezone
-  const utcFormatter = new Intl.DateTimeFormat('en-CA', {
+  const eatFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     hour: '2-digit',
-    hour12: false,
-    timeZone: 'UTC'
-  });
-  const eatTestFormatter = new Intl.DateTimeFormat('en-CA', {
-    hour: '2-digit',
-    hour12: false,
-    timeZone: 'Africa/Nairobi'
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
   });
   
-  const utcHour = parseInt(utcFormatter.format(now), 10);
-  const eatHour = parseInt(eatTestFormatter.format(now), 10);
-  const offsetMillis = (eatHour - utcHour) * 60 * 60 * 1000;
+  const parts = eatFormatter.formatToParts(utcNow);
+  const partsMap = new Map(parts.map(p => [p.type, p.value]));
   
-  // Return a date adjusted by the offset
-  return new Date(utcTime + offsetMillis);
+  // Return EAT time WITHOUT timezone offset - store as-is (as if it's UTC)
+  return `${partsMap.get('year')}-${partsMap.get('month')}-${partsMap.get('day')}T${partsMap.get('hour')}:${partsMap.get('minute')}:${partsMap.get('second')}Z`;
+};
+
+// Helper function to parse EAT timestamp string WITHOUT any timezone conversion
+// Input: "2026-02-17T07:30:45Z" (EAT time stored directly)
+// Output: Date object where .getHours() returns the EAT hour value
+// This reads timestamps directly from the database as-is, with ZERO conversion
+const parseEATTimestampString = (eatTimestampStr: string | Date): Date => {
+  // If it's already a Date, return it as-is
+  if (eatTimestampStr instanceof Date) {
+    return eatTimestampStr;
+  }
+  
+  // Parse "2026-02-17T07:30:45Z" without any timezone interpretation
+  const match = eatTimestampStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+  if (!match) {
+    throw new Error(`Invalid EAT timestamp format: ${eatTimestampStr}`);
+  }
+  
+  const [, year, month, day, hour, minute, second] = match;
+  
+  // Create Date using UTC constructor to preserve the EAT time values as-is
+  // When we call .getHours() on this Date in any timezone, it will represent
+  // the correct EAT time because the values are already in EAT
+  return new Date(Date.UTC(
+    parseInt(year),
+    parseInt(month) - 1,
+    parseInt(day),
+    parseInt(hour),
+    parseInt(minute),
+    parseInt(second)
+  ));
 };
 
 // Helper function to check if clock-in is allowed
@@ -494,6 +530,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
 
     // Get current time in EAT (all times must be in EAT for consistency)
     const eatTime = getCurrentTimeInEAT();
+    const eatTimestampString = getEATTimestampString();
     
     let hoursLateOrEarly = null;
     let lateEarlyStatus: { type: 'late' | 'early' | 'ontime', minutes: number, display: string } | null = null;
@@ -548,7 +585,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     const attendanceRepo = getRepository(AttendanceRecord);
     const attendance = attendanceRepo.create({
       user: requestUser,
-      timestamp_in: eatTime,
+      timestamp_in: eatTimestampString as any,
       status: 'present',
       ...(hoursLateOrEarly !== null && { hoursLateOrEarly })
     });
@@ -557,7 +594,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     
     res.json({ 
       message: 'Checked in successfully', 
-      checkInTime: attendance.timestamp_in,
+      checkInTime: eatTimestampString,
       hoursLateOrEarly: hoursLateOrEarly,
       lateEarlyStatus: lateEarlyStatus
     });
@@ -620,11 +657,15 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
     }
 
     const checkOutTime = getCurrentTimeInEAT();
-    attendanceRecord.timestamp_out = checkOutTime;
+    const checkOutTimestampString = getEATTimestampString();
+    attendanceRecord.timestamp_out = checkOutTimestampString as any;
     
-    // Calculate hours worked
-    const checkInTime = new Date(attendanceRecord.timestamp_in);
-    const diffMs = checkOutTime.getTime() - checkInTime.getTime();
+    // Calculate hours worked from the stored timestamps
+    // Both times are stored in EAT format - parse WITHOUT conversion
+    const checkInTime = parseEATTimestampString(attendanceRecord.timestamp_in as any);
+    const checkOutTimeObj = parseEATTimestampString(checkOutTimestampString);
+    
+    const diffMs = checkOutTimeObj.getTime() - checkInTime.getTime();
     const hoursWorked = diffMs / (1000 * 60 * 60); // Convert to hours
     attendanceRecord.hoursWorked = hoursWorked;
     
@@ -632,7 +673,7 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
     
     res.json({ 
       message: 'Checked out successfully', 
-      timestamp: attendanceRecord.timestamp_out,
+      timestamp: checkOutTimestampString,
       hoursWorked: hoursWorked
     });
   } catch (error) {
@@ -713,9 +754,11 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
     // This handles overnight shifts where check-out is on a different day than check-in
     const uniqueDates = new Set<string>();
     attendanceRecords.forEach(record => {
-      uniqueDates.add(record.timestamp_in.toISOString().split('T')[0]);
+      const checkInDate = parseEATTimestampString(record.timestamp_in as any);
+      uniqueDates.add(checkInDate.toISOString().split('T')[0]);
       if (record.timestamp_out) {
-        uniqueDates.add(record.timestamp_out.toISOString().split('T')[0]);
+        const checkOutDate = parseEATTimestampString(record.timestamp_out as any);
+        uniqueDates.add(checkOutDate.toISOString().split('T')[0]);
       }
     });
     const presentDays = uniqueDates.size;
@@ -762,7 +805,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
     const groupedByDate = new Map<string, any>();
     
     attendanceRecords.forEach(record => {
-      const date = record.timestamp_in.toISOString().split('T')[0];
+      const checkInDateParsed = parseEATTimestampString(record.timestamp_in as any);
+      const date = checkInDateParsed.toISOString().split('T')[0];
       
       if (!groupedByDate.has(date)) {
         groupedByDate.set(date, {
@@ -770,8 +814,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           checkIns: [],
           totalMinutes: 0,
           status: record.status,
-          firstCheckIn: record.timestamp_in,
-          lastCheckOut: record.timestamp_out,
+          firstCheckIn: checkInDateParsed,
+          lastCheckOut: record.timestamp_out ? parseEATTimestampString(record.timestamp_out as any) : null,
           hasActiveCheckIn: false,
           hoursLateOrEarly: record.hoursLateOrEarly // Capture from first clock-in record
         });
@@ -779,8 +823,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       
       const dayData = groupedByDate.get(date);
       dayData.checkIns.push({
-        checkIn: record.timestamp_in,
-        checkOut: record.timestamp_out
+        checkIn: checkInDateParsed,
+        checkOut: record.timestamp_out ? parseEATTimestampString(record.timestamp_out as any) : null
       });
       
       // Track if there's an active check-in (no checkout)
@@ -790,18 +834,19 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       
       // Calculate duration if checked out
       if (record.timestamp_out) {
-        const duration = (record.timestamp_out.getTime() - record.timestamp_in.getTime()) / (1000 * 60);
+        const checkOutParsed = parseEATTimestampString(record.timestamp_out as any);
+        const duration = (checkOutParsed.getTime() - checkInDateParsed.getTime()) / (1000 * 60);
         dayData.totalMinutes += duration;
         
         // Update last checkout if this is later
-        if (!dayData.lastCheckOut || record.timestamp_out > dayData.lastCheckOut) {
-          dayData.lastCheckOut = record.timestamp_out;
+        if (!dayData.lastCheckOut || checkOutParsed > dayData.lastCheckOut) {
+          dayData.lastCheckOut = checkOutParsed;
         }
       }
       
       // Update first check-in if this is EARLIER (pick the earliest clock-in of the day for lateness)
-      if (record.timestamp_in < dayData.firstCheckIn) {
-        dayData.firstCheckIn = record.timestamp_in;
+      if (checkInDateParsed < dayData.firstCheckIn) {
+        dayData.firstCheckIn = checkInDateParsed;
         // Use the hoursLateOrEarly from the FIRST clock-in of the day
         dayData.hoursLateOrEarly = record.hoursLateOrEarly;
       }
@@ -892,12 +937,12 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get employee profile
+// Get user profile (works for any authenticated user: employee, hr_manager, admin, etc.)
 router.get('/profile', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     res.json({
@@ -919,12 +964,12 @@ router.get('/profile', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get notifications for employee
+// Get notifications for authenticated user
 router.get('/notifications', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     const notificationRepo = getRepository(Notification);
@@ -955,8 +1000,8 @@ router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
     if (Array.isArray(id)) id = id[0];
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     const notificationRepo = getRepository(Notification);
@@ -985,8 +1030,8 @@ router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     const notificationRepo = getRepository(Notification);
@@ -1037,8 +1082,8 @@ router.put('/profile', authenticateJWT, (req, res, next) => {
     const { name, email, phone } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser) {
+      return res.status(404).json({ message: 'User not found.' });
     }
 
     const userRepo = getRepository(User);
@@ -1283,40 +1328,29 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
     }
   });
 
-// DEBUG ENDPOINT: Check raw attendance database
-router.get('/debug/attendance-raw', authenticateJWT, async (req, res) => {
+// Get leave policies for employee's company
+router.get('/leave-policies', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'hr_manager')) {
-      return res.status(403).json({ message: 'Access denied' });
+    
+    if (!requestUser) {
+      return res.status(403).json({ message: 'Access denied.' });
     }
 
-    const userId = requestUser.role === 'hr_manager' ? 7 : requestUser.id; // Show Morris Ngugi's records
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'User not associated with any company' });
+    }
 
-    const records = await getRepository(AttendanceRecord)
-      .createQueryBuilder('attendance')
-      .where('attendance.userId = :userId', { userId })
-      .orderBy('attendance.timestamp_in', 'DESC')
-      .limit(10)
-      .getMany();
-
-
-    res.json({
-      debug: true,
-      userId,
-      totalRecords: records.length,
-      records: records.map(r => ({
-        id: r.id,
-        checkIn: r.timestamp_in?.toISOString(),
-        checkOut: r.timestamp_out?.toISOString(),
-        status: r.status,
-        hoursLateOrEarly: r.hoursLateOrEarly,
-        hasValue: r.hoursLateOrEarly !== null && r.hoursLateOrEarly !== undefined
-      }))
+    const policyRepository = getRepository(LeavePolicy);
+    const policies = await policyRepository.find({
+      where: { companyId: requestUser.companyId, isActive: true },
+      order: { leaveType: 'ASC' }
     });
+
+    res.json(policies);
   } catch (error) {
-    console.error('[DEBUG_RAW] Error:', error);
-    res.status(500).json({ message: String(error) });
+    console.error('Error fetching leave policies:', error);
+    res.status(500).json({ message: 'Server error' });
   }
 });
 

@@ -10,23 +10,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.workpay.app.ui.hr.HRViewModel
+import com.workpay.app.ui.hr.profile.HRProfileScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 
 @Composable
 fun SettingsScreen(
     viewModel: HRViewModel,
-    onNavigateToNotifications: () -> Unit = {}
+    onNavigateToNotifications: () -> Unit = {},
+    onLogout: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var showProfile by remember { mutableStateOf(false) }
     var showCompanyInfo by remember { mutableStateOf(false) }
     var showWorkingHours by remember { mutableStateOf(false) }
     var showHolidayCalendar by remember { mutableStateOf(false) }
     var showChangePassword by remember { mutableStateOf(false) }
     var showPayrollSettings by remember { mutableStateOf(false) }
     var showComingSoon by remember { mutableStateOf(false) }
+    var showDepartments by remember { mutableStateOf(false) }
     
-    if (showCompanyInfo) {
+    if (showProfile) {
+        HRProfileScreen(
+            viewModel = viewModel,
+            onLogout = onLogout,
+            onNavigateToNotifications = onNavigateToNotifications,
+            onBack = { showProfile = false }
+        )
+    } else if (showCompanyInfo) {
         CompanyInfoScreen(
             viewModel = viewModel,
             onBack = { showCompanyInfo = false }
@@ -54,14 +65,19 @@ fun SettingsScreen(
             viewModel = viewModel,
             onBack = { showPayrollSettings = false }
         )
+    } else if (showDepartments) {
+        DepartmentsScreen(
+            viewModel = viewModel,
+            onBack = { showDepartments = false }
+        )
     } else {
         SettingsMainScreen(
+            onProfileClick = { showProfile = true },
             onCompanyInfoClick = { showCompanyInfo = true },
             onWorkingHoursClick = { showWorkingHours = true },
             onHolidayCalendarClick = { showHolidayCalendar = true },
-            onNotificationsClick = onNavigateToNotifications,
-            onChangePasswordClick = { showChangePassword = true },
             onPayrollSettingsClick = { showPayrollSettings = true },
+            onDepartmentsClick = { showDepartments = true },
             onComingSoonClick = { showComingSoon = true }
         )
     }
@@ -93,12 +109,12 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsMainScreen(
+    onProfileClick: () -> Unit,
     onCompanyInfoClick: () -> Unit,
     onWorkingHoursClick: () -> Unit,
     onHolidayCalendarClick: () -> Unit,
-    onNotificationsClick: () -> Unit,
-    onChangePasswordClick: () -> Unit,
     onPayrollSettingsClick: () -> Unit,
+    onDepartmentsClick: () -> Unit,
     onComingSoonClick: () -> Unit
 ) {
     LazyColumn(
@@ -107,6 +123,23 @@ private fun SettingsMainScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        item {
+            Text(
+                text = "Personal Settings",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        }
+        
+        item {
+            SettingsCard(
+                title = "My Profile",
+                subtitle = "Edit your personal information and photo",
+                icon = Icons.Default.Person,
+                onClick = onProfileClick
+            )
+        }
+        
         item {
             Text(
                 text = "Company Settings",
@@ -156,7 +189,7 @@ private fun SettingsMainScreen(
                 title = "Departments",
                 subtitle = "Create and manage departments",
                 icon = Icons.Default.Build,
-                onClick = onComingSoonClick
+                onClick = onDepartmentsClick
             )
         }
         
@@ -175,42 +208,6 @@ private fun SettingsMainScreen(
                 subtitle = "Manage employee documents",
                 icon = Icons.Default.Add,
                 onClick = onComingSoonClick
-            )
-        }
-        
-        item {
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Account",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-        }
-        
-        item {
-            SettingsCard(
-                title = "My Profile",
-                subtitle = "Update your information",
-                icon = Icons.Default.Person,
-                onClick = onComingSoonClick
-            )
-        }
-        
-        item {
-            SettingsCard(
-                title = "Change Password",
-                subtitle = "Update your password",
-                icon = Icons.Default.Lock,
-                onClick = onChangePasswordClick
-            )
-        }
-        
-        item {
-            SettingsCard(
-                title = "Notifications",
-                subtitle = "Manage notification preferences",
-                icon = Icons.Default.Notifications,
-                onClick = onNotificationsClick
             )
         }
     }

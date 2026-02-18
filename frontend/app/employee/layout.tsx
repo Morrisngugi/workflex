@@ -136,7 +136,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
                 >
                   {user?.profileImageUrl ? (
                     <img
-                      src={`${getImageBaseUrl()}${user.profileImageUrl}`}
+                      src={user.profileImageUrl.startsWith('http') ? user.profileImageUrl : `${getImageBaseUrl()}${user.profileImageUrl}`}
                       alt="Profile"
                       className="w-9 h-9 rounded-full object-cover shadow-md ring-2 ring-white"
                       onError={(e) => { (e.target as HTMLImageElement).src = ""; }}
