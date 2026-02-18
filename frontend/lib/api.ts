@@ -248,6 +248,7 @@ class ApiClient {
   }
 
   async downloadPayslip(payslipId: number): Promise<Blob> {
+    // Standard endpoint: /payroll/payslips/{id}/download
     const response = await fetch(`${this.baseUrl}/payroll/payslips/${payslipId}/download`, {
       headers: {
         Authorization: `Bearer ${this.token}`,

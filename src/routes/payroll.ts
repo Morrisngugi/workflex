@@ -537,6 +537,51 @@ router.post('/process-single/:employeeId', authenticateJWT, async (req, res) => 
   }
 });
 
+// Download payslip PDF - Match /payslips/:payslipId/download BEFORE /payslips/:companyId
+router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) => {
+  try {
+    const { payslipId } = req.params;
+    const userId = (req as any).user.id;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    const payslip = await getRepository(Payslip).findOne({
+      where: { id: Number(payslipId) },
+      relations: ['employee'],
+    });
+
+    if (!payslip) {
+      return res.status(404).json({ message: 'Payslip not found' });
+    }
+
+    // Check access: employee can only download their own, HR can download any from their company
+    if (user.role === 'employee' && payslip.employeeId !== userId) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    if (user.role === 'hr_manager' && Number(user.companyId) !== Number(payslip.companyId)) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    if (!payslip.pdfPath) {
+      return res.status(404).json({ message: 'PDF not generated yet' });
+    }
+
+    const filePath = path.join(process.cwd(), payslip.pdfPath);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ message: 'PDF file not found' });
+    }
+
+    res.download(filePath, `payslip_${payslip.id}.pdf`);
+  } catch (error) {
+    console.error('Error downloading payslip:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Get all payslips for a company (HR view)
 router.get('/payslips/:companyId', authenticateJWT, async (req, res) => {
   try {
@@ -600,48 +645,62 @@ router.get('/my-payslips', authenticateJWT, async (req, res) => {
   }
 });
 
-// Download payslip PDF
-router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) => {
+// Removed duplicate - keeping only /payslips/:payslipId/download as standard
+
+// Generate payslip for a single employee
+router.post('/generate-single', authenticateJWT, async (req, res) => {
   try {
-    const { payslipId } = req.params;
+    const { employeeId, payPeriodStart, payPeriodEnd, processedById, grossSalaryOverride } = req.body;
     const userId = (req as any).user.id;
 
     const user = await getRepository(User).findOne({ where: { id: userId } });
-    if (!user) {
-      return res.status(401).json({ message: 'User not found' });
+    if (!user || user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Only HR managers can generate payslips' });
     }
 
-    const payslip = await getRepository(Payslip).findOne({
-      where: { id: Number(payslipId) },
-      relations: ['employee'],
-    });
+    const payslipService = new PayslipService();
+    const payslip = await payslipService.processPayrollForEmployee(
+      employeeId,
+      new Date(payPeriodStart),
+      new Date(payPeriodEnd),
+      processedById,
+      grossSalaryOverride
+    );
 
-    if (!payslip) {
-      return res.status(404).json({ message: 'Payslip not found' });
-    }
-
-    // Check access: employee can only download their own, HR can download any from their company
-    if (user.role === 'employee' && payslip.employeeId !== userId) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
-
-    if (user.role === 'hr_manager' && Number(user.companyId) !== Number(payslip.companyId)) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
-
-    if (!payslip.pdfPath) {
-      return res.status(404).json({ message: 'PDF not generated yet' });
-    }
-
-    const filePath = path.join(process.cwd(), payslip.pdfPath);
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({ message: 'PDF file not found' });
-    }
-
-    res.download(filePath, `payslip_${payslip.id}.pdf`);
+    res.json(payslip);
   } catch (error) {
-    console.error('Error downloading payslip:', error);
-    res.status(500).json({ message: 'Server error' });
+    console.error('Error generating single payslip:', error);
+    res.status(500).json({ message: 'Error generating payslip', error: String(error) });
+  }
+});
+
+// Generate payslips for all employees in a company
+router.post('/generate-bulk', authenticateJWT, async (req, res) => {
+  try {
+    const { companyId, payPeriodStart, payPeriodEnd, processedById } = req.body;
+    const userId = (req as any).user.id;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user || user.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Only HR managers can generate payslips' });
+    }
+
+    if (user.role === 'hr_manager' && Number(user.companyId) !== Number(companyId)) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    const payslipService = new PayslipService();
+    const payslips = await payslipService.processPayrollForCompany(
+      companyId,
+      new Date(payPeriodStart),
+      new Date(payPeriodEnd),
+      processedById
+    );
+
+    res.json(payslips);
+  } catch (error) {
+    console.error('Error generating bulk payslips:', error);
+    res.status(500).json({ message: 'Error generating payslips', error: String(error) });
   }
 });
 

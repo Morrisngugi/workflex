@@ -13,6 +13,7 @@ import { authenticateJWT } from './middleware/auth';
 import { seedDefaultAdmin } from './services/seedAdmin';
 import { seedDefaultHolidays } from './services/seedHolidays';
 import { seedDefaultPayrollDeductions } from './services/seedDeductions';
+import { seedMissingPayrollDeductions } from './services/seedMissingPayrollDeductions';
 import { seedMissingDepartments } from './services/seedDepartments';
 import { seedMissingLeavePolicies } from './services/seedLeavePolicies';
 import { initializeEmailService } from './services/emailService';
@@ -105,6 +106,10 @@ createConnection(connectionOptions).then(async () => {
   await seedDefaultAdmin();
   await seedDefaultHolidays();
   await seedDefaultPayrollDeductions();
+  console.log('[INIT] About to run seedMissingPayrollDeductions...');
+  await seedMissingPayrollDeductions().catch((error) => {
+    console.error('[INIT] Error in seedMissingPayrollDeductions:', error);
+  });
   console.log('[INIT] About to run seedMissingDepartments...');
   await seedMissingDepartments().catch((error) => {
     console.error('[INIT] Error in seedMissingDepartments:', error);
