@@ -1,6 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
 import { User } from './User';
-import { Department } from './Department';
 import { LeavePolicy } from './LeavePolicy';
 
 @Entity()
@@ -83,9 +82,6 @@ export class Company {
 
   @OneToMany(() => User, user => user.company)
   users!: User[];
-
-  @OneToMany(() => Department, department => department.company)
-  departments!: Department[];
 
   @OneToMany(() => LeavePolicy, leavePolicy => leavePolicy.company)
   leavePolicies!: LeavePolicy[];
