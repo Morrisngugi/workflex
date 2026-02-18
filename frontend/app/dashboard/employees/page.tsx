@@ -106,22 +106,22 @@ export default function EmployeesPage() {
 
       <div className="bg-white rounded-xl shadow-xl overflow-x-auto border border-gray-200">
         <table className="min-w-full divide-y divide-gray-200 text-sm">
-          <thead className="bg-gray-100">
+          <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Employee</th>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Employee Number</th>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Email</th>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Role</th>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Gross Salary</th>
-              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Actions</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee Number</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Email</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Role</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Gross Salary</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Actions</th>
             </tr>
           </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {employees.map((employee) => {
+          <tbody className="divide-y divide-gray-200">
+            {employees.map((employee, index) => {
               const name = employee.name || 'N/A';
               const initials = name.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase() || 'NA';
               return (
-              <tr key={employee.id} className="hover:bg-[#ffe55c]/10 transition duration-150">
+              <tr key={employee.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-[#ffe55c]/15 transition duration-200 border-b border-gray-100`}>
                 <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                   <div className="flex items-center">
                     {employee.profileImageUrl ? (

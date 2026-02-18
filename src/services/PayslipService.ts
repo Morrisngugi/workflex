@@ -190,8 +190,8 @@ export class PayslipService {
       const filename = `payslip_${employee.id}_${payslip.id}_${Date.now()}.pdf`;
       const filePath = path.join(uploadsDir, filename);
 
-      // Create PDF document
-      const doc = new PDFDocument({ margin: 50 });
+      // Create PDF document with smaller margins for compact layout
+      const doc = new PDFDocument({ margin: 30, size: 'A4' });
       const stream = fs.createWriteStream(filePath);
 
       doc.pipe(stream);
@@ -202,17 +202,20 @@ export class PayslipService {
         company = await getRepository(Company).findOne({ where: { id: payslip.companyId } }) as Company | null;
       } catch {}
 
-      // Header with optional logo and company details
-      const headerY = 50;
+      // ===== HEADER SECTION - 3 COLUMN LAYOUT =====
+      const headerY = 30;
       const headerHeight = 60;
-      doc.save();
-      doc.rect(50, headerY, doc.page.width - 100, headerHeight).fill('#f8fafc');
-      doc.restore();
+      const pageWidth = doc.page.width - 60; // accounting for margins (30 on each side)
+      const colWidth = pageWidth / 3;
 
-      // Logo (if exists)
-      let logoX = 60;
-      const logoY = headerY + 10;
-      const logoSize = 40;
+      // LEFT COLUMN: Company name and address
+      doc.fontSize(14).font('Helvetica-Bold').fillColor('#111827').text(company?.name || 'Company', 30, headerY, { width: colWidth });
+      const addressLine = [company?.address, company?.city, company?.postalCode].filter(Boolean).join(', ');
+      doc.fontSize(8).font('Helvetica').fillColor('#6b7280').text(addressLine || (company?.email || ''), 30, headerY + 18, { width: colWidth - 5 });
+
+      // CENTER COLUMN: Logo
+      let logoEmbedded = false;
+      const centerX = 30 + colWidth;
       if (company?.logo) {
         try {
           let logoPath = company.logo;
@@ -220,12 +223,9 @@ export class PayslipService {
 
           // Check if it's a URL (http/https)
           if (logoPath.startsWith('http://') || logoPath.startsWith('https://')) {
-            console.log(`Logo is a URL: ${logoPath}`);
-            // Download URL to temp file
             const tempLogoPath = path.join(process.cwd(), 'uploads', 'temp', `logo_${Date.now()}.png`);
             const tempDir = path.dirname(tempLogoPath);
             
-            // Ensure temp directory exists
             if (!fs.existsSync(tempDir)) {
               fs.mkdirSync(tempDir, { recursive: true });
             }
@@ -243,29 +243,28 @@ export class PayslipService {
             let resolvedPath = logoPath;
             
             if (!path.isAbsolute(logoPath)) {
-              // Try from process.cwd() first (Docker container)
               let candidatePath = path.join(process.cwd(), logoPath);
               if (!fs.existsSync(candidatePath)) {
-                // Fallback: try without leading slash
                 const cleanPath = logoPath.startsWith('/') ? logoPath.slice(1) : logoPath;
                 candidatePath = path.join(process.cwd(), cleanPath);
               }
               resolvedPath = candidatePath;
             }
 
-            // Check if file exists
             if (fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).size > 0) {
               logoFileToUse = resolvedPath;
-            } else {
-              console.warn(`Logo file not found at path: ${resolvedPath}`);
             }
           }
 
-          // Embed logo if we have a valid file
+          // Embed logo in center column, positioned higher
           if (logoFileToUse && fs.existsSync(logoFileToUse)) {
             try {
-              doc.image(logoFileToUse, logoX, logoY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
-              logoX += logoSize + 10;
+              const logoWidth = 50;
+              const logoHeight = 50;
+              const logoX = centerX + (colWidth - logoWidth) / 2;
+              const logoY = headerY + (headerHeight - logoHeight) / 2 - 28;
+              doc.image(logoFileToUse, logoX, logoY, { width: logoWidth, height: logoHeight, fit: [logoWidth, logoHeight] });
+              logoEmbedded = true;
             } catch (imageError) {
               console.warn(`Error embedding logo image: ${imageError}`);
             }
@@ -275,22 +274,25 @@ export class PayslipService {
         }
       }
 
-      // Company name and address
-      doc.fontSize(16).fillColor('#111827').text(company?.name || 'Company', logoX, headerY + 12);
-      const addressLine = [company?.address, company?.city, company?.postalCode].filter(Boolean).join(', ');
-      doc.fontSize(10).fillColor('#6b7280').text(addressLine || (company?.email || ''), logoX, headerY + 32);
+      // RIGHT COLUMN: PAYSLIP title and date range - aligned with left column
+      const rightX = 30 + colWidth * 2;
+      doc.fontSize(18).font('Helvetica-Bold').fillColor('#111827').text('PAYSLIP', rightX, headerY, { width: colWidth, align: 'center' });
+      doc.fontSize(8).font('Helvetica').fillColor('#6b7280').text(
+        `${this.formatDate(payslip.payPeriodStart)} —\n${this.formatDate(payslip.payPeriodEnd)}`,
+        rightX,
+        headerY + 22,
+        { width: colWidth, align: 'center' }
+      );
 
-      // Payslip title on the right
-      doc.fontSize(18).fillColor('#111827').text('Payslip', doc.page.width - 200, headerY + 16, { width: 140, align: 'right' });
-      const periodText = `${this.formatDate(payslip.payPeriodStart)} — ${this.formatDate(payslip.payPeriodEnd)}`;
-      doc.fontSize(10).fillColor('#6b7280').text(periodText, doc.page.width - 200, headerY + 36, { width: 140, align: 'right' });
+      let contentStartY = headerY + headerHeight + 10;
 
-      // Top Info Grid (2 columns per row)
-      // Top Info Grid (3 columns per row)
+      // ===== INFORMATION GRID (Compact) =====
       const gridCols = 3;
-      const gridColWidth = (doc.page.width - 100) / gridCols;
-      let y = headerY + headerHeight + 20;
-      const gridRows: Array<Array<{ label: string; value: string }>> = [
+      const gridColWidth = (doc.page.width - 60) / gridCols;
+      let y = contentStartY;
+
+      // Grid data - compact with smaller fonts
+      const gridData = [
         [
           { label: 'Employee', value: employee.name || 'N/A' },
           { label: 'Employee Number', value: employee.employeeNumber || String(employee.id) },
@@ -302,85 +304,116 @@ export class PayslipService {
           { label: 'Payment Date', value: this.formatDate(payslip.createdAt) },
         ],
         [
-          { label: 'Pay Period', value: `${this.formatDate(payslip.payPeriodStart)} — ${this.formatDate(payslip.payPeriodEnd)}` },
-          { label: 'Gross Salary', value: `KES ${this.formatCurrency(payslip.grossSalary)}` },
-          { label: 'Currency', value: 'KES' },
-        ],
-        [
-          { label: 'Bank', value: employee.bankName || 'N/A' },
+          { label: 'Bank Name', value: employee.bankName || 'N/A' },
           { label: 'Account Name', value: employee.bankAccountName || 'N/A' },
           { label: 'Account Number', value: employee.bankAccountNumber || 'N/A' },
         ],
       ];
 
-      doc.fontSize(10).fillColor('#6b7280');
-      gridRows.forEach((row) => {
+      gridData.forEach((row) => {
         row.forEach((cell, idx) => {
-          const x = 50 + idx * gridColWidth;
-          doc.text(cell.label, x, y);
-          doc.fontSize(12).fillColor('#111827').text(cell.value, x, y + 12, { width: gridColWidth - 16 });
-          doc.fontSize(10).fillColor('#6b7280');
+          const x = 30 + idx * gridColWidth;
+          doc.fontSize(7).font('Helvetica').fillColor('#6b7280').text(cell.label, x, y);
+          doc.fontSize(9).font('Helvetica-Bold').fillColor('#111827').text(cell.value, x, y + 10, { width: gridColWidth - 10 });
         });
-        y += 32 + 10;
+        y += 30;
       });
 
-      // Deductions Table Header
-      const tableStartY = y + 10;
-      const col1X = 50;   // Name
-      const col2X = 300;  // Type
-      const col3X = 420;  // Applied To
-      const col4X = 520;  // Amount
-      const rowHeight = 24;
 
+
+      // ===== DEDUCTIONS TABLE =====
+      y += 2;
+      const tableStartY = y;
+      const headerRowHeight = 20;
+      const dataRowHeight = 16;
+
+      // Table header background - print-friendly colors
       doc.save();
-      doc.rect(50, tableStartY, doc.page.width - 100, rowHeight).fill('#f3f4f6');
-      doc.fill('#374151').fontSize(11);
-      doc.text('Deduction', col1X + 8, tableStartY + 6);
-      doc.text('Type', col2X + 8, tableStartY + 6);
-      doc.text('Applied To', col3X + 8, tableStartY + 6);
-      doc.text('Amount (KES)', col4X + 8, tableStartY + 6);
+      doc.fillColor('#e5e7eb');
+      doc.rect(30, tableStartY, doc.page.width - 60, headerRowHeight).fill();
       doc.restore();
 
-      // Deductions Table Rows
-      let currentY = tableStartY + rowHeight;
-      doc.fontSize(11).fillColor('#111827');
+      // Table headers with dark text (print-friendly)
+      const col1 = 30;    // Deduction Name
+      const col2 = 210;   // Type
+      const col3 = 320;   // Amount
+      const colGap = 6;
+
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#1f2937');
+      doc.text('Deduction', col1 + colGap, tableStartY + 6, { width: 170 });
+      doc.text('Type', col2 + colGap, tableStartY + 6, { width: 100 });
+      doc.text('Amount (KES)', col3 + colGap, tableStartY + 6, { width: 80, align: 'right' });
+
+      // Table rows with striped styling
+      let currentY = tableStartY + headerRowHeight;
+      doc.fontSize(8).fillColor('#111827');
+      
+      let rowCount = 0;
       payslip.deductions.forEach((d) => {
-        // row background
+        // Alternate row backgrounds - striped effect (light gray on white)
+        if (rowCount % 2 === 1) {
+          doc.save();
+          doc.fillColor('#f3f4f6').fillOpacity(1).rect(30, currentY, doc.page.width - 60, dataRowHeight).fill();
+          doc.restore();
+        }
+
+        // Row borders
         doc.save();
-        doc.rect(50, currentY, doc.page.width - 100, rowHeight).fillOpacity(0.03).fill('#000000');
+        doc.strokeColor('#d1d5db').lineWidth(0.5);
+        doc.rect(30, currentY, doc.page.width - 60, dataRowHeight).stroke();
         doc.restore();
-        // row text
-        doc.text(d.name, col1X + 8, currentY + 6, { width: col2X - col1X - 16 });
-        doc.text(d.type, col2X + 8, currentY + 6, { width: col3X - col2X - 16 });
-        doc.text(d.appliedTo, col3X + 8, currentY + 6, { width: col4X - col3X - 16 });
-        doc.text(this.formatCurrency(Number(d.amount)), col4X + 8, currentY + 6, { width: 80, align: 'right' });
-        currentY += rowHeight;
+
+        // Row text with better styling (all dark colors for print)
+        doc.font('Helvetica').fillColor('#1f2937').text(d.name, col1 + colGap, currentY + 3, { width: 170, height: dataRowHeight });
+        doc.font('Helvetica').fillColor('#6b7280').text(d.type, col2 + colGap, currentY + 3, { width: 100, height: dataRowHeight });
+        doc.font('Helvetica-Bold').fillColor('#000000').text(this.formatCurrency(Number(d.amount)), col3 + colGap, currentY + 3, { width: 80 - colGap, align: 'right', height: dataRowHeight });
+
+        currentY += dataRowHeight;
+        rowCount++;
       });
 
-      // Summary Boxes
-      const summaryY = currentY + 20;
-      const boxW = (doc.page.width - 100) / 3;
-      const boxH = 50;
-      const boxes: Array<{ label: string; value: string; color?: string }> = [
-        { label: 'Total Deductions', value: `KES ${this.formatCurrency(payslip.totalDeductions)}` },
-        { label: 'Employer Contributions', value: `KES ${this.formatCurrency(payslip.employerContributions || 0)}` },
-        { label: 'Net Salary', value: `KES ${this.formatCurrency(payslip.netSalary)}`, color: '#065f46' },
-      ];
+      // Table border - enhanced
+      doc.save();
+      doc.strokeColor('#9ca3af').lineWidth(1.5);
+      doc.rect(30, tableStartY, doc.page.width - 60, currentY - tableStartY).stroke();
+      doc.restore();
 
-      boxes.forEach((b, i) => {
-        const x = 50 + i * boxW;
-        doc.save();
-        doc.roundedRect(x, summaryY, boxW - 10, boxH, 8).stroke('#e5e7eb');
-        doc.fontSize(10).fillColor('#6b7280').text(b.label, x + 12, summaryY + 10);
-        doc.fontSize(14).fillColor(b.color || '#111827').text(b.value, x + 12, summaryY + 26);
-        doc.restore();
-      });
+      // ===== SUMMARY SECTION (Below table) =====
+      y = currentY + 15;
+      const summaryBoxWidth = (doc.page.width - 60) / 3 - 5;
+      const summaryBoxH = 42;
 
-      // Footer
-      doc.moveDown(2);
-      doc.fontSize(10)
-        .fillColor('gray')
-        .text('This is a computer-generated document. No signature required.', { align: 'center' });
+      // Gross Salary box
+      doc.save();
+      doc.fillColor('#f3f4f6').rect(30, y, summaryBoxWidth, summaryBoxH).fill();
+      doc.strokeColor('#9ca3af').lineWidth(1.5).rect(30, y, summaryBoxWidth, summaryBoxH).stroke();
+      doc.fontSize(7).font('Helvetica').fillColor('#4b5563').text('Gross Salary', 35, y + 6);
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.grossSalary)}`, 35, y + 18);
+      doc.restore();
+
+      // Total Deductions box
+      doc.save();
+      doc.fillColor('#fef3c7').rect(30 + summaryBoxWidth + 5, y, summaryBoxWidth, summaryBoxH).fill();
+      doc.strokeColor('#f59e0b').lineWidth(1.5).rect(30 + summaryBoxWidth + 5, y, summaryBoxWidth, summaryBoxH).stroke();
+      doc.fontSize(7).font('Helvetica').fillColor('#78350f').text('Total Deductions', 35 + summaryBoxWidth + 5, y + 6);
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.totalDeductions)}`, 35 + summaryBoxWidth + 5, y + 18);
+      doc.restore();
+
+      // Net Salary box (highlighted in light green)
+      doc.save();
+      doc.fillColor('#dcfce7').rect(30 + 2*summaryBoxWidth + 10, y, summaryBoxWidth, summaryBoxH).fill();
+      doc.strokeColor('#65a30d').lineWidth(2).rect(30 + 2*summaryBoxWidth + 10, y, summaryBoxWidth, summaryBoxH).stroke();
+      doc.fontSize(7).font('Helvetica').fillColor('#365314').text('Net Salary', 35 + 2*summaryBoxWidth + 10, y + 6);
+      doc.fontSize(12).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.netSalary)}`, 35 + 2*summaryBoxWidth + 10, y + 18);
+      doc.restore();
+
+      // ===== FOOTER =====
+      doc.fontSize(7).font('Helvetica').fillColor('#9ca3af').text(
+        'This is a computer-generated document. No signature required.',
+        30,
+        doc.page.height - 30,
+        { align: 'center', width: doc.page.width - 60 }
+      );
 
       doc.end();
 
