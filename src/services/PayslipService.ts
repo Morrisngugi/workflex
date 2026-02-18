@@ -190,8 +190,8 @@ export class PayslipService {
       const filename = `payslip_${employee.id}_${payslip.id}_${Date.now()}.pdf`;
       const filePath = path.join(uploadsDir, filename);
 
-      // Create PDF document with smaller margins for compact layout
-      const doc = new PDFDocument({ margin: 30, size: 'A4' });
+      // Create PDF document with minimal margins for compact single-page layout
+      const doc = new PDFDocument({ margin: 20, size: 'A4' });
       const stream = fs.createWriteStream(filePath);
 
       doc.pipe(stream);
@@ -203,19 +203,19 @@ export class PayslipService {
       } catch {}
 
       // ===== HEADER SECTION - 3 COLUMN LAYOUT =====
-      const headerY = 30;
-      const headerHeight = 60;
-      const pageWidth = doc.page.width - 60; // accounting for margins (30 on each side)
+      const headerY = 20;
+      const headerHeight = 100;
+      const pageWidth = doc.page.width - 40; // accounting for margins (20 on each side)
       const colWidth = pageWidth / 3;
 
       // LEFT COLUMN: Company name and address
-      doc.fontSize(14).font('Helvetica-Bold').fillColor('#111827').text(company?.name || 'Company', 30, headerY, { width: colWidth });
+      doc.fontSize(12).font('Helvetica-Bold').fillColor('#111827').text(company?.name || 'Company', 20, headerY, { width: colWidth });
       const addressLine = [company?.address, company?.city, company?.postalCode].filter(Boolean).join(', ');
-      doc.fontSize(8).font('Helvetica').fillColor('#6b7280').text(addressLine || (company?.email || ''), 30, headerY + 18, { width: colWidth - 5 });
+      doc.fontSize(7).font('Helvetica').fillColor('#6b7280').text(addressLine || (company?.email || ''), 20, headerY + 14, { width: colWidth - 5 });
 
       // CENTER COLUMN: Logo
       let logoEmbedded = false;
-      const centerX = 30 + colWidth;
+      const centerX = 20 + colWidth;
       if (company?.logo) {
         try {
           let logoPath = company.logo;
@@ -256,13 +256,13 @@ export class PayslipService {
             }
           }
 
-          // Embed logo in center column, positioned higher
+          // Embed logo in center column, vertically centered
           if (logoFileToUse && fs.existsSync(logoFileToUse)) {
             try {
-              const logoWidth = 50;
-              const logoHeight = 50;
+              const logoWidth = 100;
+              const logoHeight = 100;
               const logoX = centerX + (colWidth - logoWidth) / 2;
-              const logoY = headerY + (headerHeight - logoHeight) / 2 - 28;
+              const logoY = headerY + (headerHeight - logoHeight) / 2;
               doc.image(logoFileToUse, logoX, logoY, { width: logoWidth, height: logoHeight, fit: [logoWidth, logoHeight] });
               logoEmbedded = true;
             } catch (imageError) {
@@ -275,20 +275,20 @@ export class PayslipService {
       }
 
       // RIGHT COLUMN: PAYSLIP title and date range - aligned with left column
-      const rightX = 30 + colWidth * 2;
-      doc.fontSize(18).font('Helvetica-Bold').fillColor('#111827').text('PAYSLIP', rightX, headerY, { width: colWidth, align: 'center' });
-      doc.fontSize(8).font('Helvetica').fillColor('#6b7280').text(
+      const rightX = 20 + colWidth * 2;
+      doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827').text('PAYSLIP', rightX, headerY, { width: colWidth, align: 'center' });
+      doc.fontSize(7).font('Helvetica').fillColor('#6b7280').text(
         `${this.formatDate(payslip.payPeriodStart)} —\n${this.formatDate(payslip.payPeriodEnd)}`,
         rightX,
-        headerY + 22,
+        headerY + 18,
         { width: colWidth, align: 'center' }
       );
 
-      let contentStartY = headerY + headerHeight + 10;
+      let contentStartY = headerY + headerHeight + 6;
 
       // ===== INFORMATION GRID (Compact) =====
       const gridCols = 3;
-      const gridColWidth = (doc.page.width - 60) / gridCols;
+      const gridColWidth = (doc.page.width - 40) / gridCols;
       let y = contentStartY;
 
       // Grid data - compact with smaller fonts
@@ -312,107 +312,107 @@ export class PayslipService {
 
       gridData.forEach((row) => {
         row.forEach((cell, idx) => {
-          const x = 30 + idx * gridColWidth;
-          doc.fontSize(7).font('Helvetica').fillColor('#6b7280').text(cell.label, x, y);
-          doc.fontSize(9).font('Helvetica-Bold').fillColor('#111827').text(cell.value, x, y + 10, { width: gridColWidth - 10 });
+          const x = 20 + idx * gridColWidth;
+          doc.fontSize(6).font('Helvetica').fillColor('#6b7280').text(cell.label, x, y);
+          doc.fontSize(8).font('Helvetica-Bold').fillColor('#111827').text(cell.value, x, y + 8, { width: gridColWidth - 10 });
         });
-        y += 30;
+        y += 24;
       });
 
 
 
       // ===== DEDUCTIONS TABLE =====
-      y += 2;
+      y += 1;
       const tableStartY = y;
-      const headerRowHeight = 20;
-      const dataRowHeight = 16;
+      const headerRowHeight = 16;
+      const dataRowHeight = 14;
 
-      // Table header background - print-friendly colors
+      // Table header background - gradient effect with rounded corners
       doc.save();
-      doc.fillColor('#e5e7eb');
-      doc.rect(30, tableStartY, doc.page.width - 60, headerRowHeight).fill();
+      doc.fillColor('#f0f9ff').fillOpacity(0.7);
+      doc.rect(20, tableStartY, doc.page.width - 40, headerRowHeight).fill();
       doc.restore();
 
-      // Table headers with dark text (print-friendly)
-      const col1 = 30;    // Deduction Name
-      const col2 = 210;   // Type
-      const col3 = 320;   // Amount
-      const colGap = 6;
+      // Table headers with elegant styling
+      const col1 = 20;    // Deduction Name
+      const col2 = 185;   // Type
+      const col3 = 280;   // Amount
+      const colGap = 4;
 
-      doc.fontSize(9).font('Helvetica-Bold').fillColor('#1f2937');
-      doc.text('Deduction', col1 + colGap, tableStartY + 6, { width: 170 });
-      doc.text('Type', col2 + colGap, tableStartY + 6, { width: 100 });
-      doc.text('Amount (KES)', col3 + colGap, tableStartY + 6, { width: 80, align: 'right' });
+      doc.fontSize(8).font('Helvetica').fillColor('#1f2937');
+      doc.text('Deduction', col1 + colGap, tableStartY + 4, { width: 160 });
+      doc.text('Type', col2 + colGap, tableStartY + 4, { width: 90 });
+      doc.text('Amount (KES)', col3 + colGap, tableStartY + 4, { width: 70, align: 'right' });
 
-      // Table rows with striped styling
+      // Table rows with light striped styling
       let currentY = tableStartY + headerRowHeight;
-      doc.fontSize(8).fillColor('#111827');
+      doc.fontSize(7).fillColor('#111827');
       
       let rowCount = 0;
       payslip.deductions.forEach((d) => {
-        // Alternate row backgrounds - striped effect (light gray on white)
+        // Alternate row backgrounds - subtle striped effect
         if (rowCount % 2 === 1) {
           doc.save();
-          doc.fillColor('#f3f4f6').fillOpacity(1).rect(30, currentY, doc.page.width - 60, dataRowHeight).fill();
+          doc.fillColor('#fafbfc').fillOpacity(1).rect(20, currentY, doc.page.width - 40, dataRowHeight).fill();
           doc.restore();
         }
 
-        // Row borders
+        // Subtle row dividers
         doc.save();
-        doc.strokeColor('#d1d5db').lineWidth(0.5);
-        doc.rect(30, currentY, doc.page.width - 60, dataRowHeight).stroke();
+        doc.strokeColor('#e0e7ff').lineWidth(0.3);
+        doc.moveTo(20, currentY + dataRowHeight).lineTo(doc.page.width - 20, currentY + dataRowHeight).stroke();
         doc.restore();
 
-        // Row text with better styling (all dark colors for print)
-        doc.font('Helvetica').fillColor('#1f2937').text(d.name, col1 + colGap, currentY + 3, { width: 170, height: dataRowHeight });
-        doc.font('Helvetica').fillColor('#6b7280').text(d.type, col2 + colGap, currentY + 3, { width: 100, height: dataRowHeight });
-        doc.font('Helvetica-Bold').fillColor('#000000').text(this.formatCurrency(Number(d.amount)), col3 + colGap, currentY + 3, { width: 80 - colGap, align: 'right', height: dataRowHeight });
+        // Row text with elegant styling
+        doc.font('Helvetica').fillColor('#1f2937').text(d.name, col1 + colGap, currentY + 2, { width: 160, height: dataRowHeight });
+        doc.font('Helvetica').fillColor('#6b7280').text(d.type, col2 + colGap, currentY + 2, { width: 90, height: dataRowHeight });
+        doc.font('Helvetica-Bold').fillColor('#000000').text(this.formatCurrency(Number(d.amount)), col3 + colGap, currentY + 2, { width: 70 - colGap, align: 'right', height: dataRowHeight });
 
         currentY += dataRowHeight;
         rowCount++;
       });
 
-      // Table border - enhanced
+      // Table border - elegant thin border
       doc.save();
-      doc.strokeColor('#9ca3af').lineWidth(1.5);
-      doc.rect(30, tableStartY, doc.page.width - 60, currentY - tableStartY).stroke();
+      doc.strokeColor('#cbd5e1').lineWidth(0.8);
+      doc.rect(20, tableStartY, doc.page.width - 40, currentY - tableStartY).stroke();
       doc.restore();
 
       // ===== SUMMARY SECTION (Below table) =====
-      y = currentY + 15;
-      const summaryBoxWidth = (doc.page.width - 60) / 3 - 5;
-      const summaryBoxH = 42;
+      y = currentY + 8;
+      const summaryBoxWidth = (doc.page.width - 40) / 3 - 4;
+      const summaryBoxH = 38;
 
-      // Gross Salary box
+      // Gross Salary box - light blue with gradient effect
       doc.save();
-      doc.fillColor('#f3f4f6').rect(30, y, summaryBoxWidth, summaryBoxH).fill();
-      doc.strokeColor('#9ca3af').lineWidth(1.5).rect(30, y, summaryBoxWidth, summaryBoxH).stroke();
-      doc.fontSize(7).font('Helvetica').fillColor('#4b5563').text('Gross Salary', 35, y + 6);
-      doc.fontSize(11).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.grossSalary)}`, 35, y + 18);
+      doc.fillColor('#eff6ff').rect(20, y, summaryBoxWidth, summaryBoxH).fill();
+      doc.strokeColor('#93c5fd').lineWidth(1.2).rect(20, y, summaryBoxWidth, summaryBoxH).stroke();
+      doc.fontSize(6).font('Helvetica').fillColor('#1e40af').text('Gross Salary', 24, y + 5);
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.grossSalary)}`, 24, y + 16);
       doc.restore();
 
-      // Total Deductions box
+      // Total Deductions box - light orange with gradient effect
       doc.save();
-      doc.fillColor('#fef3c7').rect(30 + summaryBoxWidth + 5, y, summaryBoxWidth, summaryBoxH).fill();
-      doc.strokeColor('#f59e0b').lineWidth(1.5).rect(30 + summaryBoxWidth + 5, y, summaryBoxWidth, summaryBoxH).stroke();
-      doc.fontSize(7).font('Helvetica').fillColor('#78350f').text('Total Deductions', 35 + summaryBoxWidth + 5, y + 6);
-      doc.fontSize(11).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.totalDeductions)}`, 35 + summaryBoxWidth + 5, y + 18);
+      doc.fillColor('#fffbeb').rect(20 + summaryBoxWidth + 4, y, summaryBoxWidth, summaryBoxH).fill();
+      doc.strokeColor('#fed7aa').lineWidth(1.2).rect(20 + summaryBoxWidth + 4, y, summaryBoxWidth, summaryBoxH).stroke();
+      doc.fontSize(6).font('Helvetica').fillColor('#b45309').text('Total Deductions', 24 + summaryBoxWidth + 4, y + 5);
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.totalDeductions)}`, 24 + summaryBoxWidth + 4, y + 16);
       doc.restore();
 
-      // Net Salary box (highlighted in light green)
+      // Net Salary box - light green with stronger border and gradient effect
       doc.save();
-      doc.fillColor('#dcfce7').rect(30 + 2*summaryBoxWidth + 10, y, summaryBoxWidth, summaryBoxH).fill();
-      doc.strokeColor('#65a30d').lineWidth(2).rect(30 + 2*summaryBoxWidth + 10, y, summaryBoxWidth, summaryBoxH).stroke();
-      doc.fontSize(7).font('Helvetica').fillColor('#365314').text('Net Salary', 35 + 2*summaryBoxWidth + 10, y + 6);
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.netSalary)}`, 35 + 2*summaryBoxWidth + 10, y + 18);
+      doc.fillColor('#ecfdf5').rect(20 + 2*summaryBoxWidth + 8, y, summaryBoxWidth, summaryBoxH).fill();
+      doc.strokeColor('#6ee7b7').lineWidth(1.8).rect(20 + 2*summaryBoxWidth + 8, y, summaryBoxWidth, summaryBoxH).stroke();
+      doc.fontSize(6).font('Helvetica').fillColor('#065f46').text('Net Salary', 24 + 2*summaryBoxWidth + 8, y + 5);
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.netSalary)}`, 24 + 2*summaryBoxWidth + 8, y + 16);
       doc.restore();
 
       // ===== FOOTER =====
-      doc.fontSize(7).font('Helvetica').fillColor('#9ca3af').text(
+      doc.fontSize(6).font('Helvetica').fillColor('#9ca3af').text(
         'This is a computer-generated document. No signature required.',
-        30,
-        doc.page.height - 30,
-        { align: 'center', width: doc.page.width - 60 }
+        20,
+        doc.page.height - 20,
+        { align: 'center', width: doc.page.width - 40 }
       );
 
       doc.end();
