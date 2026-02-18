@@ -28,6 +28,7 @@ import coil.compose.AsyncImage
 import com.google.android.gms.location.LocationServices
 import com.workpay.app.BuildConfig
 import com.workpay.app.ui.hr.HRViewModel
+import com.workpay.app.utils.UrlBuilder
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
@@ -182,7 +183,7 @@ fun CompanyInfoScreen(
                                     .height(120.dp)
                             ) {
                                 AsyncImage(
-                                    model = "${BuildConfig.BASE_URL.replace("/api/", "")}$companyLogo",
+                                    model = UrlBuilder.getLogoUrl(companyLogo),
                                     contentDescription = "Company Logo",
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Fit

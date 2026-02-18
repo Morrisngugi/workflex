@@ -86,6 +86,12 @@ interface ApiService {
         @Path("id") holidayId: Int
     ): Response<ApiResponse>
     
+    // Department endpoints
+    @GET("hr/departments")
+    suspend fun getDepartments(
+        @Header("Authorization") token: String
+    ): Response<List<com.workpay.app.data.model.Department>>
+    
     // HR Notification endpoints
     @GET("hr/notifications")
     suspend fun getHRNotifications(

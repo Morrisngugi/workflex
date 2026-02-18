@@ -1,5 +1,6 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { Company } from './Company';
+import { Department } from './Department';
 
 @Entity()
 export class User {
@@ -83,6 +84,9 @@ export class User {
 
   @Column({ nullable: true })
   companyId?: number;
+
+  @Column({ nullable: true })
+  departmentId?: number; // Reference to department (independent, no FK constraint)
 
   @CreateDateColumn()
   createdAt!: Date;

@@ -17,6 +17,26 @@ export default function EmployeeAttendancePage() {
     setHistory(h.attendanceRecords || []);
   };
 
+  const formatCheckTime = (timestamp: string | null) => {
+    if (!timestamp) return "-";
+    
+    try {
+      // Extract time directly from EAT ISO string format: "2026-02-17T07:30:45Z"
+      // Time is already in EAT format, no conversion needed
+      const timePart = timestamp.split('T')[1].split('Z')[0]; // Gets "07:30:45"
+      const [hours, minutes] = timePart.split(':');
+      
+      // Convert to 12-hour format
+      const hour = parseInt(hours);
+      const period = hour >= 12 ? 'PM' : 'AM';
+      const displayHour = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour);
+      
+      return `${String(displayHour).padStart(2, '0')}:${minutes} ${period}`;
+    } catch (e) {
+      return "-";
+    }
+  };
+
   useEffect(() => {
     (async () => {
       try {
@@ -72,11 +92,9 @@ export default function EmployeeAttendancePage() {
               <thead>
                 <tr className="bg-gray-50 text-left text-sm text-gray-600">
                   <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Check In</th>
-                  <th className="px-4 py-3">Check Out</th>
-                    <th className="px-4 py-3">Clock In</th>
-                    <th className="px-4 py-3">Clock Out</th>
-                  <th className="px-4 py-3">Total</th>
+                  <th className="px-4 py-3">Clock In</th>
+                  <th className="px-4 py-3">Clock Out</th>
+                  <th className="px-4 py-3">Total Hrs Worked</th>
                   <th className="px-4 py-3">Status</th>
                 </tr>
               </thead>
@@ -84,8 +102,8 @@ export default function EmployeeAttendancePage() {
                 {history.map((h: any) => (
                   <tr key={h.id} className="border-t">
                     <td className="px-4 py-3 text-sm text-gray-700">{h.date}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{new Date(h.checkIn).toLocaleTimeString()}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? new Date(h.checkOut).toLocaleTimeString() : "--"}</td>
+                    <td className="px-4 py-3 text-sm text-gray-700">{formatCheckTime(h.checkIn)}</td>
+                    <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? formatCheckTime(h.checkOut) : "--"}</td>
                     <td className="px-4 py-3 text-sm text-gray-700">{h.totalHours}h {h.totalMinutes}m</td>
                     <td className="px-4 py-3 text-sm">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${

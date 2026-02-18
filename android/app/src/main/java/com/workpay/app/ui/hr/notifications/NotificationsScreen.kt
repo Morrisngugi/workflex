@@ -30,7 +30,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun NotificationsScreen(
     viewModel: HRViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onViewLeaveRequest: (Int) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedNotification by remember { mutableStateOf<Notification?>(null) }
@@ -116,7 +117,10 @@ fun NotificationsScreen(
                 items(sortedNotifications) { notification ->
                     NotificationCard(
                         notification = notification,
-                        onClick = { selectedNotification = notification },
+                        onClick = { 
+                            // Always open the detail dialog when clicking a notification
+                            selectedNotification = notification
+                        },
                         onMarkAsRead = { viewModel.markNotificationAsRead(notification.id) }
                     )
                 }
@@ -133,7 +137,8 @@ fun NotificationsScreen(
                 if (!selectedNotification!!.isRead) {
                     viewModel.markNotificationAsRead(selectedNotification!!.id)
                 }
-            }
+            },
+            onViewLeaveRequest = onViewLeaveRequest
         )
     }
 }
@@ -178,7 +183,7 @@ fun NotificationCard(
             
             // Notification icon based on type
             Surface(
-                color = when (notification.type.lowercase()) {
+                color = when ((notification.type ?: "info").lowercase()) {
                     "error" -> MaterialTheme.colorScheme.errorContainer
                     "warning" -> MaterialTheme.colorScheme.tertiaryContainer
                     "success" -> MaterialTheme.colorScheme.primaryContainer
@@ -191,14 +196,14 @@ fun NotificationCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = when (notification.type.lowercase()) {
+                        imageVector = when ((notification.type ?: "info").lowercase()) {
                             "error" -> Icons.Default.Error
                             "warning" -> Icons.Default.Warning
                             "success" -> Icons.Default.CheckCircle
                             else -> Icons.Default.Info
                         },
                         contentDescription = null,
-                        tint = when (notification.type.lowercase()) {
+                        tint = when ((notification.type ?: "info").lowercase()) {
                             "error" -> MaterialTheme.colorScheme.onErrorContainer
                             "warning" -> MaterialTheme.colorScheme.onTertiaryContainer
                             "success" -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -214,51 +219,32 @@ fun NotificationCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Text(
-                        text = notification.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.weight(1f)
-                    )
-                    
-                    if (!notification.isRead) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .size(8.dp)
-                                .offset(x = 4.dp, y = 4.dp)
-                        ) {}
-                    }
-                }
-                
+                Text(
+                    text = notification.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (notification.isRead) FontWeight.Normal else FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Text(
                     text = notification.message,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                
-                Text(
-                    text = formatTimestamp(notification.createdAt),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                
-                if (!notification.isRead) {
-                    TextButton(
-                        onClick = onMarkAsRead,
-                        modifier = Modifier.padding(top = 4.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text("Mark as read", style = MaterialTheme.typography.labelSmall)
-                    }
+            }
+            
+            // Mark as read button
+            if (!notification.isRead) {
+                IconButton(
+                    onClick = onMarkAsRead,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Done,
+                        "Mark as read",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }
@@ -269,43 +255,44 @@ fun NotificationCard(
 fun NotificationDetailDialog(
     notification: Notification,
     onDismiss: () -> Unit,
-    onMarkAsRead: () -> Unit
+    onMarkAsRead: () -> Unit,
+    onViewLeaveRequest: (Int) -> Unit = {}
 ) {
-    // Auto mark as read when dialog opens
+    // Track if this is the first time opening (before marking as read)
+    var isFirstOpening by remember(notification.id) { mutableStateOf(true) }
+    
+    // Auto-mark as read when dialog opens for the first time
     LaunchedEffect(notification.id) {
-        if (!notification.isRead) {
+        if (isFirstOpening) {
             onMarkAsRead()
+            isFirstOpening = false
         }
     }
     
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnClickOutside = true
+            usePlatformDefaultWidth = false
         )
     ) {
         Card(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
+                .fillMaxWidth(0.9f)
                 .padding(16.dp),
-            shape = RoundedCornerShape(20.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            shape = RoundedCornerShape(12.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(0.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
-                // Header with colored background
+                // Colored header based on notification type
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = when (notification.type.lowercase()) {
+                    color = when (notification.type?.lowercase() ?: "info") {
                         "error" -> MaterialTheme.colorScheme.errorContainer
                         "warning" -> MaterialTheme.colorScheme.tertiaryContainer
                         "success" -> MaterialTheme.colorScheme.primaryContainer
                         else -> MaterialTheme.colorScheme.secondaryContainer
                     },
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
@@ -314,53 +301,33 @@ fun NotificationDetailDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Icon and title area
                         Row(
-                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Surface(
-                                color = when (notification.type.lowercase()) {
-                                    "error" -> MaterialTheme.colorScheme.error
-                                    "warning" -> MaterialTheme.colorScheme.tertiary
-                                    "success" -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.secondary
+                            Icon(
+                                imageVector = when (notification.type?.lowercase() ?: "info") {
+                                    "error" -> Icons.Default.Error
+                                    "warning" -> Icons.Default.Warning
+                                    "success" -> Icons.Default.CheckCircle
+                                    else -> Icons.Default.Info
                                 },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = when (notification.type.lowercase()) {
-                                            "error" -> Icons.Default.Error
-                                            "warning" -> Icons.Default.Warning
-                                            "success" -> Icons.Default.CheckCircle
-                                            else -> Icons.Default.Info
-                                        },
-                                        contentDescription = null,
-                                        tint = when (notification.type.lowercase()) {
-                                            "error" -> MaterialTheme.colorScheme.onError
-                                            "warning" -> MaterialTheme.colorScheme.onTertiary
-                                            "success" -> MaterialTheme.colorScheme.onPrimary
-                                            else -> MaterialTheme.colorScheme.onSecondary
-                                        },
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                            
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
+                                contentDescription = null,
+                                tint = when (notification.type?.lowercase() ?: "info") {
+                                    "error" -> MaterialTheme.colorScheme.onErrorContainer
+                                    "warning" -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    "success" -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Column {
                                 Text(
-                                    text = notification.title,
+                                    text = notification.title ?: "Notification",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = when (notification.type.lowercase()) {
+                                    color = when (notification.type?.lowercase() ?: "info") {
                                         "error" -> MaterialTheme.colorScheme.onErrorContainer
                                         "warning" -> MaterialTheme.colorScheme.onTertiaryContainer
                                         "success" -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -368,138 +335,169 @@ fun NotificationDetailDialog(
                                     }
                                 )
                                 Text(
-                                    text = notification.type.lowercase().replaceFirstChar { it.uppercase() },
+                                    text = formatNotificationDate(notification.createdAt ?: ""),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = when (notification.type.lowercase()) {
-                                        "error" -> MaterialTheme.colorScheme.onErrorContainer
-                                        "warning" -> MaterialTheme.colorScheme.onTertiaryContainer
-                                        "success" -> MaterialTheme.colorScheme.onPrimaryContainer
-                                        else -> MaterialTheme.colorScheme.onSecondaryContainer
-                                    }.copy(alpha = 0.7f)
+                                    color = when (notification.type?.lowercase() ?: "info") {
+                                        "error" -> MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.7f)
+                                        "warning" -> MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
+                                        "success" -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                                        else -> MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
+                                    }
                                 )
                             }
                         }
-                        
-                        // Close button
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                "Close",
-                                tint = when (notification.type.lowercase()) {
-                                    "error" -> MaterialTheme.colorScheme.onErrorContainer
-                                    "warning" -> MaterialTheme.colorScheme.onTertiaryContainer
-                                    "success" -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    else -> MaterialTheme.colorScheme.onSecondaryContainer
-                                }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "Close")
+                        }
+                    }
+                }
+                
+                // Metadata section
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Column {
+                            Text(
+                                text = "Status",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Surface(
+                                color = Color(0xFF4CAF50),
+                                shape = RoundedCornerShape(4.dp)
+                            ) {
+                                Text(
+                                    text = "Read",
+                                    modifier = Modifier.padding(4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = "Type",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = (notification.type ?: "info").replaceFirstChar { it.uppercaseChar() },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
                 }
                 
-                // Content area - scrollable
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                // Message content
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Metadata row
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                Icons.Default.AccessTime,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = formatTimestamp(notification.createdAt),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        
-                        if (notification.isRead) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Default.CheckCircle,
-                                    contentDescription = "Read",
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    "Read",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                    }
-                    
-                    // Full message - with proper text wrapping
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(8.dp)
-                            ),
-                        color = MaterialTheme.colorScheme.surface
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp)
                     ) {
                         Text(
-                            text = notification.message,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            lineHeight = MaterialTheme.typography.bodyLarge.lineHeight.times(1.2f)
+                            text = notification.message ?: "No message",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.2f
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
+                }
+                
+                // Action buttons row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // View Leave Request button (only on first opening - when unread)
+                    if (notification.relatedType == "leave_request" && notification.relatedId != null && isFirstOpening) {
+                        Button(
+                            onClick = {
+                                onViewLeaveRequest(notification.relatedId)
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.tertiary
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Description,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("View Request", fontWeight = FontWeight.Medium)
+                        }
+                    }
                     
-                    // Close button at bottom
+                    // Close button
                     Button(
                         onClick = onDismiss,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
+                            .height(40.dp)
+                            .then(
+                                if (notification.relatedType == "leave_request" && notification.relatedId != null && isFirstOpening) {
+                                    Modifier.width(80.dp)
+                                } else {
+                                    Modifier.fillMaxWidth()
+                                }
+                            ),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
                         ),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(
                             Icons.Default.Close,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            contentDescription = "Close",
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Close", fontWeight = FontWeight.Medium)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Close")
                     }
                 }
             }
+        }
+    }
+}
+
+private fun formatNotificationDate(dateString: String): String {
+    return try {
+        // Try to parse ISO format
+        val zdt = ZonedDateTime.parse(dateString)
+        val formatter = DateTimeFormatter.ofPattern("MMM dd, yyyy 'at' HH:mm")
+        zdt.format(formatter)
+    } catch (e: Exception) {
+        try {
+            // Fallback for simple format
+            val parts = dateString.split("T")
+            if (parts.isNotEmpty()) {
+                parts[0]
+            } else {
+                dateString
+            }
+        } catch (e: Exception) {
+            dateString
         }
     }
 }

@@ -116,7 +116,7 @@ export default function PayrollPage() {
         // Log individual salaries for debugging
         console.log("=== EMPLOYEE SALARIES ===");
         employeeUsers.forEach((emp: any) => {
-          console.log(`${emp.name || 'No name'} (ID: ${emp.id}): ${emp.grossSalary ? 'KES ' + emp.grossSalary.toLocaleString() : 'Not set'}`);
+          console.log(`${emp.name || 'No name'} (${emp.employeeNumber || `ID: ${emp.id}`}): ${emp.grossSalary ? 'KES ' + emp.grossSalary.toLocaleString() : 'Not set'}`);
         });
         
         const total = employeeUsers.reduce((sum: number, emp: any) => sum + (parseFloat(emp.grossSalary) || 0), 0);
@@ -187,6 +187,7 @@ export default function PayrollPage() {
       setProcessResult({ count: res.count });
       alert(`Processed payroll for ${res.count} employees`);
       setShowProcessModal(false);
+      await loadPayslips();
     } catch (err: any) {
       alert(err?.message || 'Failed to process payroll');
     } finally {
@@ -213,8 +214,10 @@ export default function PayrollPage() {
         payPeriodStart,
         payPeriodEnd,
       });
-      alert(`Payslip generated for employee ID ${selectedEmployeeId}`);
+      const selectedEmp = employees.find((e:any) => e.id === selectedEmployeeId);
+      alert(`Payslip generated for employee ${selectedEmp?.employeeNumber} - ${selectedEmp?.name}`);
       setShowProcessSingleModal(false);
+      await loadPayslips();
     } catch (err: any) {
       alert(err?.message || 'Failed to process payroll for employee');
     } finally {
@@ -270,7 +273,10 @@ export default function PayrollPage() {
   const handleToggleDeduction = async (deductionId: number) => {
     try {
       setTogglingDeduction(deductionId);
-      await fetch(`${getImageBaseUrl()}/api/payroll/deductions/${deductionId}/toggle`, {
+      if (!companyId) {
+        throw new Error('Company ID not loaded');
+      }
+      await fetch(`${getImageBaseUrl()}/api/payroll/deductions/${companyId}/${deductionId}/toggle`, {
         method: 'PATCH',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
@@ -1038,7 +1044,7 @@ export default function PayrollPage() {
               >
                 <option value="">All employees</option>
                 {employees.filter((emp: any) => emp.role === 'employee').map((emp: any) => (
-                  <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.id}`}</option>
+                  <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.employeeNumber || emp.id}`} {emp.employeeNumber && `(${emp.employeeNumber})`}</option>
                 ))}
               </select>
             </div>
@@ -1079,7 +1085,7 @@ export default function PayrollPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-[600px] w-full bg-white border rounded-lg">
+              <table className="min-w-[600px] w-full bg-white border border-gray-200 rounded-lg">
                 <thead>
                   <tr className="bg-gray-50 text-left text-xs md:text-sm text-gray-600">
                     <th className="px-2 md:px-4 py-2 md:py-3">Employee</th>
@@ -1095,7 +1101,7 @@ export default function PayrollPage() {
                     <tr key={ps.id} className="border-t">
                       <td className="px-2 md:px-4 py-2 md:py-3">
                         <div className="font-medium text-gray-900 text-xs md:text-base">{ps.employee?.name ?? `Employee ${ps.employeeId}`}</div>
-                        <div className="text-xs text-gray-500">ID: {ps.employeeId}</div>
+                        <div className="text-xs text-gray-500">{ps.employee?.employeeNumber || `ID: ${ps.employeeId}`}</div>
                       </td>
                       <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-700">
                         {new Date(ps.payPeriodStart).toLocaleDateString()} — {new Date(ps.payPeriodEnd).toLocaleDateString()}
@@ -1182,7 +1188,7 @@ export default function PayrollPage() {
                 >
                   <option value="">-- Choose employee --</option>
                   {employees.filter((emp: any) => emp.role === 'employee').map((emp: any) => (
-                    <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.id}`}</option>
+                    <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.employeeNumber || emp.id}`} {emp.employeeNumber && `(${emp.employeeNumber})`}</option>
                   ))}
                 </select>
               </div>
