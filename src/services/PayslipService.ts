@@ -7,6 +7,8 @@ import { PayrollDeductionService } from './PayrollDeductionService';
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
+import https from 'https';
+import http from 'http';
 
 export class PayslipService {
   private payrollDeductionService: PayrollDeductionService;
@@ -46,6 +48,21 @@ export class PayslipService {
         employee.companyId!
       );
 
+      // Deduplicate deductions by type (fail-safe to prevent duplicates)
+      const deductionsByType = new Map<string, any>();
+      for (const d of calculation.breakdown) {
+        const key = d.deductionType;
+        if (!deductionsByType.has(key)) {
+          deductionsByType.set(key, {
+            name: d.name,
+            type: d.deductionType,
+            amount: d.employeeDeduction,
+            appliedTo: d.appliedTo,
+          });
+        }
+      }
+      const uniqueDeductions = Array.from(deductionsByType.values());
+
       // Create payslip
       const payslip = payslipRepo.create({
         employeeId: employee.id,
@@ -53,12 +70,7 @@ export class PayslipService {
         payPeriodStart,
         payPeriodEnd,
         grossSalary: employee.grossSalary,
-        deductions: calculation.breakdown.map((d: any) => ({
-          name: d.name,
-          type: d.deductionType,
-          amount: d.employeeDeduction,
-          appliedTo: d.appliedTo, // Use the actual appliedTo from deduction config
-        })),
+        deductions: uniqueDeductions,
         totalDeductions: calculation.totalEmployeeDeductions,
         netSalary: calculation.netSalary,
         employerContributions: calculation.totalEmployerDeductions,
@@ -112,6 +124,28 @@ export class PayslipService {
       employee.companyId!
     );
 
+    console.log(`[Payslip] Employee ${employeeId}: Received ${calculation.breakdown.length} deductions from calculation`);
+    console.log(`[Payslip] Breakdown types:`, calculation.breakdown.map(d => d.deductionType));
+
+    // Deduplicate deductions by type (fail-safe to prevent duplicates)
+    const deductionsByType = new Map<string, any>();
+    for (const d of calculation.breakdown) {
+      const key = d.deductionType;
+      if (!deductionsByType.has(key)) {
+        console.log(`[Payslip] Adding deduction: ${key} (${d.name})`);
+        deductionsByType.set(key, {
+          name: d.name,
+          type: d.deductionType,
+          amount: d.employeeDeduction,
+          appliedTo: d.appliedTo,
+        });
+      } else {
+        console.log(`[Payslip] SKIPPING duplicate deduction: ${key}`);
+      }
+    }
+    const uniqueDeductions = Array.from(deductionsByType.values());
+    console.log(`[Payslip] Final unique deductions: ${uniqueDeductions.length}`);
+
     // Create payslip
     const payslip = payslipRepo.create({
       employeeId: employee.id,
@@ -119,12 +153,7 @@ export class PayslipService {
       payPeriodStart,
       payPeriodEnd,
       grossSalary,
-      deductions: calculation.breakdown.map((d: any) => ({
-        name: d.name,
-        type: d.deductionType,
-        amount: d.employeeDeduction,
-        appliedTo: d.appliedTo, // Use the actual appliedTo from deduction config
-      })),
+      deductions: uniqueDeductions,
       totalDeductions: calculation.totalEmployeeDeductions,
       netSalary: calculation.netSalary,
       employerContributions: calculation.totalEmployerDeductions,
@@ -187,25 +216,59 @@ export class PayslipService {
       if (company?.logo) {
         try {
           let logoPath = company.logo;
-          
-          // If it's a relative path, resolve it properly
-          if (!path.isAbsolute(logoPath)) {
-            // Try from process.cwd() first (Docker container)
-            let resolvedPath = path.join(process.cwd(), logoPath);
-            if (!fs.existsSync(resolvedPath)) {
-              // Fallback: try without leading slash
-              const cleanPath = logoPath.startsWith('/') ? logoPath.slice(1) : logoPath;
-              resolvedPath = path.join(process.cwd(), cleanPath);
+          let logoFileToUse: string | null = null;
+
+          // Check if it's a URL (http/https)
+          if (logoPath.startsWith('http://') || logoPath.startsWith('https://')) {
+            console.log(`Logo is a URL: ${logoPath}`);
+            // Download URL to temp file
+            const tempLogoPath = path.join(process.cwd(), 'uploads', 'temp', `logo_${Date.now()}.png`);
+            const tempDir = path.dirname(tempLogoPath);
+            
+            // Ensure temp directory exists
+            if (!fs.existsSync(tempDir)) {
+              fs.mkdirSync(tempDir, { recursive: true });
             }
-            logoPath = resolvedPath;
-          }
-          
-          // Check if file exists before trying to add it
-          if (fs.existsSync(logoPath)) {
-            doc.image(logoPath, logoX, logoY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
-            logoX += logoSize + 10;
+
+            try {
+              await this.downloadFile(logoPath, tempLogoPath);
+              if (fs.existsSync(tempLogoPath) && fs.statSync(tempLogoPath).size > 0) {
+                logoFileToUse = tempLogoPath;
+              }
+            } catch (downloadError) {
+              console.warn(`Failed to download logo from URL: ${downloadError}`);
+            }
           } else {
-            console.warn(`Logo file not found at path: ${logoPath}`);
+            // Handle local file path
+            let resolvedPath = logoPath;
+            
+            if (!path.isAbsolute(logoPath)) {
+              // Try from process.cwd() first (Docker container)
+              let candidatePath = path.join(process.cwd(), logoPath);
+              if (!fs.existsSync(candidatePath)) {
+                // Fallback: try without leading slash
+                const cleanPath = logoPath.startsWith('/') ? logoPath.slice(1) : logoPath;
+                candidatePath = path.join(process.cwd(), cleanPath);
+              }
+              resolvedPath = candidatePath;
+            }
+
+            // Check if file exists
+            if (fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).size > 0) {
+              logoFileToUse = resolvedPath;
+            } else {
+              console.warn(`Logo file not found at path: ${resolvedPath}`);
+            }
+          }
+
+          // Embed logo if we have a valid file
+          if (logoFileToUse && fs.existsSync(logoFileToUse)) {
+            try {
+              doc.image(logoFileToUse, logoX, logoY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
+              logoX += logoSize + 10;
+            } catch (imageError) {
+              console.warn(`Error embedding logo image: ${imageError}`);
+            }
           }
         } catch (error) {
           console.warn(`Error loading company logo: ${error}`);
@@ -343,6 +406,49 @@ export class PayslipService {
     return Number(amount).toLocaleString('en-US', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
+    });
+  }
+
+  private downloadFile(url: string, filePath: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const protocol = url.startsWith('https') ? https : http;
+      const file = fs.createWriteStream(filePath);
+
+      protocol.get(url, (response) => {
+        // Handle redirect
+        if (response.statusCode === 301 || response.statusCode === 302) {
+          const redirectUrl = response.headers.location;
+          if (redirectUrl) {
+            file.destroy();
+            this.downloadFile(redirectUrl, filePath).then(resolve).catch(reject);
+            return;
+          }
+        }
+
+        if (response.statusCode !== 200) {
+          file.destroy();
+          fs.unlink(filePath, () => {});
+          reject(new Error(`Failed to download file: ${response.statusCode}`));
+          return;
+        }
+
+        response.pipe(file);
+
+        file.on('finish', () => {
+          file.close();
+          resolve();
+        });
+
+        file.on('error', (err) => {
+          file.close();
+          fs.unlink(filePath, () => {});
+          reject(err);
+        });
+      }).on('error', (err) => {
+        file.destroy();
+        fs.unlink(filePath, () => {});
+        reject(err);
+      });
     });
   }
 }

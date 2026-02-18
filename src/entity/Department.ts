@@ -1,6 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToMany } from 'typeorm';
-import { Company } from './Company';
-import { User } from './User';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 
 @Entity()
 export class Department {
@@ -19,15 +17,8 @@ export class Department {
   @Column({ nullable: true })
   budget?: number; // Annual budget for department
 
-  @ManyToOne(() => Company, company => company.departments, { nullable: false })
-  @JoinColumn({ name: 'companyId' })
-  company!: Company;
-
   @Column()
-  companyId!: number;
-
-  @OneToMany(() => User, user => user.departmentEntity, { lazy: true })
-  employees?: User[];
+  companyId!: number; // Reference to company (independent, no FK constraint)
 
   @CreateDateColumn()
   createdAt!: Date;

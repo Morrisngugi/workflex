@@ -85,12 +85,8 @@ export class User {
   @Column({ nullable: true })
   companyId?: number;
 
-  @ManyToOne(() => Department, department => department.employees, { nullable: true })
-  @JoinColumn({ name: 'departmentId' })
-  departmentEntity?: Department;
-
   @Column({ nullable: true })
-  departmentId?: number;
+  departmentId?: number; // Reference to department (independent, no FK constraint)
 
   @CreateDateColumn()
   createdAt!: Date;

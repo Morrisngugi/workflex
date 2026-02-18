@@ -424,7 +424,7 @@ router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
     
     const companyRepo = getRepository(Company);
     const userRepo = getRepository(User);
-    const payrollSettingRepo = getRepository(require('../entity/PayrollSetting').PayrollSetting);
+    const payrollSettingRepo = getRepository(PayrollSetting);
 
     const company = await companyRepo.findOne({ 
       where: { id: companyId },
@@ -438,15 +438,15 @@ router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
     // Delete all payroll settings associated with the company
     await payrollSettingRepo.delete({ companyId });
 
-    // Delete all users associated with the company first
+    // Delete all users associated with the company
     if (company.users && company.users.length > 0) {
       await userRepo.remove(company.users);
     }
 
-    // Delete the company
+    // Delete the company (departments remain as they are independent)
     await companyRepo.remove(company);
 
-    res.json({ message: 'Company, payroll settings, and associated users deleted successfully' });
+    res.json({ message: 'Company, payroll settings, and associated users deleted successfully. Departments remain independent.' });
   } catch (error) {
     console.error('Error deleting company:', error);
     let errMsg = '';
