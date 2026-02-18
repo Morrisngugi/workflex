@@ -187,6 +187,7 @@ export default function PayrollPage() {
       setProcessResult({ count: res.count });
       alert(`Processed payroll for ${res.count} employees`);
       setShowProcessModal(false);
+      await loadPayslips();
     } catch (err: any) {
       alert(err?.message || 'Failed to process payroll');
     } finally {
@@ -215,6 +216,7 @@ export default function PayrollPage() {
       });
       alert(`Payslip generated for employee ID ${selectedEmployeeId}`);
       setShowProcessSingleModal(false);
+      await loadPayslips();
     } catch (err: any) {
       alert(err?.message || 'Failed to process payroll for employee');
     } finally {
@@ -270,7 +272,10 @@ export default function PayrollPage() {
   const handleToggleDeduction = async (deductionId: number) => {
     try {
       setTogglingDeduction(deductionId);
-      await fetch(`${getImageBaseUrl()}/api/payroll/deductions/${deductionId}/toggle`, {
+      if (!companyId) {
+        throw new Error('Company ID not loaded');
+      }
+      await fetch(`${getImageBaseUrl()}/api/payroll/deductions/${companyId}/${deductionId}/toggle`, {
         method: 'PATCH',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`

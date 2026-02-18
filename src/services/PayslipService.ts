@@ -57,7 +57,7 @@ export class PayslipService {
           name: d.name,
           type: d.deductionType,
           amount: d.employeeDeduction,
-          appliedTo: String(employee.grossSalary || 0),
+          appliedTo: d.appliedTo, // Use the actual appliedTo from deduction config
         })),
         totalDeductions: calculation.totalEmployeeDeductions,
         netSalary: calculation.netSalary,
@@ -123,7 +123,7 @@ export class PayslipService {
         name: d.name,
         type: d.deductionType,
         amount: d.employeeDeduction,
-        appliedTo: String(grossSalary),
+        appliedTo: d.appliedTo, // Use the actual appliedTo from deduction config
       })),
       totalDeductions: calculation.totalEmployeeDeductions,
       netSalary: calculation.netSalary,
@@ -185,12 +185,30 @@ export class PayslipService {
       const logoY = headerY + 10;
       const logoSize = 40;
       if (company?.logo) {
-        const logoPath = path.isAbsolute(company.logo) ? company.logo : path.join(process.cwd(), company.logo);
-        if (fs.existsSync(logoPath)) {
-          try {
+        try {
+          let logoPath = company.logo;
+          
+          // If it's a relative path, resolve it properly
+          if (!path.isAbsolute(logoPath)) {
+            // Try from process.cwd() first (Docker container)
+            let resolvedPath = path.join(process.cwd(), logoPath);
+            if (!fs.existsSync(resolvedPath)) {
+              // Fallback: try without leading slash
+              const cleanPath = logoPath.startsWith('/') ? logoPath.slice(1) : logoPath;
+              resolvedPath = path.join(process.cwd(), cleanPath);
+            }
+            logoPath = resolvedPath;
+          }
+          
+          // Check if file exists before trying to add it
+          if (fs.existsSync(logoPath)) {
             doc.image(logoPath, logoX, logoY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
             logoX += logoSize + 10;
-          } catch {}
+          } else {
+            console.warn(`Logo file not found at path: ${logoPath}`);
+          }
+        } catch (error) {
+          console.warn(`Error loading company logo: ${error}`);
         }
       }
 

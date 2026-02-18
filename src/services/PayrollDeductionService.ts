@@ -6,6 +6,7 @@ import { Decimal } from 'decimal.js';
 export interface DeductionBreakdown {
   deductionType: DeductionType;
   name: string;
+  appliedTo: string; // EMPLOYEE, EMPLOYER, or BOTH
   employeeDeduction: number;
   employerDeduction: number;
   totalDeduction: number;
@@ -31,14 +32,29 @@ export class PayrollDeductionService {
     const deductionRepo = getRepository(PayrollDeductionConfig);
     const payrollSettingRepo = getRepository(PayrollSetting);
 
-    // Fetch active deductions for the company
-    const deductions = await deductionRepo.find({
-      where: {
-        isActive: true,
-        companyId: companyId,
-      },
-      relations: ['tiers'],
-    });
+    // Fetch all active deductions - both company-specific and global
+    const allDeductions = await deductionRepo
+      .createQueryBuilder('deduction')
+      .leftJoinAndSelect('deduction.tiers', 'tiers')
+      .where('deduction.isActive = :isActive', { isActive: true })
+      .andWhere(
+        '(deduction.companyId = :companyId OR deduction.companyId IS NULL)',
+        { companyId }
+      )
+      .orderBy('deduction.createdAt', 'ASC')
+      .addOrderBy('tiers.order', 'ASC')
+      .getMany();
+
+    // Deduplicate: prefer company-specific over global deductions by deductionType
+    const deductionMap = new Map<DeductionType | string, PayrollDeductionConfig>();
+    for (const deduction of allDeductions) {
+      const key = deduction.deductionType;
+      // Only add if we haven't seen this type yet, or if this one is company-specific
+      if (!deductionMap.has(key) || deduction.companyId === companyId) {
+        deductionMap.set(key, deduction);
+      }
+    }
+    const deductions = Array.from(deductionMap.values());
 
     // Fetch payroll settings
     let payrollSetting = await payrollSettingRepo.findOne({
@@ -127,6 +143,7 @@ export class PayrollDeductionService {
     return {
       deductionType: deduction.deductionType,
       name: deduction.name,
+      appliedTo: deduction.appliedTo,
       employeeDeduction: Number(employeeDeduction),
       employerDeduction: Number(employerDeduction),
       totalDeduction: Number(employeeDeduction) + Number(employerDeduction),
