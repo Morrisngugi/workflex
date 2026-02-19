@@ -26,5 +26,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "WorkPay"
+rootProject.name = "WorkFlex"
 include(":app")

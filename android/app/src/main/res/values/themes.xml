@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.WorkPay" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.WorkFlex" parent="android:Theme.Material.Light.NoActionBar" />
     
-    <style name="Theme.WorkPay.Splash" parent="Theme.WorkPay">
+    <style name="Theme.WorkFlex.Splash" parent="Theme.WorkFlex">
         <item name="android:windowBackground">@drawable/splash_background</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowFullscreen">true</item>

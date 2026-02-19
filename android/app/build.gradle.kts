@@ -8,17 +8,17 @@ plugins {
 android {
         signingConfigs {
             create("release") {
-                storeFile = file("../workpay-release-key.jks")
-                storePassword = "workpaypass"
-                keyAlias = "workpay"
-                keyPassword = "workpaypass"
+                storeFile = file("../workflex-release-key.jks")
+                storePassword = "workflexpass"
+                keyAlias = "workflex"
+                keyPassword = "workflexpass"
             }
         }
-    namespace = "com.workpay.app"
+    namespace = "com.workflex.app"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.workpay.app"
+        applicationId = "com.workflex.app"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
@@ -43,7 +43,7 @@ android {
     productFlavors {
         create("production") {
             dimension = "environment"
-            buildConfigField("String", "BASE_URL", "\"https://workpay.onrender.com/api/\"")
+            buildConfigField("String", "BASE_URL", "\"https://workflex.onrender.com/api/\"")
         }
         create("development") {
             dimension = "environment"

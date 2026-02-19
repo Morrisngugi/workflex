@@ -98,13 +98,13 @@ npm start        # Run production build
 ### Database Management
 ```powershell
 # Access PostgreSQL database
-docker exec -it workpay-db-1 psql -U workpay -d workpay
+docker exec -it workflex-db-1 psql -U workflex -d workflex
 
 # Backup database
-docker exec workpay-db-1 pg_dump -U workpay workpay > backup.sql
+docker exec workflex-db-1 pg_dump -U workflex workflex > backup.sql
 
 # Restore database
-docker exec -i workpay-db-1 psql -U workpay workpay < backup.sql
+docker exec -i workflex-db-1 psql -U workflex workflex < backup.sql
 ```
 
 ## 🔧 Configuration
@@ -112,7 +112,7 @@ docker exec -i workpay-db-1 psql -U workpay workpay < backup.sql
 ### Environment Variables
 - Backend uses default configuration in `src/index.ts`
 - Frontend API URL: Set via `NEXT_PUBLIC_API_URL` in docker-compose
-- Database: `workpay` user/database on port 5432
+- Database: `workflex` user/database on port 5432
 
 ### Hot-Reload Configuration (Windows)
 The dev setup includes polling-based file watching for Windows Docker compatibility:
