@@ -1,43 +1,67 @@
-FROM node:20-alpine3.20 AS deps
+# ============= BUILD STAGE =============
+FROM node:20-alpine3.20 AS builder
 
 WORKDIR /app
 
-# Install build tools needed for native modules (e.g., bcrypt) during install
+# Install build tools needed for native modules and TypeScript compilation
 RUN apk add --no-cache --virtual .build-deps python3 make g++
 
-# Copy dependency manifests and install all deps (incl. dev for build)
+# Install backend dependencies
 COPY package*.json ./
-RUN npm ci --no-audit
+RUN npm ci --no-audit && npm install -g typescript
 
-# Optional: clean build deps in this stage (not carried to final image)
-RUN apk del .build-deps || true
-
-# Create a production-only node_modules layer
-FROM deps AS prod-deps
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-RUN npm prune --omit=dev
-
-# Build stage with compilers isolated from final image
-FROM node:20-alpine3.20 AS build
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY package*.json ./
+# Build backend TypeScript
 COPY tsconfig.json ./
 COPY src ./src
 COPY ormconfig.json ./
 RUN npm run build
 
-# Runtime image: small, non-root, production deps only
+# ============= FRONTEND BUILD =============
+FROM node:20-alpine3.20 AS frontend-builder
+WORKDIR /app/frontend
+
+# Copy frontend files
+COPY frontend/package*.json ./
+RUN npm ci --no-audit
+
+# Copy frontend source
+COPY frontend .
+
+# Build Next.js frontend
+RUN npm run build
+
+# ============= PRODUCTION DEPENDENCIES =============
+FROM node:20-alpine3.20 AS prod-deps
+WORKDIR /app
+
+# Install build tools for native modules
+RUN apk add --no-cache --virtual .build-deps python3 make g++
+
+# Copy dependencies  
+COPY package*.json ./
+RUN npm ci --no-audit && npm prune --omit=dev
+
+# ============= RUNTIME IMAGE =============
 FROM node:20-alpine3.20 AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 
-# Copy only what's needed to run
+# Install runtime dependencies for native modules
+RUN apk add --no-cache python3 make g++
+
+# Copy production dependencies
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY package*.json ./
 COPY ormconfig.json ./
-COPY --from=build /app/dist ./dist
+
+# Copy built backend
+COPY --from=builder /app/dist ./dist
+
+# Copy built frontend
+COPY --from=frontend-builder /app/frontend/.next ./frontend/.next
+COPY --from=frontend-builder /app/frontend/public ./frontend/public
+COPY --from=frontend-builder /app/frontend/package.json ./frontend/package.json
+COPY --from=frontend-builder /app/frontend/next.config.ts ./frontend/next.config.ts
 
 # Create uploads directory for profile images and documents
 RUN mkdir -p /app/uploads/profiles /app/uploads/payslips /app/uploads/logos && \
