@@ -27,5 +27,4 @@ deploy_production:
     url: https://${RAILWAY_SERVICE_BACKEND}.railway.app
   only:
     - main
-  when: manual
   timeout: 30m
