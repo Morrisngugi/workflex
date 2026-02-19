@@ -15,7 +15,7 @@ export async function seedDefaultAdmin() {
       const hashedPassword = await bcrypt.hash(defaultPassword, 10);
       
       const admin = userRepo.create({
-        email: 'admin@workpay.com',
+        email: 'admin@workflex.com',
         password: hashedPassword,
         name: 'System Administrator',
         role: 'system_admin',
@@ -25,7 +25,7 @@ export async function seedDefaultAdmin() {
       
       await userRepo.save(admin);
       console.log('✅ Default system admin created successfully');
-      console.log('📧 Email: admin@workpay.com');
+      console.log('📧 Email: admin@workflex.com');
       console.log('🔑 Password: Admin@123');
     } else {
       console.log('ℹ️  System admin user already exists');

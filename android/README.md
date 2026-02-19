@@ -1,6 +1,6 @@
-# WorkPay Android App
+# WorkFlex Android App
 
-Modern Android application for the WorkPay employee management system.
+Modern Android application for the WorkFlex employee management system.
 
 ## Features
 
@@ -57,7 +57,7 @@ The app connects to the backend API at:
 
 ### System Admin
 ```
-Email: admin@workpay.com
+Email: admin@workflex.com
 Password: Admin@123
 ```
 
