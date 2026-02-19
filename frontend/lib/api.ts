@@ -16,7 +16,7 @@ import {
   ProcessSinglePayrollRequest,
 } from "./types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://workflex.onrender.com/api";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
 
 /**
  * URL STORAGE STRATEGY (Critical for multi-platform accessibility):
@@ -27,14 +27,14 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://workflex.onrender.co
  * 
  * Example:
  * - Database stores: /uploads/profiles/profile-123-1234567890.jpg
- * - API_URL: https://workflex.onrender.com/api
- * - getImageBaseUrl(): https://workflex.onrender.com
- * - Final URL: https://workpay.onrender.com/uploads/profiles/profile-123-1234567890.jpg
+ * - API_URL: https://your-api.up.railway.app/api
+ * - getImageBaseUrl(): https://your-api.up.railway.app
+ * - Final URL: https://your-api.up.railway.app/uploads/profiles/profile-123-1234567890.jpg
  */
 
 // Get base URL for images/uploads (without /api suffix)
 export const getImageBaseUrl = () => {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://workflex.onrender.com/api";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
   // Remove /api or /api/ suffix to get the base domain URL
   return apiUrl.replace(/\/api\/?$/, "");
 };

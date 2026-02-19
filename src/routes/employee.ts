@@ -1058,7 +1058,7 @@ router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
  *   3. Different deployment environments (local dev, staging, production)
  * 
  * Full URL Construction:
- * - Backend serves: https://workpay.onrender.com/uploads/profiles/{filename}
+ * - Backend serves: {BASE_URL}/uploads/profiles/{filename}
  * - Web/Android builds URL dynamically based on environment config
  * - Relative path + (API_URL - /api suffix) = Full image URL
  */

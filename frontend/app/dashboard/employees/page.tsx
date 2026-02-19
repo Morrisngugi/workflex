@@ -259,14 +259,14 @@ function CreateEmployeeModal({
           // Determine endpoint based on user role
           let company;
           if (user.role === 'hr_manager') {
-            const companyResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workpay.onrender.com/api'}/hr/company`, {
+            const companyResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/hr/company`, {
               headers: {
                 'Authorization': `Bearer ${localStorage.getItem('token')}`
               }
             });
             company = await companyResponse.json();
           } else {
-            const companyResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workpay.onrender.com/api'}/admin/companies/${user.companyId}`, {
+            const companyResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/admin/companies/${user.companyId}`, {
               headers: {
                 'Authorization': `Bearer ${localStorage.getItem('token')}`
               }

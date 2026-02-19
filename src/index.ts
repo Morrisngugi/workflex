@@ -46,7 +46,7 @@ if (!fs.existsSync(logosDir)) {
 }
 
 const envFile = process.env.NODE_ENV === 'production'
-  ? (fs.existsSync('.env.render') ? '.env.render' : '.env')
+  ? '.env'
   : (fs.existsSync('.env.development') ? '.env.development' : '.env');
 dotenv.config({ path: envFile });
 
@@ -55,7 +55,6 @@ app.use(cors({
   origin: [
     'http://localhost:3000',
     'http://localhost:3001',
-    'https://workflex-frontend.onrender.com',
     '*'  // Allow all origins for Android app and API clients
   ],
   credentials: true

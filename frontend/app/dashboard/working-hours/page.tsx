@@ -55,7 +55,7 @@ export default function WorkingHoursPage() {
       const userData = JSON.parse(userStr);
       let response;
       if (userData.role === 'hr_manager') {
-        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workflex.onrender.com/api'}/hr/company`, {
+        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/hr/company`, {
           headers: {
             'Authorization': `Bearer ${localStorage.getItem('token')}`
           }
@@ -72,7 +72,7 @@ export default function WorkingHoursPage() {
           setWorkingHours(hours);
         }
       } else {
-        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workflex.onrender.com/api'}/admin/companies/${userData.companyId}`, {
+        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/admin/companies/${userData.companyId}`, {
           headers: {
             'Authorization': `Bearer ${localStorage.getItem('token')}`
           }
