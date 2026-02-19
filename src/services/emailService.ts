@@ -116,7 +116,7 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
       {
         to: [{ email: to }],
         sender: {
-          name: 'WorkPay',
+          name: 'WorkFlex',
           email: process.env.FROM_EMAIL
         },
         subject,
@@ -199,7 +199,7 @@ export const sendClockOutReminderEmail = async (
       <p>Hi <strong>${employeeName}</strong>,</p>
       <p>Kindly remember to clock out today.</p>
       <p style="background-color: #ffebee; padding: 10px; border-left: 4px solid #d9534f;">
-        <a href="${appUrl}" style="color: #d9534f; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: white; border: 2px solid #d9534f; border-radius: 4px;">👉 Open WorkPay App</a>
+        <a href="${appUrl}" style="color: #d9534f; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: white; border: 2px solid #d9534f; border-radius: 4px;">👉 Open WorkFlex App</a>
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkPay

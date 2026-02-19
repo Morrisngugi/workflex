@@ -1,15 +1,15 @@
 services:
   # PostgreSQL Database
   - type: pserv
-    name: workpay-postgres
+    name: workflex-postgres
     plan: free
-    databaseName: workpay_db
-    databaseUser: workpay_user
+    databaseName: workflex_db
+    databaseUser: workflex_user
     ipAllowList: []
 
   # Backend API
   - type: web
-    name: workpay-backend
+    name: workflex-backend
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
@@ -21,23 +21,23 @@ services:
         value: 4000
       - key: DB_HOST
         fromDatabase:
-          name: workpay-postgres
+          name: workflex-postgres
           property: host
       - key: DB_PORT
         fromDatabase:
-          name: workpay-postgres
+          name: workflex-postgres
           property: port
       - key: DB_USERNAME
         fromDatabase:
-          name: workpay-postgres
+          name: workflex-postgres
           property: user
       - key: DB_PASSWORD
         fromDatabase:
-          name: workpay-postgres
+          name: workflex-postgres
           property: password
       - key: DB_NAME
         fromDatabase:
-          name: workpay-postgres
+          name: workflex-postgres
           property: database
       - key: JWT_SECRET
         generateValue: true

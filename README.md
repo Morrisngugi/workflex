@@ -1,4 +1,4 @@
-# WorkPay - Complete Payroll Management System
+# WorkFlex - Complete Payroll Management System
 
 A comprehensive payroll management system with web dashboard (Next.js), backend API (Node.js/TypeORM), and Android mobile app.
 

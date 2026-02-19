@@ -4,13 +4,13 @@ services:
   db:
     image: postgres:18-alpine
     environment:
-      POSTGRES_USER: workpay
+      POSTGRES_USER: workflex
       POSTGRES_PASSWORD: your_db_password_here
-      POSTGRES_DB: workpay_dev
+      POSTGRES_DB: workflex_dev
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U workpay"]
+      test: ["CMD-SHELL", "pg_isready -U workflex"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -24,9 +24,9 @@ services:
     environment:
       NODE_ENV: development
       DB_HOST: db
-      DB_USERNAME: workpay
+      DB_USERNAME: workflex
       DB_PASSWORD: your_db_password_here
-      DB_NAME: workpay_dev
+      DB_NAME: workflex_dev
       JWT_SECRET: your_jwt_secret_here
       FROM_EMAIL: your_verified_email@gmail.com
       SMTP_USER: your_verified_email@gmail.com

@@ -55,7 +55,7 @@ app.use(cors({
   origin: [
     'http://localhost:3000',
     'http://localhost:3001',
-    'https://workpay-frontend.onrender.com',
+    'https://workflex-frontend.onrender.com',
     '*'  // Allow all origins for Android app and API clients
   ],
   credentials: true
@@ -81,9 +81,9 @@ const connectionOptions: any = {
   type: 'postgres' as const,
   host: process.env.DB_HOST || 'db',
   port: parseInt(process.env.DB_PORT || '5432'),
-  username: process.env.DB_USERNAME || 'workpay',
-  password: process.env.DB_PASSWORD || 'workpaypass',
-  database: process.env.DB_NAME || (isProd ? 'workpay' : 'workpay_dev'),
+  username: process.env.DB_USERNAME || 'workflex',
+  password: process.env.DB_PASSWORD || 'workflexpass',
+  database: process.env.DB_NAME || (isProd ? 'workflex' : 'workflex_dev'),
   synchronize: true,
   logging: true,
   entities: [
