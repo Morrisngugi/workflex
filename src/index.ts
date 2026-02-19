@@ -55,9 +55,12 @@ app.use(cors({
   origin: [
     'http://localhost:3000',
     'http://localhost:3001',
-    '*'  // Allow all origins for Android app and API clients
+    'https://frontend-mngugi.vercel.app',
+    'https://frontend-hadsm83q2-mngugi.vercel.app'
   ],
-  credentials: true
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
 }));
 app.use(express.json());
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
