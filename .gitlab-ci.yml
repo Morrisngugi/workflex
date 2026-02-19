@@ -1,30 +1,20 @@
-# GitLab CI/CD Configuration for Railway Deployment
-# Copy this to the root of your repository as: .gitlab-ci.yml
-
 image: node:18
 
 stages:
   - deploy
 
 variables:
-  # Replace these with your actual Railway service names
-  # Find them in: Railway Dashboard → Your Project → Services
   RAILWAY_SERVICE_BACKEND: "workflex"
-  RAILWAY_SERVICE_FRONTEND: "workflex"
 
-# Deploy to Railway
 deploy_production:
   stage: deploy
   before_script:
     - npm install -g @railway/cli
   script:
-    - echo "Authenticating with Railway..."
-    - echo "Deploying backend service: $RAILWAY_SERVICE_BACKEND"
     - railway up --service $RAILWAY_SERVICE_BACKEND --detach
-    - echo "Deployment complete!"
   environment:
     name: production
-    url: https://${RAILWAY_SERVICE_BACKEND}.railway.app
   only:
     - main
+  when: manual
   timeout: 30m
