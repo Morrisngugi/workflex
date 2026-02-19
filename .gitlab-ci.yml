@@ -6,7 +6,7 @@ stages:
   - deploy
 
 variables:
-  RAILWAY_SERVICE_BACKEND: "workflex-backend"
+  RAILWAY_SERVICE_BACKEND: "workflex"
   DOCKER_HOST: "unix:///var/run/docker.sock"
 
 # Test stage - run tests before deployment
