@@ -32,7 +32,7 @@ deploy_production:
     - curl -fsSL https://railway.app/install.sh | bash
     - export PATH="/root/.railway/bin:$PATH"
   script:
-    - export RAILWAY_TOKEN=$RAILWAY_TOKEN
+    # - export RAILWAY_TOKEN=$RAILWAY_TOKEN
     - railway up --service $RAILWAY_SERVICE_BACKEND --detach
   environment:
     name: production
