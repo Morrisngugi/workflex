@@ -1,26 +1,3 @@
-[build]
-builder = "dockerfile"
+# Railway.app configuration for WorkFlex
 
-[[services]]
-name = "backend"
-image = "node:20-alpine"
-dockerfile = "./Dockerfile"
-startCommand = "node dist/index.js"
-port = 4000
-
-[[services]]
-name = "frontend"
-image = "node:20-alpine"
-dockerfile = "./frontend/Dockerfile"
-port = 3000
-
-[[services]]
-name = "database"
-image = "postgres:15-alpine"
-environment = {
-  POSTGRES_DB = "workflex",
-  POSTGRES_USER = "postgres",
-  POSTGRES_PASSWORD = "postgres"
-}
-port = 5432
-volumes = ["postgres_data:/var/lib/postgresql/data"]
+# Don't specify services here - let Railway auto-detect from Dockerfile
