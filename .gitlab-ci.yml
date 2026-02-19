@@ -21,7 +21,7 @@ deploy_production:
     - echo "Authenticating with Railway..."
     - echo "Deploying backend service: $RAILWAY_SERVICE_BACKEND"
     - railway up --service $RAILWAY_SERVICE_BACKEND --detach
-    - echo "✅ Deployment complete!"
+    - echo "Deployment complete!"
   environment:
     name: production
     url: https://${RAILWAY_SERVICE_BACKEND}.railway.app
