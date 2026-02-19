@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "WorkPay - HR & Payroll Management",
+  title: "WorkFlex - HR & Payroll Management",
   description: "Comprehensive HR and payroll management system",
 };
 

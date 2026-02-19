@@ -34,7 +34,7 @@ const profileImageStorage = new CloudinaryStorage({
   params: (req: any, file: Express.Multer.File) => {
     const userId = (req as any).user.id;
     return {
-      folder: `workpay/profiles`,
+      folder: `workflex/profiles`,
       public_id: `profile-${userId}-${Date.now()}`,
       resource_type: 'auto'
     };

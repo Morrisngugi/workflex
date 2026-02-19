@@ -182,7 +182,7 @@ const logoStorage = new CloudinaryStorage({
   params: (req: any, file: Express.Multer.File) => {
     const companyId = (req as any).user.companyId;
     return {
-      folder: `workpay/logos`,
+      folder: `workflex/logos`,
       public_id: `logo-${companyId}-${Date.now()}`,
       resource_type: 'auto'
     };
