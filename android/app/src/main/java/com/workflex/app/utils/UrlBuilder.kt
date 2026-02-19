@@ -8,7 +8,7 @@ import java.net.URLEncoder
  * 
  * Strategy:
  * - Backend stores relative paths: /uploads/profiles/filename, /uploads/logos/filename
- * - BuildConfig.BASE_URL points to API endpoint: https://workflex.onrender.com/api/
+ * - BuildConfig.BASE_URL points to API endpoint (configured per environment)
  * - Cloudinary URLs are proxied through backend to avoid DNS resolution issues
  * - Result: Consistent URLs accessible from both web and Android
  */
@@ -16,7 +16,7 @@ object UrlBuilder {
     
     /**
      * Get the base URL for accessing images/uploads (removes /api suffix)
-     * Example: "https://workflex.onrender.com/api/" -> "https://workflex.onrender.com"
+     * Example: "https://your-api.railway.app/api/" -> "https://your-api.railway.app"
      */
     fun getImageBaseUrl(): String {
         return BuildConfig.BASE_URL

@@ -80,7 +80,7 @@ export const initializeEmailService = async () => {
       if (verifyError.message?.includes('timeout') || verifyError.code === 'ETIMEDOUT') {
         console.warn('⚠️  Email service verification timed out.');
         console.warn('Your hosting platform may not support outbound SMTP connections.');
-        console.warn('Try: BREVO_API_KEY environment variable (recommended for Render.com)');
+        console.warn('Try: BREVO_API_KEY environment variable (recommended for hosted platforms)');
         emailServiceReady = false;
         transporter = null;
         return null;

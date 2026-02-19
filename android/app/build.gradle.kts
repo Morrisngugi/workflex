@@ -43,7 +43,7 @@ android {
     productFlavors {
         create("production") {
             dimension = "environment"
-            buildConfigField("String", "BASE_URL", "\"https://workflex.onrender.com/api/\"")
+            buildConfigField("String", "BASE_URL", "\"https://your-railway-api-url.up.railway.app/api/\"")
         }
         create("development") {
             dimension = "environment"

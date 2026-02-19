@@ -11,7 +11,6 @@ build/
 .env.development
 .env.local
 .env.*.local
-.env.render
 .env.development.local
 
 # Logs
@@ -72,5 +71,4 @@ docker-compose.local.yml
 # YAML configuration files with sensitive data
 *.yaml
 *.yml
-!render.yaml
 !docker-compose.dev.example.yml

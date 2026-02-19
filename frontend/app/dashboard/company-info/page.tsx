@@ -79,7 +79,7 @@ export default function CompanyInfoPage() {
       const userData = JSON.parse(userStr);
       let response, data;
       if (userData.role === 'hr_manager') {
-        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workpay.onrender.com/api'}/hr/company`, {
+        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/hr/company`, {
           headers: {
             'Authorization': `Bearer ${localStorage.getItem('token')}`
           }
@@ -87,7 +87,7 @@ export default function CompanyInfoPage() {
         data = await response.json();
         data = data.company || data;
       } else {
-        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://workpay.onrender.com/api'}/admin/companies/${userData.companyId}`, {
+        response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/admin/companies/${userData.companyId}`, {
           headers: {
             'Authorization': `Bearer ${localStorage.getItem('token')}`
           }
