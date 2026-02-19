@@ -33,11 +33,11 @@ deploy_production:
     - curl -fsSL https://railway.app/install.sh | bash
     - export PATH="/root/.railway/bin:$PATH"
   script:
-    - railway login --token $RAILWAY_TOKEN_VAR
+    - export RAILWAY_TOKEN=$RAILWAY_TOKEN_VAR
     - railway up --service $RAILWAY_SERVICE_BACKEND --detach
   environment:
     name: production
-    url: https://workflex-backend.up.railway.app
+    url: https://workflex-production.up.railway.app
     deployment_tier: production
   only:
     - main
@@ -53,7 +53,7 @@ deploy_staging:
     - curl -fsSL https://railway.app/install.sh | bash
     - export PATH="/root/.railway/bin:$PATH"
   script:
-    - railway login --token $RAILWAY_TOKEN_VAR
+    - export RAILWAY_TOKEN=$RAILWAY_TOKEN_VAR
     - railway up --service workflex-staging --detach
   environment:
     name: staging
