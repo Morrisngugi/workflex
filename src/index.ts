@@ -65,6 +65,10 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 // Serve uploaded files
 app.use('/uploads', express.static('uploads'));
 
+// Serve frontend static files (Next.js build output)
+app.use('/frontend/.next', express.static('frontend/.next'));
+app.use('/public', express.static('frontend/public'));
+
 const PORT = process.env.PORT ? parseInt(process.env.PORT) : 4000;
 
 app.use('/api/auth', authRoutes);
@@ -73,6 +77,27 @@ app.use('/api/hr', hrRoutes);
 app.use('/api/employee', employeeRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/images', imagingRoutes);
+
+// Serve frontend for all non-API routes (SPA routing)
+app.get('*', (req, res) => {
+  // If it's an API route, skip (shouldn't happen with above middleware)
+  if (req.path.startsWith('/api')) {
+    return res.status(404).json({ error: 'API endpoint not found' });
+  }
+  
+  // For all other routes, serve a simple response or redirect to frontend
+  // In production with built frontend, this would serve index.html
+  res.sendFile('frontend/public/index.html', { root: __dirname + '/..' }, (err) => {
+    if (err) {
+      // If index.html doesn't exist, send a simple welcome message
+      res.status(200).json({ 
+        message: 'WorkFlex API Server',
+        status: 'running',
+        version: '1.0.0'
+      });
+    }
+  });
+});
 
 // Use environment variables for database connection in production
 const isProd = process.env.NODE_ENV === 'production';
