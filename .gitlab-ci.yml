@@ -6,7 +6,6 @@ stages:
   - deploy
 
 variables:
-  RAILWAY_TOKEN_VAR: $RAILWAY_TOKEN
   RAILWAY_SERVICE_BACKEND: "workflex-backend"
   DOCKER_HOST: "unix:///var/run/docker.sock"
 
@@ -33,7 +32,7 @@ deploy_production:
     - curl -fsSL https://railway.app/install.sh | bash
     - export PATH="/root/.railway/bin:$PATH"
   script:
-    - export RAILWAY_TOKEN=$RAILWAY_TOKEN_VAR
+    - export RAILWAY_TOKEN=$RAILWAY_TOKEN
     - railway up --service $RAILWAY_SERVICE_BACKEND --detach
   environment:
     name: production
@@ -53,7 +52,7 @@ deploy_staging:
     - curl -fsSL https://railway.app/install.sh | bash
     - export PATH="/root/.railway/bin:$PATH"
   script:
-    - export RAILWAY_TOKEN=$RAILWAY_TOKEN_VAR
+    - export RAILWAY_TOKEN=$RAILWAY_TOKEN
     - railway up --service workflex-staging --detach
   environment:
     name: staging
