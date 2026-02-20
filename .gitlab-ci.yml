@@ -15,7 +15,7 @@ variables:
 typecheck_backend:
   stage: quality
   script:
-    - npm ci
+    - npm ci --legacy-peer-deps
     - npx tsc --noEmit
   only:
     - main
@@ -54,7 +54,7 @@ format_check:
 test_backend:
   stage: test
   script:
-    - npm ci
+    - npm ci --legacy-peer-deps
     - npm run build
   artifacts:
     paths:
@@ -88,7 +88,7 @@ security_scan:
   stage: security
   image: node:22-alpine
   script:
-    - npm ci
+    - npm ci --legacy-peer-deps
     - npm audit --production --audit-level=moderate || true
     - echo "Security scan completed - see report above"
   allow_failure: true
