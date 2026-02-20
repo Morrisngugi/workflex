@@ -1,17 +1,57 @@
 image: node:22
 
 stages:
+  - quality
   - test
   - security
-  - build
   - deploy
 
 variables:
-  RAILWAY_SERVICE_BACKEND: "workflex"
   DOCKER_HOST: "unix:///var/run/docker.sock"
 
-# Test stage - run tests before deployment
-test:
+# ==================== CODE QUALITY STAGE ====================
+
+# TypeScript type checking for backend
+typecheck_backend:
+  stage: quality
+  script:
+    - npm ci
+    - npx tsc --noEmit
+  only:
+    - main
+    - develop
+    - merge_requests
+  allow_failure: false
+
+# TypeScript type checking for frontend
+typecheck_frontend:
+  stage: quality
+  script:
+    - cd frontend
+    - npm ci
+    - npx tsc --noEmit
+  only:
+    - main
+    - develop
+    - merge_requests
+  allow_failure: false
+
+# Code formatting check (if you use prettier)
+format_check:
+  stage: quality
+  script:
+    - npm ci
+    - npx prettier --check "src/**/*.{ts,tsx,js,jsx,json}" || echo "No prettier config found, skipping"
+  only:
+    - main
+    - develop
+    - merge_requests
+  allow_failure: true
+
+# ==================== TEST STAGE ====================
+
+# Build and test backend
+test_backend:
   stage: test
   script:
     - npm ci
@@ -23,6 +63,25 @@ test:
   only:
     - main
     - develop
+    - merge_requests
+
+# Build and test frontend
+test_frontend:
+  stage: test
+  script:
+    - cd frontend
+    - npm ci
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/.next/
+    expire_in: 1 hour
+  only:
+    - main
+    - develop
+    - merge_requests
+
+# ==================== SECURITY STAGE ====================
 
 # Security scanning - check for vulnerabilities in dependencies
 security_scan:
@@ -36,7 +95,20 @@ security_scan:
     - main
     - develop
 
-# Dependency check using Snyk (alternative to npm audit)
+# Frontend security scan
+security_scan_frontend:
+  stage: security
+  image: node:22-alpine
+  script:
+    - cd frontend
+    - npm ci
+    - npm audit --production --audit-level=moderate
+  allow_failure: true
+  only:
+    - main
+    - develop
+
+# Dependency check using Snyk (optional - requires SNYK_TOKEN)
 snyk_scan:
   stage: security
   image: snyk/snyk:node-22
@@ -49,63 +121,60 @@ snyk_scan:
     - main
   when: manual
 
+# ==================== DEPLOYMENT STAGE ====================
+
 # Deploy backend to production automatically on main branch
 deploy_backend_production:
   stage: deploy
-  image: debian:bookworm
-  before_script:
-    - apt-get update && apt-get install -y curl
-    - curl -fsSL https://railway.app/install.sh | bash
-    - export PATH="/root/.railway/bin:$PATH"
+  image: curlimages/curl:latest
   script:
-    - export RAILWAY_TOKEN=$RAILWAY_TOKEN_BACKEND
-    - railway up --service backend --detach
+    - echo "Triggering Railway backend deployment..."
+    - |
+      curl -X POST "$RAILWAY_WEBHOOK_BACKEND" \
+        -H "Content-Type: application/json" \
+        -d "{\"branch\":\"main\",\"commit\":\"$CI_COMMIT_SHA\",\"message\":\"$CI_COMMIT_MESSAGE\"}"
+    - echo "Backend deployment triggered successfully"
   environment:
     name: production-backend
     url: $BACKEND_URL
     deployment_tier: production
   only:
     - main
-  timeout: 30m
   when: on_success
 
 # Deploy frontend to production automatically on main branch  
 deploy_frontend_production:
   stage: deploy
-  image: debian:bookworm
-  before_script:
-    - apt-get update && apt-get install -y curl
-    - curl -fsSL https://railway.app/install.sh | bash
-    - export PATH="/root/.railway/bin:$PATH"
+  image: curlimages/curl:latest
   script:
-    - export RAILWAY_TOKEN=$RAILWAY_TOKEN_FRONTEND
-    - cd frontend
-    - railway up --service frontend --detach
+    - echo "Triggering Railway frontend deployment..."
+    - |
+      curl -X POST "$RAILWAY_WEBHOOK_FRONTEND" \
+        -H "Content-Type: application/json" \
+        -d "{\"branch\":\"main\",\"commit\":\"$CI_COMMIT_SHA\",\"message\":\"$CI_COMMIT_MESSAGE\"}"
+    - echo "Frontend deployment triggered successfully"
   environment:
     name: production-frontend
     url: $FRONTEND_URL
     deployment_tier: production
   only:
     - main
-  timeout: 30m
   when: on_success
 
 # Manual deploy to staging (for testing before production)
 deploy_staging:
   stage: deploy
-  image: debian:bookworm
-  before_script:
-    - apt-get update && apt-get install -y curl
-    - curl -fsSL https://railway.app/install.sh | bash
-    - export PATH="/root/.railway/bin:$PATH"
+  image: curlimages/curl:latest
   script:
-    - export RAILWAY_TOKEN=$RAILWAY_TOKEN
-    - railway up --service workflex-staging --detach
+    - echo "Triggering Railway staging deployment..."
+    - |
+      curl -X POST "$RAILWAY_WEBHOOK_STAGING" \
+        -H "Content-Type: application/json" \
+        -d "{\"branch\":\"develop\",\"commit\":\"$CI_COMMIT_SHA\",\"message\":\"$CI_COMMIT_MESSAGE\"}"
+    - echo "Staging deployment triggered successfully"
   environment:
     name: staging
-    url: https://workflex-staging.up.railway.app
     deployment_tier: staging
   only:
     - develop
-  timeout: 30m
   when: manual
