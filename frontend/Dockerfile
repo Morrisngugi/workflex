@@ -16,37 +16,32 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM node:20-alpine AS runner
+FROM node:20-alpine
 
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
 
 # Create non-root user for security
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nextjs -u 1001
 
-# Copy necessary files from builder
-COPY --from=builder --chown=nextjs:nodejs /app/package*.json ./
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+# Copy necessary files from builder (standalone build)
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-
-# Install production dependencies only
-RUN npm ci --no-audit --only=production && npm cache clean --force
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=nextjs:nodejs /app/package*.json ./
 
 # Upgrade base OS packages to include latest security fixes
 RUN apk upgrade --no-cache
 
-# Remove npm from runtime to reduce CVE surface
-RUN rm -rf /usr/local/lib/node_modules/npm
-
 EXPOSE 3000
 
-ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
-
-# Drop root privileges
+# Run as non-root user
 USER nextjs
 
-CMD ["npm", "start"]
+# Use standalone server directly
+CMD ["node", "server.js"]
