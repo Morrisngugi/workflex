@@ -2,6 +2,7 @@ image: node:20
 
 stages:
   - test
+  - security
   - build
   - deploy
 
@@ -22,6 +23,31 @@ test:
   only:
     - main
     - develop
+
+# Security scanning - check for vulnerabilities in dependencies
+security_scan:
+  stage: security
+  image: node:20-alpine
+  script:
+    - npm ci
+    - npm audit --production --audit-level=moderate
+  allow_failure: true
+  only:
+    - main
+    - develop
+
+# Dependency check using Snyk (alternative to npm audit)
+snyk_scan:
+  stage: security
+  image: snyk/snyk:node-20
+  script:
+    - snyk auth $SNYK_TOKEN || true
+    - snyk test --severity-threshold=high || true
+    - snyk monitor || true
+  allow_failure: true
+  only:
+    - main
+  when: manual
 
 # Deploy to production automatically on main branch
 # DISABLED: Use manual `railway up` instead (more reliable)
