@@ -48,6 +48,19 @@ format_check:
     - merge_requests
   allow_failure: true
 
+# Next.js linting for frontend
+lint_frontend:
+  stage: quality
+  script:
+    - cd frontend
+    - npm ci --legacy-peer-deps
+    - npm run lint
+  only:
+    - main
+    - develop
+    - merge_requests
+  allow_failure: true
+
 # ==================== TEST STAGE ====================
 
 # Build and test backend
@@ -133,7 +146,7 @@ deploy_backend_production:
     - npm install -g @railway/cli
   script:
     - echo "Authenticating with Railway..."
-    - railway login --apiKey $RAILWAY_API_KEY
+    - export RAILWAY_TOKEN=$RAILWAY_API_KEY
     - echo "Linking to backend service..."
     - railway link --service backend --project $RAILWAY_PROJECT_NAME || true
     - echo "Deploying backend to Railway..."
@@ -155,7 +168,7 @@ deploy_frontend_production:
     - npm install -g @railway/cli
   script:
     - echo "Authenticating with Railway..."
-    - railway login --apiKey $RAILWAY_API_KEY
+    - export RAILWAY_TOKEN=$RAILWAY_API_KEY
     - echo "Linking to frontend service..."
     - railway link --service frontend --project $RAILWAY_PROJECT_NAME || true
     - echo "Deploying frontend to Railway..."
@@ -178,7 +191,7 @@ deploy_staging_backend:
     - npm install -g @railway/cli
   script:
     - echo "Authenticating with Railway..."
-    - railway login --apiKey $RAILWAY_API_KEY
+    - export RAILWAY_TOKEN=$RAILWAY_API_KEY
     - echo "Linking to staging backend..."
     - railway link --service staging-backend --project $RAILWAY_PROJECT_NAME || true
     - echo "Deploying to staging..."
