@@ -4,7 +4,6 @@ stages:
   - quality
   - test
   - security
-  - deploy
 
 variables:
   DOCKER_HOST: "unix:///var/run/docker.sock"
@@ -138,68 +137,17 @@ snyk_scan:
 
 # ==================== DEPLOYMENT STAGE ====================
 
-# Deploy backend to production automatically on main branch
-deploy_backend_production:
-  stage: deploy
-  image: node:22-alpine
-  before_script:
-    - npm install -g @railway/cli
-  script:
-    - echo "Authenticating with Railway..."
-    - export RAILWAY_TOKEN=$RAILWAY_API_KEY
-    - echo "Linking to backend service..."
-    - railway link --service backend --project $RAILWAY_PROJECT_NAME || true
-    - echo "Deploying backend to Railway..."
-    - railway up --detach
-  environment:
-    name: production-backend
-    url: $BACKEND_URL
-    deployment_tier: production
-  only:
-    - main
-  timeout: 30m
-  when: on_success
-
-# Deploy frontend to production automatically on main branch  
-deploy_frontend_production:
-  stage: deploy
-  image: node:22-alpine
-  before_script:
-    - npm install -g @railway/cli
-  script:
-    - echo "Authenticating with Railway..."
-    - export RAILWAY_TOKEN=$RAILWAY_API_KEY
-    - echo "Linking to frontend service..."
-    - railway link --service frontend --project $RAILWAY_PROJECT_NAME || true
-    - echo "Deploying frontend to Railway..."
-    - cd frontend
-    - railway up --detach
-  environment:
-    name: production-frontend
-    url: $FRONTEND_URL
-    deployment_tier: production
-  only:
-    - main
-  timeout: 30m
-  when: on_success
+# Deployment is handled automatically by Railway's GitHub integration
+# No manual deployment needed - Railway watches the main branch and auto-deploys
+# Check Railway Dashboard for deployment status: https://railway.app
 
 # Manual deploy to staging (for testing before production)
 deploy_staging_backend:
-  stage: deploy
-  image: node:22-alpine
-  before_script:
-    - npm install -g @railway/cli
+  stage: security
+  image: alpine:latest
   script:
-    - echo "Authenticating with Railway..."
-    - export RAILWAY_TOKEN=$RAILWAY_API_KEY
-    - echo "Linking to staging backend..."
-    - railway link --service staging-backend --project $RAILWAY_PROJECT_NAME || true
-    - echo "Deploying to staging..."
-    - railway up --detach
-  environment:
-    name: staging-backend
-    deployment_tier: staging
+    - echo "Staging deployment handled by Railway"
+    - echo "Push to develop branch to trigger staging updates"
   only:
     - develop
-  timeout: 30m
   when: manual
