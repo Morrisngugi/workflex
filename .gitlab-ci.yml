@@ -24,24 +24,24 @@ test:
     - develop
 
 # Deploy to production automatically on main branch
-deploy_production:
-  stage: deploy
-  image: debian:bookworm
-  before_script:
-    - apt-get update && apt-get install -y curl
-    - curl -fsSL https://railway.app/install.sh | bash
-    - export PATH="/root/.railway/bin:$PATH"
-  script:
-    # - export RAILWAY_TOKEN=$RAILWAY_TOKEN
-    - railway up --service $RAILWAY_SERVICE_BACKEND --detach
-  environment:
-    name: production
-    url: https://workflex-production.up.railway.app
-    deployment_tier: production
-  only:
-    - main
-  timeout: 30m
-  when: on_success
+# DISABLED: Use manual `railway up` instead (more reliable)
+# deploy_production:
+#   stage: deploy
+#   image: debian:bookworm
+#   before_script:
+#     - apt-get update && apt-get install -y curl
+#     - curl -fsSL https://railway.app/install.sh | bash
+#     - export PATH="/root/.railway/bin:$PATH"
+#   script:
+#     - railway up --service $RAILWAY_SERVICE_BACKEND --detach
+#   environment:
+#     name: production
+#     url: https://workflex-production.up.railway.app
+#     deployment_tier: production
+#   only:
+#     - main
+#   timeout: 30m
+#   when: on_success
 
 # Manual deploy to staging (for testing before production)
 deploy_staging:
