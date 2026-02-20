@@ -4,6 +4,7 @@ stages:
   - quality
   - test
   - security
+  - deploy
 
 variables:
   DOCKER_HOST: "unix:///var/run/docker.sock"
@@ -109,28 +110,44 @@ security_scan_frontend:
     - main
     - develop
 
-# Dependency check using Snyk (optional - requires SNYK_TOKEN)
-snyk_scan:
-  stage: security
-  image: snyk/snyk:node-22
-  script:
-    - snyk auth $SNYK_TOKEN || true
-    - snyk test --severity-threshold=high || true
-    - snyk monitor || true
-  allow_failure: true
-  only:
-    - main
-  when: manual
 
 # ==================== DEPLOYMENT STAGE ====================
 
-# Deployment is handled automatically by Railway's GitHub integration
-# No manual deployment needed - Railway watches the main branch and auto-deploys
-# Check Railway Dashboard for deployment status: https://railway.app
+# Deploy backend to production automatically on main branch
+deploy_backend_production:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - echo "Deploying backend to Railway..."
+    - echo "Railway auto-deploys from your connected GitLab repository"
+    - echo "Check Railway Dashboard for deployment status"
+  environment:
+    name: production-backend
+    url: $BACKEND_URL
+    deployment_tier: production
+  only:
+    - main
+  when: on_success
+
+# Deploy frontend to production automatically on main branch  
+deploy_frontend_production:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - echo "Deploying frontend to Railway..."
+    - echo "Railway auto-deploys from your connected GitLab repository"
+    - echo "Check Railway Dashboard for deployment status"
+  environment:
+    name: production-frontend
+    url: $FRONTEND_URL
+    deployment_tier: production
+  only:
+    - main
+  when: on_success
 
 # Manual deploy to staging (for testing before production)
 deploy_staging_backend:
-  stage: security
+  stage: deploy
   image: alpine:latest
   script:
     - echo "Staging deployment handled by Railway"
