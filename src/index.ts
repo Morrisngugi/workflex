@@ -55,6 +55,7 @@ app.use(cors({
   origin: [
     'http://localhost:3000',
     'http://localhost:3001',
+    'http://frontend:3000',  // Railway internal service communication
     'https://workflex.vercel.app',
     'https://frontend-mngugi.vercel.app',
     'https://frontend-hadsm83q2-mngugi.vercel.app'
