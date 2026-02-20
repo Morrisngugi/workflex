@@ -28,7 +28,7 @@ typecheck_frontend:
   stage: quality
   script:
     - cd frontend
-    - npm ci
+    - npm ci --legacy-peer-deps
     - npx tsc --noEmit
   only:
     - main
@@ -70,7 +70,7 @@ test_frontend:
   stage: test
   script:
     - cd frontend
-    - npm ci
+    - npm ci --legacy-peer-deps
     - npm run build
   artifacts:
     paths:
@@ -101,7 +101,7 @@ security_scan_frontend:
   image: node:22-alpine
   script:
     - cd frontend
-    - npm ci
+    - npm ci --legacy-peer-deps
     - npm audit --production --audit-level=moderate
   allow_failure: true
   only:
