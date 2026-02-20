@@ -1,15 +1,16 @@
-FROM node:20-alpine3.20
+FROM cgr.dev/chainguard/node:22-dev
 
 WORKDIR /app
 
 # Install build tools needed for native modules (e.g., bcrypt)
-RUN apk add --no-cache python3 make g++
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && \
+    rm -rf /var/lib/apt/lists/*
 
 # Copy package files
 COPY package*.json ./
 
-# Install all dependencies including dev dependencies
-RUN npm install
+# Install all dependencies including dev dependencies using npm ci for reproducibility
+RUN npm ci
 
 # Copy source files
 COPY tsconfig.json ./

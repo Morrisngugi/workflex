@@ -1,4 +1,4 @@
-image: node:20
+image: node:22
 
 stages:
   - test
@@ -27,7 +27,7 @@ test:
 # Security scanning - check for vulnerabilities in dependencies
 security_scan:
   stage: security
-  image: node:20-alpine
+  image: node:22-alpine
   script:
     - npm ci
     - npm audit --production --audit-level=moderate
@@ -39,7 +39,7 @@ security_scan:
 # Dependency check using Snyk (alternative to npm audit)
 snyk_scan:
   stage: security
-  image: snyk/snyk:node-20
+  image: snyk/snyk:node-22
   script:
     - snyk auth $SNYK_TOKEN || true
     - snyk test --severity-threshold=high || true
@@ -49,25 +49,46 @@ snyk_scan:
     - main
   when: manual
 
-# Deploy to production automatically on main branch
-# DISABLED: Use manual `railway up` instead (more reliable)
-# deploy_production:
-#   stage: deploy
-#   image: debian:bookworm
-#   before_script:
-#     - apt-get update && apt-get install -y curl
-#     - curl -fsSL https://railway.app/install.sh | bash
-#     - export PATH="/root/.railway/bin:$PATH"
-#   script:
-#     - railway up --service $RAILWAY_SERVICE_BACKEND --detach
-#   environment:
-#     name: production
-#     url: https://workflex-production.up.railway.app
-#     deployment_tier: production
-#   only:
-#     - main
-#   timeout: 30m
-#   when: on_success
+# Deploy backend to production automatically on main branch
+deploy_backend_production:
+  stage: deploy
+  image: debian:bookworm
+  before_script:
+    - apt-get update && apt-get install -y curl
+    - curl -fsSL https://railway.app/install.sh | bash
+    - export PATH="/root/.railway/bin:$PATH"
+  script:
+    - export RAILWAY_TOKEN=$RAILWAY_TOKEN_BACKEND
+    - railway up --service backend --detach
+  environment:
+    name: production-backend
+    url: $BACKEND_URL
+    deployment_tier: production
+  only:
+    - main
+  timeout: 30m
+  when: on_success
+
+# Deploy frontend to production automatically on main branch  
+deploy_frontend_production:
+  stage: deploy
+  image: debian:bookworm
+  before_script:
+    - apt-get update && apt-get install -y curl
+    - curl -fsSL https://railway.app/install.sh | bash
+    - export PATH="/root/.railway/bin:$PATH"
+  script:
+    - export RAILWAY_TOKEN=$RAILWAY_TOKEN_FRONTEND
+    - cd frontend
+    - railway up --service frontend --detach
+  environment:
+    name: production-frontend
+    url: $FRONTEND_URL
+    deployment_tier: production
+  only:
+    - main
+  timeout: 30m
+  when: on_success
 
 # Manual deploy to staging (for testing before production)
 deploy_staging:

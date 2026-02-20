@@ -1,12 +1,12 @@
-FROM node:20-alpine3.19
+FROM cgr.dev/chainguard/node:22-dev
 
 WORKDIR /app
 
 # Copy package files
 COPY package*.json ./
 
-# Install all dependencies including dev dependencies
-RUN npm install
+# Install all dependencies including dev dependencies using npm ci for reproducibility
+RUN npm ci
 
 # Copy configuration files
 COPY next.config.ts ./
@@ -19,8 +19,8 @@ COPY app ./app
 COPY lib ./lib
 COPY public ./public
 
-# Create .next directory for development
-RUN mkdir -p .next && chmod -R 777 .next
+# Create .next directory for development with secure permissions
+RUN mkdir -p .next && chmod 755 .next
 
 # Expose the port
 EXPOSE 3000

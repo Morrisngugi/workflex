@@ -9,6 +9,8 @@ services:
       POSTGRES_DB: workflex_dev
     ports:
       - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U workflex"]
       interval: 10s
@@ -33,6 +35,10 @@ services:
       SMTP_PASS: your_app_password_here
       BREVO_API_KEY: your_brevo_api_key_here
       BREVO_FROM_EMAIL: your_verified_email@gmail.com
+    volumes:
+      - ./src:/app/src
+      - ./uploads:/app/uploads
+      - backend_node_modules:/app/node_modules
     depends_on:
       db:
         condition: service_healthy
@@ -45,5 +51,20 @@ services:
       - "3000:3000"
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:4000/api
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "1000"
+    volumes:
+      - ./frontend/app:/app/app
+      - ./frontend/lib:/app/lib
+      - ./frontend/public:/app/public
+      - frontend_node_modules:/app/node_modules
+      - frontend_next:/app/.next
     depends_on:
       - backend
+
+volumes:
+  postgres_data:
+  backend_node_modules:
+  frontend_node_modules:
+  frontend_next:
