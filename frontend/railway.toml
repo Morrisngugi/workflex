@@ -1,6 +1,7 @@
 # Railway configuration for Next.js frontend
 [build]
-builder = "nixpacks"
+builder = "dockerfile"
+dockerfilePath = "./Dockerfile.frontend"
 
 [deploy]
 startCommand = "npm start"
