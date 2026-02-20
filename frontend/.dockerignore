@@ -12,4 +12,4 @@ yarn-error.log*
 # .env.* removed so .env.local is included in Docker build
 .vscode
 .idea
-Dockerfile
+Dockerfile.dev
