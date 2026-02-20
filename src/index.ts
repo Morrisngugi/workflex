@@ -58,7 +58,8 @@ app.use(cors({
     'http://frontend:3000',  // Railway internal service communication
     'https://workflex.vercel.app',
     'https://frontend-mngugi.vercel.app',
-    'https://frontend-hadsm83q2-mngugi.vercel.app'
+    'https://frontend-hadsm83q2-mngugi.vercel.app',
+    'https://frontend-production-1b84a.up.railway.app'
   ],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
