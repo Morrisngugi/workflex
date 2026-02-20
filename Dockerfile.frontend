@@ -1,0 +1,47 @@
+# Frontend Next.js Docker Image for Railway
+# This Dockerfile is designed to be built from the project root
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Copy package files
+COPY frontend/package*.json ./
+
+# Install dependencies  
+RUN npm ci --no-audit --ignore-scripts
+
+# Copy frontend source
+COPY frontend ./
+
+# Build Next.js
+RUN npm run build
+
+# Production runtime
+FROM node:20-alpine
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
+
+# Create non-root user for security
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nextjs -u 1001
+
+# Copy standalone build (optimized, requires output: "standalone" in next.config.ts)
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+
+# Upgrade base OS packages to include latest security fixes
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/sbin/npm
+
+EXPOSE 3000
+
+# Run as non-root user
+USER nextjs
+
+# Use standalone server directly (no npm needed)
+CMD ["node", "server.js"]
