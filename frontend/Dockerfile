@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM cgr.dev/chainguard/node:22-dev AS builder
 
 WORKDIR /app
 
@@ -7,7 +7,8 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install dependencies
-RUN npm ci --no-audit --ignore-scripts
+RUN npm ci --no-audit --ignore-scripts && \
+    npm cache clean --force
 
 # Copy source code
 COPY . .
@@ -15,32 +16,18 @@ COPY . .
 # Build the Next.js app
 RUN npm run build
 
-# Production stage
-FROM node:20-alpine
+# Production runtime - distroless for minimal vulnerabilities
+FROM gcr.io/distroless/nodejs22-debian12:nonroot
 
 WORKDIR /app
 
 ENV NODE_ENV=production
-ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
 
-# Create non-root user for security
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nextjs -u 1001
-
-# Copy necessary files from builder (standalone build)
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-
-# Upgrade base OS packages to include latest security fixes
-RUN apk upgrade --no-cache && \
-    rm -rf /usr/local/lib/node_modules/npm /usr/local/sbin/npm
+# Copy built application from builder
+COPY --from=builder --chown=nonroot:nonroot /app/.next/standalone ./
+COPY --from=builder --chown=nonroot:nonroot /app/.next/static ./.next/static
+COPY --from=builder --chown=nonroot:nonroot /app/public ./public
 
 EXPOSE 3000
 
-# Run as non-root user
-USER nextjs
-
-# Use standalone server directly
 CMD ["node", "server.js"]
