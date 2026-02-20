@@ -1,0 +1,10 @@
+# Railway configuration for Next.js frontend
+[build]
+builder = "dockerfile"
+dockerfilePath = "Dockerfile.frontend"
+dockerfileContext = ".."
+
+[deploy]
+startCommand = "node server.js"
+restartPolicyMaxRetries = 5
+restartPolicyWindowSeconds = 600
