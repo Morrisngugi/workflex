@@ -52,23 +52,27 @@ dotenv.config({ path: envFile });
 
 const app = express();
 
-// Remove all CORS configuration - let Railway handle it automatically
+// CORS configuration - environment specific
+const isProduction = process.env.NODE_ENV === 'production';
+const corsOptions = isProduction ? {
+  origin: [
+    'https://frontend-production-1b84a.up.railway.app',
+    'https://workpay-frontend.onrender.com',
+    // Add other production frontend URLs as needed
+  ],
+  credentials: true
+} : {
+  origin: true, // Allow all origins in development
+  credentials: true
+};
 
-// Ensure CORS headers are added to ALL responses (including errors)
-app.use((req, res, next) => {
-  const allowedOrigin = 'https://frontend-production-1b84a.up.railway.app';
-  const origin = req.headers.origin;
-  
-  // Always set CORS headers for our frontend origin
-  if (origin === allowedOrigin) {
-    res.header('Access-Control-Allow-Origin', origin);
-    res.header('Access-Control-Allow-Credentials', 'false');
-    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
-  }
-  
-  next();
-});
+app.use(cors(corsOptions));
+
+if (isProduction) {
+  console.log('[CORS] ✅ Production CORS - Restricted origins:', corsOptions.origin);
+} else {
+  console.log('[CORS] ✅ Development CORS - All origins allowed for local development');
+}
 
 app.use(express.json());
 app.use(express.urlencoded({ limit: '50mb', extended: true }));

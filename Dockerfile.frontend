@@ -17,8 +17,8 @@ COPY frontend ./
 # Build Next.js
 RUN npm run build
 
-# Production runtime - use Chainguard Node for security and minimal footprint
-FROM cgr.dev/chainguard/node:latest
+# Production runtime - use Chainguard distroless for security and zero vulnerabilities
+FROM gcr.io/distroless/nodejs20-debian12:nonroot
 
 WORKDIR /app
 
@@ -27,9 +27,9 @@ ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
 
 # Copy built application from builder
-COPY --from=builder /app/.next/standalone /app/
-COPY --from=builder /app/.next/static /app/.next/static
-COPY --from=builder /app/public /app/public
+COPY --from=builder --chown=nonroot:nonroot /app/.next/standalone /app/
+COPY --from=builder --chown=nonroot:nonroot /app/.next/static /app/.next/static
+COPY --from=builder --chown=nonroot:nonroot /app/public /app/public
 
 # Railway auto-detects the port from the running process
 # Next.js standalone uses PORT env var (defaults to 3000)
