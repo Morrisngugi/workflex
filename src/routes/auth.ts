@@ -12,7 +12,7 @@ const router = Router();
 // Middleware to add CORS headers to all auth routes
 router.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
-  res.header('Access-Control-Allow-Credentials', 'true');
+  res.header('Access-Control-Allow-Credentials', 'false');
   res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   next();
@@ -21,7 +21,7 @@ router.use((req, res, next) => {
 // Allow GET /login for browser access
 router.get('/login', (req, res) => {
   res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
-  res.header('Access-Control-Allow-Credentials', 'true');
+  res.header('Access-Control-Allow-Credentials', 'false');
   res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   res.status(200).json({ message: 'Use POST to login with email and password.' });
@@ -51,7 +51,7 @@ router.post('/login', async (req, res) => {
   
   if (!email || !password) {
     res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
-    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Credentials', 'false');
     res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
     return res.status(400).json({ message: 'Email and password are required' });
@@ -64,7 +64,7 @@ router.post('/login', async (req, res) => {
   });
   if (!user) {
     res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
-    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Credentials', 'false');
     res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
     return res.status(401).json({ message: 'Invalid credentials' });
@@ -72,7 +72,7 @@ router.post('/login', async (req, res) => {
   const valid = await bcrypt.compare(password, user.password);
   if (!valid) {
     res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
-    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Credentials', 'false');
     res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
     return res.status(401).json({ message: 'Invalid credentials' });
@@ -81,7 +81,7 @@ router.post('/login', async (req, res) => {
   // Check if company is active (only for non-system admins)
   if (user.role !== 'system_admin' && user.company && user.company.isActive === false) {
     res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
-    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Credentials', 'false');
     res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
     return res.status(403).json({ 
@@ -99,7 +99,7 @@ router.post('/login', async (req, res) => {
   }
   const token = jwt.sign({ id: user.id, role: user.role, companyId: user.companyId }, process.env.JWT_SECRET!, { expiresIn: '1d' });
   res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
-  res.header('Access-Control-Allow-Credentials', 'true');
+  res.header('Access-Control-Allow-Credentials', 'false');
   res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   res.json({ 
