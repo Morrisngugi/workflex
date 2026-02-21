@@ -146,6 +146,7 @@ class ApiClient {
 
   // Auth endpoints
   async login(credentials: LoginRequest): Promise<LoginResponse> {
+    console.log('ApiClient baseUrl:', this.baseUrl);
     const response = await fetch(`${this.baseUrl}/auth/login`, {
       method: "POST",
       headers: {
