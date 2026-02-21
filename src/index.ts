@@ -65,15 +65,18 @@ const allowedOrigins = [
 // Simple CORS middleware - must be FIRST
 app.use((req, res, next) => {
   const origin = req.headers.origin;
+  console.log(`[CORS] Request from origin: ${origin}`);
   if (origin && allowedOrigins.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('X-CORS-Debug', 'CORS applied for origin: ' + origin);
   }
   
   // Handle preflight
   if (req.method === 'OPTIONS') {
+    console.log(`[CORS] Responding to preflight for origin: ${origin}`);
     return res.sendStatus(200);
   }
   
