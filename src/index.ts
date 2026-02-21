@@ -51,19 +51,29 @@ const envFile = process.env.NODE_ENV === 'production'
 dotenv.config({ path: envFile });
 
 const app = express();
+
+const allowedOrigins = [
+  'http://localhost:3000',
+  'http://localhost:3001',
+  'http://frontend:3000',  // Railway internal service communication
+  'https://workflex.vercel.app',
+  'https://frontend-mngugi.vercel.app',
+  'https://frontend-hadsm83q2-mngugi.vercel.app',
+  'https://frontend-production-1b84a.up.railway.app'
+];
+
 app.use(cors({
-  origin: [
-    'http://localhost:3000',
-    'http://localhost:3001',
-    'http://frontend:3000',  // Railway internal service communication
-    'https://workflex.vercel.app',
-    'https://frontend-mngugi.vercel.app',
-    'https://frontend-hadsm83q2-mngugi.vercel.app',
-    'https://frontend-production-1b84a.up.railway.app'
-  ],
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  optionsSuccessStatus: 200
 }));
 app.use(express.json());
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
