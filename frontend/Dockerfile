@@ -17,8 +17,8 @@ COPY . ./
 # Build Next.js
 RUN npm run build
 
-# Production runtime - use Node Alpine for better compatibility
-FROM node:22-alpine
+# Production runtime - use Chainguard Node for security
+FROM cgr.dev/chainguard/node:latest
 
 WORKDIR /app
 
