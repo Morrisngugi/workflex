@@ -1,11 +1,6 @@
-FROM node:20-bookworm-slim
+FROM cgr.dev/chainguard/node:latest-dev
 
 WORKDIR /app
-
-# Upgrade all packages to latest security patches and install build tools
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    python3 make g++ \
-    && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Copy package files
 COPY package*.json ./
