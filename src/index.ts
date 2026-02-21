@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import express from 'express';
 import dotenv from 'dotenv';
 import { createConnection } from 'typeorm';
+// Force rebuild timestamp: 2026-02-21T02:59:00Z
 import authRoutes from './routes/auth';
 import adminRoutes from './routes/admin';
 import hrRoutes from './routes/hr';
