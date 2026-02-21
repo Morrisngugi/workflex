@@ -58,7 +58,7 @@ const corsOptions = {
   origin: true, 
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
-  credentials: true, // Set to true if you use cookies or Bearer tokens
+  credentials: false, // Disable credentials to avoid Railway CORS issues
 };
 
 // 2. Apply the middleware
@@ -75,7 +75,7 @@ app.use((req, res, next) => {
   // Always set CORS headers for our frontend origin
   if (origin === allowedOrigin) {
     res.header('Access-Control-Allow-Origin', origin);
-    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Credentials', 'false');
     res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   }
