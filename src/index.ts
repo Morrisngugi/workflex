@@ -77,7 +77,7 @@ app.options('*', cors(corsOptions));
 // Ensure CORS headers are added to ALL responses (including errors)
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+  if (origin && (allowedOrigins.includes(origin) || allowedOrigins.includes('*'))) {
     res.header('Access-Control-Allow-Origin', origin || allowedOrigins[0]);
   }
   res.header('Access-Control-Allow-Credentials', 'true');
