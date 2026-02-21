@@ -2,7 +2,6 @@ import 'reflect-metadata';
 import express from 'express';
 import dotenv from 'dotenv';
 import { createConnection } from 'typeorm';
-// Force rebuild timestamp: 2026-02-21T02:59:00Z
 import authRoutes from './routes/auth';
 import adminRoutes from './routes/admin';
 import hrRoutes from './routes/hr';
@@ -62,36 +61,16 @@ const allowedOrigins = [
   'https://frontend-production-1b84a.up.railway.app'
 ];
 
-// ALL requests logging
-app.use((req, res, next) => {
-  console.log(`[INCOMING] ${req.method} ${req.path} from ${req.headers.origin || 'no-origin'}`);
-  next();
-});
-
-// CORS middleware
+// Permissive CORS - allow all origins for now
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  console.log(`[CORS-MIDDLEWARE] Origin: ${origin}`);
   
-  // Test header to verify middleware is running
-  res.setHeader('X-Middleware-Running', 'yes');
-  res.setHeader('X-Origin-Received', origin || 'none');
+  // Allow any origin for testing
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Origin,X-Requested-With,Content-Type,Accept,Authorization,x-access-token,x-refresh-token');
   
-  // ALWAYS set CORS headers  
-  res.setHeader('Access-Control-Allow-Origin', origin || '*');
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,PATCH,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
-  
-  console.log(`[CORS] Set Allow-Origin to: ${origin || '*'}`);
-  
-  // Handle preflight
-  if (req.method === 'OPTIONS') {
-    console.log(`[CORS] Responding to preflight OPTIONS`);
-    res.status(200);
-    return res.end();
-  }
-  
+  if (req.method === 'OPTIONS') return res.sendStatus(200);
   next();
 });
 
