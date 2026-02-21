@@ -7,14 +7,6 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
-  async rewrites() {
-    return [
-      {
-        source: '/api/:path*',
-        destination: 'https://workflex-production.up.railway.app/api/:path*',
-      },
-    ];
-  },
 };
 
 export default nextConfig;
