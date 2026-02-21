@@ -72,13 +72,13 @@ app.use((req, res, next) => {
   const origin = req.headers.origin;
   console.log(`[CORS-MIDDLEWARE] Origin: ${origin}`);
   
-  if (allowedOrigins.includes(origin)) {
-    console.log(`[CORS-ALLOW] Setting headers for origin: ${origin}`);
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,PATCH,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
-  }
+  // ALWAYS set CORS headers for debugging
+  res.setHeader('Access-Control-Allow-Origin', origin || '*');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,PATCH,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  
+  console.log(`[CORS] Headers set for origin: ${origin}`);
   
   // Handle preflight
   if (req.method === 'OPTIONS') {
