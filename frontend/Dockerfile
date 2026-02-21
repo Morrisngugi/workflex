@@ -17,17 +17,17 @@ COPY . ./
 # Build Next.js
 RUN npm run build
 
-# Production runtime - use Chainguard Node for security
-FROM cgr.dev/chainguard/node:latest
+# Production runtime - use distroless for zero vulnerabilities
+FROM gcr.io/distroless/nodejs20-debian12:nonroot
 
 WORKDIR /app
 
 ENV NODE_ENV=production
 
 # Copy built application from builder
-COPY --from=builder /app/.next/standalone /app/
-COPY --from=builder /app/.next/static /app/.next/static
-COPY --from=builder /app/public /app/public
+COPY --from=builder --chown=nonroot:nonroot /app/.next/standalone /app/
+COPY --from=builder --chown=nonroot:nonroot /app/.next/static /app/.next/static
+COPY --from=builder --chown=nonroot:nonroot /app/public /app/public
 
 # Railway auto-detects the port from the running process
 # Default to 3000 but Railway will override with $PORT
@@ -36,4 +36,4 @@ ENV PORT=3000
 
 # Start Next.js server - set hostname to allow external connections
 ENV HOSTNAME="0.0.0.0"
-CMD ["node", "server.js"]
+CMD ["server.js"]
