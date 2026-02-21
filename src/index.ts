@@ -52,14 +52,16 @@ dotenv.config({ path: envFile });
 
 const app = express();
 
-// Configure CORS with multiple allowed origins
+// Configure CORS with environment-based origins
+const allowedOrigins = [
+  'http://localhost:3000',
+  'http://localhost:3001',
+  process.env.FRONTEND_URL || 'https://frontend-production-1b84a.up.railway.app',
+  'https://workflex.vercel.app',
+].filter(Boolean); // Remove any undefined values
+
 const corsOptions = {
-  origin: [
-    'http://localhost:3000',
-    'http://localhost:3001',
-    'https://frontend-production-1b84a.up.railway.app',
-    'https://workflex.vercel.app',
-  ],
+  origin: allowedOrigins,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true,
