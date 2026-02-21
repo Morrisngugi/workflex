@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 import express from 'express';
-import cors from 'cors';
 import dotenv from 'dotenv';
 import { createConnection } from 'typeorm';
 import authRoutes from './routes/auth';
@@ -62,22 +61,30 @@ const allowedOrigins = [
   'https://frontend-production-1b84a.up.railway.app'
 ];
 
-// Simple CORS middleware - must be FIRST
+// ALL requests logging
+app.use((req, res, next) => {
+  console.log(`[INCOMING] ${req.method} ${req.path} from ${req.headers.origin || 'no-origin'}`);
+  next();
+});
+
+// CORS middleware
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  console.log(`[CORS] Request from origin: ${origin}`);
-  if (origin && allowedOrigins.includes(origin)) {
+  console.log(`[CORS-MIDDLEWARE] Origin: ${origin}`);
+  
+  if (allowedOrigins.includes(origin)) {
+    console.log(`[CORS-ALLOW] Setting headers for origin: ${origin}`);
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.setHeader('X-CORS-Debug', 'CORS applied for origin: ' + origin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,PATCH,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   }
   
   // Handle preflight
   if (req.method === 'OPTIONS') {
-    console.log(`[CORS] Responding to preflight for origin: ${origin}`);
-    return res.sendStatus(200);
+    console.log(`[CORS] Responding to preflight OPTIONS`);
+    res.status(200);
+    return res.end();
   }
   
   next();
