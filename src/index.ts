@@ -55,7 +55,15 @@ const app = express();
 // 1. Define specific options
 const corsOptions = {
   // Use your exact Next.js URL (no trailing slash)
-  origin: 'https://frontend-production-1b84a.up.railway.app', 
+  origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+    const allowedOrigin = 'https://frontend-production-1b84a.up.railway.app';
+    console.log('CORS check - Origin:', origin, 'Allowed:', allowedOrigin);
+    if (!origin || origin === allowedOrigin) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true, // Set to true if you use cookies or Bearer tokens
