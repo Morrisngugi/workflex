@@ -1,5 +1,6 @@
 # ============= BUILD STAGE =============
-# Cache buster: 2026-02-21T03:15:00Z
+# FORCE COMPLETE REBUILD - Cache buster: 2026-02-21T04:57:00Z
+# Simplified CORS is ACTIVE in src/index.ts
 FROM cgr.dev/chainguard/node:22-dev AS builder
 
 WORKDIR /app
