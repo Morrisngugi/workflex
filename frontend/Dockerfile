@@ -30,7 +30,9 @@ COPY --from=builder /app/.next/static /app/.next/static
 COPY --from=builder /app/public /app/public
 
 # Railway auto-detects the port from the running process
+# Default to 3000 but Railway will override with $PORT
 EXPOSE 3000
+ENV PORT=3000
 
 # Start Next.js server - set hostname to allow external connections
 ENV HOSTNAME="0.0.0.0"
