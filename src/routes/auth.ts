@@ -9,6 +9,15 @@ import { authenticateJWT } from '../middleware/auth';
 
 const router = Router();
 
+// Middleware to add CORS headers to all auth routes
+router.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
+  res.header('Access-Control-Allow-Credentials', 'true');
+  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  next();
+});
+
 // Allow GET /login for browser access
 router.get('/login', (req, res) => {
   res.status(200).json({ message: 'Use POST to login with email and password.' });
