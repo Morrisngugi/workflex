@@ -52,20 +52,7 @@ dotenv.config({ path: envFile });
 
 const app = express();
 
-// 1. Define specific options
-const corsOptions = {
-  // Temporarily allow all origins for debugging
-  origin: true, 
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-  credentials: false, // Disable credentials to avoid Railway CORS issues
-};
-
-// 2. Apply the middleware
-app.use(cors(corsOptions));
-
-// 3. Explicitly handle pre-flight OPTIONS requests for all routes
-app.options('*', cors(corsOptions));
+// Remove all CORS configuration - let Railway handle it automatically
 
 // Ensure CORS headers are added to ALL responses (including errors)
 app.use((req, res, next) => {
@@ -180,7 +167,7 @@ createConnection(connectionOptions).then(async () => {
   
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`[INIT] ✅ Server running on port ${PORT}`);
-    console.log('[CORS] ✅ CORS middleware is ACTIVE - Allowed origins:', corsOptions.origin);
+    console.log('[CORS] ✅ CORS middleware is ACTIVE - Allowed origins: https://frontend-production-1b84a.up.railway.app');
   });
 }).catch((error) => {
   console.error('Database connection error:', error);
