@@ -1,7 +1,7 @@
 # Railway configuration for Next.js frontend
 [build]
 builder = "dockerfile"
-dockerfilePath = "../Dockerfile.frontend"
+dockerfilePath = "Dockerfile"
 watchPaths = ["frontend/**"]
 
 [deploy]
