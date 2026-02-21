@@ -16,7 +16,7 @@ import {
   ProcessSinglePayrollRequest,
 } from "./types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+const API_URL = "/api";
 
 /**
  * URL STORAGE STRATEGY (Critical for multi-platform accessibility):
@@ -146,18 +146,12 @@ class ApiClient {
 
   // Auth endpoints
   async login(credentials: LoginRequest): Promise<LoginResponse> {
-    // Use form-encoded POST to avoid CORS preflight (simple request)
-    const formData = new URLSearchParams();
-    formData.append('email', credentials.email);
-    formData.append('password', credentials.password);
-    
     const response = await fetch(`${this.baseUrl}/auth/login`, {
       method: "POST",
       headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Type": "application/json",
       },
-      body: formData.toString(),
-      // No credentials to avoid CORS issues
+      body: JSON.stringify(credentials),
     });
 
     if (!response.ok) {
