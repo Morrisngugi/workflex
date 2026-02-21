@@ -146,14 +146,18 @@ class ApiClient {
 
   // Auth endpoints
   async login(credentials: LoginRequest): Promise<LoginResponse> {
-    // Use direct fetch without credentials for login to avoid CORS issues
+    // Use form-encoded POST to avoid CORS preflight (simple request)
+    const formData = new URLSearchParams();
+    formData.append('email', credentials.email);
+    formData.append('password', credentials.password);
+    
     const response = await fetch(`${this.baseUrl}/auth/login`, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: JSON.stringify(credentials),
-      // Explicitly do not include credentials for login
+      body: formData.toString(),
+      // No credentials to avoid CORS issues
     });
 
     if (!response.ok) {
