@@ -20,6 +20,10 @@ router.use((req, res, next) => {
 
 // Allow GET /login for browser access
 router.get('/login', (req, res) => {
+  res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
+  res.header('Access-Control-Allow-Credentials', 'true');
+  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   res.status(200).json({ message: 'Use POST to login with email and password.' });
 });
 
@@ -46,6 +50,10 @@ router.post('/login', async (req, res) => {
   const { email, password } = req.body;
   
   if (!email || !password) {
+    res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
+    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
     return res.status(400).json({ message: 'Email and password are required' });
   }
   
@@ -54,12 +62,28 @@ router.post('/login', async (req, res) => {
     where: { email: ILike(email.trim()) },
     relations: ['company']
   });
-  if (!user) return res.status(401).json({ message: 'Invalid credentials' });
+  if (!user) {
+    res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
+    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+    return res.status(401).json({ message: 'Invalid credentials' });
+  }
   const valid = await bcrypt.compare(password, user.password);
-  if (!valid) return res.status(401).json({ message: 'Invalid credentials' });
+  if (!valid) {
+    res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
+    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+    return res.status(401).json({ message: 'Invalid credentials' });
+  }
 
   // Check if company is active (only for non-system admins)
   if (user.role !== 'system_admin' && user.company && user.company.isActive === false) {
+    res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
+    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
     return res.status(403).json({ 
       message: 'Your company account is currently inactive. Please contact the system administrator for assistance.' 
     });
@@ -74,6 +98,10 @@ router.post('/login', async (req, res) => {
     updated = true;
   }
   const token = jwt.sign({ id: user.id, role: user.role, companyId: user.companyId }, process.env.JWT_SECRET!, { expiresIn: '1d' });
+  res.header('Access-Control-Allow-Origin', 'https://frontend-production-1b84a.up.railway.app');
+  res.header('Access-Control-Allow-Credentials', 'true');
+  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   res.json({ 
     token, 
     user: { 
