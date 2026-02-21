@@ -52,12 +52,18 @@ dotenv.config({ path: envFile });
 
 const app = express();
 
-// Configure CORS with explicit origin
+// Configure CORS with multiple allowed origins
 const corsOptions = {
-  origin: 'https://frontend-production-1b84a.up.railway.app',
+  origin: [
+    'http://localhost:3000',
+    'http://localhost:3001',
+    'https://frontend-production-1b84a.up.railway.app',
+    'https://workflex.vercel.app',
+  ],
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true,
+  optionsSuccessStatus: 200,
 };
 
 // Apply CORS middleware
