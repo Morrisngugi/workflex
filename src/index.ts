@@ -171,6 +171,7 @@ createConnection(connectionOptions).then(async () => {
   
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`[INIT] ✅ Server running on port ${PORT}`);
+    console.log('[CORS] ✅ CORS middleware is ACTIVE - All origins allowed with * wildcard');
   });
 }).catch((error) => {
   console.error('Database connection error:', error);
