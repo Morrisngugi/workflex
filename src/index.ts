@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import express from 'express';
+import cors from 'cors';
 import dotenv from 'dotenv';
 import { createConnection } from 'typeorm';
 import authRoutes from './routes/auth';
@@ -51,28 +52,19 @@ dotenv.config({ path: envFile });
 
 const app = express();
 
-const allowedOrigins = [
-  'http://localhost:3000',
-  'http://localhost:3001',
-  'http://frontend:3000',
-  'https://workflex.vercel.app',
-  'https://frontend-mngugi.vercel.app',
-  'https://frontend-hadsm83q2-mngugi.vercel.app',
-  'https://frontend-production-1b84a.up.railway.app'
-];
+// Configure CORS with explicit origin
+const corsOptions = {
+  origin: 'https://frontend-production-1b84a.up.railway.app',
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true,
+};
 
-// Permissive CORS - allow all origins for now
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  
-  // Allow any origin for testing
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Origin,X-Requested-With,Content-Type,Accept,Authorization,x-access-token,x-refresh-token');
-  
-  if (req.method === 'OPTIONS') return res.sendStatus(200);
-  next();
-});
+// Apply CORS middleware
+app.use(cors(corsOptions));
+
+// Explicitly handle pre-flight OPTIONS requests
+app.options('*', cors(corsOptions));
 
 app.use(express.json());
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
