@@ -52,33 +52,26 @@ dotenv.config({ path: envFile });
 
 const app = express();
 
-// Configure CORS with environment-based origins
-const allowedOrigins = [
-  'http://localhost:3000',
-  'http://localhost:3001',
-  process.env.FRONTEND_URL || 'https://frontend-production-1b84a.up.railway.app',
-  'https://workflex.vercel.app',
-].filter(Boolean); // Remove any undefined values
-
+// 1. Define specific options
 const corsOptions = {
-  origin: allowedOrigins,
+  // Use your exact Next.js URL (no trailing slash)
+  origin: process.env.FRONTEND_URL || 'https://frontend-production-1b84a.up.railway.app', 
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
-  credentials: true,
-  optionsSuccessStatus: 200,
+  credentials: true, // Set to true if you use cookies or Bearer tokens
 };
 
-// Apply CORS middleware
+// 2. Apply the middleware
 app.use(cors(corsOptions));
 
-// Explicitly handle pre-flight OPTIONS requests
+// 3. Explicitly handle pre-flight OPTIONS requests for all routes
 app.options('*', cors(corsOptions));
 
 // Ensure CORS headers are added to ALL responses (including errors)
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (origin && (allowedOrigins.includes(origin) || allowedOrigins.includes('*'))) {
-    res.header('Access-Control-Allow-Origin', origin || allowedOrigins[0]);
+  if (origin && (origin === (process.env.FRONTEND_URL || 'https://frontend-production-1b84a.up.railway.app'))) {
+    res.header('Access-Control-Allow-Origin', origin);
   }
   res.header('Access-Control-Allow-Credentials', 'true');
   res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
