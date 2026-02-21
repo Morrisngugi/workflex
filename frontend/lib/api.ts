@@ -146,10 +146,24 @@ class ApiClient {
 
   // Auth endpoints
   async login(credentials: LoginRequest): Promise<LoginResponse> {
-    return this.fetch<LoginResponse>("/auth/login", {
+    // Use direct fetch without credentials for login to avoid CORS issues
+    const response = await fetch(`${this.baseUrl}/auth/login`, {
       method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify(credentials),
+      // Explicitly do not include credentials for login
     });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({
+        message: "An error occurred",
+      }));
+      throw new Error(error.message || `HTTP error ${response.status}`);
+    }
+
+    return response.json();
   }
 
   async getProfile(): Promise<User> {
