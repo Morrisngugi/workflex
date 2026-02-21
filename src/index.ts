@@ -69,13 +69,17 @@ app.options('*', cors(corsOptions));
 
 // Ensure CORS headers are added to ALL responses (including errors)
 app.use((req, res, next) => {
+  const allowedOrigin = process.env.FRONTEND_URL || 'https://frontend-production-1b84a.up.railway.app';
   const origin = req.headers.origin;
-  if (origin && (origin === (process.env.FRONTEND_URL || 'https://frontend-production-1b84a.up.railway.app'))) {
+  
+  // Always set CORS headers for our frontend origin
+  if (origin === allowedOrigin) {
     res.header('Access-Control-Allow-Origin', origin);
+    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   }
-  res.header('Access-Control-Allow-Credentials', 'true');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  
   next();
 });
 
@@ -176,7 +180,7 @@ createConnection(connectionOptions).then(async () => {
   
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`[INIT] ✅ Server running on port ${PORT}`);
-    console.log('[CORS] ✅ CORS middleware is ACTIVE - Allowed origins:', allowedOrigins);
+    console.log('[CORS] ✅ CORS middleware is ACTIVE - Allowed origins:', corsOptions.origin);
   });
 }).catch((error) => {
   console.error('Database connection error:', error);
