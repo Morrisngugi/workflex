@@ -4,6 +4,14 @@ FROM cgr.dev/chainguard/node:latest-dev AS builder
 
 WORKDIR /app
 
+# Accept build arguments from Railway environment variables
+ARG NEXT_PUBLIC_API_URL
+ARG NODE_ENV=production
+
+# Make them available as environment variables during build
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NODE_ENV=$NODE_ENV
+
 # Copy package files
 COPY package*.json ./
 
@@ -14,7 +22,7 @@ RUN npm ci --no-audit --ignore-scripts --legacy-peer-deps && \
 # Copy frontend source
 COPY . ./
 
-# Build Next.js
+# Build Next.js with environment variables baked in
 RUN npm run build
 
 # Production runtime - use distroless for zero vulnerabilities
