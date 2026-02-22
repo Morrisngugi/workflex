@@ -2,6 +2,10 @@ FROM cgr.dev/chainguard/node:latest-dev
 
 WORKDIR /app
 
+# Accept build argument for API URL
+ARG NEXT_PUBLIC_API_URL=http://localhost:4000/api
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+
 # Copy package files
 COPY package*.json ./
 
@@ -19,8 +23,11 @@ COPY app ./app
 COPY lib ./lib
 COPY public ./public
 
-# Create .next directory for development with secure permissions
-RUN mkdir -p .next && chmod 755 .next
+# Create .next directory and ensure all files are writable for dev mode
+# Chainguard images run as non-root, so we need to ensure permissions
+RUN mkdir -p .next && \
+    chmod -R 755 .next && \
+    chmod 666 *.ts *.mjs *.json 2>/dev/null || true
 
 # Expose the port
 EXPOSE 3000

@@ -1,47 +1,49 @@
+name: workflex
+
 services:
   db:
     image: postgres:15-alpine
-    container_name: workpay-postgres
+    container_name: workflex-postgres
     environment:
-      POSTGRES_USER: workpay
-      POSTGRES_PASSWORD: workpaypass
-      POSTGRES_DB: workpay
+      POSTGRES_USER: workflex
+      POSTGRES_PASSWORD: workflexpass
+      POSTGRES_DB: workflex_dev
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./init-multi-db.sql:/docker-entrypoint-initdb.d/init-multi-db.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U workpay"]
+      test: ["CMD-SHELL", "pg_isready -U workflex"]
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
-      - workpay-network
+      - workflex-network
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
-    container_name: workpay-backend
+    container_name: workflex-backend
     environment:
       NODE_ENV: development
       PORT: 4000
       JWT_SECRET: cxSlwoqv58M0HiVPHQz04v5mdcZ1bUHUd6QvKdEJhb7dv061xufjcY7yBGqcFdqZq1tcKjKCqG4+mg9qxGQ5Gw==
-      DATABASE_URL: postgres://workpay:workpaypass@db:5432/workpay
+      DATABASE_URL: postgres://workflex:workflexpass@db:5432/workflex_dev
     ports:
       - "4000:4000"
     depends_on:
       db:
         condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["npm run dev"]
     volumes:
       - ./backend/uploads:/app/uploads
       - ./backend/src:/app/src
       - ./backend/package.json:/app/package.json
       - ./backend/tsconfig.json:/app/tsconfig.json
-    command: sh -c "npm install && npm run dev"
     networks:
-      - workpay-network
+      - workflex-network
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -49,26 +51,28 @@ services:
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
-    container_name: workpay-frontend
+      dockerfile: Dockerfile.dev
+      args:
+        - NEXT_PUBLIC_API_URL=http://localhost:4000/api
+    container_name: workflex-frontend
+    user: root
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:4000/api
     ports:
       - "3001:3000"
+    volumes:
+      - ./frontend/.env.local:/app/.env.local:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["npm run dev"]
     depends_on:
       - backend
     networks:
-      - workpay-network
+      - workflex-network
     restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    read_only: true
-    tmpfs:
-      - /tmp
 
 volumes:
   postgres_data:
 
 networks:
-  workpay-network:
+  workflex-network:
     driver: bridge
