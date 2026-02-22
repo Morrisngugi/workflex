@@ -21,7 +21,7 @@ services:
 
   backend:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile.dev
     container_name: workpay-backend
     environment:
@@ -35,10 +35,10 @@ services:
       db:
         condition: service_healthy
     volumes:
-      - ./uploads:/app/uploads
-      - ./src:/app/src
-      - ./package.json:/app/package.json
-      - ./tsconfig.json:/app/tsconfig.json
+      - ./backend/uploads:/app/uploads
+      - ./backend/src:/app/src
+      - ./backend/package.json:/app/package.json
+      - ./backend/tsconfig.json:/app/tsconfig.json
     command: sh -c "npm install && npm run dev"
     networks:
       - workpay-network
