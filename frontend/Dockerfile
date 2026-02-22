@@ -5,12 +5,13 @@ FROM cgr.dev/chainguard/node:latest-dev AS builder
 WORKDIR /app
 
 # Accept build arguments from Railway environment variables
+# Note: NODE_ENV must be "production" for Next.js build to work properly
 ARG NEXT_PUBLIC_API_URL
-ARG NODE_ENV=production
 
-# Make them available as environment variables during build
+# Make NEXT_PUBLIC_API_URL available during build
+# NODE_ENV is set to production for the build (required by Next.js)
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-ENV NODE_ENV=$NODE_ENV
+ENV NODE_ENV=production
 
 # Copy package files
 COPY package*.json ./
