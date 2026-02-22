@@ -36,6 +36,18 @@ export default function LoginPage() {
   const rememberMe = watch("rememberMe");
 
   useEffect(() => {
+    // SECURITY: Clear any credentials from URL (they should NEVER be in the URL)
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("email") || url.searchParams.has("password")) {
+        // Remove credentials from URL immediately
+        url.searchParams.delete("email");
+        url.searchParams.delete("password");
+        window.history.replaceState({}, "", url.pathname);
+        console.warn("Security Warning: Credentials were removed from URL. Never put passwords in URLs!");
+      }
+    }
+
     // Check for remembered email
     const savedEmail = localStorage.getItem("rememberedEmail");
     if (savedEmail) {
@@ -122,7 +134,11 @@ export default function LoginPage() {
             <p className="text-gray-600">Sign in to your account</p>
           </div>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          <form 
+            onSubmit={handleSubmit(onSubmit)} 
+            method="POST"
+            className="space-y-5"
+          >
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1.5">
                 Email Address
