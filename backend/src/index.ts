@@ -54,24 +54,48 @@ const app = express();
 
 // CORS configuration - environment specific
 const isProduction = process.env.NODE_ENV === 'production';
-const corsOptions = isProduction ? {
-  origin: [
+const isDevelopment = process.env.NODE_ENV === 'development';
+
+// Allowed origins based on environment
+const allowedOrigins = {
+  production: [
+    'https://workflex-production.up.railway.app',
     'https://frontend-production-1b84a.up.railway.app',
     'https://workpay-frontend.onrender.com',
-    // Add other production frontend URLs as needed
   ],
+  development: [
+    'https://workflex-development.up.railway.app',
+    'http://localhost:3001',
+    'http://localhost:3000',
+  ],
+  local: [
+    'http://localhost:3001',
+    'http://localhost:3000',
+    'http://127.0.0.1:3001',
+    'http://127.0.0.1:3000',
+  ]
+};
+
+const corsOptions = isProduction ? {
+  origin: allowedOrigins.production,
+  credentials: true
+} : isDevelopment ? {
+  origin: [...allowedOrigins.development, ...allowedOrigins.local],
   credentials: true
 } : {
-  origin: true, // Allow all origins in development
+  origin: allowedOrigins.local,
   credentials: true
 };
 
 app.use(cors(corsOptions));
 
+// Log CORS configuration
 if (isProduction) {
-  console.log('[CORS] ✅ Production CORS - Restricted origins:', corsOptions.origin);
+  console.log('[CORS] ✅ Production CORS - Allowed origins:', corsOptions.origin);
+} else if (isDevelopment) {
+  console.log('[CORS] ✅ Development CORS - Allowed origins:', corsOptions.origin);
 } else {
-  console.log('[CORS] ✅ Development CORS - All origins allowed for local development');
+  console.log('[CORS] ✅ Local CORS - Allowed origins:', corsOptions.origin);
 }
 
 app.use(express.json());
