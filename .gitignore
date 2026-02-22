@@ -64,11 +64,12 @@ backups/
 # Misc caches
 .cache/
 # Docker Compose files (contain sensitive credentials)
+docker-compose.yml
 docker-compose.dev.yml
+docker-compose.railway.yml
 docker-compose.override.yml
 docker-compose.local.yml
-
-# YAML configuration files with sensitive data
-*.yaml
-*.yml
 !docker-compose.dev.example.yml
+
+# Keep CI/CD configs safe (no wildcards)
+# .gitlab-ci.yml is tracked (safe)
