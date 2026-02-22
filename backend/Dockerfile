@@ -1,6 +1,6 @@
 # ============= BUILD STAGE =============
-# FORCE COMPLETE REBUILD - Cache buster: 2026-02-21T04:57:00Z
-# Simplified CORS is ACTIVE in src/index.ts
+# Backend API Dockerfile
+# Build from backend directory context
 
 FROM cgr.dev/chainguard/node:latest-dev AS builder
 WORKDIR /app
@@ -13,20 +13,6 @@ RUN npm ci --no-audit
 COPY tsconfig.json ./
 COPY src ./src
 COPY ormconfig.json ./
-RUN npm run build
-
-# ============= FRONTEND BUILD =============
-FROM cgr.dev/chainguard/node:latest-dev AS frontend-builder
-WORKDIR /app/frontend
-
-# Copy frontend files
-COPY frontend/package*.json ./
-RUN npm ci --no-audit
-
-# Copy frontend source
-COPY frontend .
-
-# Build Next.js frontend
 RUN npm run build
 
 # ============= PRODUCTION DEPENDENCIES =============
@@ -55,17 +41,12 @@ COPY --chown=nonroot:nonroot ormconfig.json ./
 # Copy built backend
 COPY --from=builder --chown=nonroot:nonroot /app/dist ./dist
 
-# Copy built frontend
-COPY --from=frontend-builder --chown=nonroot:nonroot /app/frontend/.next ./frontend/.next
-COPY --from=frontend-builder --chown=nonroot:nonroot /app/frontend/public ./frontend/public
-COPY --from=frontend-builder --chown=nonroot:nonroot /app/frontend/package.json ./frontend/package.json
-
 # Copy uploads directory structure
 COPY --from=prod-deps --chown=nonroot:nonroot /app/uploads ./uploads
 
 EXPOSE 4000
 
-# Health check (distroless uses node directly)
+# Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
     CMD ["/nodejs/bin/node", "-e", "require('http').get('http://localhost:4000', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"]
 
