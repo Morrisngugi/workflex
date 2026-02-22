@@ -136,17 +136,14 @@ app.get('*', (req, res) => {
   });
 });
 
-// Use environment variables for database connection in production
+// Use environment variables for database connection
 const isProd = process.env.NODE_ENV === 'production';
-const connectionOptions: any = {
+
+// Parse DATABASE_URL if provided (Railway format)
+let connectionOptions: any = {
   type: 'postgres' as const,
-  host: process.env.DB_HOST || 'db',
-  port: parseInt(process.env.DB_PORT || '5432'),
-  username: process.env.DB_USERNAME || 'workflex',
-  password: process.env.DB_PASSWORD || 'workflexpass',
-  database: process.env.DB_NAME || (isProd ? 'workflex' : 'workflex_dev'),
   synchronize: true,
-  logging: true,
+  logging: !isProd, // Enable logging in development, disable in production
   entities: [
     'src/entity/**/*.{ts,js}',
     'dist/entity/**/*.js'
@@ -160,6 +157,35 @@ const connectionOptions: any = {
     'dist/subscriber/**/*.js'
   ]
 };
+
+// Priority 1: Use DATABASE_URL if provided (Railway deployment)
+if (process.env.DATABASE_URL) {
+  const url = new URL(process.env.DATABASE_URL);
+  connectionOptions = {
+    ...connectionOptions,
+    host: url.hostname,
+    port: parseInt(url.port),
+    username: url.username,
+    password: url.password,
+    database: url.pathname.slice(1), // Remove leading '/'
+    ssl: isProd ? { rejectUnauthorized: false } : false, // Enable SSL for production Railway
+  };
+  console.log(`[DB] Using DATABASE_URL for ${process.env.NODE_ENV || 'local'} environment`);
+  console.log(`[DB] Connecting to: ${url.hostname}:${url.port}/${url.pathname.slice(1)}`);
+} 
+// Priority 2: Use individual environment variables (local development)
+else {
+  connectionOptions = {
+    ...connectionOptions,
+    host: process.env.DB_HOST || 'localhost',
+    port: parseInt(process.env.DB_PORT || '5432'),
+    username: process.env.DB_USERNAME || 'workflex',
+    password: process.env.DB_PASSWORD || 'workflexpass',
+    database: process.env.DB_NAME || (isProd ? 'workflex' : 'workflex_dev'),
+  };
+  console.log(`[DB] Using individual DB variables for ${process.env.NODE_ENV || 'local'} environment`);
+  console.log(`[DB] Connecting to: ${connectionOptions.host}:${connectionOptions.port}/${connectionOptions.database}`);
+}
 
 createConnection(connectionOptions).then(async () => {
   // Seed default admin on startup
