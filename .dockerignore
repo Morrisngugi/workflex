@@ -11,12 +11,8 @@ yarn-error.log*
 !.env.example
 .git
 .gitignore
-Dockerfile
-Dockerfile.dev
-Dockerfile.frontend
 docker-compose*.yml
 !docker-compose.dev.example.yml
-uploads
 backups
 .vscode
 .idea
@@ -24,9 +20,6 @@ backups
 !README.md
 .github
 android
-frontend/node_modules
-frontend/.next
-frontend/out
 .DS_Store
 *.swp
 *.swo
@@ -35,3 +28,9 @@ frontend/out
 coverage
 .nyc_output
 test-results
+backend/node_modules
+backend/dist
+backend/uploads
+frontend/node_modules
+frontend/.next
+frontend/out
