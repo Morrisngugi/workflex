@@ -59,12 +59,10 @@ const isDevelopment = process.env.NODE_ENV === 'development';
 // Allowed origins based on environment
 const allowedOrigins = {
   production: [
-    'https://frontend-production-97d2.up.railway.app',
-    'https://workflex-production.up.railway.app',
-    'https://workpay-frontend.onrender.com',
+    'https://workflexfrontend-production.up.railway.app',
   ],
   development: [
-    'https://workflex-development.up.railway.app',
+    'https://workflexfrontend-development.up.railway.app',
     'http://localhost:3001',
     'http://localhost:3000',
   ],
