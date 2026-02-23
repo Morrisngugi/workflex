@@ -221,7 +221,13 @@ export default function SettingsPage() {
       setWhLoading(true);
       setError("");
       setSuccess("");
-      await apiClient.updateWorkingHours(workingHours);
+      
+      // Build workingDays array from enabled days
+      const workingDays = daysOfWeek
+        .filter(day => workingHours[day]?.enabled)
+        .map(day => day.charAt(0).toUpperCase() + day.slice(1)); // Capitalize: monday -> Monday
+      
+      await apiClient.updateWorkingHours(workingHours, workingDays);
       setSuccess("Working hours updated successfully!");
       setWhEditing(false);
     } catch (err: any) {
