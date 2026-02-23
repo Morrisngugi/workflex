@@ -493,10 +493,10 @@ class ApiClient {
   }
 
   // Working Hours endpoints
-  async updateWorkingHours(workingHours: any): Promise<{ message: string }> {
+  async updateWorkingHours(workingHours: any, workingDays: string[]): Promise<{ message: string }> {
     return this.fetch<{ message: string }>("/hr/company", {
       method: "PUT",
-      body: JSON.stringify({ workingHours }),
+      body: JSON.stringify({ workingHours, workingDays }),
     });
   }
 

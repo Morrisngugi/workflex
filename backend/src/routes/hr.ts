@@ -1203,6 +1203,9 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       where: { id: requestUser.companyId } 
     });
 
+    console.log('[DATABASE] Company working days from DB:', company?.workingDays);
+    console.log('[DATABASE] Company working hours from DB:', JSON.stringify(company?.workingHours, null, 2));
+
     // Calculate total working hours in the target month for daily earning calculation
     // This accounts for different hours on different days (e.g., Saturday 4hrs, weekdays 9hrs)
     const totalWorkingHoursInMonth = company?.workingDays && company?.workingHours ? (() => {
@@ -1211,6 +1214,9 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       const firstDay = new Date(year, month, 1);
       const lastDay = new Date(year, month + 1, 0);
       let totalHours = 0;
+      
+      console.log(`[DAILY EARNING] Calculating working hours for ${year}-${month + 1}`);
+      console.log(`[DAILY EARNING] Company working days:`, company.workingDays);
       
       for (let d = new Date(firstDay); d <= lastDay; d.setDate(d.getDate() + 1)) {
         const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
@@ -1223,9 +1229,11 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
             const [endH, endM] = dayHours.end.split(':').map(Number);
             const hours = (endH * 60 + endM - startH * 60 - startM) / 60;
             totalHours += hours;
+            console.log(`[DAILY EARNING] ${dayName} (${d.getDate()}): ${hours} hours`);
           }
         }
       }
+      console.log(`[DAILY EARNING] Total working hours in month: ${totalHours}`);
       return totalHours > 0 ? totalHours : 176; // Default to 22 days × 8 hours
     })() : 176; // Default to 22 days × 8 hours if not configured
     
@@ -1344,6 +1352,16 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         
         // Calculate earning: hourly rate × hours worked
         dailyEarning = hourlyRate * cappedHours;
+        
+        console.log(`[DAILY EARNING] ${empData.employeeName}:`);
+        console.log(`  Gross Salary: ${employee.grossSalary}`);
+        console.log(`  Total Working Hours in Month: ${totalWorkingHoursInMonth}`);
+        console.log(`  Hourly Rate: ${hourlyRate.toFixed(2)}`);
+        console.log(`  Day of Week: ${dayOfWeek}`);
+        console.log(`  Max Hours for Day: ${maxHoursForDay}`);
+        console.log(`  Actual Hours Worked: ${actualHoursWorked.toFixed(2)}`);
+        console.log(`  Capped Hours: ${cappedHours.toFixed(2)}`);
+        console.log(`  Daily Earning: ${dailyEarning.toFixed(2)}`);
       }
       
       return {
