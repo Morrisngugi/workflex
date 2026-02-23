@@ -6,10 +6,11 @@ WORKDIR /app
 
 # Accept build arguments from Railway environment variables
 ARG NEXT_PUBLIC_API_URL
+# Default fallback if not provided
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
 
-# CRITICAL: Always use NODE_ENV=production for Next.js build
-# Even if Railway passes NODE_ENV=development, we ignore it for the build
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+# Debug: Show what API URL is being used
+RUN echo "Building with NEXT_PUBLIC_API_URL: $NEXT_PUBLIC_API_URL"
 
 # Copy package files
 COPY package*.json ./
