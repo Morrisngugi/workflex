@@ -1,9 +1,10 @@
-# Railway.app configuration for WorkFlex
+# Railway.app configuration for WorkFlex Backend
 # Railway auto-detects services from Dockerfile
 
 [build]
-builder = "dockerfile"
-dockerfilePath = "./Dockerfile"
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+watchPaths = ["backend/**"]
 
 [deploy]
 startCommand = "npm start"
