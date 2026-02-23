@@ -28,19 +28,20 @@ services:
     environment:
       NODE_ENV: development
       PORT: 4000
-      JWT_SECRET: cxSlwoqv58M0HiVPHQz04v5mdcZ1bUHUd6QvKdEJhb7dv061xufjcY7yBGqcFdqZq1tcKjKCqG4+mg9qxGQ5Gw==
+      JWT_SECRET: your_jwt_secret_here
       DATABASE_URL: postgres://workflex:workflexpass@db:5432/workflex_dev
-      # Gmail SMTP Configuration
-      GMAIL_USER: workflex254@gmail.com
-      GMAIL_APP_PASSWORD: ttbezayfxeaxkcnw
-      FROM_EMAIL: workflex254@gmail.com
+      # Gmail SMTP Configuration (for local development)
+      # Replace with your actual credentials or use docker-compose.override.yml
+      GMAIL_USER: your_email@gmail.com
+      GMAIL_APP_PASSWORD: your_gmail_app_password
+      FROM_EMAIL: your_email@gmail.com
       # Frontend URLs for email links
       FRONTEND_APP_URL: http://localhost:3001
       FRONTEND_DASHBOARD_URL: http://localhost:3001/dashboard
       # Cloudinary Configuration  
-      CLOUDINARY_CLOUD_NAME: dapxiywuk
-      CLOUDINARY_API_KEY: 688196619651634
-      CLOUDINARY_API_SECRET: e5CrnY3kl5mZmgIgYalhYxpsTxc
+      CLOUDINARY_CLOUD_NAME: your_cloud_name
+      CLOUDINARY_API_KEY: your_api_key
+      CLOUDINARY_API_SECRET: your_api_secret
     ports:
       - "4000:4000"
     depends_on:
