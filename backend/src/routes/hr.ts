@@ -1132,11 +1132,14 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'HR Manager not associated with any company' });
     }
     
-    // Get all employees in the company
+    // Get all employees in the company with their salary
     const employees = await getRepository(User).find({
       where: { companyId: requestUser.companyId, role: 'employee' },
-      select: ['id', 'name', 'email']
+      select: ['id', 'name', 'email', 'grossSalary']
     });
+    
+    // Create employee map for quick lookup
+    const employeeMap = new Map(employees.map(emp => [emp.id, emp]));
     
     // Get attendance records for the specified date or today
     const targetDate = date ? new Date(date as string) : new Date();
@@ -1200,6 +1203,41 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       where: { id: requestUser.companyId } 
     });
 
+    // Calculate working days in the target month for daily earning calculation
+    const workingDaysInMonth = company?.workingDays ? (() => {
+      const year = targetDate.getFullYear();
+      const month = targetDate.getMonth();
+      const firstDay = new Date(year, month, 1);
+      const lastDay = new Date(year, month + 1, 0);
+      let workingDays = 0;
+      
+      for (let d = new Date(firstDay); d <= lastDay; d.setDate(d.getDate() + 1)) {
+        const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
+        if (company.workingDays.includes(dayName)) {
+          workingDays++;
+        }
+      }
+      return workingDays;
+    })() : 22; // Default to 22 working days if not configured
+    
+    // Get standard working hours per day from company settings
+    const standardHoursPerDay = (() => {
+      if (company?.workingHours) {
+        // Get working hours from Monday (or first available working day)
+        const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+        for (const day of days) {
+          const dayHours = (company.workingHours as any)[day];
+          if (dayHours && dayHours.enabled && dayHours.start && dayHours.end) {
+            const [startH, startM] = dayHours.start.split(':').map(Number);
+            const [endH, endM] = dayHours.end.split(':').map(Number);
+            const hours = (endH * 60 + endM - startH * 60 - startM) / 60;
+            return hours;
+          }
+        }
+      }
+      return 8; // Default to 8 hours if not configured
+    })();
+
     // Calculate total hours for each employee
     const attendanceData = Array.from(attendanceMap.values()).map((empData: any) => {
       let totalMinutes = 0;
@@ -1219,27 +1257,38 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       // Get hours late/early from the first check-in and calculate status display with grace period
       if (empData.records.length > 0) {
         hoursLateOrEarly = empData.records[0].hoursLateOrEarly;
+        console.log(`[HR ATTENDANCE] Employee ${empData.employeeName}: hoursLateOrEarly=${hoursLateOrEarly}, workingHours=${!!company?.workingHours}`);
         
         // Calculate statusDisplay with grace period logic
-        if (company && company.workingHours && hoursLateOrEarly !== null) {
-          // Treat stored timestamp as EAT (local time), not UTC - parse without conversion
+        // If hoursLateOrEarly is null but working hours exist, calculate it retroactively
+        if (company && company.workingHours) {
           const checkInTime = parseEATTimestampString(empData.records[0].timestamp_in as any);
           const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
           const dayOfWeek = checkInTime.getDay();
           const dayName = dayNames[dayOfWeek];
           const todayHours = (company.workingHours as any)[dayName];
+          
           if (todayHours && todayHours.enabled && todayHours.start) {
+            // Calculate hoursLateOrEarly if not already set
+            if (hoursLateOrEarly === null || hoursLateOrEarly === undefined) {
+              const [startHour, startMinute] = todayHours.start.split(':').map(Number);
+              const expectedStart = new Date(checkInTime);
+              expectedStart.setHours(startHour, startMinute, 0, 0);
+              const diffMs = checkInTime.getTime() - expectedStart.getTime();
+              hoursLateOrEarly = diffMs / (1000 * 60 * 60); // Convert to hours
+            }
+            
+            // Calculate statusDisplay
             const [startHour, startMinute] = todayHours.start.split(':').map(Number);
-            // Expected start time in EAT
             const expectedStart = new Date(checkInTime);
             expectedStart.setHours(startHour, startMinute, 0, 0);
-            // Calculate difference in minutes
             const diffMs = checkInTime.getTime() - expectedStart.getTime();
             const diffMinutes = diffMs / (1000 * 60);
+            
             // Apply grace period: 30 mins for weekdays (Mon-Fri), 0 mins for Saturday/Sunday
             const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 30;
-            // Calculate adjusted difference (after grace period)
             const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
+            
             if (adjustedDiffMinutes > 0) {
               // Late - display actual lateness (not grace-adjusted)
               const hours = Math.floor(diffMinutes / 60);
@@ -1271,6 +1320,19 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       const totalHours = Math.floor(totalMinutes / 60);
       const remainingMinutes = Math.floor(totalMinutes % 60);
       
+      // Calculate daily earning
+      const employee = employeeMap.get(empData.employeeId);
+      let dailyEarning = null;
+      
+      if (employee && employee.grossSalary && empData.lastCheckOut) {
+        const dailyRate = employee.grossSalary / workingDaysInMonth;
+        const actualHoursWorked = totalMinutes / 60;
+        // Cap hours at standard working hours (don't pay for overtime in daily rate)
+        const cappedHours = Math.min(actualHoursWorked, standardHoursPerDay);
+        // Calculate proportionate earning for the day
+        dailyEarning = dailyRate * (cappedHours / standardHoursPerDay);
+      }
+      
       return {
         employeeId: empData.employeeId,
         employeeName: empData.employeeName,
@@ -1282,7 +1344,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         hoursLateOrEarly: hoursLateOrEarly,
         hoursWorked: hoursWorked,
         statusDisplay: statusDisplay,
-        status: empData.lastCheckOut ? 'Checked Out' : 'Checked In'
+        status: empData.lastCheckOut ? 'Checked Out' : 'Checked In',
+        dailyEarning: dailyEarning
       };
     });
     
