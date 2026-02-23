@@ -1,14 +1,17 @@
 package com.workflex.app.ui.auth
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.workflex.app.R
 
 @Composable
 fun LoginScreen(
@@ -50,6 +53,15 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // // Logo Image
+                // Image(
+                //     painter = painterResource(id = R.drawable.splash_screen),
+                //     contentDescription = "WorkFlex Logo",
+                //     modifier = Modifier
+                //         .size(120.dp)
+                //         .padding(bottom = 8.dp)
+                // )
+                
                 Text(
                     text = "WorkFlex",
                     style = MaterialTheme.typography.headlineLarge
