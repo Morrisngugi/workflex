@@ -59,7 +59,7 @@ const encodeUrlParam = (url: string): string => {
 
 // Convert relative logo path to full URL
 export const getLogoUrl = (logoPath: string | null | undefined): string => {
-  if (!logoPath) return "/splashscreen.jpeg";
+  if (!logoPath) return "/logo.png";
   
   // If it's a Cloudinary URL, proxy through backend
   if (logoPath.includes("res.cloudinary.com")) {

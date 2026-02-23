@@ -32,7 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import android.Manifest
 
-const val TAG = "WorkPayCheckout"
+const val TAG = "WorkFlexCheckout"
 
 fun hasLocationPermission(context: Context): Boolean {
     return ContextCompat.checkSelfPermission(

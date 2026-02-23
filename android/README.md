@@ -35,7 +35,7 @@ The app connects to the backend API at:
 
 1. **Open in Android Studio**:
    ```bash
-   cd E:\Source Code\workpay\android
+   cd E:\Source Code\workflex\android
    # Open this folder in Android Studio
    ```
 
@@ -64,7 +64,7 @@ Password: Admin@123
 ## Project Structure
 
 ```
-app/src/main/java/com/workpay/app/
+app/src/main/java/com/workflex/app/
 ├── data/
 │   ├── local/          # DataStore preferences
 │   ├── model/          # Data models
@@ -77,8 +77,8 @@ app/src/main/java/com/workpay/app/
 │   ├── hr/             # HR dashboard
 │   └── theme/          # Material theme
 ├── MainActivity.kt
-├── WorkPayApp.kt       # Navigation
-└── WorkPayApplication.kt
+├── WorkFlexApp.kt       # Navigation
+└── WorkFlexApplication.kt
 ```
 
 ## API Endpoints Used

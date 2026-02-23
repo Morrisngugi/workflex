@@ -91,7 +91,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
                 src={getLogoUrl(getCompanyLogoFromUser(user))}
                 alt="Company Logo"
                 className="w-full h-full object-cover rounded-lg"
-                onError={(e) => { (e.target as HTMLImageElement).src = "/splashscreen.jpeg"; }}
+                onError={(e) => { (e.target as HTMLImageElement).src = "/logo.png"; }}
               />
             </div>
             <div>
