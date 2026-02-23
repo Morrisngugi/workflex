@@ -5,6 +5,7 @@ let transporter: nodemailer.Transporter | null = null;
 let emailServiceReady = false;
 let useBrevoAPI = false;
 let brevoAPIKey = '';
+let useGmail = false;
 
 export const initializeEmailService = async () => {
   const smtpHost = process.env.SMTP_HOST;
@@ -12,10 +13,45 @@ export const initializeEmailService = async () => {
   const smtpUser = process.env.SMTP_USER;
   const smtpPass = process.env.SMTP_PASS;
   const brevoKey = process.env.BREVO_API_KEY;
+  const gmailUser = process.env.GMAIL_USER;
+  const gmailAppPassword = process.env.GMAIL_APP_PASSWORD;
 
   console.log('[EMAIL_SERVICE] Checking configuration...');
   
-  // Check if using Brevo API
+  // Priority 1: Gmail SMTP (recommended for simplicity)
+  if (gmailUser && gmailAppPassword) {
+    console.log('[EMAIL_SERVICE] Using Gmail SMTP');
+    console.log(`[EMAIL_SERVICE] GMAIL_USER: ${gmailUser}`);
+    console.log(`[EMAIL_SERVICE] GMAIL_APP_PASSWORD: ✓`);
+    
+    try {
+      transporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+          user: gmailUser,
+          pass: gmailAppPassword
+        },
+        connectionTimeout: 10000,
+        socketTimeout: 10000
+      });
+
+      console.log('[EMAIL_SERVICE] Testing Gmail SMTP connection...');
+      await transporter.verify();
+      emailServiceReady = true;
+      useGmail = true;
+      console.log('✅ Email service initialized with Gmail SMTP');
+      return { type: 'gmail' };
+    } catch (error: any) {
+      console.error('❌ Gmail SMTP verification failed:', error.message);
+      console.warn('⚠️  Make sure you are using an App Password, not your regular Gmail password');
+      console.warn('⚠️  Enable 2FA and generate an App Password: https://myaccount.google.com/apppasswords');
+      transporter = null;
+      emailServiceReady = false;
+      // Don't return null, continue to check other options
+    }
+  }
+  
+  // Priority 2: Check if using Brevo API
   if (brevoKey) {
     console.log('[EMAIL_SERVICE] Using Brevo API (recommended for PaaS platforms)');
     console.log(`[EMAIL_SERVICE] BREVO_API_KEY: ✓`);
@@ -154,6 +190,23 @@ export const sendEmail = async (to: string, subject: string, html: string) => {
     if (!emailServiceReady) {
       console.warn(`[EMAIL] Service not ready. Email to ${to} not sent.`);
       return false;
+    }
+
+    // Use Gmail SMTP if configured
+    if (useGmail && transporter) {
+      console.log(`[EMAIL] Sending via Gmail SMTP to ${to}`);
+      const fromEmail = process.env.FROM_EMAIL || process.env.GMAIL_USER;
+      await transporter.sendMail({
+        from: {
+          name: 'WorkFlex',
+          address: fromEmail!
+        },
+        to,
+        subject,
+        html
+      });
+      console.log(`✅ Email sent via Gmail to ${to}`);
+      return true;
     }
 
     // Use Brevo API if configured
