@@ -1203,40 +1203,45 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       where: { id: requestUser.companyId } 
     });
 
-    // Calculate working days in the target month for daily earning calculation
-    const workingDaysInMonth = company?.workingDays ? (() => {
+    // Calculate total working hours in the target month for daily earning calculation
+    // This accounts for different hours on different days (e.g., Saturday 4hrs, weekdays 9hrs)
+    const totalWorkingHoursInMonth = company?.workingDays && company?.workingHours ? (() => {
       const year = targetDate.getFullYear();
       const month = targetDate.getMonth();
       const firstDay = new Date(year, month, 1);
       const lastDay = new Date(year, month + 1, 0);
-      let workingDays = 0;
+      let totalHours = 0;
       
       for (let d = new Date(firstDay); d <= lastDay; d.setDate(d.getDate() + 1)) {
         const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
         if (company.workingDays.includes(dayName)) {
-          workingDays++;
-        }
-      }
-      return workingDays;
-    })() : 22; // Default to 22 working days if not configured
-    
-    // Get standard working hours per day from company settings
-    const standardHoursPerDay = (() => {
-      if (company?.workingHours) {
-        // Get working hours from Monday (or first available working day)
-        const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-        for (const day of days) {
-          const dayHours = (company.workingHours as any)[day];
+          // Get hours for this specific day
+          const dayKey = dayName.toLowerCase();
+          const dayHours = (company.workingHours as any)[dayKey];
           if (dayHours && dayHours.enabled && dayHours.start && dayHours.end) {
             const [startH, startM] = dayHours.start.split(':').map(Number);
             const [endH, endM] = dayHours.end.split(':').map(Number);
             const hours = (endH * 60 + endM - startH * 60 - startM) / 60;
-            return hours;
+            totalHours += hours;
           }
         }
       }
+      return totalHours > 0 ? totalHours : 176; // Default to 22 days × 8 hours
+    })() : 176; // Default to 22 days × 8 hours if not configured
+    
+    // Helper function to get working hours for a specific day of the week
+    const getHoursForDay = (dayName: string): number => {
+      if (company?.workingHours) {
+        const dayKey = dayName.toLowerCase();
+        const dayHours = (company.workingHours as any)[dayKey];
+        if (dayHours && dayHours.enabled && dayHours.start && dayHours.end) {
+          const [startH, startM] = dayHours.start.split(':').map(Number);
+          const [endH, endM] = dayHours.end.split(':').map(Number);
+          return (endH * 60 + endM - startH * 60 - startM) / 60;
+        }
+      }
       return 8; // Default to 8 hours if not configured
-    })();
+    };
 
     // Calculate total hours for each employee
     const attendanceData = Array.from(attendanceMap.values()).map((empData: any) => {
@@ -1320,17 +1325,25 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       const totalHours = Math.floor(totalMinutes / 60);
       const remainingMinutes = Math.floor(totalMinutes % 60);
       
-      // Calculate daily earning
+      // Calculate daily earning based on hourly rate
       const employee = employeeMap.get(empData.employeeId);
       let dailyEarning = null;
       
-      if (employee && employee.grossSalary && empData.lastCheckOut) {
-        const dailyRate = employee.grossSalary / workingDaysInMonth;
+      if (employee && employee.grossSalary && empData.lastCheckOut && empData.firstCheckIn) {
+        // Calculate hourly rate based on total working hours in the month
+        const hourlyRate = employee.grossSalary / totalWorkingHoursInMonth;
         const actualHoursWorked = totalMinutes / 60;
-        // Cap hours at standard working hours (don't pay for overtime in daily rate)
-        const cappedHours = Math.min(actualHoursWorked, standardHoursPerDay);
-        // Calculate proportionate earning for the day
-        dailyEarning = dailyRate * (cappedHours / standardHoursPerDay);
+        
+        // Get the max hours for the specific day this employee checked in
+        const checkInDate = new Date(empData.firstCheckIn);
+        const dayOfWeek = checkInDate.toLocaleDateString('en-US', { weekday: 'long' });
+        const maxHoursForDay = getHoursForDay(dayOfWeek);
+        
+        // Cap hours at the day's maximum working hours (don't pay for overtime in daily rate)
+        const cappedHours = Math.min(actualHoursWorked, maxHoursForDay);
+        
+        // Calculate earning: hourly rate × hours worked
+        dailyEarning = hourlyRate * cappedHours;
       }
       
       return {
