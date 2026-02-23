@@ -6,8 +6,10 @@ WORKDIR /app
 
 # Accept build arguments from Railway environment variables
 ARG NEXT_PUBLIC_API_URL
-# Default fallback if not provided
-ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
+
+# TEMPORARY: Hardcode production URL if variable not provided
+# TODO: Fix Railway to pass build arguments properly
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://workflexbackend-production.up.railway.app/api}
 
 # Debug: Show what API URL is being used
 RUN echo "Building with NEXT_PUBLIC_API_URL: $NEXT_PUBLIC_API_URL"
