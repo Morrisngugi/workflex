@@ -38,16 +38,21 @@ android {
         buildConfigField("long", "READ_TIMEOUT_MS", "60000L")
     }
 
-    // Build flavors: production vs development
+    // Build flavors: production, development, and local testing
     flavorDimensions.add("environment")
     productFlavors {
         create("production") {
             dimension = "environment"
-            buildConfigField("String", "BASE_URL", "\"https://your-railway-api-url.up.railway.app/api/\"")
+            buildConfigField("String", "BASE_URL", "\"https://workflexbackend-production.up.railway.app/api/\"")
         }
         create("development") {
             dimension = "environment"
-            buildConfigField("String", "BASE_URL", "\"http://192.168.1.24:4000/api/\"")
+            buildConfigField("String", "BASE_URL", "\"https://workflexbackend-development.up.railway.app/api/\"")
+        }
+        create("local") {
+            dimension = "environment"
+            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:4000/api/\"") // Android emulator localhost
+            // For physical device, use: "http://YOUR_COMPUTER_IP:4000/api/"
         }
     }
 

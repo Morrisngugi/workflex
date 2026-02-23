@@ -20,9 +20,27 @@ Modern Android application for the WorkFlex employee management system.
 
 ## Backend Configuration
 
-The app connects to the backend API at:
+The app supports three environment configurations:
+
+### 1. **Production** (Railway Production)
+- **URL**: `https://workflex-backend-production.up.railway.app/api/`
+- **Use Case**: Production deployment with live data
+- **Build**: Select "productionDebug" or "productionRelease" variant
+
+### 2. **Development** (Railway Development)
+- **URL**: `https://workflex-backend-development.up.railway.app/api/`
+- **Use Case**: Testing with development server
+- **Build**: Select "developmentDebug" or "developmentRelease" variant
+
+### 3. **Local** (Docker/localhost)
 - **Emulator**: `http://10.0.2.2:4000/api/`
-- **Physical Device**: Update `BASE_URL` in `app/build.gradle.kts`
+- **Physical Device**: Update to `http://YOUR_COMPUTER_IP:4000/api/`
+- **Use Case**: Local development and testing
+- **Build**: Select "localDebug" or "localRelease" variant
+
+**To change environment in Android Studio**:
+1. Go to `Build > Select Build Variant`
+2. Choose your desired variant (e.g., `productionDebug`, `developmentDebug`, `localDebug`)
 
 ## Build & Run
 
@@ -41,15 +59,18 @@ The app connects to the backend API at:
 
 2. **Sync Gradle**: Wait for Gradle sync to complete
 
-3. **Run on Emulator**:
-   - No configuration needed (uses 10.0.2.2)
+3. **Select Build Variant**: 
+   - Open `Build > Select Build Variant`
+   - Choose environment: `localDebug`, `developmentDebug`, or `productionDebug`
+
+4. **Run on Emulator**:
+   - Use `localDebug` variant (connects to http://10.0.2.2:4000)
+   - Or use `developmentDebug`/`productionDebug` for Railway
    - Click Run button
 
-4. **Run on Physical Device**:
-   - Update BASE_URL in `app/build.gradle.kts`:
-     ```kotlin
-     buildConfigField("String", "BASE_URL", "\"http://192.168.100.15:4000/api/\"")
-     ```
+5. **Run on Physical Device**:
+   - For local testing: Update `BASE_URL` in `app/build.gradle.kts` to your computer's IP
+   - For Railway: Use `developmentDebug` or `productionDebug` variant
    - Enable USB debugging on device
    - Click Run button
 
@@ -91,11 +112,32 @@ app/src/main/java/com/workflex/app/
 
 ## Troubleshooting
 
+### Finding your computer's IP address for local testing on physical device
+**Windows**:
+```powershell
+ipconfig
+# Look for "IPv4 Address" under your WiFi adapter
+```
+**Mac/Linux**:
+```bash
+ifconfig
+# Look for "inet" address under your WiFi interface
+```
+
+Then update `local` flavor in `app/build.gradle.kts`:
+```kotlin
+create("local") {
+    dimension = "environment"
+    buildConfigField("String", "BASE_URL", "\"http://YOUR_IP_HERE:4000/api/\"")
+}
+```
+
 ### Cannot connect to backend
 1. Ensure backend is running: `docker-compose ps`
 2. Check firewall allows port 4000
 3. For physical device, verify IP address matches
 4. Check device is on same WiFi network
+5. For Railway: Ensure you selected the correct build variant (developmentDebug or productionDebug)
 
 ### Gradle sync failed
 1. Check JDK version (should be 17)

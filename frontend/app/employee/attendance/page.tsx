@@ -94,6 +94,7 @@ export default function EmployeeAttendancePage() {
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3">Clock In</th>
                   <th className="px-4 py-3">Clock Out</th>
+                  <th className="px-4 py-3">Late/Early</th>
                   <th className="px-4 py-3">Total Hrs Worked</th>
                   <th className="px-4 py-3">Status</th>
                 </tr>
@@ -104,6 +105,19 @@ export default function EmployeeAttendancePage() {
                     <td className="px-4 py-3 text-sm text-gray-700">{h.date}</td>
                     <td className="px-4 py-3 text-sm text-gray-700">{formatCheckTime(h.checkIn)}</td>
                     <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? formatCheckTime(h.checkOut) : "--"}</td>
+                    <td className="px-4 py-3 text-sm">
+                      {h.lateEarlyStatusDisplay ? (
+                        <span className={`font-semibold ${
+                          h.lateEarlyStatusDisplay.includes('late') ? 'text-red-600' :
+                          h.lateEarlyStatusDisplay.includes('On time') ? 'text-teal-600' :
+                          'text-teal-600'
+                        }`}>
+                          {h.lateEarlyStatusDisplay}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400">--</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-sm text-gray-700">{h.totalHours}h {h.totalMinutes}m</td>
                     <td className="px-4 py-3 text-sm">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
