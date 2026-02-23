@@ -18,7 +18,7 @@ import okhttp3.MultipartBody
 import javax.inject.Inject
 import android.util.Log
 
-private const val TAG = "WorkPayCheckout"
+private const val TAG = "WorkFlexCheckout"
 
 data class EmployeeUiState(
     val isLoading: Boolean = false,
@@ -73,17 +73,17 @@ class EmployeeViewModel @Inject constructor(
     val uiState: StateFlow<EmployeeUiState> = _uiState.asStateFlow()
     
     init {
-        Log.d("WorkPayCheckout", "EmployeeViewModel init started")
+        Log.d("WorkFlexCheckout", "EmployeeViewModel init started")
         loadEmployeeData()
         loadLeaveBalance()
         loadLeaveRequests()
         loadWeeklyAttendance()
-        Log.d("WorkPayCheckout", "About to call loadAttendanceHistoryWithStatus")
+        Log.d("WorkFlexCheckout", "About to call loadAttendanceHistoryWithStatus")
         loadAttendanceHistoryWithStatus()
         loadNotifications()
         loadCompanyInfo()
         loadPayslips()
-        Log.d("WorkPayCheckout", "EmployeeViewModel init completed")
+        Log.d("WorkFlexCheckout", "EmployeeViewModel init completed")
     }
 
     private fun loadEmployeeData() {
@@ -262,9 +262,9 @@ class EmployeeViewModel @Inject constructor(
                     // Check if currently checked in using the backend field
                     val isCurrentlyCheckedIn = result.data.firstOrNull()?.isCurrentlyCheckedIn == true
                     
-                    Log.d("WorkPayCheckout", "ViewModel: Received ${result.data.size} attendance records")
+                    Log.d("WorkFlexCheckout", "ViewModel: Received ${result.data.size} attendance records")
                     result.data.forEach { record ->
-                        Log.d("WorkPayCheckout", "ViewModel: ${record.date} - lateEarlyStatusDisplay=${record.lateEarlyStatusDisplay}")
+                        Log.d("WorkFlexCheckout", "ViewModel: ${record.date} - lateEarlyStatusDisplay=${record.lateEarlyStatusDisplay}")
                     }
                     
                     _uiState.value = _uiState.value.copy(
@@ -273,7 +273,7 @@ class EmployeeViewModel @Inject constructor(
                     )
                 }
                 is Result.Error -> {
-                    Log.e("WorkPayCheckout", "Error loading attendance history: ${result.message}")
+                    Log.e("WorkFlexCheckout", "Error loading attendance history: ${result.message}")
                     // Silently fail for attendance history
                 }
                 else -> {}
@@ -496,7 +496,7 @@ class EmployeeViewModel @Inject constructor(
                     is Result.Error -> {
                         // Allow clock-in if API fails
                         callback(true, null)
-                        Log.e("WorkPayCheckout", "Error checking clock-in: ${result.message}")
+                        Log.e("WorkFlexCheckout", "Error checking clock-in: ${result.message}")
                     }
                     is Result.Loading -> {
                         // Loading state - allow by default
@@ -505,7 +505,7 @@ class EmployeeViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 callback(true, null)
-                Log.e("WorkPayCheckout", "Exception checking clock-in", e)
+                Log.e("WorkFlexCheckout", "Exception checking clock-in", e)
             }
         }
     }

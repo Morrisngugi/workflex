@@ -122,15 +122,15 @@ export default function LoginPage() {
           <div className="flex justify-center mb-8">
             <div className="w-24 h-24 flex items-center justify-center">
               <img 
-                src="/splashscreen.jpeg" 
-                alt="WorkPay Logo" 
+                src="/logo.png" 
+                alt="WorkFlex Logo" 
                 className="w-full h-full object-contain rounded-xl"
               />
             </div>
           </div>
 
           <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">WorkPay</h1>
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">WorkFlex</h1>
             <p className="text-gray-600">Sign in to your account</p>
           </div>
 
@@ -289,7 +289,7 @@ export default function LoginPage() {
           <div className="mt-6 p-4 bg-[#ffe55c]/10 border border-[#e6b42b]/30 rounded-lg">
             <p className="text-xs text-gray-600 font-medium mb-2 text-center">Demo Credentials</p>
             <div className="space-y-1 text-center">
-              <p className="text-xs text-gray-600">Email: <span className="font-mono text-[#9d6a0d]">admin@workpay.com</span></p>
+              <p className="text-xs text-gray-600">Email: <span className="font-mono text-[#9d6a0d]">admin@workflex.com</span></p>
               <p className="text-xs text-gray-600">Password: <span className="font-mono text-[#9d6a0d]">Admin@123</span></p>
             </div>
           </div> */}
@@ -297,7 +297,7 @@ export default function LoginPage() {
           {/* Footer */}
           <div className="mt-6 text-center">
             <p className="text-xs text-gray-500">
-              © 2026 WorkPay. All rights reserved.
+              © 2026 WorkFlex. All rights reserved.
             </p>
           </div>
         </div>
