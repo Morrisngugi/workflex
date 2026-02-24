@@ -128,9 +128,9 @@ export class PayrollDeductionService {
         housingLevyDeduction
       );
 
-      breakdown.push(payeResult);
-      totalEmployeeDeductions += payeResult.employeeDeduction;
-      totalEmployerDeductions += payeResult.employerDeduction;
+      breakdown.push(result);
+      totalEmployeeDeductions += result.employeeDeduction;
+      totalEmployerDeductions += result.employerDeduction;
     }
 
     const netSalary = grossSalary - totalEmployeeDeductions;
