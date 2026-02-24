@@ -24,6 +24,8 @@ import android.content.Context
 import android.location.Location
 import androidx.compose.ui.platform.LocalContext
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlin.math.sqrt
 import kotlin.math.atan2
 import android.util.Log
@@ -32,7 +34,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import android.Manifest
 
-const val TAG = "WorkPayCheckout"
+const val TAG = "WorkFlexCheckout"
 
 fun hasLocationPermission(context: Context): Boolean {
     return ContextCompat.checkSelfPermission(
@@ -47,32 +49,75 @@ fun hasLocationPermission(context: Context): Boolean {
 
 fun getCurrentLocation(context: Context, onLocation: (Location?) -> Unit) {
     Log.d(TAG, "getCurrentLocation called")
+    Log.d(TAG, "Location permission status: ${hasLocationPermission(context)}")
+    
     try {
         val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
+        Log.d(TAG, "FusedLocationClient created successfully")
+        
+        // First try cached location
         fusedLocationClient.lastLocation
             .addOnSuccessListener { location: Location? ->
-                Log.d(TAG, "lastLocation success: $location")
                 if (location != null) {
-                    Log.d(TAG, "Location found: lat=${location.latitude}, lng=${location.longitude}")
+                    Log.d(TAG, "✅ Cached location found: lat=${location.latitude}, lng=${location.longitude}")
                     onLocation(location)
                 } else {
-                    Log.w(TAG, "lastLocation returned null - no cached location available")
-                    onLocation(null)
+                    // No cached location, request fresh location
+                    Log.w(TAG, "⚠️ No cached location - requesting FRESH GPS location...")
+                    Log.d(TAG, "This may take 10-60 seconds. Please wait...")
+                    
+                    try {
+                        val cancellationTokenSource = CancellationTokenSource()
+                        
+                        // Set timeout for location request
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            Log.e(TAG, "Location request timed out after 30 seconds")
+                            cancellationTokenSource.cancel()
+                            onLocation(null)
+                        }, 30000) // 30 second timeout
+                        
+                        fusedLocationClient.getCurrentLocation(
+                            Priority.PRIORITY_HIGH_ACCURACY,
+                            cancellationTokenSource.token
+                        ).addOnSuccessListener { freshLocation: Location? ->
+                            if (freshLocation != null) {
+                                Log.d(TAG, "✅ Fresh GPS location acquired: lat=${freshLocation.latitude}, lng=${freshLocation.longitude}")
+                                onLocation(freshLocation)
+                            } else {
+                                Log.e(TAG, "❌ Fresh location is NULL. Possible causes:")
+                                Log.e(TAG, "  1. Location services disabled in phone settings")
+                                Log.e(TAG, "  2. No GPS signal (go outdoors or near window)")
+                                Log.e(TAG, "  3. Google Play Services issue")
+                                onLocation(null)
+                            }
+                        }.addOnFailureListener { exception ->
+                            Log.e(TAG, "❌ Fresh location request FAILED: ${exception.message}")
+                            exception.printStackTrace()
+                            onLocation(null)
+                        }.addOnCanceledListener {
+                            Log.e(TAG, "❌ Fresh location request was CANCELLED")
+                            onLocation(null)
+                        }
+                    } catch (e: SecurityException) {
+                        Log.e(TAG, "❌ SecurityException requesting fresh location", e)
+                        onLocation(null)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "❌ Exception requesting fresh location", e)
+                        e.printStackTrace()
+                        onLocation(null)
+                    }
                 }
             }
             .addOnFailureListener { exception ->
-                Log.e(TAG, "Location request failed", exception)
-                onLocation(null)
-            }
-            .addOnCanceledListener {
-                Log.w(TAG, "Location request was cancelled")
+                Log.e(TAG, "❌ lastLocation request failed: ${exception.message}", exception)
                 onLocation(null)
             }
     } catch (e: SecurityException) {
-        Log.e(TAG, "SecurityException - location permission denied", e)
+        Log.e(TAG, "❌ SecurityException - location permission denied", e)
         onLocation(null)
     } catch (e: Exception) {
-        Log.e(TAG, "Exception in getCurrentLocation", e)
+        Log.e(TAG, "❌ Exception in getCurrentLocation", e)
+        e.printStackTrace()
         onLocation(null)
     }
 }
@@ -143,8 +188,14 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                                     viewModel.checkIn(location.latitude, location.longitude)
                                 } else {
                                     // Show error if location cannot be obtained
-                                    Log.e(TAG, "Location is null")
-                                    viewModel.setError("Unable to get current location. Please ensure:\n1. Location permission is granted\n2. Location services are enabled\n3. You have GPS signal")
+                                    Log.e(TAG, "Location is null - check-in failed")
+                                    viewModel.setError("❌ Unable to get your location\n\n" +
+                                        "Please ensure:\n" +
+                                        "✓ Location is ON (Settings → Location)\n" +
+                                        "✓ Set to 'High accuracy' mode\n" +
+                                        "✓ You're outdoors or near a window\n" +
+                                        "✓ Wait 10-60 seconds for GPS signal\n\n" +
+                                        "Check your device's location settings and try again.")
                                 }
                             }
                         }

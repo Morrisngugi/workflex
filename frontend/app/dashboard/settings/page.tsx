@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+const MapboxPicker = dynamic(() => import("../company-info/MapboxPicker"), { ssr: false });
 import { useForm } from "react-hook-form";
 import { apiClient } from "@/lib/api";
 import { User, Holiday } from "@/lib/types";
@@ -37,7 +39,7 @@ interface DayWorkingHours {
 
 export default function SettingsPage() {
   const [user, setUser] = useState<User | null>(null);
-  const [activeTab, setActiveTab] = useState<"profile" | "password" | "company" | "working-hours" | "holidays" | "leave-policies">("profile");
+  const [activeTab, setActiveTab] = useState<"profile" | "password" | "company" | "working-hours" | "clock-in-location" | "holidays" | "leave-policies">("profile");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -77,6 +79,15 @@ export default function SettingsPage() {
   const [whEditing, setWhEditing] = useState(false);
   const daysOfWeek = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
+  // Clock-In Location
+  const [clockInLocation, setClockInLocation] = useState<{ latitude: number | null; longitude: number | null; radiusMeters: number }>({
+    latitude: null,
+    longitude: null,
+    radiusMeters: 100
+  });
+  const [cilLoading, setCilLoading] = useState(false);
+  const [cilEditing, setCilEditing] = useState(false);
+
   // Holidays
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [holidaysLoading, setHolidaysLoading] = useState(false);
@@ -112,6 +123,7 @@ export default function SettingsPage() {
   useEffect(() => {
     if (activeTab === "company") loadCompany();
     else if (activeTab === "working-hours") loadWorkingHours();
+    else if (activeTab === "clock-in-location") loadClockInLocation();
     else if (activeTab === "holidays") loadHolidays();
     else if (activeTab === "leave-policies") loadLeavePolicies();
   }, [activeTab]);
@@ -221,13 +233,66 @@ export default function SettingsPage() {
       setWhLoading(true);
       setError("");
       setSuccess("");
-      await apiClient.updateWorkingHours(workingHours);
+      
+      // Build workingDays array from enabled days
+      const workingDays = daysOfWeek
+        .filter(day => workingHours[day]?.enabled)
+        .map(day => day.charAt(0).toUpperCase() + day.slice(1)); // Capitalize: monday -> Monday
+      
+      await apiClient.updateWorkingHours(workingHours, workingDays);
       setSuccess("Working hours updated successfully!");
       setWhEditing(false);
     } catch (err: any) {
       setError(err.message || "Failed to update working hours");
     } finally {
       setWhLoading(false);
+    }
+  };
+
+  // Clock-In Location Handlers
+  const loadClockInLocation = async () => {
+    try {
+      setCilLoading(true);
+      const response = await apiClient.getCompanyInfo();
+      if (response.company.clockInLocation) {
+        setClockInLocation({
+          latitude: response.company.clockInLocation.latitude,
+          longitude: response.company.clockInLocation.longitude,
+          radiusMeters: response.company.clockInLocation.radiusMeters || 100
+        });
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to load clock-in location");
+    } finally {
+      setCilLoading(false);
+    }
+  };
+
+  const saveClockInLocation = async () => {
+    try {
+      setCilLoading(true);
+      setError("");
+      setSuccess("");
+      
+      if (clockInLocation.latitude === null || clockInLocation.longitude === null) {
+        setError("Please select a location on the map");
+        setCilLoading(false);
+        return;
+      }
+      
+      await apiClient.updateCompany({
+        clockInLocation: {
+          latitude: clockInLocation.latitude,
+          longitude: clockInLocation.longitude,
+          radiusMeters: clockInLocation.radiusMeters
+        }
+      });
+      setSuccess("Clock-in location updated successfully!");
+      setCilEditing(false);
+    } catch (err: any) {
+      setError(err.message || "Failed to update clock-in location");
+    } finally {
+      setCilLoading(false);
     }
   };
 
@@ -340,6 +405,7 @@ export default function SettingsPage() {
     { id: "password", label: "🔐 Password" },
     { id: "company", label: "🏢 Company Info" },
     { id: "working-hours", label: "🕐 Working Hours" },
+    { id: "clock-in-location", label: "📍 Clock-In Location" },
     { id: "holidays", label: "🎉 Holidays" },
     { id: "leave-policies", label: "🏖️ Leave Policies" },
   ] as const;
@@ -675,6 +741,99 @@ export default function SettingsPage() {
                             className="px-6 py-3 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md disabled:opacity-50"
                           >
                             {whLoading ? "Saving..." : "Save"}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Clock-In Location Tab */}
+            {activeTab === "clock-in-location" && (
+              <div className="space-y-6">
+                {cilLoading && !cilEditing ? (
+                  <p className="text-gray-600">Loading clock-in location...</p>
+                ) : (
+                  <>
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-3">
+                          Select Clock-In Location
+                        </label>
+                        <p className="text-sm text-gray-600 mb-4">
+                          Choose the location where employees must be present to clock in. You can also set an allowed radius.
+                        </p>
+                        {cilEditing ? (
+                          <MapboxPicker
+                            accessToken="pk.eyJ1IjoibW5ndWdpIiwiYSI6ImNtZDdidWowYTBmbHIya3IwNHY1a2swcTMifQ.R6sixuH45tr9wXQG-Rn3hw"
+                            latitude={clockInLocation.latitude}
+                            longitude={clockInLocation.longitude}
+                            onLocationChange={(lat, lng) => {
+                              setClockInLocation(prev => ({ ...prev, latitude: lat, longitude: lng }));
+                            }}
+                          />
+                        ) : (
+                          <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+                            <p className="text-gray-900">
+                              <strong>Latitude:</strong> {clockInLocation.latitude ?? "Not set"}
+                            </p>
+                            <p className="text-gray-900 mt-2">
+                              <strong>Longitude:</strong> {clockInLocation.longitude ?? "Not set"}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                          Allowed Radius (meters)
+                        </label>
+                        <p className="text-sm text-gray-600 mb-3">
+                          Employees must be within this distance from the clock-in location.
+                        </p>
+                        {cilEditing ? (
+                          <input
+                            type="number"
+                            min="1"
+                            value={clockInLocation.radiusMeters}
+                            onChange={(e) => setClockInLocation(prev => ({ ...prev, radiusMeters: Number(e.target.value) }))}
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                          />
+                        ) : (
+                          <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+                            <p className="text-gray-900">{clockInLocation.radiusMeters} meters</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-3">
+                      {!cilEditing ? (
+                        <button
+                          onClick={() => setCilEditing(true)}
+                          className="px-6 py-3 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
+                        >
+                          Edit
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => {
+                              setCilEditing(false);
+                              loadClockInLocation(); // Reload to reset changes
+                            }}
+                            className="px-6 py-3 bg-gray-300 text-gray-700 font-semibold rounded-lg"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            onClick={saveClockInLocation}
+                            disabled={cilLoading}
+                            className="px-6 py-3 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md disabled:opacity-50"
+                          >
+                            {cilLoading ? "Saving..." : "Save"}
                           </button>
                         </>
                       )}

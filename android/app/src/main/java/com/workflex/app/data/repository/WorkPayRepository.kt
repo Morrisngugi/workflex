@@ -13,7 +13,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import android.util.Log
 
-private const val TAG = "WorkPayCheckout"
+private const val TAG = "WorkFlexCheckout"
 
 sealed class Result<out T> {
     data class Success<T>(val data: T) : Result<T>()

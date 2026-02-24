@@ -411,9 +411,15 @@ const isClockInAllowed = (
       const nextDayStartHour = Math.floor(clockInStartMinutes / 60);
       const nextDayStartMin = clockInStartMinutes % 60;
       const timeStr = `${String(nextDayStartHour).padStart(2, '0')}:${String(nextDayStartMin).padStart(2, '0')}`;
+      
+      // Calculate tomorrow's day name
+      const tomorrow = new Date(now);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const tomorrowDayName = tomorrow.toLocaleDateString('en-US', { weekday: 'long' });
+      
       return {
         allowed: false,
-        reason: `Work session closed. Clock-in opens tomorrow at ${timeStr} (${dayName})`
+        reason: `Work session closed. Clock-in opens tomorrow at ${timeStr} (${tomorrowDayName})`
       };
     }
   }

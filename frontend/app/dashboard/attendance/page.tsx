@@ -15,6 +15,7 @@ interface AttendanceData {
   hoursWorked: number | null;
   statusDisplay: string | null;
   status: string;
+  dailyEarning: number | null;
 }
 
 interface AttendanceResponse {
@@ -175,7 +176,7 @@ export default function AttendancePage() {
                 Total Hours
               </th>
               <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
-                Hours Worked
+                Daily Earning
               </th>
               <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
                 Late/Early
@@ -206,11 +207,9 @@ export default function AttendancePage() {
                   {record.totalHours}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {record.status.toLowerCase() === 'checked out' && record.hoursWorked !== null
-                    ? `${record.hoursWorked} hrs`
-                    : record.status.toLowerCase() === 'absent'
-                    ? '-'
-                    : 'In Progress'
+                  {record.dailyEarning !== null && record.dailyEarning !== undefined
+                    ? `KES ${record.dailyEarning.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                    : '-'
                   }
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm">

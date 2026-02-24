@@ -1,8 +1,8 @@
 # Add project specific ProGuard rules here.
 -keepattributes Signature
 -keepattributes *Annotation*
--keep class com.workpay.app.data.model.** { *; }
--keep class com.workpay.app.data.remote.** { *; }
+-keep class com.workflex.app.data.model.** { *; }
+-keep class com.workflex.app.data.remote.** { *; }
 
 # Retrofit
 -keepattributes Signature, InnerClasses, EnclosingMethod
