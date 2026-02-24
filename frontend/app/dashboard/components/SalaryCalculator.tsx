@@ -10,13 +10,13 @@ interface SalaryCalculatorProps {
     basicSalary: number;
     grossSalary: number;
     netSalary: number;
-    salaryType: 'GROSS' | 'NET';
+    salaryType: 'BASIC' | 'GROSS' | 'NET';
   }) => void;
   mode: 'create' | 'edit';
 }
 
 export default function SalaryCalculator({ employeeId, allowances, onSalaryCalculated, mode }: SalaryCalculatorProps) {
-  const [salaryType, setSalaryType] = useState<'GROSS' | 'NET'>('GROSS');
+  const [inputType, setInputType] = useState<'BASIC' | 'GROSS' | 'NET'>('BASIC');
   const [salaryInput, setSalaryInput] = useState('');
   const [calculating, setCalculating] = useState(false);
   const [result, setResult] = useState<any>(null);
@@ -35,15 +35,17 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
     if (mode === 'create' && !employeeId) {
       // Simple calculation without calling API (no deductions calculated)
       const inputValue = parseFloat(salaryInput);
-      if (salaryType === 'GROSS') {
-        // User entered gross
-        const gross = inputValue;
-        const basic = gross - totalAllowances;
+      
+      if (inputType === 'BASIC') {
+        // User entered basic
+        const basic = inputValue;
+        const gross = basic + totalAllowances;
+        const net = gross * 0.75; // Approximate (25% deductions estimate)
         setResult({
-          salaryType: 'GROSS',
+          inputType: 'BASIC',
           basicSalary: basic,
           grossSalary: gross,
-          netSalary: gross * 0.7, // Approximate (30% deductions estimate)
+          netSalary: net,
           totalAllowances,
           message: 'Estimation only. Actual deductions will be calculated during payroll.'
         });
@@ -51,17 +53,38 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
           onSalaryCalculated({
             basicSalary: basic,
             grossSalary: gross,
-            netSalary: gross * 0.7,
+            netSalary: net,
+            salaryType: 'BASIC'
+          });
+        }
+      } else if (inputType === 'GROSS') {
+        // User entered gross
+        const gross = inputValue;
+        const basic = gross - totalAllowances;
+        const net = gross * 0.75; // Approximate (25% deductions estimate)
+        setResult({
+          inputType: 'GROSS',
+          basicSalary: basic,
+          grossSalary: gross,
+          netSalary: net,
+          totalAllowances,
+          message: 'Estimation only. Actual deductions will be calculated during payroll.'
+        });
+        if (onSalaryCalculated) {
+          onSalaryCalculated({
+            basicSalary: basic,
+            grossSalary: gross,
+            netSalary: net,
             salaryType: 'GROSS'
           });
         }
       } else {
         // User entered net
         const net = inputValue;
-        const gross = net / 0.7; // Approximate (30% overhead)
+        const gross = net / 0.75; // Approximate (25% overhead)
         const basic = gross - totalAllowances;
         setResult({
-          salaryType: 'NET',
+          inputType: 'NET',
           basicSalary: basic,
           grossSalary: gross,
           netSalary: net,
@@ -87,8 +110,8 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
       setError('');
       
       const response = await apiClient.calculateSalary(employeeId || 0, {
-        basicSalary: parseFloat(salaryInput),
-        salaryType,
+        inputAmount: parseFloat(salaryInput),
+        inputType,
         allowances: allowances.length > 0 ? allowances : undefined,
       });
 
@@ -99,7 +122,7 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
           basicSalary: response.basicSalary,
           grossSalary: response.grossSalary,
           netSalary: response.netSalary,
-          salaryType: response.salaryType
+          salaryType: response.inputType
         });
       }
     } catch (err: any) {
@@ -107,6 +130,18 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
       setError(err.message || 'Failed to calculate salary');
     } finally {
       setCalculating(false);
+    }
+  };
+
+  // Labels for each input type
+  const getInputLabel = () => {
+    switch (inputType) {
+      case 'BASIC':
+        return 'Basic Salary Amount (before allowances)';
+      case 'GROSS':
+        return 'Gross Salary Amount (basic + allowances)';
+      case 'NET':
+        return 'Net Salary Amount (take home)';
     }
   };
 
@@ -122,31 +157,50 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
         )}
 
         <div className="space-y-4">
-          {/* Salary Type Selection */}
+          {/* Salary Type Selection - 3 clear modes */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               I am entering: <span className="text-red-500">*</span>
             </label>
-            <div className="flex gap-4">
-              <label className="flex items-center cursor-pointer">
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center cursor-pointer p-3 border rounded-lg hover:bg-gray-50 transition">
+                <input
+                  type="radio"
+                  value="BASIC"
+                  checked={inputType === 'BASIC'}
+                  onChange={(e) => setInputType(e.target.value as 'BASIC' | 'GROSS' | 'NET')}
+                  className="mr-3 text-[#e6b42b] focus:ring-[#e6b42b]"
+                />
+                <div>
+                  <span className="text-gray-900 font-semibold">Basic Salary</span>
+                  <p className="text-xs text-gray-600">Amount before adding allowances</p>
+                </div>
+              </label>
+              <label className="flex items-center cursor-pointer p-3 border rounded-lg hover:bg-gray-50 transition">
                 <input
                   type="radio"
                   value="GROSS"
-                  checked={salaryType === 'GROSS'}
-                  onChange={(e) => setSalaryType(e.target.value as 'GROSS' | 'NET')}
-                  className="mr-2 text-[#e6b42b] focus:ring-[#e6b42b]"
+                  checked={inputType === 'GROSS'}
+                  onChange={(e) => setInputType(e.target.value as 'BASIC' | 'GROSS' | 'NET')}
+                  className="mr-3 text-[#e6b42b] focus:ring-[#e6b42b]"
                 />
-                <span className="text-gray-900 font-medium">Basic Salary (before allowances)</span>
+                <div>
+                  <span className="text-gray-900 font-semibold">Gross Salary</span>
+                  <p className="text-xs text-gray-600">Basic + Allowances (before deductions)</p>
+                </div>
               </label>
-              <label className="flex items-center cursor-pointer">
+              <label className="flex items-center cursor-pointer p-3 border rounded-lg hover:bg-gray-50 transition">
                 <input
                   type="radio"
                   value="NET"
-                  checked={salaryType === 'NET'}
-                  onChange={(e) => setSalaryType(e.target.value as 'GROSS' | 'NET')}
-                  className="mr-2 text-[#e6b42b] focus:ring-[#e6b42b]"
+                  checked={inputType === 'NET'}
+                  onChange={(e) => setInputType(e.target.value as 'BASIC' | 'GROSS' | 'NET')}
+                  className="mr-3 text-[#e6b42b] focus:ring-[#e6b42b]"
                 />
-                <span className="text-gray-900 font-medium">Net Salary (take home)</span>
+                <div>
+                  <span className="text-gray-900 font-semibold">Net Salary</span>
+                  <p className="text-xs text-gray-600">Take-home amount (after all deductions)</p>
+                </div>
               </label>
             </div>
           </div>
@@ -154,7 +208,7 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
           {/* Salary Input */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              {salaryType === 'GROSS' ? 'Basic Salary Amount' : 'Net Salary Amount'} (KES) <span className="text-red-500">*</span>
+              {getInputLabel()} (KES) <span className="text-red-500">*</span>
             </label>
             <div className="flex gap-2">
               <input
@@ -216,6 +270,18 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
                 <div className="bg-white rounded-lg px-3 py-2 border border-green-200">
                   <div className="text-xs text-gray-600 mb-1">Total Deductions</div>
                   <div className="font-bold text-red-600">KES {result.totalDeductions.toLocaleString(undefined, { maximumFractionDigits: 2 })}</div>
+                  
+                  {/* Breakdown of deductions */}
+                  {result.deductionBreakdown && result.deductionBreakdown.length > 0 && (
+                    <div className="mt-2 text-xs space-y-1">
+                      {result.deductionBreakdown.map((deduction: any, index: number) => (
+                        <div key={index} className="flex justify-between text-gray-600">
+                          <span>{deduction.name}:</span>
+                          <span className="font-medium">KES {deduction.employeeDeduction.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 

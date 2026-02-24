@@ -687,10 +687,10 @@ class ApiClient {
     });
   }
 
-  // Calculate salary (gross/net)
+  // Calculate salary (basic/gross/net)
   async calculateSalary(employeeId: number, data: {
-    basicSalary: number;
-    salaryType: 'GROSS' | 'NET';
+    inputAmount: number;
+    inputType: 'BASIC' | 'GROSS' | 'NET';
     allowances?: Array<{ allowanceType: string; amount: number }>;
   }): Promise<any> {
     return this.fetch<any>(`/hr/employees/${employeeId}/calculate-salary`, {
@@ -704,7 +704,7 @@ class ApiClient {
     basicSalary?: number;
     grossSalary?: number;
     netSalary?: number;
-    salaryType?: 'GROSS' | 'NET';
+    salaryType?: 'BASIC' | 'GROSS' | 'NET';
   }): Promise<{ message: string; employee: any }> {
     return this.fetch<{ message: string; employee: any }>(`/hr/employees/${employeeId}/salary`, {
       method: "PUT",
