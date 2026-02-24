@@ -709,6 +709,28 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
       }
     });
 
+    // Fetch employee allowances
+    const allowanceRepo = getRepository(EmployeeAllowance);
+    const allowances = await allowanceRepo.find({
+      where: { 
+        employeeId: parseInt(id),
+        companyId: requestUser.companyId,
+        isActive: true
+      },
+      order: { createdAt: 'DESC' }
+    });
+
+    // Fetch current salary structure
+    const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+    const currentSalaryStructure = await salaryStructureRepo.findOne({
+      where: { 
+        employeeId: parseInt(id), 
+        companyId: requestUser.companyId,
+        isActive: true 
+      },
+      order: { createdAt: 'DESC' }
+    });
+
     // Sanitize response - remove sensitive fields
     const { password, ...sanitizedEmployee } = employee as any;
     
@@ -716,7 +738,9 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
       employee: {
         ...sanitizedEmployee,
         annualLeaveTaken,
-        sickLeaveTaken
+        sickLeaveTaken,
+        allowances,
+        salaryStructure: currentSalaryStructure
       }
     });
   } catch (error) {
