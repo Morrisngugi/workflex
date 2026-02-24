@@ -575,26 +575,11 @@ function CreateEmployeeModal({
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
             <div className="flex items-center gap-2 mb-4">
               <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
               </svg>
-              <h3 className="text-lg font-bold text-gray-900">Financial Information</h3>
+              <h3 className="text-lg font-bold text-gray-900">Bank Details</h3>
             </div>
             <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Gross Salary (KES)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  {...register("grossSalary", {
-                    valueAsNumber: true,
-                  })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
-                />
-              </div>
-
-              <div className="border-t pt-4 mt-4">
                 <h4 className="text-md font-semibold text-gray-800 mb-4">Bank Details</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
@@ -820,12 +805,8 @@ function EmployeeDetailModal({
             </div>
 
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Financial Information</h3>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Bank Details</h3>
               <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Gross Salary (KES)</label>
-                  <input type="number" step="0.01" {...register("grossSalary", { valueAsNumber: true })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
-                </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Bank Name</label>
                   <input type="text" {...register("bankName")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />

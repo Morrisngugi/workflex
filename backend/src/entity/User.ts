@@ -68,7 +68,7 @@ export class User {
   netSalary?: number; // Gross - Deductions
 
   @Column({ type: 'varchar', nullable: true })
-  salaryType?: 'GROSS' | 'NET'; // Indicates which value was entered by HR
+  salaryType?: 'BASIC' | 'GROSS' | 'NET'; // Indicates which value was entered by HR
 
   @Column({ default: true })
   isTemporaryPassword!: boolean;
