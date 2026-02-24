@@ -13,7 +13,10 @@ export interface User {
   bankAccountNumber?: string;
   bankAccountName?: string;
   bankName?: string;
+  basicSalary?: number;
   grossSalary?: number;
+  netSalary?: number;
+  salaryType?: 'GROSS' | 'NET';
   role: "admin" | "hr_manager" | "employee" | "system_admin";
   companyId?: number;
   annualLeaveBalance: number;
@@ -25,6 +28,68 @@ export interface User {
   temporaryPassword?: string; // Only in API response for newly created users
   companyLogo?: string;
   profileImageUrl?: string;
+}
+
+export enum AllowanceType {
+  HOUSE = 'HOUSE',
+  TRANSPORT = 'TRANSPORT',
+  MEDICAL = 'MEDICAL',
+  LEAVE = 'LEAVE',
+  LUNCH = 'LUNCH',
+  AIRTIME = 'AIRTIME',
+  RISK = 'RISK',
+  ACTING = 'ACTING',
+  HARDSHIP = 'HARDSHIP',
+  OVERTIME = 'OVERTIME',
+  COMMUTER = 'COMMUTER',
+  ENTERTAINMENT = 'ENTERTAINMENT',
+  UTILITY = 'UTILITY',
+  FUEL = 'FUEL',
+  CAR = 'CAR',
+  TRAVEL = 'TRAVEL',
+  EDUCATION = 'EDUCATION',
+  RESPONSIBILITY = 'RESPONSIBILITY',
+  OTHER = 'OTHER'
+}
+
+export interface EmployeeAllowance {
+  id: number;
+  employeeId: number;
+  companyId: number;
+  allowanceType: AllowanceType;
+  customAllowanceName?: string;
+  amount: number;
+  isActive: boolean;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AllowanceTypeOption {
+  value: AllowanceType;
+  label: string;
+}
+
+export interface SalaryCalculationRequest {
+  basicSalary: number;
+  salaryType: 'GROSS' | 'NET';
+  allowances?: Array<{
+    allowanceType: AllowanceType;
+    amount: number;
+  }>;
+}
+
+export interface SalaryCalculationResponse {
+  salaryType: 'GROSS' | 'NET';
+  enteredValue: number;
+  basicSalary: number;
+  totalAllowances: number;
+  grossSalary: number;
+  totalDeductions: number;
+  netSalary: number;
+  deductionBreakdown: any;
+  message: string;
+  iterations?: number;
 }
 
 export interface Company {

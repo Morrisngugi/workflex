@@ -79,6 +79,9 @@ export class PayrollDeductionService {
     const breakdown: DeductionBreakdown[] = [];
     let payeDeduction: PayrollDeductionConfig | null = null;
     let totalInsuranceDeduction = 0;
+    let nssfDeduction = 0;
+    let shifDeduction = 0;
+    let housingLevyDeduction = 0;
 
     // First pass: Calculate all deductions EXCEPT PAYE
     for (const deduction of deductions) {
@@ -97,6 +100,15 @@ export class PayrollDeductionService {
       totalEmployeeDeductions += result.employeeDeduction;
       totalEmployerDeductions += result.employerDeduction;
 
+      // Track statutory deductions for taxable income calculation
+      if (deduction.deductionType === DeductionType.NSSF) {
+        nssfDeduction = result.employeeDeduction;
+      } else if (deduction.deductionType === DeductionType.SHIF) {
+        shifDeduction = result.employeeDeduction;
+      } else if (deduction.deductionType === DeductionType.HOUSING_LEVY) {
+        housingLevyDeduction = result.employeeDeduction;
+      }
+
       // Track insurance-related deductions for PAYE relief
       // Include NSSF, SHIF, and any custom deductions (exclude only Housing Levy which is not insurance)
       if (deduction.deductionType !== DeductionType.HOUSING_LEVY) {
@@ -104,13 +116,16 @@ export class PayrollDeductionService {
       }
     }
 
-    // Second pass: Calculate PAYE with insurance relief
+    // Second pass: Calculate PAYE with taxable income (Gross - NSSF - SHIF - Housing Levy)
     if (payeDeduction) {
-      const payeResult = this.calculateSingleDeductionWithInsuranceRelief(
+      const result = this.calculateSingleDeductionWithInsuranceRelief(
         payeDeduction,
         grossSalary,
         payrollSetting,
-        totalInsuranceDeduction
+        totalInsuranceDeduction,
+        nssfDeduction,
+        shifDeduction,
+        housingLevyDeduction
       );
 
       breakdown.push(payeResult);
@@ -193,7 +208,10 @@ export class PayrollDeductionService {
     deduction: PayrollDeductionConfig,
     grossSalary: number,
     payrollSetting: PayrollSetting,
-    insuranceDeductionAmount: number
+    insuranceDeductionAmount: number,
+    nssfDeduction: number = 0,
+    shifDeduction: number = 0,
+    housingLevyDeduction: number = 0
   ): DeductionBreakdown {
     const gross = new Decimal(grossSalary);
     let employeeDeduction = 0;
@@ -204,7 +222,10 @@ export class PayrollDeductionService {
       ({employeeDeduction, calculationDetails} = this.calculatePAYE(
         gross,
         payrollSetting,
-        insuranceDeductionAmount
+        insuranceDeductionAmount,
+        nssfDeduction,
+        shifDeduction,
+        housingLevyDeduction
       ));
     }
 
@@ -221,36 +242,48 @@ export class PayrollDeductionService {
 
   /**
    * Calculate PAYE with graduated tax bands and reliefs
+   * Taxable Income = Gross - (NSSF + SHIF + HousingLevy)
+   * Progressive bands: 10%, 25%, 30%, 32.5%, 35%
    */
   private static calculatePAYE(
     grossSalary: Decimal,
     payrollSetting: PayrollSetting,
-    insuranceDeductionAmount: number = 0
+    insuranceDeductionAmount: number = 0,
+    nssfDeduction: number = 0,
+    shifDeduction: number = 0,
+    housingLevyDeduction: number = 0
   ): { employeeDeduction: number; calculationDetails: string } {
-    // Tax bands: Up to 24,000 → 10%, 24,001-32,333 → 25%, Above 32,333 → 30%
+    // Calculate taxable income: Gross - (NSSF + SHIF + Housing Levy)
+    const statutoryDeductions = new Decimal(nssfDeduction)
+      .plus(shifDeduction)
+      .plus(housingLevyDeduction);
+    const taxableIncome = grossSalary.minus(statutoryDeductions);
+
+    // Progressive tax bands (as per Kenya Finance Act 2025)
+    // Up to 24,000 → 10%
+    // 24,001 - 32,333 → 25%
+    // 32,334 - 500,000 → 30%
+    // 500,001 - 800,000 → 32.5%
+    // Above 800,000 → 35%
     const bands = [
-      { limit: 24000, rate: 0.1 },
-      { limit: 32333, rate: 0.25 },
-      { limit: Infinity, rate: 0.3 },
+      { limit: 24000, rate: 0.10 },      // 10% on first 24,000
+      { limit: 8333, rate: 0.25 },       // 25% on next 8,333 (up to 32,333)
+      { limit: 467667, rate: 0.30 },     // 30% on next 467,667 (up to 500,000)
+      { limit: 300000, rate: 0.325 },    // 32.5% on next 300,000 (up to 800,000)
+      { limit: Infinity, rate: 0.35 },   // 35% on amount above 800,000
     ];
 
-    let taxableIncome = grossSalary;
     let tax = new Decimal(0);
-    let previousLimit = 0;
+    let remaining = taxableIncome;
 
     for (const band of bands) {
-      if (taxableIncome.lessThanOrEqualTo(previousLimit)) break;
+      if (remaining.lessThanOrEqualTo(0)) break;
 
-      const bandAmount = Math.min(
-        Number(taxableIncome),
-        band.limit
-      ) - previousLimit;
-
-      if (bandAmount > 0) {
-        tax = tax.plus(new Decimal(bandAmount).times(band.rate));
+      const taxableAmount = Decimal.min(remaining, new Decimal(band.limit));
+      if (taxableAmount.greaterThan(0)) {
+        tax = tax.plus(taxableAmount.times(band.rate));
+        remaining = remaining.minus(taxableAmount);
       }
-
-      previousLimit = band.limit;
     }
 
     // Apply personal relief (KES 2,400)
@@ -269,7 +302,7 @@ export class PayrollDeductionService {
       tax = tax.lessThan(0) ? new Decimal(0) : tax;
     }
 
-    const details = `Gross: ${grossSalary.toString()} | Tax before reliefs: ${tax.plus(personalRelief).plus(insuranceRelief).toString()} | Personal relief: -${personalRelief.toString()}${insuranceDeductionAmount > 0 ? ` | Insurance relief (15% of ${insuranceDeductionAmount}): -${insuranceRelief.toString()}` : ''} | Final PAYE: ${tax.toString()}`;
+    const details = `Gross: ${grossSalary.toString()} | Statutory deductions: -${statutoryDeductions.toString()} (NSSF: ${nssfDeduction}, SHIF: ${shifDeduction}, Housing: ${housingLevyDeduction}) | Taxable income: ${taxableIncome.toString()} | Tax before reliefs: ${tax.plus(personalRelief).plus(insuranceRelief).toString()} | Personal relief: -${personalRelief.toString()}${insuranceDeductionAmount > 0 ? ` | Insurance relief (15% of ${insuranceDeductionAmount}): -${insuranceRelief.toString()}` : ''} | Final PAYE: ${tax.toString()}`;
 
     return {
       employeeDeduction: Number(tax),
@@ -300,16 +333,20 @@ export class PayrollDeductionService {
   }
 
   /**
-   * Calculate SHIF - Social Health Insurance Fund (2.75% employee only)
+   * Calculate SHIF - Social Health Insurance Fund (2.75% employee only, minimum 300)
    */
   private static calculateSHIF(
     grossSalary: Decimal,
     payrollSetting: PayrollSetting
   ): { employeeDeduction: number; calculationDetails: string } {
     const rate = new Decimal(payrollSetting.shifRate).dividedBy(100);
-    const deduction = grossSalary.times(rate);
+    let deduction = grossSalary.times(rate);
+    
+    // Apply minimum of KES 300
+    const minimum = new Decimal(300);
+    deduction = Decimal.max(deduction, minimum);
 
-    const details = `Gross: ${grossSalary.toString()} | SHIF rate: 2.75% = ${deduction.toString()}`;
+    const details = `Gross: ${grossSalary.toString()} | SHIF rate: 2.75% = ${grossSalary.times(rate).toString()} | Minimum: 300 | Final: ${deduction.toString()}`;
 
     return {
       employeeDeduction: Number(deduction),
@@ -318,50 +355,28 @@ export class PayrollDeductionService {
   }
 
   /**
-   * Calculate NSSF with two tiers (Tier I: first 7,000, Tier II: 7,001-36,000)
+   * Calculate NSSF (6% on pensionable pay, capped at UEL of 72,000)
+   * Maximum deduction: 4,320 (6% of 72,000)
    * Employee: 6%, Employer: 6%
    */
   private static calculateNSSF(
     grossSalary: Decimal,
     payrollSetting: PayrollSetting
   ): { employeeDeduction: number; employerDeduction: number; calculationDetails: string } {
-    const LEL = new Decimal(payrollSetting.nssfLowerEarningsLimit); // 7,000
-    const UEL = new Decimal(payrollSetting.nssfUpperEarningsLimit); // 36,000
-    const employeeRate = new Decimal(payrollSetting.nssfEmployeeRate).dividedBy(100); // 6%
-    const employerRate = new Decimal(payrollSetting.nssfEmployerRate).dividedBy(100); // 6%
+    const UEL = new Decimal(72000); // Upper Earnings Limit
+    const rate = new Decimal(0.06); // 6%
+    const maxDeduction = new Decimal(4320); // 6% of 72,000
 
-    let employeeTier1 = new Decimal(0);
-    let employeeTier2 = new Decimal(0);
-    let employerTier1 = new Decimal(0);
-    let employerTier2 = new Decimal(0);
+    // Calculate 6% of gross salary
+    const pensionablePay = Decimal.min(grossSalary, UEL);
+    let employeeDeduction = pensionablePay.times(rate);
+    let employerDeduction = pensionablePay.times(rate);
 
-    // Tier I: First 7,000
-    if (grossSalary.greaterThanOrEqualTo(LEL)) {
-      employeeTier1 = LEL.times(employeeRate); // 7,000 * 6% = 420
-      employerTier1 = LEL.times(employerRate); // 7,000 * 6% = 420
-    } else {
-      employeeTier1 = grossSalary.times(employeeRate);
-      employerTier1 = grossSalary.times(employeeRate);
-    }
+    // Apply cap of 4,320
+    employeeDeduction = Decimal.min(employeeDeduction, maxDeduction);
+    employerDeduction = Decimal.min(employerDeduction, maxDeduction);
 
-    // Tier II: 7,001 - 36,000
-    if (grossSalary.greaterThan(LEL)) {
-      const tier2Salary = Decimal.min(grossSalary, UEL).minus(LEL);
-      employeeTier2 = tier2Salary.times(employeeRate);
-      employerTier2 = tier2Salary.times(employerRate);
-    }
-
-    let employeeDeduction = employeeTier1.plus(employeeTier2);
-    let employerDeduction = employerTier1.plus(employerTier2);
-
-    // Apply caps
-    const maxEmployee = new Decimal(payrollSetting.nssfMaxEmployeeDeduction);
-    const maxEmployer = new Decimal(payrollSetting.nssfMaxEmployerDeduction);
-
-    employeeDeduction = Decimal.min(employeeDeduction, maxEmployee);
-    employerDeduction = Decimal.min(employerDeduction, maxEmployer);
-
-    const details = `Gross: ${grossSalary.toString()} | Tier I (7,000): 6% = ${employeeTier1.toString()} | Tier II (7,001-36,000): 6% = ${employeeTier2.toString()} | Employee total: ${employeeDeduction.toString()} (max 2,160) | Employer total: ${employerDeduction.toString()} (max 2,160)`;
+    const details = `Gross: ${grossSalary.toString()} | Pensionable pay (capped at 72,000): ${pensionablePay.toString()} | Employee (6%): ${employeeDeduction.toString()} | Employer (6%): ${employerDeduction.toString()} | Max: 4,320`;
 
     return {
       employeeDeduction: Number(employeeDeduction),
