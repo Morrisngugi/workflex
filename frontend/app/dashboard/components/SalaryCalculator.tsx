@@ -84,52 +84,20 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
         )}
 
         <div className="space-y-4">
-          {/* Salary Type Selection - 3 clear modes */}
+          {/* Salary Type Selection - Dropdown */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               I am entering: <span className="text-red-500">*</span>
             </label>
-            <div className="flex flex-col gap-2">
-              <label className="flex items-center cursor-pointer p-3 border rounded-lg hover:bg-gray-50 transition">
-                <input
-                  type="radio"
-                  value="BASIC"
-                  checked={inputType === 'BASIC'}
-                  onChange={(e) => setInputType(e.target.value as 'BASIC' | 'GROSS' | 'NET')}
-                  className="mr-3 text-[#e6b42b] focus:ring-[#e6b42b]"
-                />
-                <div>
-                  <span className="text-gray-900 font-semibold">Basic Salary</span>
-                  <p className="text-xs text-gray-600">Amount before adding allowances</p>
-                </div>
-              </label>
-              <label className="flex items-center cursor-pointer p-3 border rounded-lg hover:bg-gray-50 transition">
-                <input
-                  type="radio"
-                  value="GROSS"
-                  checked={inputType === 'GROSS'}
-                  onChange={(e) => setInputType(e.target.value as 'BASIC' | 'GROSS' | 'NET')}
-                  className="mr-3 text-[#e6b42b] focus:ring-[#e6b42b]"
-                />
-                <div>
-                  <span className="text-gray-900 font-semibold">Gross Salary</span>
-                  <p className="text-xs text-gray-600">Basic + Allowances (before deductions)</p>
-                </div>
-              </label>
-              <label className="flex items-center cursor-pointer p-3 border rounded-lg hover:bg-gray-50 transition">
-                <input
-                  type="radio"
-                  value="NET"
-                  checked={inputType === 'NET'}
-                  onChange={(e) => setInputType(e.target.value as 'BASIC' | 'GROSS' | 'NET')}
-                  className="mr-3 text-[#e6b42b] focus:ring-[#e6b42b]"
-                />
-                <div>
-                  <span className="text-gray-900 font-semibold">Net Salary</span>
-                  <p className="text-xs text-gray-600">Take-home amount (after all deductions)</p>
-                </div>
-              </label>
-            </div>
+            <select
+              value={inputType}
+              onChange={(e) => setInputType(e.target.value as 'BASIC' | 'GROSS' | 'NET')}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+            >
+              <option value="BASIC">Basic Salary (Amount before adding allowances)</option>
+              <option value="GROSS">Gross Salary (Basic + Allowances, before deductions)</option>
+              <option value="NET">Net Salary (Take-home amount after all deductions)</option>
+            </select>
           </div>
 
           {/* Salary Input */}

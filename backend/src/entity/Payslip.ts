@@ -40,8 +40,23 @@ export class Payslip {
   @Column()
   payPeriodEnd!: Date;
 
+  // Salary breakdown
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
+  basicSalary?: number;
+
   @Column({ type: 'decimal', precision: 12, scale: 2 })
   grossSalary!: number;
+
+  // Allowances breakdown stored as JSON
+  @Column({ type: 'json', nullable: true })
+  allowances?: {
+    allowanceType: string;
+    amount: number;
+    customAllowanceName?: string;
+  }[];
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  totalAllowances!: number;
 
   // Deductions breakdown stored as JSON
   @Column({ type: 'json' })
