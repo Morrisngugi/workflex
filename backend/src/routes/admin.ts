@@ -568,4 +568,97 @@ router.post('/migrate-2025-deductions', authenticateJWT, async (req, res) => {
   }
 });
 
+// Query deduction configuration (System Admin only) - for debugging
+router.get('/deduction-config', authenticateJWT, async (req, res) => {
+  try {
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+
+    const { PayrollDeductionConfig, DeductionType } = await import('../entity/PayrollDeductionConfig');
+    const { DeductionTier } = await import('../entity/DeductionTier');
+    
+    // Query PayrollSettings
+    const settingsRepo = getRepository(PayrollSetting);
+    const settings = await settingsRepo.find();
+
+    const payrollSettings = settings.map(s => ({
+      companyId: s.companyId,
+      nssfUpperEarningsLimit: s.nssfUpperEarningsLimit,
+      nssfMaxEmployeeDeduction: s.nssfMaxEmployeeDeduction,
+      nssfMaxEmployerDeduction: s.nssfMaxEmployerDeduction,
+      shifRate: s.shifRate,
+      housingLevyEmployeeRate: s.housingLevyEmployeeRate,
+      payePersonalRelief: s.payePersonalRelief
+    }));
+
+    // Query PAYE Tiers
+    const payeRepo = getRepository(PayrollDeductionConfig);
+    const payeConfigs = await payeRepo.find({
+      where: { deductionType: DeductionType.PAYE }
+    });
+
+    const payeTiers = [];
+    for (const config of payeConfigs) {
+      const tierRepo = getRepository(DeductionTier);
+      const tiers = await tierRepo.createQueryBuilder('tier')
+        .where('tier.deductionConfigId = :configId', { configId: config.id })
+        .orderBy('tier.order', 'ASC')
+        .getMany();
+
+      payeTiers.push({
+        companyId: config.companyId,
+        configId: config.id,
+        tiers: tiers.map(t => ({
+          tierName: t.tierName,
+          minAmount: t.minAmount,
+          maxAmount: t.maxAmount,
+          rate: t.rate,
+          order: t.order
+        }))
+      });
+    }
+
+    // Query NSSF Tiers
+    const nssfConfigs = await payeRepo.find({
+      where: { deductionType: DeductionType.NSSF }
+    });
+
+    const nssfTiers = [];
+    for (const config of nssfConfigs) {
+      const tierRepo = getRepository(DeductionTier);
+      const tiers = await tierRepo.createQueryBuilder('tier')
+        .where('tier.deductionConfigId = :configId', { configId: config.id })
+        .orderBy('tier.order', 'ASC')
+        .getMany();
+
+      nssfTiers.push({
+        companyId: config.companyId,
+        configId: config.id,
+        tiers: tiers.map(t => ({
+          tierName: t.tierName,
+          minAmount: t.minAmount,
+          maxAmount: t.maxAmount,
+          rate: t.rate,
+          order: t.order
+        }))
+      });
+    }
+
+    res.json({
+      payrollSettings,
+      payeTiers,
+      nssfTiers
+    });
+  } catch (error) {
+    console.error('[DEBUG] Error querying deduction config:', error);
+    res.status(500).json({ 
+      message: 'Query failed', 
+      error: error instanceof Error ? error.message : 'Unknown error'
+    });
+  }
+});
+
 export default router;
