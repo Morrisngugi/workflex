@@ -824,8 +824,66 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     if (position !== undefined) employee.position = position;
     if (department !== undefined) employee.department = department;
     
-    // Update salary
-    if (grossSalary !== undefined) employee.grossSalary = grossSalary;
+    // Update salary and calculate salary structure if grossSalary provided
+    if (grossSalary !== undefined) {
+      employee.grossSalary = grossSalary;
+      
+      // Calculate and save complete salary structure
+      const allowanceRepo = getRepository(EmployeeAllowance);
+      const employeeAllowances = await allowanceRepo.find({
+        where: { 
+          employeeId: employee.id,
+          companyId: requestUser.companyId,
+          isActive: true
+        }
+      });
+      
+      const totalAllowances = employeeAllowances.reduce((sum, a) => sum + Number(a.amount), 0);
+      const basicSalary = Number(grossSalary) - totalAllowances;
+      
+      const deductionResult = await PayrollDeductionService.calculateDeductions(
+        Number(grossSalary),
+        requestUser.companyId
+      );
+      
+      const netSalary = Number(grossSalary) - deductionResult.totalEmployeeDeductions;
+      
+      // Save salary structure
+      const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+      
+      // Deactivate any previous salary structures
+      await salaryStructureRepo
+        .createQueryBuilder()
+        .update(EmployeeSalaryStructure)
+        .set({ isActive: false })
+        .where('employeeId = :employeeId', { employeeId: employee.id })
+        .execute();
+      
+      const salaryStructure = salaryStructureRepo.create({
+        employeeId: employee.id,
+        companyId: requestUser.companyId,
+        basicSalary,
+        grossSalary: Number(grossSalary),
+        netSalary,
+        salaryType: 'GROSS',
+        totalAllowances,
+        allowanceBreakdown: employeeAllowances.map(a => ({
+          allowanceType: a.allowanceType,
+          amount: Number(a.amount),
+          customAllowanceName: a.customAllowanceName
+        })),
+        totalDeductions: deductionResult.totalEmployeeDeductions,
+        deductionBreakdown: deductionResult.breakdown,
+        effectiveFrom: new Date(),
+        isActive: true
+      });
+      await salaryStructureRepo.save(salaryStructure);
+      
+      // Update employee with calculated values
+      employee.basicSalary = basicSalary;
+      employee.netSalary = netSalary;
+      employee.salaryType = 'GROSS';
+    }
     
     await userRepo.save(employee);
     
@@ -839,7 +897,10 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         nationalId: employee.nationalId,
         kraPin: employee.kraPin,
         nssfNumber: employee.nssfNumber,
+        basicSalary: employee.basicSalary,
         grossSalary: employee.grossSalary,
+        netSalary: employee.netSalary,
+        salaryType: employee.salaryType,
         nhifNumber: employee.nhifNumber,
         bankAccountNumber: employee.bankAccountNumber,
         bankAccountName: employee.bankAccountName,
