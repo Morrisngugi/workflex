@@ -37,7 +37,9 @@ export async function seedMissingPayrollDeductions() {
             tiers: [
               { tierName: 'Up to 24,000', minAmount: 0, maxAmount: 24000, rate: 10, order: 1 },
               { tierName: '24,001 - 32,333', minAmount: 24001, maxAmount: 32333, rate: 25, order: 2 },
-              { tierName: 'Above 32,333', minAmount: 32334, maxAmount: null, rate: 30, order: 3 },
+              { tierName: '32,334 - 500,000', minAmount: 32334, maxAmount: 500000, rate: 30, order: 3 },
+              { tierName: '500,001 - 800,000', minAmount: 500001, maxAmount: 800000, rate: 32.5, order: 4 },
+              { tierName: 'Above 800,000', minAmount: 800001, maxAmount: null, rate: 35, order: 5 },
             ],
           },
           {
@@ -69,8 +71,8 @@ export async function seedMissingPayrollDeductions() {
             remittedTo: 'NSSF',
             remittanceDeadline: '9th of following month',
             tiers: [
-              { tierName: 'Tier I (First 7,000)', minAmount: 0, maxAmount: 7000, rate: 6, order: 1 },
-              { tierName: 'Tier II (7,001 - 36,000)', minAmount: 7001, maxAmount: 36000, rate: 6, order: 2 },
+              { tierName: 'Tier I (Up to 7,000)', minAmount: 0, maxAmount: 7000, rate: 6, order: 1 },
+              { tierName: 'Tier II (7,001 - 72,000)', minAmount: 7001, maxAmount: 72000, rate: 6, order: 2 },
             ],
           },
         ];
