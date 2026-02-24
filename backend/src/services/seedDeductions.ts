@@ -6,7 +6,7 @@ const defaultDeductions = [
   {
     deductionType: DeductionType.PAYE,
     name: 'PAYE Tax',
-    description: 'Pay As You Earn - Income tax with graduated bands and reliefs',
+    description: 'Pay As You Earn - Income tax with graduated bands and reliefs (2025)',
     calculationType: DeductionCalculationType.TIERED,
     appliedTo: AppliedTo.EMPLOYEE,
     remittedTo: 'KRA',
@@ -14,7 +14,9 @@ const defaultDeductions = [
     tiers: [
       { tierName: 'Up to 24,000', minAmount: 0, maxAmount: 24000, rate: 10, order: 1 },
       { tierName: '24,001 - 32,333', minAmount: 24001, maxAmount: 32333, rate: 25, order: 2 },
-      { tierName: 'Above 32,333', minAmount: 32334, maxAmount: null, rate: 30, order: 3 },
+      { tierName: '32,334 - 500,000', minAmount: 32334, maxAmount: 500000, rate: 30, order: 3 },
+      { tierName: '500,001 - 800,000', minAmount: 500001, maxAmount: 800000, rate: 32.5, order: 4 },
+      { tierName: 'Above 800,000', minAmount: 800001, maxAmount: null, rate: 35, order: 5 },
     ],
   },
   {
@@ -30,7 +32,7 @@ const defaultDeductions = [
   {
     deductionType: DeductionType.SHIF,
     name: 'SHIF',
-    description: 'Social Health Insurance Fund - Mandatory national health insurance',
+    description: 'Social Health Insurance Fund - Mandatory national health insurance (2.75%, min 300)',
     calculationType: DeductionCalculationType.PERCENTAGE,
     appliedTo: AppliedTo.EMPLOYEE,
     rate: 2.75,
@@ -40,14 +42,14 @@ const defaultDeductions = [
   {
     deductionType: DeductionType.NSSF,
     name: 'NSSF',
-    description: 'National Social Security Fund - Mandatory retirement savings',
+    description: 'National Social Security Fund - Mandatory retirement savings (2025: UEL 72,000)',
     calculationType: DeductionCalculationType.TIERED,
     appliedTo: AppliedTo.BOTH,
     remittedTo: 'NSSF',
     remittanceDeadline: '9th of following month',
     tiers: [
       { tierName: 'Tier I (First 7,000)', minAmount: 0, maxAmount: 7000, rate: 6, order: 1 },
-      { tierName: 'Tier II (7,001 - 36,000)', minAmount: 7001, maxAmount: 36000, rate: 6, order: 2 },
+      { tierName: 'Tier II (7,001 - 72,000)', minAmount: 7001, maxAmount: 72000, rate: 6, order: 2 },
     ],
   },
 ];
