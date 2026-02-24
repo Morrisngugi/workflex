@@ -57,8 +57,18 @@ export class User {
   @Column({ nullable: true })
   department!: string;
 
+  // Salary Structure
   @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
-  grossSalary?: number;
+  basicSalary?: number; // Base salary before allowances
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  grossSalary?: number; // Basic + Allowances
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  netSalary?: number; // Gross - Deductions
+
+  @Column({ type: 'varchar', nullable: true })
+  salaryType?: 'GROSS' | 'NET'; // Indicates which value was entered by HR
 
   @Column({ default: true })
   isTemporaryPassword!: boolean;

@@ -1,11 +1,11 @@
-FROM cgr.dev/chainguard/node:latest-dev
+FROM node:20-alpine
 
 WORKDIR /app
 
 # Copy package files
 COPY package*.json ./
 
-# Install all dependencies including dev dependencies using npm ci for reproducibility
+# Install all dependencies including dev dependencies
 RUN npm ci
 
 # Copy source files
