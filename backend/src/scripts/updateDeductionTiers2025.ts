@@ -67,7 +67,6 @@ async function updateDeductionTiers2025() {
           config: paye, 
           tierName: 'Above 800,000', 
           minAmount: 800001, 
-          maxAmount: null, 
           rate: 35, 
           order: 5 
         },
