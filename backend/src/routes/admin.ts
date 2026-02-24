@@ -7,6 +7,7 @@ import { authenticateJWT } from '../middleware/auth';
 import { PayrollSetting } from '../entity/PayrollSetting';
 import { seedDefaultDepartments } from '../services/seedDepartments';
 import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
+import { runAll2025Migrations } from '../services/migration2025Service';
 
 const router = Router();
 
@@ -529,6 +530,41 @@ router.post('/change-password', authenticateJWT, async (req, res) => {
   } catch (error) {
     console.error('Error changing password:', error);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Run 2025 Kenya Finance Act migrations (System Admin only)
+router.post('/migrate-2025-deductions', authenticateJWT, async (req, res) => {
+  try {
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+
+    console.log(`[MIGRATION] Starting 2025 deductions migration requested by user ${requestUser.email}...`);
+
+    // Run all migrations
+    const result = await runAll2025Migrations();
+
+    console.log(`[MIGRATION] Migration completed successfully`);
+
+    res.json({
+      message: result.message,
+      success: true,
+      details: result.details,
+      summary: {
+        payrollSettingsUpdated: result.details.payrollSettings.updatedCount,
+        payeConfigurationsUpdated: result.details.deductionTiers.payeUpdated,
+        nssfConfigurationsUpdated: result.details.deductionTiers.nssfUpdated
+      }
+    });
+  } catch (error) {
+    console.error('[MIGRATION] Error running 2025 migrations:', error);
+    res.status(500).json({ 
+      message: 'Migration failed', 
+      error: error instanceof Error ? error.message : 'Unknown error'
+    });
   }
 });
 
