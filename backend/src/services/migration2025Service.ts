@@ -84,7 +84,8 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
       // Create new 2025 PAYE tiers with 5 brackets
       const newTiers = [
         { 
-          config: paye, 
+          deductionConfig: paye,
+          deductionConfigId: paye.id,
           tierName: 'Up to 24,000', 
           minAmount: 0, 
           maxAmount: 24000, 
@@ -92,7 +93,8 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
           order: 1 
         },
         { 
-          config: paye, 
+          deductionConfig: paye,
+          deductionConfigId: paye.id,
           tierName: '24,001 - 32,333', 
           minAmount: 24001, 
           maxAmount: 32333, 
@@ -100,7 +102,8 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
           order: 2 
         },
         { 
-          config: paye, 
+          deductionConfig: paye,
+          deductionConfigId: paye.id,
           tierName: '32,334 - 500,000', 
           minAmount: 32334, 
           maxAmount: 500000, 
@@ -108,7 +111,8 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
           order: 3 
         },
         { 
-          config: paye, 
+          deductionConfig: paye,
+          deductionConfigId: paye.id,
           tierName: '500,001 - 800,000', 
           minAmount: 500001, 
           maxAmount: 800000, 
@@ -116,7 +120,8 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
           order: 4 
         },
         { 
-          config: paye, 
+          deductionConfig: paye,
+          deductionConfigId: paye.id,
           tierName: 'Above 800,000', 
           minAmount: 800001, 
           rate: 35, 
@@ -145,7 +150,8 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
       // Create new 2025 NSSF tiers with increased UEL
       const newTiers = [
         { 
-          config: nssf, 
+          deductionConfig: nssf,
+          deductionConfigId: nssf.id,
           tierName: 'Tier I (Up to 7,000)', 
           minAmount: 0, 
           maxAmount: 7000, 
@@ -153,7 +159,8 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
           order: 1 
         },
         { 
-          config: nssf, 
+          deductionConfig: nssf,
+          deductionConfigId: nssf.id,
           tierName: 'Tier II (7,001 - 72,000)', 
           minAmount: 7001, 
           maxAmount: 72000, 
