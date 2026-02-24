@@ -1,4 +1,4 @@
-FROM cgr.dev/chainguard/node:latest-dev
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -9,7 +9,7 @@ ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 # Copy package files
 COPY package*.json ./
 
-# Install all dependencies including dev dependencies using npm ci for reproducibility
+# Install all dependencies including dev dependencies
 RUN npm ci
 
 # Copy configuration files
@@ -22,12 +22,6 @@ COPY next-env.d.ts ./
 COPY app ./app
 COPY lib ./lib
 COPY public ./public
-
-# Create .next directory and ensure all files are writable for dev mode
-# Chainguard images run as non-root, so we need to ensure permissions
-RUN mkdir -p .next && \
-    chmod -R 755 .next && \
-    chmod 666 *.ts *.mjs *.json 2>/dev/null || true
 
 # Expose the port
 EXPOSE 3000

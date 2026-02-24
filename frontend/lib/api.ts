@@ -641,6 +641,76 @@ class ApiClient {
       });
     }
   }
+
+  // ==================== ALLOWANCES API ====================
+  
+  // Get all allowance types
+  async getAllowanceTypes(): Promise<{ allowanceTypes: Array<{ value: string; label: string }> }> {
+    return this.fetch<{ allowanceTypes: Array<{ value: string; label: string }> }>("/hr/allowances/types");
+  }
+
+  // Get employee allowances
+  async getEmployeeAllowances(employeeId: number): Promise<{ allowances: any[] }> {
+    return this.fetch<{ allowances: any[] }>(`/hr/employees/${employeeId}/allowances`);
+  }
+
+  // Add allowance to employee
+  async addEmployeeAllowance(employeeId: number, data: {
+    allowanceType: string;
+    amount: number;
+    customAllowanceName?: string;
+    description?: string;
+  }): Promise<{ message: string; allowance: any }> {
+    return this.fetch<{ message: string; allowance: any }>(`/hr/employees/${employeeId}/allowances`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Update allowance
+  async updateAllowance(allowanceId: number, data: {
+    amount?: number;
+    customAllowanceName?: string;
+    description?: string;
+    isActive?: boolean;
+  }): Promise<{ message: string; allowance: any }> {
+    return this.fetch<{ message: string; allowance: any }>(`/hr/allowances/${allowanceId}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Delete allowance
+  async deleteAllowance(allowanceId: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/hr/allowances/${allowanceId}`, {
+      method: "DELETE",
+    });
+  }
+
+  // Calculate salary (gross/net)
+  async calculateSalary(employeeId: number, data: {
+    basicSalary: number;
+    salaryType: 'GROSS' | 'NET';
+    allowances?: Array<{ allowanceType: string; amount: number }>;
+  }): Promise<any> {
+    return this.fetch<any>(`/hr/employees/${employeeId}/calculate-salary`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Update employee salary
+  async updateEmployeeSalary(employeeId: number, data: {
+    basicSalary?: number;
+    grossSalary?: number;
+    netSalary?: number;
+    salaryType?: 'GROSS' | 'NET';
+  }): Promise<{ message: string; employee: any }> {
+    return this.fetch<{ message: string; employee: any }>(`/hr/employees/${employeeId}/salary`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
 }
 
 export const apiClient = new ApiClient(API_URL);
