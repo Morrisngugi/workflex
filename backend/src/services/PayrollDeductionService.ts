@@ -110,8 +110,13 @@ export class PayrollDeductionService {
       }
 
       // Track insurance-related deductions for PAYE relief
-      // Include NSSF, SHIF, and any custom deductions (exclude only Housing Levy which is not insurance)
-      if (deduction.deductionType !== DeductionType.HOUSING_LEVY) {
+      // Only actual insurance premiums are eligible (life/medical insurance)
+      // NSSF, SHIF, and Housing Levy are NOT eligible for insurance relief
+      if (deduction.deductionType !== DeductionType.NSSF && 
+          deduction.deductionType !== DeductionType.SHIF && 
+          deduction.deductionType !== DeductionType.HOUSING_LEVY &&
+          deduction.deductionType !== DeductionType.PAYE) {
+        // This would apply to custom insurance-type deductions only
         totalInsuranceDeduction += result.employeeDeduction;
       }
     }
