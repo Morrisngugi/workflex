@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { apiClient, getProfileImageUrl } from "@/lib/api";
-import { User, CreateEmployeeRequest } from "@/lib/types";
+import { User, CreateEmployeeRequest, AllowanceType } from "@/lib/types";
+import AllowanceManager from "../components/AllowanceManager";
+import SalaryCalculator from "../components/SalaryCalculator";
 
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<User[]>([]);
@@ -224,6 +226,8 @@ function CreateEmployeeModal({
   const [companyPrefix, setCompanyPrefix] = useState("");
   const [employeeNumberSuffix, setEmployeeNumberSuffix] = useState("001");
   const [departments, setDepartments] = useState<any[]>([]);
+  const [allowances, setAllowances] = useState<Array<{ allowanceType: AllowanceType; amount: number; customAllowanceName?: string; description?: string }>>([]);
+  const [salaryData, setSalaryData] = useState<{ basicSalary: number; grossSalary: number; netSalary: number; salaryType: 'GROSS' | 'NET' } | null>(null);
 
   const {
     register,
@@ -327,7 +331,18 @@ function CreateEmployeeModal({
     setLoading(true);
     setError("");
     try {
-      await onCreate(data);
+      // Include salary data and allowances
+      const employeeData = {
+        ...data,
+        ...(salaryData && {
+          basicSalary: salaryData.basicSalary,
+          grossSalary: salaryData.grossSalary,
+          netSalary: salaryData.netSalary,
+          salaryType: salaryData.salaryType,
+        }),
+        allowances: allowances.length > 0 ? allowances : undefined,
+      };
+      await onCreate(employeeData);
     } catch (err: any) {
       setError(err.message || "Failed to create employee");
     } finally {
@@ -620,6 +635,36 @@ function CreateEmployeeModal({
             </div>
           </div>
 
+          {/* Allowances Section */}
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <div className="flex items-center gap-2 mb-4">
+              <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <h3 className="text-lg font-bold text-gray-900">Allowances</h3>
+            </div>
+            <AllowanceManager
+              mode="create"
+              onAllowancesChange={setAllowances}
+              initialAllowances={allowances}
+            />
+          </div>
+
+          {/* Salary Calculator Section */}
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <div className="flex items-center gap-2 mb-4">
+              <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+              </svg>
+              <h3 className="text-lg font-bold text-gray-900">Salary Calculation</h3>
+            </div>
+            <SalaryCalculator
+              mode="create"
+              allowances={allowances}
+              onSalaryCalculated={setSalaryData}
+            />
+          </div>
+
           <div className="flex justify-end space-x-3 pt-4">
             <button
               type="button"
@@ -661,6 +706,7 @@ function EmployeeDetailModal({
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [tempPassword, setTempPassword] = useState("");
   const [resetting, setResetting] = useState(false);
+  const [allowances, setAllowances] = useState<Array<{ allowanceType: AllowanceType; amount: number; customAllowanceName?: string; description?: string }>>([]);
   const employeeName = employee.name || 'N/A';
   
   const { register, handleSubmit, formState: { errors } } = useForm({
@@ -793,6 +839,26 @@ function EmployeeDetailModal({
                   <input type="text" {...register("bankAccountName")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
                 </div>
               </div>
+            </div>
+
+            {/* Allowances Section */}
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Allowances</h3>
+              <AllowanceManager
+                mode="edit"
+                employeeId={employee.id}
+                onAllowancesChange={setAllowances}
+              />
+            </div>
+
+            {/* Salary Calculator Section */}
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Salary Calculation</h3>
+              <SalaryCalculator
+                mode="edit"
+                employeeId={employee.id}
+                allowances={allowances}
+              />
             </div>
 
             <div className="flex justify-end space-x-3 pt-4">
