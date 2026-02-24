@@ -30,81 +30,8 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
       return;
     }
 
-    // For create mode, if no employee ID yet, we can skip API call
-    // and do basic calculation
-    if (mode === 'create' && !employeeId) {
-      // Simple calculation without calling API (no deductions calculated)
-      const inputValue = parseFloat(salaryInput);
-      
-      if (inputType === 'BASIC') {
-        // User entered basic
-        const basic = inputValue;
-        const gross = basic + totalAllowances;
-        const net = gross * 0.75; // Approximate (25% deductions estimate)
-        setResult({
-          inputType: 'BASIC',
-          basicSalary: basic,
-          grossSalary: gross,
-          netSalary: net,
-          totalAllowances,
-          message: 'Estimation only. Actual deductions will be calculated during payroll.'
-        });
-        if (onSalaryCalculated) {
-          onSalaryCalculated({
-            basicSalary: basic,
-            grossSalary: gross,
-            netSalary: net,
-            salaryType: 'BASIC'
-          });
-        }
-      } else if (inputType === 'GROSS') {
-        // User entered gross
-        const gross = inputValue;
-        const basic = gross - totalAllowances;
-        const net = gross * 0.75; // Approximate (25% deductions estimate)
-        setResult({
-          inputType: 'GROSS',
-          basicSalary: basic,
-          grossSalary: gross,
-          netSalary: net,
-          totalAllowances,
-          message: 'Estimation only. Actual deductions will be calculated during payroll.'
-        });
-        if (onSalaryCalculated) {
-          onSalaryCalculated({
-            basicSalary: basic,
-            grossSalary: gross,
-            netSalary: net,
-            salaryType: 'GROSS'
-          });
-        }
-      } else {
-        // User entered net
-        const net = inputValue;
-        const gross = net / 0.75; // Approximate (25% overhead)
-        const basic = gross - totalAllowances;
-        setResult({
-          inputType: 'NET',
-          basicSalary: basic,
-          grossSalary: gross,
-          netSalary: net,
-          totalAllowances,
-          message: 'Estimation only. Actual values will be calculated during payroll.'
-        });
-        if (onSalaryCalculated) {
-          onSalaryCalculated({
-            basicSalary: basic,
-            grossSalary: gross,
-            netSalary: net,
-            salaryType: 'NET'
-          });
-        }
-      }
-      setError('');
-      return;
-    }
-
-    // For edit mode OR if employeeId available, use API
+    // Always use API for accurate calculations with real Kenyan PAYE rules
+    // Even in create mode, we can call the API with employeeId = 0
     try {
       setCalculating(true);
       setError('');
