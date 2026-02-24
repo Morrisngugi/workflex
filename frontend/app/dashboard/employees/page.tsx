@@ -692,6 +692,7 @@ function EmployeeDetailModal({
   const [tempPassword, setTempPassword] = useState("");
   const [resetting, setResetting] = useState(false);
   const [allowances, setAllowances] = useState<Array<{ allowanceType: AllowanceType; amount: number; customAllowanceName?: string; description?: string }>>([]);
+  const [calculatedSalary, setCalculatedSalary] = useState<{ basicSalary: number; grossSalary: number; netSalary: number; salaryType: 'BASIC' | 'GROSS' | 'NET' } | null>(null);
   const employeeName = employee.name || 'N/A';
   
   const { register, handleSubmit, formState: { errors } } = useForm({
@@ -712,7 +713,18 @@ function EmployeeDetailModal({
     setLoading(true);
     setError("");
     try {
-      await onUpdate(employee.id, data);
+      // If salary was calculated, include it in the update
+      const updateData = calculatedSalary 
+        ? {
+            ...data,
+            grossSalary: calculatedSalary.grossSalary,
+            basicSalary: calculatedSalary.basicSalary,
+            netSalary: calculatedSalary.netSalary,
+            salaryType: calculatedSalary.salaryType,
+          }
+        : data;
+      
+      await onUpdate(employee.id, updateData);
     } catch (err: any) {
       setError(err.message || "Failed to update employee");
     } finally {
@@ -839,6 +851,7 @@ function EmployeeDetailModal({
                 mode="edit"
                 employeeId={employee.id}
                 allowances={allowances}
+                onSalaryCalculated={setCalculatedSalary}
               />
             </div>
 
