@@ -227,7 +227,7 @@ function CreateEmployeeModal({
   const [employeeNumberSuffix, setEmployeeNumberSuffix] = useState("001");
   const [departments, setDepartments] = useState<any[]>([]);
   const [allowances, setAllowances] = useState<Array<{ allowanceType: AllowanceType; amount: number; customAllowanceName?: string; description?: string }>>([]);
-  const [salaryData, setSalaryData] = useState<{ basicSalary: number; grossSalary: number; netSalary: number; salaryType: 'GROSS' | 'NET' } | null>(null);
+  const [salaryData, setSalaryData] = useState<{ basicSalary: number; grossSalary: number; netSalary: number; salaryType: 'BASIC' | 'GROSS' | 'NET' } | null>(null);
 
   const {
     register,
