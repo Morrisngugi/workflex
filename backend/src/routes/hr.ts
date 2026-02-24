@@ -2165,17 +2165,17 @@ router.post('/employees/:employeeId/calculate-salary', authenticateJWT, async (r
     }
 
     const { employeeId } = req.params;
-    const { basicSalary, salaryType, allowances } = req.body;
-    // salaryType: 'GROSS' or 'NET'
-    // basicSalary: The basic salary amount
+    const { inputAmount, inputType, allowances } = req.body;
+    // inputType: 'BASIC' | 'GROSS' | 'NET'
+    // inputAmount: The salary amount entered by user
     // allowances: Array of {allowanceType, amount} (optional, can also fetch from DB)
 
-    if (!basicSalary || !salaryType) {
-      return res.status(400).json({ message: 'Basic salary and salary type are required' });
+    if (!inputAmount || !inputType) {
+      return res.status(400).json({ message: 'Input amount and input type are required' });
     }
 
-    if (!['GROSS', 'NET'].includes(salaryType)) {
-      return res.status(400).json({ message: 'Salary type must be GROSS or NET' });
+    if (!['BASIC', 'GROSS', 'NET'].includes(inputType)) {
+      return res.status(400).json({ message: 'Input type must be BASIC, GROSS, or NET' });
     }
 
     // Get employee allowances from DB or use provided allowances
@@ -2199,35 +2199,75 @@ router.post('/employees/:employeeId/calculate-salary', authenticateJWT, async (r
     // Calculate total allowances
     const totalAllowances = employeeAllowances.reduce((sum: number, a: any) => sum + Number(a.amount), 0);
     
-    // Calculate gross salary (Basic + Allowances)
-    const grossSalary = Number(basicSalary) + totalAllowances;
+    let calculatedBasicSalary: number;
+    let calculatedGrossSalary: number;
+    let calculatedNetSalary: number;
+    let deductionBreakdown;
+    let iterations = 0;
 
-    // Calculate deductions using PayrollDeductionService
-    const deductionResult = await PayrollDeductionService.calculateDeductions(
-      grossSalary,
-      requestUser.companyId!
-    );
-
-    const totalDeductions = deductionResult.totalEmployeeDeductions;
-    const netSalary = grossSalary - totalDeductions;
-
-    // If HR entered NET salary, we need to work backwards
-    let calculatedBasicSalary = Number(basicSalary);
-    let calculatedGrossSalary = grossSalary;
-    let calculatedNetSalary = netSalary;
-
-    if (salaryType === 'NET') {
-      // User entered NET salary
-      // We need to calculate what GROSS should be to achieve this NET
-      const targetNetSalary = Number(basicSalary); // User entered this as "net salary"
+    // SCENARIO 1: User Enters BASIC
+    if (inputType === 'BASIC') {
+      calculatedBasicSalary = Number(inputAmount);
+      calculatedGrossSalary = calculatedBasicSalary + totalAllowances;
+      
+      const deductionResult = await PayrollDeductionService.calculateDeductions(
+        calculatedGrossSalary,
+        requestUser.companyId!
+      );
+      
+      calculatedNetSalary = calculatedGrossSalary - deductionResult.totalEmployeeDeductions;
+      deductionBreakdown = deductionResult.breakdown;
+      
+      return res.json({
+        inputType: 'BASIC',
+        inputAmount: Number(inputAmount),
+        basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+        totalAllowances,
+        grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+        totalDeductions: Math.round(deductionResult.totalEmployeeDeductions * 100) / 100,
+        netSalary: Math.round(calculatedNetSalary * 100) / 100,
+        deductionBreakdown,
+        message: 'Forward calculation: BASIC → GROSS → NET'
+      });
+    }
+    
+    // SCENARIO 2: User Enters GROSS
+    if (inputType === 'GROSS') {
+      calculatedGrossSalary = Number(inputAmount);
+      calculatedBasicSalary = calculatedGrossSalary - totalAllowances;
+      
+      const deductionResult = await PayrollDeductionService.calculateDeductions(
+        calculatedGrossSalary,
+        requestUser.companyId!
+      );
+      
+      calculatedNetSalary = calculatedGrossSalary - deductionResult.totalEmployeeDeductions;
+      deductionBreakdown = deductionResult.breakdown;
+      
+      return res.json({
+        inputType: 'GROSS',
+        inputAmount: Number(inputAmount),
+        basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+        totalAllowances,
+        grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+        totalDeductions: Math.round(deductionResult.totalEmployeeDeductions * 100) / 100,
+        netSalary: Math.round(calculatedNetSalary * 100) / 100,
+        deductionBreakdown,
+        message: 'Forward calculation: GROSS → BASIC & NET'
+      });
+    }
+    
+    // SCENARIO 3: User Enters NET (Reverse Calculation via Iteration)
+    if (inputType === 'NET') {
+      const targetNetSalary = Number(inputAmount);
       
       // Iterative approach to find the gross salary that yields the target net salary
-      // This is approximate because deductions are non-linear (tax brackets, caps, etc.)
-      let estimatedGross = targetNetSalary * 1.4; // Start with ~40% overhead estimate
-      let iterations = 0;
-      let tolerance = 10; // KES 10 tolerance
+      // Start with initial estimate: Net / 0.75 (assuming ~25% deductions)
+      let estimatedGross = targetNetSalary / 0.75;
+      const tolerance = 1; // KES 1 tolerance
+      const maxIterations = 30;
       
-      while (iterations < 20) {
+      for (iterations = 0; iterations < maxIterations; iterations++) {
         const testDeductions = await PayrollDeductionService.calculateDeductions(
           estimatedGross,
           requestUser.companyId!
@@ -2235,49 +2275,37 @@ router.post('/employees/:employeeId/calculate-salary', authenticateJWT, async (r
         const testNet = estimatedGross - testDeductions.totalEmployeeDeductions;
         const difference = targetNetSalary - testNet;
         
+        // Check if we've converged
         if (Math.abs(difference) < tolerance) {
           break;
         }
         
-        // Adjust estimate
-        estimatedGross += difference * 1.2; // Overshoot slightly to converge faster
-        iterations++;
+        // Adjust estimate using the difference
+        // Use a damping factor to prevent oscillation
+        estimatedGross += difference * 1.1;
       }
       
       calculatedGrossSalary = estimatedGross;
-      calculatedBasicSalary = estimatedGross - totalAllowances;
+      calculatedBasicSalary = calculatedGrossSalary - totalAllowances;
       calculatedNetSalary = targetNetSalary;
       
-      // Recalculate final deductions with the estimated gross
+      // Recalculate final deductions with the converged gross
       const finalDeductions = await PayrollDeductionService.calculateDeductions(
         calculatedGrossSalary,
         requestUser.companyId!
       );
       
-      res.json({
-        salaryType: 'NET',
-        enteredValue: targetNetSalary,
+      return res.json({
+        inputType: 'NET',
+        inputAmount: Number(inputAmount),
         basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
         totalAllowances,
         grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
         totalDeductions: Math.round(finalDeductions.totalEmployeeDeductions * 100) / 100,
         netSalary: Math.round(calculatedNetSalary * 100) / 100,
         deductionBreakdown: finalDeductions.breakdown,
-        message: 'Calculated gross salary from net salary (iterative approximation)',
+        message: `Reverse calculation: NET → GROSS → BASIC (converged in ${iterations} iterations)`,
         iterations
-      });
-    } else {
-      // User entered GROSS salary (or BASIC which becomes part of GROSS)
-      res.json({
-        salaryType: 'GROSS',
-        enteredValue: grossSalary,
-        basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
-        totalAllowances,
-        grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
-        totalDeductions: Math.round(totalDeductions * 100) / 100,
-        netSalary: Math.round(calculatedNetSalary * 100) / 100,
-        deductionBreakdown: deductionResult.breakdown,
-        message: 'Calculated net salary from gross salary'
       });
     }
   } catch (error) {
