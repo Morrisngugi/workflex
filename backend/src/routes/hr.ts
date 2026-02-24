@@ -2262,10 +2262,10 @@ router.post('/employees/:employeeId/calculate-salary', authenticateJWT, async (r
       const targetNetSalary = Number(inputAmount);
       
       // Iterative approach to find the gross salary that yields the target net salary
-      // Start with initial estimate: Net / 0.75 (assuming ~25% deductions)
-      let estimatedGross = targetNetSalary / 0.75;
+      // Start with initial estimate: Net / 0.78 (assuming ~22% deductions)
+      let estimatedGross = targetNetSalary / 0.78;
       const tolerance = 1; // KES 1 tolerance
-      const maxIterations = 30;
+      const maxIterations = 50;
       
       for (iterations = 0; iterations < maxIterations; iterations++) {
         const testDeductions = await PayrollDeductionService.calculateDeductions(
@@ -2281,8 +2281,10 @@ router.post('/employees/:employeeId/calculate-salary', authenticateJWT, async (r
         }
         
         // Adjust estimate using the difference
-        // Use a damping factor to prevent oscillation
-        estimatedGross += difference * 1.1;
+        // Since deductions increase with gross (progressive tax), we need a factor > 1.0
+        // But not too large to avoid overshooting. Factor of 1.25 works well.
+        const adjustmentFactor = Math.abs(difference) > 1000 ? 1.25 : 1.05;
+        estimatedGross += difference * adjustmentFactor;
       }
       
       calculatedGrossSalary = estimatedGross;
