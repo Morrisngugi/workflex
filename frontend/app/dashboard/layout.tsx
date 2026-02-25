@@ -14,7 +14,7 @@ interface MenuItem {
 
 const hrMenuItems: MenuItem[] = [
   { name: "Dashboard", href: "/dashboard", icon: "📊" },
-  { name: "Employees", href: "/dashboard/employees", icon: "👥" },
+  { name: "Users", href: "/dashboard/employees", icon: "👥" },
   { name: "Attendance", href: "/dashboard/attendance", icon: "📅" },
   { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️" },
   { name: "Payroll", href: "/dashboard/payroll", icon: "💰" },
