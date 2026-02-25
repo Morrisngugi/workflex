@@ -109,14 +109,14 @@ export default function PayrollPage() {
         setEmployees(employeesData);
         
         // Calculate total payroll and active employee count
-        // Filter for employees (not HR managers or admins)
-        const employeeUsers = employeesData.filter((emp: any) => emp.role === 'employee');
+        // Include all employees with salaries (CEO, CFO, managers, employees, etc.)
+        const employeeUsers = employeesData.filter((emp: any) => emp.grossSalary && emp.grossSalary > 0);
         setActiveEmployeeCount(employeeUsers.length);
         
         // Log individual salaries for debugging
         console.log("=== EMPLOYEE SALARIES ===");
         employeeUsers.forEach((emp: any) => {
-          console.log(`${emp.name || 'No name'} (${emp.employeeNumber || `ID: ${emp.id}`}): ${emp.grossSalary ? 'KES ' + emp.grossSalary.toLocaleString() : 'Not set'}`);
+          console.log(`${emp.name || 'No name'} (${emp.role}) (${emp.employeeNumber || `ID: ${emp.id}`}): ${emp.grossSalary ? 'KES ' + emp.grossSalary.toLocaleString() : 'Not set'}`);
         });
         
         const total = employeeUsers.reduce((sum: number, emp: any) => sum + (parseFloat(emp.grossSalary) || 0), 0);
@@ -1043,7 +1043,7 @@ export default function PayrollPage() {
                 className="w-full border border-gray-300 rounded-lg px-3 py-2"
               >
                 <option value="">All employees</option>
-                {employees.filter((emp: any) => emp.role === 'employee').map((emp: any) => (
+                {employees.filter((emp: any) => emp.grossSalary && emp.grossSalary > 0).map((emp: any) => (
                   <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.employeeNumber || emp.id}`} {emp.employeeNumber && `(${emp.employeeNumber})`}</option>
                 ))}
               </select>
@@ -1187,7 +1187,7 @@ export default function PayrollPage() {
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 >
                   <option value="">-- Choose employee --</option>
-                  {employees.filter((emp: any) => emp.role === 'employee').map((emp: any) => (
+                  {employees.filter((emp: any) => emp.grossSalary && emp.grossSalary > 0).map((emp: any) => (
                     <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.employeeNumber || emp.id}`} {emp.employeeNumber && `(${emp.employeeNumber})`}</option>
                   ))}
                 </select>
