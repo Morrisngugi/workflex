@@ -586,8 +586,9 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     });
     await userRepo.save(employee);
 
-    // If grossSalary provided, calculate and save complete salary structure
-    if (grossSalary) {
+    // If salary data provided, use the calculated values from frontend
+    const { basicSalary: calcBasic, netSalary: calcNet, salaryType } = req.body;
+    if (grossSalary && calcBasic !== undefined && calcNet !== undefined && salaryType) {
       const allowanceRepo = getRepository(EmployeeAllowance);
       const employeeAllowances = await allowanceRepo.find({
         where: { 
@@ -598,14 +599,11 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       });
       
       const totalAllowances = employeeAllowances.reduce((sum, a) => sum + Number(a.amount), 0);
-      const basicSalary = Number(grossSalary) - totalAllowances;
       
       const deductionResult = await PayrollDeductionService.calculateDeductions(
         Number(grossSalary),
         requestUser.companyId
       );
-      
-      const netSalary = Number(grossSalary) - deductionResult.totalEmployeeDeductions;
       
       // Save salary structure
       const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
@@ -621,10 +619,10 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       const salaryStructure = salaryStructureRepo.create({
         employeeId: employee.id,
         companyId: requestUser.companyId,
-        basicSalary,
+        basicSalary: Number(calcBasic),
         grossSalary: Number(grossSalary),
-        netSalary,
-        salaryType: 'GROSS',
+        netSalary: Number(calcNet),
+        salaryType: salaryType,
         totalAllowances,
         allowanceBreakdown: employeeAllowances.map(a => ({
           allowanceType: a.allowanceType,
@@ -639,10 +637,10 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       await salaryStructureRepo.save(salaryStructure);
       
       // Update employee with calculated values
-      employee.basicSalary = basicSalary;
+      employee.basicSalary = Number(calcBasic);
       employee.grossSalary = Number(grossSalary);
-      employee.netSalary = netSalary;
-      employee.salaryType = 'GROSS';
+      employee.netSalary = Number(calcNet);
+      employee.salaryType = salaryType;
       await userRepo.save(employee);
     }
     
