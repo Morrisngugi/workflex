@@ -520,8 +520,8 @@ router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
     const attendanceRepo = getRepository(AttendanceRecord);
     const leaveRepo = getRepository(LeaveRequest);
 
-    // All employees in this company
-    const totalEmployees = await userRepo.count({ where: { companyId: requestUser.companyId, role: 'employee' as any } });
+    // All active employees in this company
+    const totalEmployees = await userRepo.count({ where: { companyId: requestUser.companyId, isActive: true } });
 
     // Today boundaries in EAT timezone (not UTC)
     const eatNow = getCurrentTimeInEAT();
@@ -740,7 +740,6 @@ router.get('/employees/inactive', authenticateJWT, async (req, res) => {
     const employees = await getRepository(User)
       .createQueryBuilder('user')
       .where('user.companyId = :companyId', { companyId: requestUser.companyId })
-      .andWhere('user.role = :role', { role: 'employee' })
       .andWhere('user.isActive = :isActive', { isActive: false })
       .orderBy('user.updatedAt', 'DESC')
       .getMany();
@@ -787,13 +786,12 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
     const employee = await getRepository(User).findOne({
       where: { 
         id: parseInt(id), 
-        companyId: requestUser.companyId, 
-        role: 'employee' 
+        companyId: requestUser.companyId
       }
     });
     
     if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
+      return res.status(404).json({ message: 'User not found' });
     }
 
     // Calculate approved leave days taken
@@ -1053,13 +1051,12 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
     const employee = await userRepo.findOne({
       where: { 
         id: parseInt(id), 
-        companyId: requestUser.companyId, 
-        role: 'employee' 
+        companyId: requestUser.companyId
       }
     });
     
     if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
+      return res.status(404).json({ message: 'User not found' });
     }
     
     // Generate default password (employee's name + 123)
@@ -1106,13 +1103,12 @@ router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
     const employee = await userRepo.findOne({
       where: { 
         id: parseInt(id), 
-        companyId: requestUser.companyId, 
-        role: 'employee' 
+        companyId: requestUser.companyId
       }
     });
     
     if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
+      return res.status(404).json({ message: 'User not found' });
     }
     
     employee.isActive = false;
@@ -1149,13 +1145,12 @@ router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
     const employee = await userRepo.findOne({
       where: { 
         id: parseInt(id), 
-        companyId: requestUser.companyId, 
-        role: 'employee' 
+        companyId: requestUser.companyId
       }
     });
     
     if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
+      return res.status(404).json({ message: 'User not found' });
     }
     
     employee.isActive = true;
@@ -1188,7 +1183,6 @@ router.get('/employees', authenticateJWT, async (req, res) => {
     const employees = await getRepository(User)
       .createQueryBuilder('user')
       .where('user.companyId = :companyId', { companyId: requestUser.companyId })
-      .andWhere('user.role = :role', { role: 'employee' })
       .andWhere('user.isActive = :isActive', { isActive: true })
       .orderBy('user.createdAt', 'DESC')
       .getMany();
@@ -1396,9 +1390,9 @@ router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'User not associated with any company' });
     }
     
-    // Get all employees in the company
+    // Get all active users in the company
     const totalEmployees = await getRepository(User).count({
-      where: { companyId: requestUser.companyId, role: 'employee' }
+      where: { companyId: requestUser.companyId, isActive: true }
     });
     
     // Get today's attendance records (in EAT timezone)
@@ -1474,9 +1468,9 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'User not associated with any company' });
     }
     
-    // Get all employees in the company with their salary
+    // Get all active users in the company with their salary
     const employees = await getRepository(User).find({
-      where: { companyId: requestUser.companyId, role: 'employee' },
+      where: { companyId: requestUser.companyId, isActive: true },
       select: ['id', 'name', 'email', 'grossSalary']
     });
     
