@@ -14,7 +14,7 @@ export class User {
   password!: string;
 
   @Column({ default: 'employee' })
-  role!: 'system_admin' | 'hr_manager' | 'employee';
+  role!: 'system_admin' | 'ceo' | 'managing_director' | 'cfo' | 'finance_manager' | 'hr_manager' | 'hr_officer' | 'accountant' | 'payroll_officer' | 'department_head' | 'employee';
 
   @Column({ nullable: true })
   name!: string;
