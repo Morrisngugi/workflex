@@ -586,6 +586,24 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     });
     await userRepo.save(employee);
 
+    // Save allowances if provided from frontend
+    const { allowances: frontendAllowances } = req.body;
+    if (frontendAllowances && Array.isArray(frontendAllowances) && frontendAllowances.length > 0) {
+      const allowanceRepo = getRepository(EmployeeAllowance);
+      for (const allowance of frontendAllowances) {
+        const newAllowance = allowanceRepo.create({
+          employeeId: employee.id,
+          companyId: requestUser.companyId!,
+          allowanceType: allowance.allowanceType,
+          amount: Number(allowance.amount),
+          customAllowanceName: allowance.customAllowanceName,
+          description: allowance.description,
+          isActive: true
+        });
+        await allowanceRepo.save(newAllowance);
+      }
+    }
+
     // If salary data provided, use the calculated values from frontend
     const { basicSalary: calcBasic, netSalary: calcNet, salaryType } = req.body;
     if (grossSalary && calcBasic !== undefined && calcNet !== undefined && salaryType) {
