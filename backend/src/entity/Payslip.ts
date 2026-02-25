@@ -8,6 +8,7 @@ import {
 } from 'typeorm';
 import { User } from './User';
 import { Company } from './Company';
+import { PayrollRun } from './PayrollRun';
 
 export enum PayslipStatus {
   DRAFT = 'DRAFT',
@@ -33,6 +34,13 @@ export class Payslip {
 
   @Column()
   companyId!: number;
+
+  @ManyToOne(() => PayrollRun, { nullable: true })
+  @JoinColumn()
+  payrollRun?: PayrollRun;
+
+  @Column({ nullable: true })
+  payrollRunId?: number;
 
   @Column()
   payPeriodStart!: Date;
