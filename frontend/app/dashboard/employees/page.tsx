@@ -910,6 +910,7 @@ function EmployeeDetailModal({
       email: employee.email || '',
       phone: employee.phone || '',
       employeeNumber: employee.employeeNumber || '',
+      role: employee.role || 'employee',
       nationalId: employee.nationalId || '',
       kraPin: employee.kraPin || '',
       nssfNumber: employee.nssfNumber || '',
@@ -1025,6 +1026,38 @@ function EmployeeDetailModal({
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
                   />
                   <p className="mt-1 text-xs text-gray-500">Unique identifier for payslips and reports</p>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Role & Access Level</h3>
+              <div className="grid grid-cols-1 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Role/Position Level <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    {...register("role", { required: "Role is required" })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                  >
+                    <option value="employee">Employee (General Staff)</option>
+                    <option value="department_head">Department Head</option>
+                    <option value="hr_officer">HR Officer</option>
+                    <option value="hr_manager">HR Manager</option>
+                    <option value="payroll_officer">Payroll Officer</option>
+                    <option value="accountant">Accountant</option>
+                    <option value="finance_manager">Finance Manager</option>
+                    <option value="cfo">CFO (Chief Financial Officer)</option>
+                    <option value="ceo">CEO</option>
+                    <option value="managing_director">Managing Director</option>
+                  </select>
+                  {errors.role && (
+                    <p className="mt-1 text-sm text-red-600">{errors.role.message as string}</p>
+                  )}
+                  <p className="mt-1 text-xs text-gray-500">
+                    Change the organizational role for payroll approval and system access
+                  </p>
                 </div>
               </div>
             </div>
