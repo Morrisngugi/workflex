@@ -40,8 +40,10 @@ export interface User {
     effectiveFrom: string;
     deductionBreakdown: Array<{
       name: string;
-      type: string;
-      amount: number;
+      deductionType: string;
+      employeeDeduction: number;
+      employerDeduction: number;
+      totalDeduction: number;
     }>;
   };
 }

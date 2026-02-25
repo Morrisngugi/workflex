@@ -1055,10 +1055,10 @@ function EmployeeDetailModal({
                         <div key={idx} className="flex justify-between items-center bg-red-50 rounded-lg p-3 border border-red-100">
                           <div>
                             <span className="text-sm font-medium text-gray-900">{deduction.name}</span>
-                            <span className="text-xs text-gray-500 ml-2">({deduction.type})</span>
+                            <span className="text-xs text-gray-500 ml-2">({deduction.deductionType})</span>
                           </div>
                           <span className="text-sm font-bold text-red-600">
-                            - KES {Number(deduction.amount).toLocaleString()}
+                            - KES {Number(deduction.employeeDeduction).toLocaleString()}
                           </span>
                         </div>
                       ))}
