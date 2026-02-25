@@ -677,7 +677,40 @@ router.post('/employees', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get single employee details by ID (MUST come before /employees route)
+// Get all inactive employees in HR's company (MUST come before /employees/:id)
+router.get('/employees/inactive', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const employees = await getRepository(User)
+      .createQueryBuilder('user')
+      .where('user.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('user.role = :role', { role: 'employee' })
+      .andWhere('user.isActive = :isActive', { isActive: false })
+      .orderBy('user.updatedAt', 'DESC')
+      .getMany();
+    
+    // Remove password and other sensitive fields from response
+    const sanitizedEmployees = employees.map(emp => {
+      const { password, isTemporaryPassword, requirePasswordChange, ...rest } = emp as any;
+      return rest;
+    });
+    
+    res.json({ employees: sanitizedEmployees });
+  } catch (error) {
+    console.error('Error fetching inactive employees:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get single employee details by ID (MUST come after specific routes like /employees/inactive)
 router.get('/employees/:id', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
@@ -1085,39 +1118,6 @@ router.get('/employees', authenticateJWT, async (req, res) => {
     res.json({ employees: sanitizedEmployees });
   } catch (error) {
     console.error('Error fetching employees:', error);
-    res.status(500).json({ message: 'Server error' });
-  }
-});
-
-// Get all inactive employees in HR's company
-router.get('/employees/inactive', authenticateJWT, async (req, res) => {
-  try {
-    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
-    }
-    
-    if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
-    }
-    
-    const employees = await getRepository(User)
-      .createQueryBuilder('user')
-      .where('user.companyId = :companyId', { companyId: requestUser.companyId })
-      .andWhere('user.role = :role', { role: 'employee' })
-      .andWhere('user.isActive = :isActive', { isActive: false })
-      .orderBy('user.updatedAt', 'DESC')
-      .getMany();
-    
-    // Remove password and other sensitive fields from response
-    const sanitizedEmployees = employees.map(emp => {
-      const { password, isTemporaryPassword, requirePasswordChange, ...rest } = emp as any;
-      return rest;
-    });
-    
-    res.json({ employees: sanitizedEmployees });
-  } catch (error) {
-    console.error('Error fetching inactive employees:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
