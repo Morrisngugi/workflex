@@ -906,6 +906,9 @@ function EmployeeDetailModal({
   
   const { register, handleSubmit, formState: { errors } } = useForm({
     defaultValues: {
+      name: employee.name || '',
+      email: employee.email || '',
+      phone: employee.phone || '',
       employeeNumber: employee.employeeNumber || '',
       nationalId: employee.nationalId || '',
       kraPin: employee.kraPin || '',
@@ -965,7 +968,7 @@ function EmployeeDetailModal({
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4">
         <div className="bg-gradient-to-br from-white to-gray-50 rounded-2xl shadow-2xl p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-200">
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-2xl font-bold text-gray-900">Edit Employee</h2>
+            <h2 className="text-2xl font-bold text-gray-900">Edit User</h2>
             <button
               onClick={onClose}
               className="text-gray-400 hover:text-gray-600 transition text-3xl leading-none"
@@ -983,23 +986,46 @@ function EmployeeDetailModal({
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
             <div>
               <h3 className="text-lg font-semibold text-gray-900 mb-3">Personal Information</h3>
-              <div className="bg-gray-50 p-3 rounded-lg mb-4">
-                <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Name</p>
-                <p className="text-sm font-semibold text-gray-900">{employeeName}</p>
-              </div>
-              <div className="bg-gray-50 p-3 rounded-lg">
-                <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Email</p>
-                <p className="text-sm font-semibold text-gray-900">{employee.email}</p>
-              </div>
-              <div className="mt-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Employee Number</label>
-                <input 
-                  type="text" 
-                  {...register("employeeNumber")} 
-                  placeholder="e.g., EMP001"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
-                />
-                <p className="mt-1 text-xs text-gray-500">Unique identifier for payslips and reports</p>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Full Name <span className="text-red-500">*</span></label>
+                  <input 
+                    type="text" 
+                    {...register("name", { required: "Name is required" })} 
+                    placeholder="Enter full name"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                  />
+                  {errors.name && <p className="mt-1 text-xs text-red-500">{errors.name.message as string}</p>}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Email <span className="text-red-500">*</span></label>
+                  <input 
+                    type="email" 
+                    {...register("email", { required: "Email is required" })} 
+                    placeholder="user@company.com"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                  />
+                  {errors.email && <p className="mt-1 text-xs text-red-500">{errors.email.message as string}</p>}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
+                  <input 
+                    type="tel" 
+                    {...register("phone")} 
+                    placeholder="+254 712 345 678"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Employee Number</label>
+                  <input 
+                    type="text" 
+                    {...register("employeeNumber")} 
+                    placeholder="e.g., EMP001"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                  />
+                  <p className="mt-1 text-xs text-gray-500">Unique identifier for payslips and reports</p>
+                </div>
               </div>
             </div>
 
@@ -1061,6 +1087,9 @@ function EmployeeDetailModal({
                 employeeId={employee.id}
                 allowances={allowances}
                 onSalaryCalculated={setCalculatedSalary}
+                currentBasicSalary={employee.basicSalary}
+                currentGrossSalary={employee.grossSalary}
+                currentNetSalary={employee.netSalary}
               />
             </div>
 
@@ -1335,7 +1364,7 @@ function EmployeeDetailModal({
                 onClick={() => setEditMode(true)}
                 className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
               >
-                Edit Employee
+                Edit User
               </button>
               <button
                 onClick={onClose}
