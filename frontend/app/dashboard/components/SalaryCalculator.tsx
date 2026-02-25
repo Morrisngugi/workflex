@@ -13,9 +13,20 @@ interface SalaryCalculatorProps {
     salaryType: 'BASIC' | 'GROSS' | 'NET';
   }) => void;
   mode: 'create' | 'edit';
+  currentBasicSalary?: number;
+  currentGrossSalary?: number;
+  currentNetSalary?: number;
 }
 
-export default function SalaryCalculator({ employeeId, allowances, onSalaryCalculated, mode }: SalaryCalculatorProps) {
+export default function SalaryCalculator({ 
+  employeeId, 
+  allowances, 
+  onSalaryCalculated, 
+  mode,
+  currentBasicSalary,
+  currentGrossSalary,
+  currentNetSalary 
+}: SalaryCalculatorProps) {
   const [inputType, setInputType] = useState<'BASIC' | 'GROSS' | 'NET'>('BASIC');
   const [salaryInput, setSalaryInput] = useState('');
   const [calculating, setCalculating] = useState(false);
@@ -76,6 +87,45 @@ export default function SalaryCalculator({ employeeId, allowances, onSalaryCalcu
     <div className="space-y-4">
       <div className="border-t pt-4">
         <h4 className="text-md font-semibold text-gray-800 mb-4">💵 Salary Calculation</h4>
+        
+        {/* Display current salary values in edit mode */}
+        {mode === 'edit' && (currentBasicSalary || currentGrossSalary || currentNetSalary) && (
+          <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-4 mb-4">
+            <h5 className="font-bold text-blue-900 flex items-center gap-2 mb-3">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Current Salary Information
+            </h5>
+            
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {currentBasicSalary !== undefined && (
+                <div className="bg-white rounded-lg px-3 py-2 border border-blue-200">
+                  <div className="text-xs text-gray-600 mb-1">Basic Salary</div>
+                  <div className="font-bold text-gray-900">KES {currentBasicSalary.toLocaleString(undefined, { maximumFractionDigits: 2 })}</div>
+                </div>
+              )}
+              
+              {currentGrossSalary !== undefined && (
+                <div className="bg-white rounded-lg px-3 py-2 border border-blue-200">
+                  <div className="text-xs text-gray-600 mb-1">Gross Salary</div>
+                  <div className="font-bold text-[#9d6a0d]">KES {currentGrossSalary.toLocaleString(undefined, { maximumFractionDigits: 2 })}</div>
+                </div>
+              )}
+              
+              {currentNetSalary !== undefined && (
+                <div className="bg-white rounded-lg px-3 py-2 border border-blue-200">
+                  <div className="text-xs text-gray-600 mb-1">Net Salary</div>
+                  <div className="font-bold text-green-700">KES {currentNetSalary.toLocaleString(undefined, { maximumFractionDigits: 2 })}</div>
+                </div>
+              )}
+            </div>
+            
+            <div className="mt-3 text-xs text-blue-800 italic">
+              ℹ️ Use the calculator below to update the salary
+            </div>
+          </div>
+        )}
         
         {error && (
           <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm mb-4">

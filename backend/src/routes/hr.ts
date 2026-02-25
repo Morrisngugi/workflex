@@ -571,7 +571,8 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       nationalId, kraPin,
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName,
-      position, department, grossSalary
+      position, department, grossSalary,
+      role
     } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -621,7 +622,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       position,
       department,
       grossSalary,
-      role: 'employee',
+      role: role || 'employee', // Use role from request or default to 'employee'
       companyId: requestUser.companyId,
       isTemporaryPassword: true,
       requirePasswordChange: true
@@ -868,7 +869,8 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName,
       position, department,
-      grossSalary
+      grossSalary,
+      role
     } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -889,13 +891,12 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     const employee = await userRepo.findOne({
       where: { 
         id: parseInt(id), 
-        companyId: requestUser.companyId, 
-        role: 'employee' 
+        companyId: requestUser.companyId
       }
     });
     
     if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
+      return res.status(404).json({ message: 'User not found' });
     }
     
     // Check if email is being changed and if new email already exists
@@ -920,6 +921,7 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     if (name !== undefined) employee.name = name;
     if (phone !== undefined) employee.phone = phone;
     if (employeeNumber !== undefined) employee.employeeNumber = employeeNumber;
+    if (role !== undefined) employee.role = role;
     
     // Update identification documents
     if (nationalId !== undefined) employee.nationalId = nationalId;
