@@ -1,14 +1,19 @@
 import { Router } from 'express';
 import { getRepository } from 'typeorm';
 import { authenticateJWT } from '../middleware/auth';
+import { requirePermission, Permission } from '../middleware/permissions';
 import { User } from '../entity/User';
 import { Company } from '../entity/Company';
 import { PayrollDeductionConfig, DeductionType, DeductionCalculationType, AppliedTo } from '../entity/PayrollDeductionConfig';
 import { DeductionTier } from '../entity/DeductionTier';
 import { PayrollSetting } from '../entity/PayrollSetting';
 import { Payslip } from '../entity/Payslip';
+import { PayrollRun } from '../entity/PayrollRun';
+import { PayrollItem } from '../entity/PayrollItem';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipService } from '../services/PayslipService';
+import { PayrollRunService } from '../services/PayrollRunService';
+import { PayrollApprovalService } from '../services/PayrollApprovalService';
 import path from 'path';
 import fs from 'fs';
 
@@ -701,6 +706,625 @@ router.post('/generate-bulk', authenticateJWT, async (req, res) => {
   } catch (error) {
     console.error('Error generating bulk payslips:', error);
     res.status(500).json({ message: 'Error generating payslips', error: String(error) });
+  }
+});
+
+// ===========================
+// PAYROLL RUN ENDPOINTS
+// ===========================
+
+// Generate new payroll run for a company
+router.post('/runs/generate', authenticateJWT, requirePermission(Permission.INITIATE_PAYROLL), async (req, res) => {
+  try {
+    const { companyId, month, year } = req.body;
+    const userId = (req as any).user.id;
+
+    // Validate inputs
+    if (!companyId || !month || !year) {
+      return res.status(400).json({ message: 'Company ID, month, and year are required' });
+    }
+
+    if (month < 1 || month > 12) {
+      return res.status(400).json({ message: 'Month must be between 1 and 12' });
+    }
+
+    // Verify user access to this company
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    if (user.role === 'hr_manager' && Number(user.companyId) !== Number(companyId)) {
+      return res.status(403).json({ message: 'Access denied to this company' });
+    }
+
+    const summary = await PayrollRunService.generatePayrollRun(
+      Number(companyId),
+      month,
+      year,
+      userId
+    );
+
+    res.status(201).json({
+      message: 'Payroll run generated successfully',
+      data: summary
+    });
+  } catch (error: any) {
+    console.error('Error generating payroll run:', error);
+    if (error.message.includes('already exists') || error.message.includes('duplicate')) {
+      return res.status(409).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error generating payroll run', error: error.message });
+  }
+});
+
+// Get all payroll runs with filters
+router.get('/runs', authenticateJWT, requirePermission(Permission.VIEW_PAYROLL), async (req, res) => {
+  try {
+    const userId = (req as any).user.id;
+    const { companyId, status, month, year, page = 1, limit = 20 } = req.query;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    const payrollRunRepo = getRepository(PayrollRun);
+    let query = payrollRunRepo.createQueryBuilder('run')
+      .leftJoinAndSelect('run.company', 'company')
+      .leftJoinAndSelect('run.generatedBy', 'generatedBy')
+      .leftJoinAndSelect('run.approvedByCEO', 'ceo')
+      .leftJoinAndSelect('run.approvedByFinance', 'finance');
+
+    // Filter by company (HR managers can only see their company)
+    if (user.role === 'hr_manager' || user.role === 'hr_officer' || user.role === 'payroll_officer') {
+      query = query.andWhere('run.companyId = :companyId', { companyId: user.companyId });
+    } else if (companyId) {
+      query = query.andWhere('run.companyId = :companyId', { companyId: Number(companyId) });
+    }
+
+    // Additional filters
+    if (status) {
+      query = query.andWhere('run.status = :status', { status });
+    }
+    if (month) {
+      query = query.andWhere('run.month = :month', { month: Number(month) });
+    }
+    if (year) {
+      query = query.andWhere('run.year = :year', { year: Number(year) });
+    }
+
+    // Pagination
+    const skip = (Number(page) - 1) * Number(limit);
+    query = query
+      .orderBy('run.createdAt', 'DESC')
+      .skip(skip)
+      .take(Number(limit));
+
+    const [runs, total] = await query.getManyAndCount();
+
+    res.json({
+      data: runs,
+      pagination: {
+        page: Number(page),
+        limit: Number(limit),
+        total,
+        pages: Math.ceil(total / Number(limit))
+      }
+    });
+  } catch (error: any) {
+    console.error('Error fetching payroll runs:', error);
+    res.status(500).json({ message: 'Error fetching payroll runs', error: error.message });
+  }
+});
+
+// Get a single payroll run with all items
+router.get('/runs/:id', authenticateJWT, requirePermission(Permission.VIEW_PAYROLL), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    const payrollRun = await PayrollRunService.getPayrollRunWithItems(Number(id));
+
+    // Verify user access
+    if (user.role === 'hr_manager' || user.role === 'hr_officer' || user.role === 'payroll_officer') {
+      if (payrollRun.payrollRun.companyId !== user.companyId) {
+        return res.status(403).json({ message: 'Access denied to this payroll run' });
+      }
+    }
+
+    res.json(payrollRun);
+  } catch (error: any) {
+    console.error('Error fetching payroll run:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error fetching payroll run', error: error.message });
+  }
+});
+
+// Update a payroll item (only in DRAFT status)
+router.put('/runs/:runId/items/:itemId', authenticateJWT, requirePermission(Permission.INITIATE_PAYROLL), async (req, res) => {
+  try {
+    const { runId, itemId } = req.params;
+    const userId = (req as any).user.id;
+    const updates = req.body;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    // Verify access to payroll run
+    const payrollRun = await getRepository(PayrollRun).findOne({ 
+      where: { id: Number(runId) } 
+    });
+
+    if (!payrollRun) {
+      return res.status(404).json({ message: 'Payroll run not found' });
+    }
+
+    if (user.role === 'hr_manager' && payrollRun.companyId !== user.companyId) {
+      return res.status(403).json({ message: 'Access denied to this payroll run' });
+    }
+
+    const updatedItem = await PayrollRunService.updatePayrollItem(Number(itemId), updates);
+
+    res.json({
+      message: 'Payroll item updated successfully',
+      data: updatedItem
+    });
+  } catch (error: any) {
+    console.error('Error updating payroll item:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('only be edited') || error.message.includes('DRAFT')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error updating payroll item', error: error.message });
+  }
+});
+
+// Submit payroll run for CEO approval
+router.post('/runs/:id/submit-ceo', authenticateJWT, requirePermission(Permission.INITIATE_PAYROLL), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+    const { comments } = req.body;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    // Verify access
+    const payrollRun = await getRepository(PayrollRun).findOne({ 
+      where: { id: Number(id) } 
+    });
+
+    if (!payrollRun) {
+      return res.status(404).json({ message: 'Payroll run not found' });
+    }
+
+    if (user.role === 'hr_manager' && payrollRun.companyId !== user.companyId) {
+      return res.status(403).json({ message: 'Access denied to this payroll run' });
+    }
+
+    const context = {
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    };
+
+    const updatedRun = await PayrollApprovalService.submitForCEOApproval(
+      Number(id),
+      userId,
+      context
+    );
+
+    res.json({
+      message: 'Payroll submitted for CEO approval',
+      data: updatedRun
+    });
+  } catch (error: any) {
+    console.error('Error submitting for CEO approval:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('current status')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error submitting for approval', error: error.message });
+  }
+});
+
+// CEO/Managing Director approves payroll
+router.post('/runs/:id/approve-ceo', authenticateJWT, requirePermission(Permission.APPROVE_PAYROLL_EXECUTIVE), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+    const { comments } = req.body;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    const context = {
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    };
+
+    const updatedRun = await PayrollApprovalService.approveByCEO(
+      Number(id),
+      userId,
+      comments,
+      context
+    );
+
+    res.json({
+      message: 'Payroll approved by CEO',
+      data: updatedRun
+    });
+  } catch (error: any) {
+    console.error('Error approving by CEO:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('must be') || error.message.includes('role')) {
+      return res.status(403).json({ message: error.message });
+    }
+    if (error.message.includes('current status')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error approving payroll', error: error.message });
+  }
+});
+
+// Finance Manager/CFO provides final approval
+router.post('/runs/:id/approve-finance', authenticateJWT, requirePermission(Permission.APPROVE_PAYROLL_FINANCE), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+    const { comments } = req.body;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    const context = {
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    };
+
+    const updatedRun = await PayrollApprovalService.approveByFinance(
+      Number(id),
+      userId,
+      comments,
+      context
+    );
+
+    res.json({
+      message: 'Payroll approved by Finance',
+      data: updatedRun
+    });
+  } catch (error: any) {
+    console.error('Error approving by Finance:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('must be') || error.message.includes('role')) {
+      return res.status(403).json({ message: error.message });
+    }
+    if (error.message.includes('current status')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error approving payroll', error: error.message });
+  }
+});
+
+// Reject payroll run
+router.post('/runs/:id/reject', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+    const { reason } = req.body;
+
+    if (!reason || reason.trim().length === 0) {
+      return res.status(400).json({ message: 'Rejection reason is required' });
+    }
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    // Verify user has approval permission
+    if (user.role !== 'ceo' && user.role !== 'managing_director' && 
+        user.role !== 'cfo' && user.role !== 'finance_manager') {
+      return res.status(403).json({ message: 'Only executives and finance managers can reject payroll' });
+    }
+
+    const context = {
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    };
+
+    const updatedRun = await PayrollApprovalService.rejectPayroll(
+      Number(id),
+      userId,
+      reason,
+      context
+    );
+
+    res.json({
+      message: 'Payroll rejected',
+      data: updatedRun
+    });
+  } catch (error: any) {
+    console.error('Error rejecting payroll:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('current status')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error rejecting payroll', error: error.message });
+  }
+});
+
+// Send payroll back for correction
+router.post('/runs/:id/send-back', authenticateJWT, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+    const { reason } = req.body;
+
+    if (!reason || reason.trim().length === 0) {
+      return res.status(400).json({ message: 'Correction reason is required' });
+    }
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    // Verify user has approval permission
+    if (user.role !== 'ceo' && user.role !== 'managing_director' && 
+        user.role !== 'cfo' && user.role !== 'finance_manager') {
+      return res.status(403).json({ message: 'Only executives and finance managers can send back for correction' });
+    }
+
+    const context = {
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    };
+
+    const updatedRun = await PayrollApprovalService.sendBackForCorrection(
+      Number(id),
+      userId,
+      reason,
+      context
+    );
+
+    res.json({
+      message: 'Payroll sent back for correction',
+      data: updatedRun
+    });
+  } catch (error: any) {
+    console.error('Error sending back payroll:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('current status')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error sending back payroll', error: error.message });
+  }
+});
+
+// Get approval history for a payroll run
+router.get('/runs/:id/approvals', authenticateJWT, requirePermission(Permission.VIEW_PAYROLL), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    // Verify access
+    const payrollRun = await getRepository(PayrollRun).findOne({ 
+      where: { id: Number(id) } 
+    });
+
+    if (!payrollRun) {
+      return res.status(404).json({ message: 'Payroll run not found' });
+    }
+
+    if (user.role === 'hr_manager' || user.role === 'hr_officer' || user.role === 'payroll_officer') {
+      if (payrollRun.companyId !== user.companyId) {
+        return res.status(403).json({ message: 'Access denied to this payroll run' });
+      }
+    }
+
+    const approvals = await PayrollApprovalService.getApprovalHistory(Number(id));
+
+    res.json({
+      data: approvals
+    });
+  } catch (error: any) {
+    console.error('Error fetching approval history:', error);
+    res.status(500).json({ message: 'Error fetching approval history', error: error.message });
+  }
+});
+
+// Mark payroll as processing payment
+router.post('/runs/:id/process-payment', authenticateJWT, requirePermission(Permission.PROCESS_BANK_PAYMENT), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+    const { csvFilePath } = req.body;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    const updatedRun = await PayrollApprovalService.markAsProcessingPayment(
+      Number(id),
+      userId,
+      csvFilePath
+    );
+
+    res.json({
+      message: 'Payroll marked as processing payment',
+      data: updatedRun
+    });
+  } catch (error: any) {
+    console.error('Error processing payment:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('current status')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error processing payment', error: error.message });
+  }
+});
+
+// Mark payroll as paid
+router.post('/runs/:id/mark-paid', authenticateJWT, requirePermission(Permission.PROCESS_BANK_PAYMENT), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+    const { bankPaymentReference } = req.body;
+
+    if (!bankPaymentReference || bankPaymentReference.trim().length === 0) {
+      return res.status(400).json({ message: 'Bank payment reference is required' });
+    }
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    const context = {
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    };
+
+    const updatedRun = await PayrollApprovalService.markAsPaid(
+      Number(id),
+      userId,
+      bankPaymentReference,
+      context
+    );
+
+    res.json({
+      message: 'Payroll marked as paid',
+      data: updatedRun
+    });
+  } catch (error: any) {
+    console.error('Error marking as paid:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('current status')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error marking as paid', error: error.message });
+  }
+});
+
+// Cancel payroll run
+router.post('/runs/:id/cancel', authenticateJWT, requirePermission(Permission.INITIATE_PAYROLL), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+    const { reason } = req.body;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    // Verify access
+    const payrollRun = await getRepository(PayrollRun).findOne({ 
+      where: { id: Number(id) } 
+    });
+
+    if (!payrollRun) {
+      return res.status(404).json({ message: 'Payroll run not found' });
+    }
+
+    if (user.role === 'hr_manager' && payrollRun.companyId !== user.companyId) {
+      return res.status(403).json({ message: 'Access denied to this payroll run' });
+    }
+
+    const updatedRun = await PayrollRunService.cancelPayrollRun(Number(id), userId, reason);
+
+    res.json({
+      message: 'Payroll run cancelled',
+      data: updatedRun
+    });
+  } catch (error: any) {
+    console.error('Error cancelling payroll run:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('cannot be cancelled')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error cancelling payroll run', error: error.message });
+  }
+});
+
+// Delete payroll run (DRAFT only)
+router.delete('/runs/:id', authenticateJWT, requirePermission(Permission.INITIATE_PAYROLL), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    // Verify access
+    const payrollRun = await getRepository(PayrollRun).findOne({ 
+      where: { id: Number(id) } 
+    });
+
+    if (!payrollRun) {
+      return res.status(404).json({ message: 'Payroll run not found' });
+    }
+
+    if (user.role === 'hr_manager' && payrollRun.companyId !== user.companyId) {
+      return res.status(403).json({ message: 'Access denied to this payroll run' });
+    }
+
+    await PayrollRunService.deletePayrollRun(Number(id));
+
+    res.json({
+      message: 'Payroll run deleted successfully'
+    });
+  } catch (error: any) {
+    console.error('Error deleting payroll run:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('only delete') || error.message.includes('DRAFT')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error deleting payroll run', error: error.message });
   }
 });
 
