@@ -164,9 +164,9 @@ export default function EmployeesPage() {
         <div className="hidden md:block"></div>
         <div className="w-full">
           <h1 className="text-2xl xs:text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent break-words leading-tight">
-            Employees Directory
+            User Management
           </h1>
-          <p className="text-gray-600 mt-2 text-base sm:text-lg">Manage your team members</p>
+          <p className="text-gray-600 mt-2 text-base sm:text-lg">Manage team members and access levels</p>
           {hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) && (
             <div className="mt-4 md:hidden">
               <button
@@ -176,7 +176,7 @@ export default function EmployeesPage() {
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                 </svg>
-                Add Employee
+                Add User
               </button>
             </div>
           )}
@@ -190,7 +190,7 @@ export default function EmployeesPage() {
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
               </svg>
-              Add Employee
+              Add User
             </button>
           </div>
         )}
@@ -200,7 +200,7 @@ export default function EmployeesPage() {
         <table className="min-w-full divide-y divide-gray-200 text-sm">
           <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
-              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">User</th>
               <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee Number</th>
               <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Email</th>
               <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Role</th>
@@ -272,7 +272,7 @@ export default function EmployeesPage() {
           </tbody>
         </table>
         {employees.length === 0 && (
-          <div className="p-6 text-center text-gray-500">No employees found.</div>
+          <div className="p-6 text-center text-gray-500">No users found.</div>
         )}
       </div>
 
@@ -287,7 +287,7 @@ export default function EmployeesPage() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
             </svg>
-            View Inactive Employees
+            View Inactive Users
           </button>
         </div>
       )}
@@ -296,7 +296,7 @@ export default function EmployeesPage() {
       {showInactive && (
         <div className="mt-8">
           <div className="flex justify-between items-center mb-4">
-            <h2 className="text-2xl font-bold text-gray-900">Inactive Employees</h2>
+            <h2 className="text-2xl font-bold text-gray-900">Inactive Users</h2>
             <button
               onClick={() => setShowInactive(false)}
               className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition font-medium"
@@ -526,7 +526,7 @@ function CreateEmployeeModal({
       };
       await onCreate(employeeData);
     } catch (err: any) {
-      setError(err.message || "Failed to create employee");
+      setError(err.message || "Failed to create user");
     } finally {
       setLoading(false);
     }
@@ -538,9 +538,9 @@ function CreateEmployeeModal({
         <div className="flex justify-between items-start mb-8">
           <div>
             <h2 className="text-3xl font-bold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
-              Add New Employee
+              Add New User
             </h2>
-            <p className="text-gray-600 mt-1">Create a new employee profile</p>
+            <p className="text-gray-600 mt-1">Create a new user profile with role-based access</p>
           </div>
           <button
             onClick={onClose}
@@ -873,7 +873,7 @@ function CreateEmployeeModal({
               disabled={loading}
               className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? "Creating..." : "Create Employee"}
+              {loading ? "Creating..." : "Create User"}
             </button>
           </div>
         </form>
