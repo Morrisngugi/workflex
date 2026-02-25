@@ -61,6 +61,18 @@ export default function EmployeesPage() {
     }
   };
 
+  const handleViewEmployee = async (employeeId: number) => {
+    try {
+      const response = await apiClient.getEmployee(employeeId);
+      // The response has { employee: {...} } structure from backend
+      const fullEmployee = (response as any).employee || response;
+      setSelectedEmployee(fullEmployee);
+    } catch (error: any) {
+      console.error('Failed to load employee details:', error);
+      alert(error.message || 'Failed to load employee details');
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -123,65 +135,65 @@ export default function EmployeesPage() {
               const name = employee.name || 'N/A';
               const initials = name.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase() || 'NA';
               return (
-              <tr key={employee.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-[#ffe55c]/15 transition duration-200 border-b border-gray-100`}>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                  <div className="flex items-center">
-                    {employee.profileImageUrl ? (
-                      <img 
-                        src={getProfileImageUrl(employee.profileImageUrl) || ''} 
-                        alt={name}
-                        className="w-10 h-10 rounded-full object-cover shadow-sm"
-                      />
-                    ) : (
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-medium shadow-sm">
-                        {initials}
-                      </div>
-                    )}
-                    <div className="ml-4">
-                      <div className="text-sm font-medium text-gray-900">
-                        {name}
+                <tr key={employee.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-[#ffe55c]/15 transition duration-200 border-b border-gray-100`}>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <div className="flex items-center">
+                      {employee.profileImageUrl ? (
+                        <img 
+                          src={getProfileImageUrl(employee.profileImageUrl) || ''} 
+                          alt={name}
+                          className="w-10 h-10 rounded-full object-cover shadow-sm"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-medium shadow-sm">
+                          {initials}
+                        </div>
+                      )}
+                      <div className="ml-4">
+                        <div className="text-sm font-medium text-gray-900">
+                          {name}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </td>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                  <div className="text-sm text-gray-700">
-                    {employee.employeeNumber || <span className="text-gray-400 italic">Not set</span>}
-                  </div>
-                </td>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                  <div className="text-sm text-gray-700">{employee.email}</div>
-                </td>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                  <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                    employee.role === 'admin' || employee.role === 'hr_manager' 
-                      ? 'bg-gradient-to-r from-[#ffe55c]/30 to-[#e6b42b]/30 text-[#9d6a0d] border border-[#e6b42b]/50' 
-                      : 'bg-green-100 text-green-800'
-                  }`}>
-                    {employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
-                  </span>
-                </td>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                  {employee.grossSalary
-                    ? `KES ${employee.grossSalary.toLocaleString()}`
-                    : <span className="text-gray-400">Not set</span>}
-                </td>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium">
-                  <button
-                    onClick={() => setSelectedEmployee(employee)}
-                    className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"
-                  >
-                    View
-                  </button>
-                  <button
-                    onClick={() => handleDeleteEmployee(employee.id)}
-                    className="text-red-600 hover:text-red-800 transition duration-150"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            );
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <div className="text-sm text-gray-700">
+                      {employee.employeeNumber || <span className="text-gray-400 italic">Not set</span>}
+                    </div>
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <div className="text-sm text-gray-700">{employee.email}</div>
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                      employee.role === 'admin' || employee.role === 'hr_manager' 
+                        ? 'bg-gradient-to-r from-[#ffe55c]/30 to-[#e6b42b]/30 text-[#9d6a0d] border border-[#e6b42b]/50' 
+                        : 'bg-green-100 text-green-800'
+                    }`}>
+                      {employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
+                    </span>
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                    {employee.grossSalary
+                      ? `KES ${employee.grossSalary.toLocaleString()}`
+                      : <span className="text-gray-400">Not set</span>}
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium">
+                    <button
+                      onClick={() => handleViewEmployee(employee.id)}
+                      className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"
+                    >
+                      View
+                    </button>
+                    <button
+                      onClick={() => handleDeleteEmployee(employee.id)}
+                      className="text-red-600 hover:text-red-800 transition duration-150"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              );
             })}
           </tbody>
         </table>
@@ -617,7 +629,6 @@ function CreateEmployeeModal({
                   </div>
                 </div>
               </div>
-            </div>
           </div>
 
           {/* Allowances Section */}

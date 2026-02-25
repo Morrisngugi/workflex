@@ -17,7 +17,7 @@ export interface User {
   grossSalary?: number;
   netSalary?: number;
   salaryType?: 'GROSS' | 'NET';
-  role: "admin" | "hr_manager" | "employee" | "system_admin";
+  role: "admin" | "hr_manager"| "employee" | "system_admin";
   companyId?: number;
   annualLeaveBalance: number;
   sickLeaveBalance: number;
@@ -28,6 +28,22 @@ export interface User {
   temporaryPassword?: string; // Only in API response for newly created users
   companyLogo?: string;
   profileImageUrl?: string;
+  // Extended properties for employee details
+  allowances?: EmployeeAllowance[];
+  salaryStructure?: {
+    basicSalary: number;
+    grossSalary: number;
+    netSalary: number;
+    salaryType: string;
+    totalAllowances: number;
+    totalDeductions: number;
+    effectiveFrom: string;
+    deductionBreakdown: Array<{
+      name: string;
+      type: string;
+      amount: number;
+    }>;
+  };
 }
 
 export enum AllowanceType {
