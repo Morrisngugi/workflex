@@ -93,7 +93,7 @@ export default function LoginPage() {
       // Redirect based on role
       if (response.user.role === "system_admin") {
         router.push("/dashboard/companies");
-      } else if (response.user.role === "admin" || response.user.role === "hr_manager") {
+      } else if (response.user.role === "hr_manager") {
         router.push("/dashboard");
       } else if (response.user.role === "employee") {
         router.push("/employee");

@@ -6,6 +6,43 @@ import { apiClient, getProfileImageUrl } from "@/lib/api";
 import { User, CreateEmployeeRequest, AllowanceType } from "@/lib/types";
 import AllowanceManager from "../components/AllowanceManager";
 import SalaryCalculator from "../components/SalaryCalculator";
+import { 
+  hasPermission, 
+  Permission, 
+  UserRole,
+  canManageEmployees 
+} from "@/lib/permissions";
+
+// Helper function to format role display names
+const formatRoleName = (role: string): string => {
+  const roleMap: Record<string, string> = {
+    'system_admin': 'System Admin',
+    'ceo': 'CEO',
+    'managing_director': 'Managing Director',
+    'cfo': 'CFO',
+    'finance_manager': 'Finance Manager',
+    'hr_manager': 'HR Manager',
+    'hr_officer': 'HR Officer',
+    'accountant': 'Accountant',
+    'payroll_officer': 'Payroll Officer',
+    'department_head': 'Department Head',
+    'employee': 'Employee'
+  };
+  return roleMap[role] || role.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+};
+
+// Helper function to determine role badge color
+const getRoleBadgeColor = (role: string): string => {
+  const executiveRoles = ['ceo', 'managing_director', 'cfo'];
+  const managementRoles = ['finance_manager', 'hr_manager', 'department_head'];
+  const specializedRoles = ['hr_officer', 'accountant', 'payroll_officer'];
+  
+  if (role === 'system_admin') return 'bg-purple-100 text-purple-800 border border-purple-200';
+  if (executiveRoles.includes(role)) return 'bg-gradient-to-r from-[#ffe55c]/40 to-[#e6b42b]/40 text-[#9d6a0d] border border-[#e6b42b]/60 font-semibold';
+  if (managementRoles.includes(role)) return 'bg-gradient-to-r from-[#ffe55c]/30 to-[#e6b42b]/30 text-[#9d6a0d] border border-[#e6b42b]/50';
+  if (specializedRoles.includes(role)) return 'bg-blue-100 text-blue-800 border border-blue-200';
+  return 'bg-green-100 text-green-800 border border-green-200';
+};
 
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<User[]>([]);
@@ -15,8 +52,20 @@ export default function EmployeesPage() {
   const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
+  const [currentUserRole, setCurrentUserRole] = useState<UserRole | undefined>();
 
   useEffect(() => {
+    // Get current user role from localStorage
+    const userStr = typeof window !== "undefined" ? localStorage.getItem("user") : null;
+    if (userStr) {
+      try {
+        const userData = JSON.parse(userStr);
+        setCurrentUserRole(userData.role as UserRole);
+      } catch (error) {
+        console.error("Failed to parse user data:", error);
+      }
+    }
+    
     loadEmployees();
   }, []);
 
@@ -118,10 +167,25 @@ export default function EmployeesPage() {
             Employees Directory
           </h1>
           <p className="text-gray-600 mt-2 text-base sm:text-lg">Manage your team members</p>
-          <div className="mt-4 md:hidden">
+          {hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) && (
+            <div className="mt-4 md:hidden">
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="w-full px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center justify-center gap-2"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                Add Employee
+              </button>
+            </div>
+          )}
+        </div>
+        {hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) && (
+          <div className="hidden md:flex justify-end items-center">
             <button
               onClick={() => setShowCreateModal(true)}
-              className="w-full px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center justify-center gap-2"
+              className="px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center gap-2"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -129,18 +193,7 @@ export default function EmployeesPage() {
               Add Employee
             </button>
           </div>
-        </div>
-        <div className="hidden md:flex justify-end items-center">
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center gap-2"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Add Employee
-          </button>
-        </div>
+        )}
       </div>
 
       <div className="bg-white rounded-xl shadow-xl overflow-x-auto border border-gray-200">
@@ -190,12 +243,8 @@ export default function EmployeesPage() {
                     <div className="text-sm text-gray-700">{employee.email}</div>
                   </td>
                   <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                    <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                      employee.role === 'admin' || employee.role === 'hr_manager' 
-                        ? 'bg-gradient-to-r from-[#ffe55c]/30 to-[#e6b42b]/30 text-[#9d6a0d] border border-[#e6b42b]/50' 
-                        : 'bg-green-100 text-green-800'
-                    }`}>
-                      {employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
+                    <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleBadgeColor(employee.role)}`}>
+                      {formatRoleName(employee.role)}
                     </span>
                   </td>
                   <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
@@ -649,6 +698,34 @@ function CreateEmployeeModal({
                   ))}
                 </select>
               </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Role/Position Level *
+                </label>
+                <select
+                  {...register("role", { required: "Role is required" })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                >
+                  <option value="">-- Select Role --</option>
+                  <option value="employee">Employee (General Staff)</option>
+                  <option value="department_head">Department Head</option>
+                  <option value="hr_officer">HR Officer</option>
+                  <option value="hr_manager">HR Manager</option>
+                  <option value="payroll_officer">Payroll Officer</option>
+                  <option value="accountant">Accountant</option>
+                  <option value="finance_manager">Finance Manager</option>
+                  <option value="cfo">CFO (Chief Financial Officer)</option>
+                  <option value="ceo">CEO</option>
+                  <option value="managing_director">Managing Director</option>
+                </select>
+                {errors.role && (
+                  <p className="mt-1 text-sm text-red-600">{errors.role.message}</p>
+                )}
+                <p className="mt-1 text-xs text-gray-500">
+                  Select the organizational role for payroll approval and system access
+                </p>
+              </div>
             </div>
           </div>
 
@@ -1057,7 +1134,7 @@ function EmployeeDetailModal({
                 <FancyInfoItem label="Email" value={employee.email} icon="✉️" />
                 <FancyInfoItem 
                   label="Role" 
-                  value={employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
+                  value={formatRoleName(employee.role)}
                   icon="💼"
                 />
               </div>
