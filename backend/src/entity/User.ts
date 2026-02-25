@@ -98,6 +98,9 @@ export class User {
   @Column({ nullable: true })
   departmentId?: number; // Reference to department (independent, no FK constraint)
 
+  @Column({ default: true })
+  isActive!: boolean; // Soft delete: false = deactivated employee
+
   @CreateDateColumn()
   createdAt!: Date;
 

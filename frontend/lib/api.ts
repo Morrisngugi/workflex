@@ -198,10 +198,20 @@ class ApiClient {
     });
   }
 
-  async deleteEmployee(id: number): Promise<{ message: string }> {
-    return this.fetch<{ message: string }>(`/hr/employees/${id}`, {
-      method: "DELETE",
+  async deactivateEmployee(id: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/hr/employees/${id}/deactivate`, {
+      method: "PATCH",
     });
+  }
+
+  async reactivateEmployee(id: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/hr/employees/${id}/reactivate`, {
+      method: "PATCH",
+    });
+  }
+
+  async getInactiveEmployees(): Promise<{ employees: User[] }> {
+    return this.fetch<{ employees: User[] }>('/hr/employees/inactive');
   }
 
   async resetEmployeePassword(id: number): Promise<{ message: string; temporaryPassword: string }> {

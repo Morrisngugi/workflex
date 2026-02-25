@@ -980,7 +980,8 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
 });
 
 // Delete employee (HR Manager only)
-router.delete('/employees/:id', authenticateJWT, async (req, res) => {
+// Deactivate employee (soft delete)
+router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
@@ -1007,16 +1008,55 @@ router.delete('/employees/:id', authenticateJWT, async (req, res) => {
       return res.status(404).json({ message: 'Employee not found' });
     }
     
-    await userRepo.remove(employee);
+    employee.isActive = false;
+    await userRepo.save(employee);
     
-    res.json({ message: 'Employee deleted successfully' });
+    res.json({ message: 'Employee deactivated successfully' });
   } catch (error) {
-    console.error('Error deleting employee:', error);
+    console.error('Error deactivating employee:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
 
-// Get all employees in HR's company
+// Reactivate employee
+router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
+  try {
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const userRepo = getRepository(User);
+    const employee = await userRepo.findOne({
+      where: { 
+        id: parseInt(id), 
+        companyId: requestUser.companyId, 
+        role: 'employee' 
+      }
+    });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+    
+    employee.isActive = true;
+    await userRepo.save(employee);
+    
+    res.json({ message: 'Employee reactivated successfully' });
+  } catch (error) {
+    console.error('Error reactivating employee:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get all active employees in HR's company
 router.get('/employees', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -1032,6 +1072,7 @@ router.get('/employees', authenticateJWT, async (req, res) => {
       .createQueryBuilder('user')
       .where('user.companyId = :companyId', { companyId: requestUser.companyId })
       .andWhere('user.role = :role', { role: 'employee' })
+      .andWhere('user.isActive = :isActive', { isActive: true })
       .orderBy('user.createdAt', 'DESC')
       .getMany();
     
@@ -1044,6 +1085,39 @@ router.get('/employees', authenticateJWT, async (req, res) => {
     res.json({ employees: sanitizedEmployees });
   } catch (error) {
     console.error('Error fetching employees:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get all inactive employees in HR's company
+router.get('/employees/inactive', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    }
+    
+    const employees = await getRepository(User)
+      .createQueryBuilder('user')
+      .where('user.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('user.role = :role', { role: 'employee' })
+      .andWhere('user.isActive = :isActive', { isActive: false })
+      .orderBy('user.updatedAt', 'DESC')
+      .getMany();
+    
+    // Remove password and other sensitive fields from response
+    const sanitizedEmployees = employees.map(emp => {
+      const { password, isTemporaryPassword, requirePasswordChange, ...rest } = emp as any;
+      return rest;
+    });
+    
+    res.json({ employees: sanitizedEmployees });
+  } catch (error) {
+    console.error('Error fetching inactive employees:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
