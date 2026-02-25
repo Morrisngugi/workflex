@@ -6,15 +6,66 @@ import { apiClient, getProfileImageUrl } from "@/lib/api";
 import { User, CreateEmployeeRequest, AllowanceType } from "@/lib/types";
 import AllowanceManager from "../components/AllowanceManager";
 import SalaryCalculator from "../components/SalaryCalculator";
+import { 
+  hasPermission, 
+  Permission, 
+  UserRole,
+  canManageEmployees 
+} from "@/lib/permissions";
+
+// Helper function to format role display names
+const formatRoleName = (role: string): string => {
+  const roleMap: Record<string, string> = {
+    'system_admin': 'System Admin',
+    'ceo': 'CEO',
+    'managing_director': 'Managing Director',
+    'cfo': 'CFO',
+    'finance_manager': 'Finance Manager',
+    'hr_manager': 'HR Manager',
+    'hr_officer': 'HR Officer',
+    'accountant': 'Accountant',
+    'payroll_officer': 'Payroll Officer',
+    'department_head': 'Department Head',
+    'employee': 'Employee'
+  };
+  return roleMap[role] || role.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+};
+
+// Helper function to determine role badge color
+const getRoleBadgeColor = (role: string): string => {
+  const executiveRoles = ['ceo', 'managing_director', 'cfo'];
+  const managementRoles = ['finance_manager', 'hr_manager', 'department_head'];
+  const specializedRoles = ['hr_officer', 'accountant', 'payroll_officer'];
+  
+  if (role === 'system_admin') return 'bg-purple-100 text-purple-800 border border-purple-200';
+  if (executiveRoles.includes(role)) return 'bg-gradient-to-r from-[#ffe55c]/40 to-[#e6b42b]/40 text-[#9d6a0d] border border-[#e6b42b]/60 font-semibold';
+  if (managementRoles.includes(role)) return 'bg-gradient-to-r from-[#ffe55c]/30 to-[#e6b42b]/30 text-[#9d6a0d] border border-[#e6b42b]/50';
+  if (specializedRoles.includes(role)) return 'bg-blue-100 text-blue-800 border border-blue-200';
+  return 'bg-green-100 text-green-800 border border-green-200';
+};
 
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<User[]>([]);
+  const [inactiveEmployees, setInactiveEmployees] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
   const [editMode, setEditMode] = useState(false);
+  const [showInactive, setShowInactive] = useState(false);
+  const [currentUserRole, setCurrentUserRole] = useState<UserRole | undefined>();
 
   useEffect(() => {
+    // Get current user role from localStorage
+    const userStr = typeof window !== "undefined" ? localStorage.getItem("user") : null;
+    if (userStr) {
+      try {
+        const userData = JSON.parse(userStr);
+        setCurrentUserRole(userData.role as UserRole);
+      } catch (error) {
+        console.error("Failed to parse user data:", error);
+      }
+    }
+    
     loadEmployees();
   }, []);
 
@@ -29,6 +80,17 @@ export default function EmployeesPage() {
     }
   };
 
+  const loadInactiveEmployees = async () => {
+    try {
+      const data = await apiClient.getInactiveEmployees();
+      setInactiveEmployees(data.employees);
+      setShowInactive(true);
+    } catch (error) {
+      console.error("Failed to load inactive employees:", error);
+      alert("Failed to load inactive employees");
+    }
+  };
+
   const handleCreateEmployee = async (data: CreateEmployeeRequest) => {
     try {
       await apiClient.createEmployee(data);
@@ -39,14 +101,26 @@ export default function EmployeesPage() {
     }
   };
 
-  const handleDeleteEmployee = async (id: number) => {
-    if (!confirm("Are you sure you want to delete this employee?")) return;
+  const handleDeactivateEmployee = async (id: number) => {
+    if (!confirm("Are you sure you want to deactivate this employee? They can be reactivated later.")) return;
 
     try {
-      await apiClient.deleteEmployee(id);
+      await apiClient.deactivateEmployee(id);
       await loadEmployees();
     } catch (error: any) {
-      alert(error.message || "Failed to delete employee");
+      alert(error.message || "Failed to deactivate employee");
+    }
+  };
+
+  const handleReactivateEmployee = async (id: number) => {
+    if (!confirm("Are you sure you want to reactivate this employee?")) return;
+
+    try {
+      await apiClient.reactivateEmployee(id);
+      await loadInactiveEmployees();
+      await loadEmployees();
+    } catch (error: any) {
+      alert(error.message || "Failed to reactivate employee");
     }
   };
 
@@ -90,39 +164,43 @@ export default function EmployeesPage() {
         <div className="hidden md:block"></div>
         <div className="w-full">
           <h1 className="text-2xl xs:text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent break-words leading-tight">
-            Employees Directory
+            User Management
           </h1>
-          <p className="text-gray-600 mt-2 text-base sm:text-lg">Manage your team members</p>
-          <div className="mt-4 md:hidden">
+          <p className="text-gray-600 mt-2 text-base sm:text-lg">Manage team members and access levels</p>
+          {hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) && (
+            <div className="mt-4 md:hidden">
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="w-full px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center justify-center gap-2"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                Add User
+              </button>
+            </div>
+          )}
+        </div>
+        {hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) && (
+          <div className="hidden md:flex justify-end items-center">
             <button
               onClick={() => setShowCreateModal(true)}
-              className="w-full px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center justify-center gap-2"
+              className="px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center gap-2"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
               </svg>
-              Add Employee
+              Add User
             </button>
           </div>
-        </div>
-        <div className="hidden md:flex justify-end items-center">
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center gap-2"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Add Employee
-          </button>
-        </div>
+        )}
       </div>
 
       <div className="bg-white rounded-xl shadow-xl overflow-x-auto border border-gray-200">
         <table className="min-w-full divide-y divide-gray-200 text-sm">
           <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
-              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">User</th>
               <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee Number</th>
               <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Email</th>
               <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Role</th>
@@ -165,12 +243,8 @@ export default function EmployeesPage() {
                     <div className="text-sm text-gray-700">{employee.email}</div>
                   </td>
                   <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                    <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                      employee.role === 'admin' || employee.role === 'hr_manager' 
-                        ? 'bg-gradient-to-r from-[#ffe55c]/30 to-[#e6b42b]/30 text-[#9d6a0d] border border-[#e6b42b]/50' 
-                        : 'bg-green-100 text-green-800'
-                    }`}>
-                      {employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
+                    <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleBadgeColor(employee.role)}`}>
+                      {formatRoleName(employee.role)}
                     </span>
                   </td>
                   <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
@@ -186,10 +260,10 @@ export default function EmployeesPage() {
                       View
                     </button>
                     <button
-                      onClick={() => handleDeleteEmployee(employee.id)}
-                      className="text-red-600 hover:text-red-800 transition duration-150"
+                      onClick={() => handleDeactivateEmployee(employee.id)}
+                      className="text-orange-600 hover:text-orange-800 transition duration-150"
                     >
-                      Delete
+                      Deactivate
                     </button>
                   </td>
                 </tr>
@@ -198,9 +272,105 @@ export default function EmployeesPage() {
           </tbody>
         </table>
         {employees.length === 0 && (
-          <div className="p-6 text-center text-gray-500">No employees found.</div>
+          <div className="p-6 text-center text-gray-500">No users found.</div>
         )}
       </div>
+
+      {/* View Inactive Employees Button */}
+      {!showInactive && (
+        <div className="mt-6 flex justify-center">
+          <button
+            onClick={loadInactiveEmployees}
+            className="px-6 py-3 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition font-medium flex items-center gap-2"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+            View Inactive Users
+          </button>
+        </div>
+      )}
+
+      {/* Inactive Employees Table */}
+      {showInactive && (
+        <div className="mt-8">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-2xl font-bold text-gray-900">Inactive Users</h2>
+            <button
+              onClick={() => setShowInactive(false)}
+              className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition font-medium"
+            >
+              Hide Inactive
+            </button>
+          </div>
+          <div className="bg-white rounded-xl shadow-md overflow-hidden border border-gray-200">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
+                <tr>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Name</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Email</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Phone</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Position</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Gross Salary</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-100">
+                {inactiveEmployees.map((employee) => (
+                  <tr key={employee.id} className="hover:bg-gray-50/50 transition-colors">
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                      <div className="flex items-center">
+                        <div className="flex-shrink-0 h-10 w-10">
+                          <div className="h-10 w-10 rounded-full bg-gray-200 flex items-center justify-center">
+                            <span className="text-gray-500 font-medium text-sm">
+                              {employee.name?.split(' ').map(n => n[0]).join('').toUpperCase() || '?'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="ml-4">
+                          <div className="text-sm font-medium text-gray-900">{employee.name || 'N/A'}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm text-gray-700">{employee.email}</div>
+                    </td>
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                      {employee.phone || <span className="text-gray-400">N/A</span>}
+                    </td>
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                      {employee.position || <span className="text-gray-400">N/A</span>}
+                    </td>
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                      {employee.grossSalary
+                        ? `KES ${employee.grossSalary.toLocaleString()}`
+                        : <span className="text-gray-400">Not set</span>}
+                    </td>
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium">
+                      <button
+                        onClick={() => handleViewEmployee(employee.id)}
+                        className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"
+                      >
+                        View
+                      </button>
+                      <button
+                        onClick={() => handleReactivateEmployee(employee.id)}
+                        className="text-green-600 hover:text-green-800 transition duration-150 font-medium"
+                      >
+                        Reactivate
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {inactiveEmployees.length === 0 && (
+              <div className="p-6 text-center text-gray-500">No inactive employees found.</div>
+            )}
+          </div>
+        </div>
+      )}
 
       {showCreateModal && (
         <CreateEmployeeModal
@@ -356,7 +526,7 @@ function CreateEmployeeModal({
       };
       await onCreate(employeeData);
     } catch (err: any) {
-      setError(err.message || "Failed to create employee");
+      setError(err.message || "Failed to create user");
     } finally {
       setLoading(false);
     }
@@ -368,9 +538,9 @@ function CreateEmployeeModal({
         <div className="flex justify-between items-start mb-8">
           <div>
             <h2 className="text-3xl font-bold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
-              Add New Employee
+              Add New User
             </h2>
-            <p className="text-gray-600 mt-1">Create a new employee profile</p>
+            <p className="text-gray-600 mt-1">Create a new user profile with role-based access</p>
           </div>
           <button
             onClick={onClose}
@@ -528,6 +698,34 @@ function CreateEmployeeModal({
                   ))}
                 </select>
               </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Role/Position Level *
+                </label>
+                <select
+                  {...register("role", { required: "Role is required" })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                >
+                  <option value="">-- Select Role --</option>
+                  <option value="employee">Employee (General Staff)</option>
+                  <option value="department_head">Department Head</option>
+                  <option value="hr_officer">HR Officer</option>
+                  <option value="hr_manager">HR Manager</option>
+                  <option value="payroll_officer">Payroll Officer</option>
+                  <option value="accountant">Accountant</option>
+                  <option value="finance_manager">Finance Manager</option>
+                  <option value="cfo">CFO (Chief Financial Officer)</option>
+                  <option value="ceo">CEO</option>
+                  <option value="managing_director">Managing Director</option>
+                </select>
+                {errors.role && (
+                  <p className="mt-1 text-sm text-red-600">{errors.role.message}</p>
+                )}
+                <p className="mt-1 text-xs text-gray-500">
+                  Select the organizational role for payroll approval and system access
+                </p>
+              </div>
             </div>
           </div>
 
@@ -675,7 +873,7 @@ function CreateEmployeeModal({
               disabled={loading}
               className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? "Creating..." : "Create Employee"}
+              {loading ? "Creating..." : "Create User"}
             </button>
           </div>
         </form>
@@ -708,7 +906,11 @@ function EmployeeDetailModal({
   
   const { register, handleSubmit, formState: { errors } } = useForm({
     defaultValues: {
+      name: employee.name || '',
+      email: employee.email || '',
+      phone: employee.phone || '',
       employeeNumber: employee.employeeNumber || '',
+      role: employee.role || 'employee',
       nationalId: employee.nationalId || '',
       kraPin: employee.kraPin || '',
       nssfNumber: employee.nssfNumber || '',
@@ -767,7 +969,7 @@ function EmployeeDetailModal({
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4">
         <div className="bg-gradient-to-br from-white to-gray-50 rounded-2xl shadow-2xl p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-200">
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-2xl font-bold text-gray-900">Edit Employee</h2>
+            <h2 className="text-2xl font-bold text-gray-900">Edit User</h2>
             <button
               onClick={onClose}
               className="text-gray-400 hover:text-gray-600 transition text-3xl leading-none"
@@ -785,23 +987,78 @@ function EmployeeDetailModal({
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
             <div>
               <h3 className="text-lg font-semibold text-gray-900 mb-3">Personal Information</h3>
-              <div className="bg-gray-50 p-3 rounded-lg mb-4">
-                <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Name</p>
-                <p className="text-sm font-semibold text-gray-900">{employeeName}</p>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Full Name <span className="text-red-500">*</span></label>
+                  <input 
+                    type="text" 
+                    {...register("name", { required: "Name is required" })} 
+                    placeholder="Enter full name"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                  />
+                  {errors.name && <p className="mt-1 text-xs text-red-500">{errors.name.message as string}</p>}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Email <span className="text-red-500">*</span></label>
+                  <input 
+                    type="email" 
+                    {...register("email", { required: "Email is required" })} 
+                    placeholder="user@company.com"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                  />
+                  {errors.email && <p className="mt-1 text-xs text-red-500">{errors.email.message as string}</p>}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
+                  <input 
+                    type="tel" 
+                    {...register("phone")} 
+                    placeholder="+254 712 345 678"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Employee Number</label>
+                  <input 
+                    type="text" 
+                    {...register("employeeNumber")} 
+                    placeholder="e.g., EMP001"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                  />
+                  <p className="mt-1 text-xs text-gray-500">Unique identifier for payslips and reports</p>
+                </div>
               </div>
-              <div className="bg-gray-50 p-3 rounded-lg">
-                <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Email</p>
-                <p className="text-sm font-semibold text-gray-900">{employee.email}</p>
-              </div>
-              <div className="mt-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Employee Number</label>
-                <input 
-                  type="text" 
-                  {...register("employeeNumber")} 
-                  placeholder="e.g., EMP001"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
-                />
-                <p className="mt-1 text-xs text-gray-500">Unique identifier for payslips and reports</p>
+            </div>
+
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Role & Access Level</h3>
+              <div className="grid grid-cols-1 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Role/Position Level <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    {...register("role", { required: "Role is required" })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                  >
+                    <option value="employee">Employee (General Staff)</option>
+                    <option value="department_head">Department Head</option>
+                    <option value="hr_officer">HR Officer</option>
+                    <option value="hr_manager">HR Manager</option>
+                    <option value="payroll_officer">Payroll Officer</option>
+                    <option value="accountant">Accountant</option>
+                    <option value="finance_manager">Finance Manager</option>
+                    <option value="cfo">CFO (Chief Financial Officer)</option>
+                    <option value="ceo">CEO</option>
+                    <option value="managing_director">Managing Director</option>
+                  </select>
+                  {errors.role && (
+                    <p className="mt-1 text-sm text-red-600">{errors.role.message as string}</p>
+                  )}
+                  <p className="mt-1 text-xs text-gray-500">
+                    Change the organizational role for payroll approval and system access
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -863,6 +1120,9 @@ function EmployeeDetailModal({
                 employeeId={employee.id}
                 allowances={allowances}
                 onSalaryCalculated={setCalculatedSalary}
+                currentBasicSalary={employee.basicSalary}
+                currentGrossSalary={employee.grossSalary}
+                currentNetSalary={employee.netSalary}
               />
             </div>
 
@@ -936,7 +1196,7 @@ function EmployeeDetailModal({
                 <FancyInfoItem label="Email" value={employee.email} icon="✉️" />
                 <FancyInfoItem 
                   label="Role" 
-                  value={employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
+                  value={formatRoleName(employee.role)}
                   icon="💼"
                 />
               </div>
@@ -1137,7 +1397,7 @@ function EmployeeDetailModal({
                 onClick={() => setEditMode(true)}
                 className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition"
               >
-                Edit Employee
+                Edit User
               </button>
               <button
                 onClick={onClose}

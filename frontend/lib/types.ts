@@ -1,6 +1,7 @@
 // Type definitions matching backend entities
 
 export interface User {
+  [x: string]: any;
   id: number;
   email: string;
   name: string;
@@ -17,7 +18,7 @@ export interface User {
   grossSalary?: number;
   netSalary?: number;
   salaryType?: 'GROSS' | 'NET';
-  role: "admin" | "hr_manager"| "employee" | "system_admin";
+  role: "system_admin" | "ceo" | "managing_director" | "cfo" | "finance_manager" | "hr_manager" | "hr_officer" | "accountant" | "payroll_officer" | "department_head" | "employee";
   companyId?: number;
   annualLeaveBalance: number;
   sickLeaveBalance: number;
@@ -271,7 +272,7 @@ export interface CreateEmployeeRequest {
   bankAccountName?: string;
   bankName?: string;
   grossSalary?: number;
-  role?: "employee";
+  role?: "system_admin" | "ceo" | "managing_director" | "cfo" | "finance_manager" | "hr_manager" | "hr_officer" | "accountant" | "payroll_officer" | "department_head" | "employee";
   annualLeaveBalance?: number;
   sickLeaveBalance?: number;
 }

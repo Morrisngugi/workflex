@@ -17,6 +17,14 @@ import { Department } from '../entity/Department';
 import { EmployeeAllowance, AllowanceType } from '../entity/EmployeeAllowance';
 import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
 import { authenticateJWT } from '../middleware/auth';
+import { 
+  requirePermission, 
+  requireRole, 
+  Permission,
+  hasPermission,
+  isExecutive,
+  isManagement
+} from '../middleware/permissions';
 import {
   sendLeaveApprovedEmail,
   sendLeaveRejectedEmail
@@ -123,9 +131,11 @@ router.put('/profile', authenticateJWT, async (req, res) => {
   try {
     const { name, email } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
+    
     const userRepo = getRepository(User);
     // Check if email already exists (excluding current user)
     if (email && email !== requestUser.email) {
@@ -152,14 +162,16 @@ router.put('/profile', authenticateJWT, async (req, res) => {
   }
 });
 
-// Change HR manager password (HR Manager only)
+// Change user password (All authenticated users)
 router.post('/change-password', authenticateJWT, async (req, res) => {
   try {
     const { oldPassword, newPassword } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
+    
     const userRepo = getRepository(User);
     // Check old password
     const isMatch = await bcrypt.compare(oldPassword, requestUser.password);
@@ -260,12 +272,17 @@ router.put('/company', authenticateJWT, async (req, res) => {
     } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
     
-    if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    // Check permission - only system admins and HR managers can manage company
+    if (!hasPermission(requestUser.role, Permission.MANAGE_COMPANY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
+    }
+    
+    if (!requestUser.companyId && requestUser.role !== 'system_admin') {
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     const companyRepo = getRepository(Company);
@@ -340,12 +357,17 @@ router.put('/company', authenticateJWT, async (req, res) => {
 router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
     
-    if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+    if (!hasPermission(requestUser.role, Permission.MANAGE_COMPANY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
+    }
+    
+    if (!requestUser.companyId && requestUser.role !== 'system_admin') {
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     if (!req.file) {
@@ -373,12 +395,13 @@ router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req,
   }
 });
 
-// Get all holidays (default + company-specific)
+// Get all holidays (default + company-specific) - All authenticated users
 router.get('/holidays', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
     
     const holidayRepo = getRepository(Holiday);
@@ -403,7 +426,11 @@ router.post('/holidays', authenticateJWT, async (req, res) => {
     const { name, date, isRecurring } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.MANAGE_DEPARTMENTS)) {
       return res.status(403).json({ message: 'Access denied. HR Manager only.' });
     }
     
@@ -439,7 +466,11 @@ router.delete('/holidays/:id', authenticateJWT, async (req, res) => {
     if (Array.isArray(id)) id = id[0];
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.MANAGE_DEPARTMENTS)) {
       return res.status(403).json({ message: 'Access denied. HR Manager only.' });
     }
     
@@ -467,24 +498,30 @@ router.delete('/holidays/:id', authenticateJWT, async (req, res) => {
   }
 });
 
-// Today's attendance stats (HR Manager only)
+// Today's attendance stats (Management and HR roles)
 router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    // Allow management and HR roles to view attendance
+    if (!hasPermission(requestUser.role, Permission.VIEW_HR_REPORTS) && !isManagement(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
 
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
 
     const userRepo = getRepository(User);
     const attendanceRepo = getRepository(AttendanceRecord);
     const leaveRepo = getRepository(LeaveRequest);
 
-    // All employees in this company
-    const totalEmployees = await userRepo.count({ where: { companyId: requestUser.companyId, role: 'employee' as any } });
+    // All active employees in this company
+    const totalEmployees = await userRepo.count({ where: { companyId: requestUser.companyId, isActive: true } });
 
     // Today boundaries in EAT timezone (not UTC)
     const eatNow = getCurrentTimeInEAT();
@@ -525,7 +562,7 @@ router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
   }
 });
 
-// Create employee (HR Manager only)
+// Create employee (HR roles with CREATE_EMPLOYEE permission)
 router.post('/employees', authenticateJWT, async (req, res) => {
   try {
     const { 
@@ -534,16 +571,22 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       nationalId, kraPin,
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName,
-      position, department, grossSalary
+      position, department, grossSalary,
+      role
     } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.CREATE_EMPLOYEE)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     // Check if employee email already exists
@@ -579,7 +622,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       position,
       department,
       grossSalary,
-      role: 'employee',
+      role: role || 'employee', // Use role from request or default to 'employee'
       companyId: requestUser.companyId,
       isTemporaryPassword: true,
       requirePasswordChange: true
@@ -677,31 +720,78 @@ router.post('/employees', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get single employee details by ID (MUST come before /employees route)
+// Get all inactive employees in HR's company (MUST come before /employees/:id)
+router.get('/employees/inactive', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.VIEW_ALL_EMPLOYEES)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'User not associated with any company' });
+    }
+    
+    const employees = await getRepository(User)
+      .createQueryBuilder('user')
+      .where('user.companyId = :companyId', { companyId: requestUser.companyId })
+      .andWhere('user.isActive = :isActive', { isActive: false })
+      .orderBy('user.updatedAt', 'DESC')
+      .getMany();
+    
+    // Remove password and other sensitive fields from response
+    const sanitizedEmployees = employees.map(emp => {
+      const { password, isTemporaryPassword, requirePasswordChange, ...rest } = emp as any;
+      return rest;
+    });
+    
+    res.json({ employees: sanitizedEmployees });
+  } catch (error) {
+    console.error('Error fetching inactive employees:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get single employee details by ID (MUST come after specific routes like /employees/inactive)
 router.get('/employees/:id', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    const employeeId = parseInt(id);
+    
+    // Allow viewing own profile OR if user has VIEW_EMPLOYEE permission
+    const canViewEmployee = hasPermission(requestUser.role, Permission.VIEW_EMPLOYEE) || 
+                            hasPermission(requestUser.role, Permission.VIEW_ALL_EMPLOYEES);
+    const isOwnProfile = requestUser.id === employeeId;
+    
+    if (!canViewEmployee && !isOwnProfile) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     const employee = await getRepository(User).findOne({
       where: { 
         id: parseInt(id), 
-        companyId: requestUser.companyId, 
-        role: 'employee' 
+        companyId: requestUser.companyId
       }
     });
     
     if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
+      return res.status(404).json({ message: 'User not found' });
     }
 
     // Calculate approved leave days taken
@@ -765,7 +855,7 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
   }
 });
 
-// Update employee (HR Manager only)
+// Update employee (HR roles with EDIT_EMPLOYEE permission)
 router.put('/employees/:id', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
@@ -777,29 +867,34 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName,
       position, department,
-      grossSalary
+      grossSalary,
+      role
     } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.EDIT_EMPLOYEE)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     const userRepo = getRepository(User);
     const employee = await userRepo.findOne({
       where: { 
         id: parseInt(id), 
-        companyId: requestUser.companyId, 
-        role: 'employee' 
+        companyId: requestUser.companyId
       }
     });
     
     if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
+      return res.status(404).json({ message: 'User not found' });
     }
     
     // Check if email is being changed and if new email already exists
@@ -824,6 +919,7 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     if (name !== undefined) employee.name = name;
     if (phone !== undefined) employee.phone = phone;
     if (employeeNumber !== undefined) employee.employeeNumber = employeeNumber;
+    if (role !== undefined) employee.role = role;
     
     // Update identification documents
     if (nationalId !== undefined) employee.nationalId = nationalId;
@@ -938,25 +1034,29 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
     if (Array.isArray(id)) id = id[0];
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.EDIT_EMPLOYEE)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     const userRepo = getRepository(User);
     const employee = await userRepo.findOne({
       where: { 
         id: parseInt(id), 
-        companyId: requestUser.companyId, 
-        role: 'employee' 
+        companyId: requestUser.companyId
       }
     });
     
     if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
+      return res.status(404).json({ message: 'User not found' });
     }
     
     // Generate default password (employee's name + 123)
@@ -979,59 +1079,111 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
   }
 });
 
-// Delete employee (HR Manager only)
-router.delete('/employees/:id', authenticateJWT, async (req, res) => {
+// Deactivate employee (soft delete) - HR Manager only
+router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.DEACTIVATE_EMPLOYEE)) {
       return res.status(403).json({ message: 'Access denied. HR Manager only.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     const userRepo = getRepository(User);
     const employee = await userRepo.findOne({
       where: { 
         id: parseInt(id), 
-        companyId: requestUser.companyId, 
-        role: 'employee' 
+        companyId: requestUser.companyId
       }
     });
     
     if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
+      return res.status(404).json({ message: 'User not found' });
     }
     
-    await userRepo.remove(employee);
+    employee.isActive = false;
+    await userRepo.save(employee);
     
-    res.json({ message: 'Employee deleted successfully' });
+    res.json({ message: 'Employee deactivated successfully' });
   } catch (error) {
-    console.error('Error deleting employee:', error);
+    console.error('Error deactivating employee:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
 
-// Get all employees in HR's company
-router.get('/employees', authenticateJWT, async (req, res) => {
+// Reactivate employee - HR Manager only
+router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
   try {
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.DEACTIVATE_EMPLOYEE)) {
       return res.status(403).json({ message: 'Access denied. HR Manager only.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
+    }
+    
+    const userRepo = getRepository(User);
+    const employee = await userRepo.findOne({
+      where: { 
+        id: parseInt(id), 
+        companyId: requestUser.companyId
+      }
+    });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    
+    employee.isActive = true;
+    await userRepo.save(employee);
+    
+    res.json({ message: 'Employee reactivated successfully' });
+  } catch (error) {
+    console.error('Error reactivating employee:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get all active employees in HR's company
+router.get('/employees', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.VIEW_ALL_EMPLOYEES)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     const employees = await getRepository(User)
       .createQueryBuilder('user')
       .where('user.companyId = :companyId', { companyId: requestUser.companyId })
-      .andWhere('user.role = :role', { role: 'employee' })
+      .andWhere('user.isActive = :isActive', { isActive: true })
       .orderBy('user.createdAt', 'DESC')
       .getMany();
     
@@ -1052,12 +1204,17 @@ router.get('/employees', authenticateJWT, async (req, res) => {
 router.get('/leave-requests', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.VIEW_LEAVE_REQUESTS)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     const leaveRequests = await getRepository(LeaveRequest)
@@ -1087,21 +1244,26 @@ router.get('/leave-requests', authenticateJWT, async (req, res) => {
   }
 });
 
-// Approve or reject leave request
+// Approve or reject leave request - Management and HR roles
 router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
     const { status, rejectionReason } = req.body;
-    console.log(`[LEAVE_APPROVAL] HR processing leave request ID ${id} - Status: ${status}`);
+    console.log(`[LEAVE_APPROVAL] User processing leave request ID ${id} - Status: ${status}`);
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.APPROVE_LEAVE)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
     if (!['Approved', 'Rejected'].includes(status)) {
@@ -1210,22 +1372,27 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get today's attendance statistics (HR Manager only)
+// Get today's attendance statistics (Management and HR roles)
 router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    // Allow management and HR roles to view attendance
+    if (!hasPermission(requestUser.role, Permission.VIEW_HR_REPORTS) && !isManagement(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
-    // Get all employees in the company
+    // Get all active users in the company
     const totalEmployees = await getRepository(User).count({
-      where: { companyId: requestUser.companyId, role: 'employee' }
+      where: { companyId: requestUser.companyId, isActive: true }
     });
     
     // Get today's attendance records (in EAT timezone)
@@ -1282,23 +1449,28 @@ router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get employee attendance for a specific date (HR Manager only)
+// Get employee attendance for a specific date (Management and HR roles)
 router.get('/attendance', authenticateJWT, async (req, res) => {
   try {
     const { date } = req.query;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    // Allow management and HR roles to view attendance
+    if (!hasPermission(requestUser.role, Permission.VIEW_HR_REPORTS) && !isManagement(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!requestUser.companyId) {
-      return res.status(400).json({ message: 'HR Manager not associated with any company' });
+      return res.status(400).json({ message: 'User not associated with any company' });
     }
     
-    // Get all employees in the company with their salary
+    // Get all active users in the company with their salary
     const employees = await getRepository(User).find({
-      where: { companyId: requestUser.companyId, role: 'employee' },
+      where: { companyId: requestUser.companyId, isActive: true },
       select: ['id', 'name', 'email', 'grossSalary']
     });
     
@@ -1557,12 +1729,13 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get HR notifications
+// Get user notifications (All authenticated users)
 router.get('/notifications', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
 
     const notifications = await getRepository(Notification)
@@ -1578,12 +1751,13 @@ router.get('/notifications', authenticateJWT, async (req, res) => {
   }
 });
 
-// Mark notification as read
+// Mark notification as read (All authenticated users)
 router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
 
     let notificationId = req.params.id;
@@ -1609,12 +1783,13 @@ router.put('/notifications/:id/read', authenticateJWT, async (req, res) => {
   }
 });
 
-// Mark all notifications as read
+// Mark all notifications as read (All authenticated users)
 router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
 
     await getRepository(Notification)
@@ -2131,8 +2306,13 @@ router.get('/allowances/types', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    // Allow management and HR roles to view allowance types
+    if (!hasPermission(requestUser.role, Permission.VIEW_SALARY) && !hasPermission(requestUser.role, Permission.MANAGE_SALARY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
 
     // Return all allowance types with user-friendly labels
@@ -2170,8 +2350,12 @@ router.get('/employees/:employeeId/allowances', authenticateJWT, async (req, res
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.VIEW_SALARY) && !hasPermission(requestUser.role, Permission.MANAGE_SALARY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
 
     const { employeeId } = req.params;
@@ -2197,8 +2381,12 @@ router.post('/employees/:employeeId/allowances', authenticateJWT, async (req, re
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.MANAGE_SALARY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
 
     const { employeeId } = req.params;
@@ -2249,8 +2437,12 @@ router.put('/allowances/:allowanceId', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.MANAGE_SALARY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
 
     const { allowanceId } = req.params;
@@ -2290,8 +2482,12 @@ router.delete('/allowances/:allowanceId', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.MANAGE_SALARY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
 
     const { allowanceId } = req.params;
@@ -2322,8 +2518,12 @@ router.post('/employees/:employeeId/calculate-salary', authenticateJWT, async (r
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.MANAGE_SALARY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
 
     const { employeeId } = req.params;
@@ -2608,8 +2808,12 @@ router.put('/employees/:employeeId/salary', authenticateJWT, async (req, res) =>
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.MANAGE_SALARY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
 
     const { employeeId } = req.params;
@@ -2683,8 +2887,12 @@ router.get('/employees/:employeeId/salary-structure', authenticateJWT, async (re
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.VIEW_SALARY) && !hasPermission(requestUser.role, Permission.MANAGE_SALARY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
 
     const { employeeId } = req.params;
@@ -2715,8 +2923,12 @@ router.get('/employees/:employeeId/salary-structure/history', authenticateJWT, a
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
-    if (!requestUser || requestUser.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!hasPermission(requestUser.role, Permission.VIEW_SALARY) && !hasPermission(requestUser.role, Permission.MANAGE_SALARY)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
 
     const { employeeId } = req.params;
