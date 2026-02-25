@@ -9,10 +9,12 @@ import SalaryCalculator from "../components/SalaryCalculator";
 
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<User[]>([]);
+  const [inactiveEmployees, setInactiveEmployees] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
   const [editMode, setEditMode] = useState(false);
+  const [showInactive, setShowInactive] = useState(false);
 
   useEffect(() => {
     loadEmployees();
@@ -29,6 +31,17 @@ export default function EmployeesPage() {
     }
   };
 
+  const loadInactiveEmployees = async () => {
+    try {
+      const data = await apiClient.getInactiveEmployees();
+      setInactiveEmployees(data.employees);
+      setShowInactive(true);
+    } catch (error) {
+      console.error("Failed to load inactive employees:", error);
+      alert("Failed to load inactive employees");
+    }
+  };
+
   const handleCreateEmployee = async (data: CreateEmployeeRequest) => {
     try {
       await apiClient.createEmployee(data);
@@ -39,14 +52,26 @@ export default function EmployeesPage() {
     }
   };
 
-  const handleDeleteEmployee = async (id: number) => {
-    if (!confirm("Are you sure you want to delete this employee?")) return;
+  const handleDeactivateEmployee = async (id: number) => {
+    if (!confirm("Are you sure you want to deactivate this employee? They can be reactivated later.")) return;
 
     try {
-      await apiClient.deleteEmployee(id);
+      await apiClient.deactivateEmployee(id);
       await loadEmployees();
     } catch (error: any) {
-      alert(error.message || "Failed to delete employee");
+      alert(error.message || "Failed to deactivate employee");
+    }
+  };
+
+  const handleReactivateEmployee = async (id: number) => {
+    if (!confirm("Are you sure you want to reactivate this employee?")) return;
+
+    try {
+      await apiClient.reactivateEmployee(id);
+      await loadInactiveEmployees();
+      await loadEmployees();
+    } catch (error: any) {
+      alert(error.message || "Failed to reactivate employee");
     }
   };
 
@@ -186,10 +211,10 @@ export default function EmployeesPage() {
                       View
                     </button>
                     <button
-                      onClick={() => handleDeleteEmployee(employee.id)}
-                      className="text-red-600 hover:text-red-800 transition duration-150"
+                      onClick={() => handleDeactivateEmployee(employee.id)}
+                      className="text-orange-600 hover:text-orange-800 transition duration-150"
                     >
-                      Delete
+                      Deactivate
                     </button>
                   </td>
                 </tr>
@@ -201,6 +226,102 @@ export default function EmployeesPage() {
           <div className="p-6 text-center text-gray-500">No employees found.</div>
         )}
       </div>
+
+      {/* View Inactive Employees Button */}
+      {!showInactive && (
+        <div className="mt-6 flex justify-center">
+          <button
+            onClick={loadInactiveEmployees}
+            className="px-6 py-3 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition font-medium flex items-center gap-2"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+            View Inactive Employees
+          </button>
+        </div>
+      )}
+
+      {/* Inactive Employees Table */}
+      {showInactive && (
+        <div className="mt-8">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-2xl font-bold text-gray-900">Inactive Employees</h2>
+            <button
+              onClick={() => setShowInactive(false)}
+              className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition font-medium"
+            >
+              Hide Inactive
+            </button>
+          </div>
+          <div className="bg-white rounded-xl shadow-md overflow-hidden border border-gray-200">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
+                <tr>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Name</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Email</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Phone</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Position</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Gross Salary</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-100">
+                {inactiveEmployees.map((employee) => (
+                  <tr key={employee.id} className="hover:bg-gray-50/50 transition-colors">
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                      <div className="flex items-center">
+                        <div className="flex-shrink-0 h-10 w-10">
+                          <div className="h-10 w-10 rounded-full bg-gray-200 flex items-center justify-center">
+                            <span className="text-gray-500 font-medium text-sm">
+                              {employee.name?.split(' ').map(n => n[0]).join('').toUpperCase() || '?'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="ml-4">
+                          <div className="text-sm font-medium text-gray-900">{employee.name || 'N/A'}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm text-gray-700">{employee.email}</div>
+                    </td>
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                      {employee.phone || <span className="text-gray-400">N/A</span>}
+                    </td>
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                      {employee.position || <span className="text-gray-400">N/A</span>}
+                    </td>
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                      {employee.grossSalary
+                        ? `KES ${employee.grossSalary.toLocaleString()}`
+                        : <span className="text-gray-400">Not set</span>}
+                    </td>
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium">
+                      <button
+                        onClick={() => handleViewEmployee(employee.id)}
+                        className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"
+                      >
+                        View
+                      </button>
+                      <button
+                        onClick={() => handleReactivateEmployee(employee.id)}
+                        className="text-green-600 hover:text-green-800 transition duration-150 font-medium"
+                      >
+                        Reactivate
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {inactiveEmployees.length === 0 && (
+              <div className="p-6 text-center text-gray-500">No inactive employees found.</div>
+            )}
+          </div>
+        </div>
+      )}
 
       {showCreateModal && (
         <CreateEmployeeModal

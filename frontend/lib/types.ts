@@ -1,6 +1,7 @@
 // Type definitions matching backend entities
 
 export interface User {
+  [x: string]: any;
   id: number;
   email: string;
   name: string;
