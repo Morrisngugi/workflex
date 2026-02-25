@@ -1,0 +1,432 @@
+import { getRepository } from 'typeorm';
+import { PayrollRun, PayrollRunStatus } from '../entity/PayrollRun';
+import { PayrollApproval, PayrollApprovalLevel, PayrollApprovalAction } from '../entity/PayrollApproval';
+import { PayrollItem, PayrollItemStatus } from '../entity/PayrollItem';
+import { User } from '../entity/User';
+import { PayrollRunService } from './PayrollRunService';
+
+export interface ApprovalContext {
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+export class PayrollApprovalService {
+  /**
+   * Submit payroll run for CEO approval (from HR)
+   */
+  static async submitForCEOApproval(
+    payrollRunId: number,
+    submitterId: number,
+    context?: ApprovalContext
+  ): Promise<PayrollRun> {
+    const payrollRunRepo = getRepository(PayrollRun);
+    const payrollApprovalRepo = getRepository(PayrollApproval);
+    const userRepo = getRepository(User);
+
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    if (!payrollRun) {
+      throw new Error(`Payroll run ${payrollRunId} not found`);
+    }
+
+    // Can only submit from DRAFT or PENDING_HR_REVIEW
+    if (
+      payrollRun.status !== PayrollRunStatus.DRAFT &&
+      payrollRun.status !== PayrollRunStatus.PENDING_HR_REVIEW
+    ) {
+      throw new Error(`Can only submit DRAFT or PENDING_HR_REVIEW payrolls for CEO approval`);
+    }
+
+    // Verify submitter belongs to company
+    const submitter = await userRepo.findOne({
+      where: { id: submitterId, companyId: payrollRun.companyId },
+    });
+
+    if (!submitter) {
+      throw new Error(`Submitter ${submitterId} not found in company`);
+    }
+
+    // Create approval record
+    const approval = new PayrollApproval();
+    approval.payrollRunId = payrollRunId;
+    approval.approverId = submitterId;
+    approval.approverName = submitter.name || 'Unknown';
+    approval.approverRole = submitter.role;
+    approval.approvalLevel = PayrollApprovalLevel.HR_REVIEW;
+    approval.action = PayrollApprovalAction.SUBMITTED;
+    approval.comments = 'Submitted for CEO approval';
+    approval.ipAddress = context?.ipAddress;
+    approval.userAgent = context?.userAgent;
+
+    await payrollApprovalRepo.save(approval);
+
+    // Update payroll run status
+    payrollRun.status = PayrollRunStatus.PENDING_CEO_APPROVAL;
+    return await payrollRunRepo.save(payrollRun);
+  }
+
+  /**
+   * CEO approves payroll run
+   */
+  static async approveByCEO(
+    payrollRunId: number,
+    ceoId: number,
+    comments?: string,
+    context?: ApprovalContext
+  ): Promise<PayrollRun> {
+    const payrollRunRepo = getRepository(PayrollRun);
+    const payrollApprovalRepo = getRepository(PayrollApproval);
+    const userRepo = getRepository(User);
+
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    if (!payrollRun) {
+      throw new Error(`Payroll run ${payrollRunId} not found`);
+    }
+
+    if (payrollRun.status !== PayrollRunStatus.PENDING_CEO_APPROVAL) {
+      throw new Error(`Payroll run must be in PENDING_CEO_APPROVAL status`);
+    }
+
+    // Verify CEO belongs to company and has appropriate role
+    const ceo = await userRepo.findOne({
+      where: { id: ceoId, companyId: payrollRun.companyId },
+    });
+
+    if (!ceo) {
+      throw new Error(`CEO ${ceoId} not found in company`);
+    }
+
+    // Check if user has CEO or Managing Director role
+    const allowedRoles = ['ceo', 'managing_director'];
+    if (!allowedRoles.includes(ceo.role)) {
+      throw new Error(`User must be CEO or Managing Director to approve at this level`);
+    }
+
+    // Create approval record
+    const approval = new PayrollApproval();
+    approval.payrollRunId = payrollRunId;
+    approval.approverId = ceoId;
+    approval.approverName = ceo.name || 'Unknown';
+    approval.approverRole = ceo.role;
+    approval.approvalLevel =
+      ceo.role === 'managing_director'
+        ? PayrollApprovalLevel.MANAGING_DIRECTOR
+        : PayrollApprovalLevel.CEO;
+    approval.action = PayrollApprovalAction.APPROVED;
+    approval.comments = comments;
+    approval.ipAddress = context?.ipAddress;
+    approval.userAgent = context?.userAgent;
+
+    await payrollApprovalRepo.save(approval);
+
+    // Update payroll run
+    payrollRun.status = PayrollRunStatus.PENDING_FINANCE_APPROVAL;
+    payrollRun.approvedByCEOId = ceoId;
+    payrollRun.approvedByCEOAt = new Date();
+
+    return await payrollRunRepo.save(payrollRun);
+  }
+
+  /**
+   * Submit payroll for finance approval (after CEO approval)
+   */
+  static async submitForFinanceApproval(
+    payrollRunId: number,
+    ceoId: number,
+    context?: ApprovalContext
+  ): Promise<PayrollRun> {
+    const payrollRunRepo = getRepository(PayrollRun);
+    const userRepo = getRepository(User);
+
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    if (!payrollRun) {
+      throw new Error(`Payroll run ${payrollRunId} not found`);
+    }
+
+    // Check if CEO has approved
+    if (payrollRun.status !== PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
+      throw new Error(`Payroll run must be in PENDING_FINANCE_APPROVAL status`);
+    }
+
+    // This is essentially a no-op as the status is already set by CEO approval
+    // But we keep this method for workflow clarity
+    return payrollRun;
+  }
+
+  /**
+   * Finance Manager/CFO approves payroll run
+   */
+  static async approveByFinance(
+    payrollRunId: number,
+    financeManagerId: number,
+    comments?: string,
+    context?: ApprovalContext
+  ): Promise<PayrollRun> {
+    const payrollRunRepo = getRepository(PayrollRun);
+    const payrollApprovalRepo = getRepository(PayrollApproval);
+    const userRepo = getRepository(User);
+
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    if (!payrollRun) {
+      throw new Error(`Payroll run ${payrollRunId} not found`);
+    }
+
+    if (payrollRun.status !== PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
+      throw new Error(`Payroll run must be in PENDING_FINANCE_APPROVAL status`);
+    }
+
+    // Verify Finance Manager belongs to company and has appropriate role
+    const financeManager = await userRepo.findOne({
+      where: { id: financeManagerId, companyId: payrollRun.companyId },
+    });
+
+    if (!financeManager) {
+      throw new Error(`Finance Manager ${financeManagerId} not found in company`);
+    }
+
+    // Check if user has Finance Manager or CFO role
+    const allowedRoles = ['finance_manager', 'cfo'];
+    if (!allowedRoles.includes(financeManager.role)) {
+      throw new Error(`User must be Finance Manager or CFO to approve at this level`);
+    }
+
+    // Create approval record
+    const approval = new PayrollApproval();
+    approval.payrollRunId = payrollRunId;
+    approval.approverId = financeManagerId;
+    approval.approverName = financeManager.name || 'Unknown';
+    approval.approverRole = financeManager.role;
+    approval.approvalLevel =
+      financeManager.role === 'cfo'
+        ? PayrollApprovalLevel.CFO
+        : PayrollApprovalLevel.FINANCE_MANAGER;
+    approval.action = PayrollApprovalAction.APPROVED;
+    approval.comments = comments;
+    approval.ipAddress = context?.ipAddress;
+    approval.userAgent = context?.userAgent;
+
+    await payrollApprovalRepo.save(approval);
+
+    // Update payroll run
+    payrollRun.status = PayrollRunStatus.APPROVED;
+    payrollRun.approvedByFinanceId = financeManagerId;
+    payrollRun.approvedByFinanceAt = new Date();
+
+    // Lock the payroll run
+    await PayrollRunService.lockPayrollRun(payrollRunId);
+
+    return await payrollRunRepo.save(payrollRun);
+  }
+
+  /**
+   * Reject payroll run (can be done at any approval level)
+   */
+  static async rejectPayroll(
+    payrollRunId: number,
+    approverId: number,
+    reason: string,
+    context?: ApprovalContext
+  ): Promise<PayrollRun> {
+    const payrollRunRepo = getRepository(PayrollRun);
+    const payrollApprovalRepo = getRepository(PayrollApproval);
+    const userRepo = getRepository(User);
+
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    if (!payrollRun) {
+      throw new Error(`Payroll run ${payrollRunId} not found`);
+    }
+
+    // Can only reject if in a pending state
+    const rejectableStates = [
+      PayrollRunStatus.PENDING_HR_REVIEW,
+      PayrollRunStatus.PENDING_CEO_APPROVAL,
+      PayrollRunStatus.PENDING_FINANCE_APPROVAL,
+    ];
+
+    if (!rejectableStates.includes(payrollRun.status)) {
+      throw new Error(`Cannot reject payroll run in ${payrollRun.status} status`);
+    }
+
+    // Verify approver belongs to company
+    const approver = await userRepo.findOne({
+      where: { id: approverId, companyId: payrollRun.companyId },
+    });
+
+    if (!approver) {
+      throw new Error(`Approver ${approverId} not found in company`);
+    }
+
+    // Determine approval level based on current status and user role
+    let approvalLevel: PayrollApprovalLevel;
+    if (payrollRun.status === PayrollRunStatus.PENDING_CEO_APPROVAL) {
+      approvalLevel =
+        approver.role === 'managing_director'
+          ? PayrollApprovalLevel.MANAGING_DIRECTOR
+          : PayrollApprovalLevel.CEO;
+    } else if (payrollRun.status === PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
+      approvalLevel =
+        approver.role === 'cfo'
+          ? PayrollApprovalLevel.CFO
+          : PayrollApprovalLevel.FINANCE_MANAGER;
+    } else {
+      approvalLevel = PayrollApprovalLevel.HR_REVIEW;
+    }
+
+    // Create approval record
+    const approval = new PayrollApproval();
+    approval.payrollRunId = payrollRunId;
+    approval.approverId = approverId;
+    approval.approverName = approver.name || 'Unknown';
+    approval.approverRole = approver.role;
+    approval.approvalLevel = approvalLevel;
+    approval.action = PayrollApprovalAction.REJECTED;
+    approval.comments = `Rejected by ${approver.name || 'Unknown'}`;
+    approval.rejectionReason = reason;
+    approval.ipAddress = context?.ipAddress;
+    approval.userAgent = context?.userAgent;
+
+    await payrollApprovalRepo.save(approval);
+
+    // Update payroll run - send back to DRAFT
+    payrollRun.status = PayrollRunStatus.REJECTED;
+    payrollRun.rejectionReason = reason;
+
+    return await payrollRunRepo.save(payrollRun);
+  }
+
+  /**
+   * Send payroll back to previous step for corrections
+   */
+  static async sendBackForCorrection(
+    payrollRunId: number,
+    approverId: number,
+    reason: string,
+    context?: ApprovalContext
+  ): Promise<PayrollRun> {
+    const payrollRunRepo = getRepository(PayrollRun);
+    const payrollApprovalRepo = getRepository(PayrollApproval);
+    const userRepo = getRepository(User);
+
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    if (!payrollRun) {
+      throw new Error(`Payroll run ${payrollRunId} not found`);
+    }
+
+    // Verify approver belongs to company
+    const approver = await userRepo.findOne({
+      where: { id: approverId, companyId: payrollRun.companyId },
+    });
+
+    if (!approver) {
+      throw new Error(`Approver ${approverId} not found in company`);
+    }
+
+    // Determine approval level
+    let approvalLevel: PayrollApprovalLevel;
+    if (payrollRun.status === PayrollRunStatus.PENDING_CEO_APPROVAL) {
+      approvalLevel =
+        approver.role === 'managing_director'
+          ? PayrollApprovalLevel.MANAGING_DIRECTOR
+          : PayrollApprovalLevel.CEO;
+    } else if (payrollRun.status === PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
+      approvalLevel =
+        approver.role === 'cfo'
+          ? PayrollApprovalLevel.CFO
+          : PayrollApprovalLevel.FINANCE_MANAGER;
+    } else {
+      throw new Error(`Cannot send back from ${payrollRun.status} status`);
+    }
+
+    // Create approval record
+    const approval = new PayrollApproval();
+    approval.payrollRunId = payrollRunId;
+    approval.approverId = approverId;
+    approval.approverName = approver.name || 'Unknown';
+    approval.approverRole = approver.role;
+    approval.approvalLevel = approvalLevel;
+    approval.action = PayrollApprovalAction.SENT_BACK;
+    approval.comments = `Sent back for corrections: ${reason}`;
+    approval.rejectionReason = reason;
+    approval.ipAddress = context?.ipAddress;
+    approval.userAgent = context?.userAgent;
+
+    await payrollApprovalRepo.save(approval);
+
+    // Send back to DRAFT for corrections
+    payrollRun.status = PayrollRunStatus.DRAFT;
+    payrollRun.notes = `Sent back for corrections: ${reason}`;
+
+    return await payrollRunRepo.save(payrollRun);
+  }
+
+  /**
+   * Get approval history for a payroll run
+   */
+  static async getApprovalHistory(payrollRunId: number): Promise<PayrollApproval[]> {
+    const payrollApprovalRepo = getRepository(PayrollApproval);
+
+    return await payrollApprovalRepo.find({
+      where: { payrollRunId },
+      order: { createdAt: 'ASC' },
+    });
+  }
+
+  /**
+   * Mark payroll as processing payment
+   */
+  static async markAsProcessingPayment(
+    payrollRunId: number,
+    userId: number,
+    csvFilePath?: string
+  ): Promise<PayrollRun> {
+    const payrollRunRepo = getRepository(PayrollRun);
+
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    if (!payrollRun) {
+      throw new Error(`Payroll run ${payrollRunId} not found`);
+    }
+
+    if (payrollRun.status !== PayrollRunStatus.APPROVED) {
+      throw new Error(`Can only process payment for APPROVED payroll runs`);
+    }
+
+    payrollRun.status = PayrollRunStatus.PROCESSING_PAYMENT;
+    if (csvFilePath) {
+      payrollRun.csvFilePath = csvFilePath;
+    }
+
+    return await payrollRunRepo.save(payrollRun);
+  }
+
+  /**
+   * Mark payroll as paid
+   */
+  static async markAsPaid(
+    payrollRunId: number,
+    userId: number,
+    bankPaymentReference: string,
+    context?: ApprovalContext
+  ): Promise<PayrollRun> {
+    const payrollRunRepo = getRepository(PayrollRun);
+    const payrollItemRepo = getRepository(PayrollItem);
+
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    if (!payrollRun) {
+      throw new Error(`Payroll run ${payrollRunId} not found`);
+    }
+
+    const validStates = [PayrollRunStatus.APPROVED, PayrollRunStatus.PROCESSING_PAYMENT];
+    if (!validStates.includes(payrollRun.status)) {
+      throw new Error(`Can only mark APPROVED or PROCESSING_PAYMENT payroll runs as paid`);
+    }
+
+    // Update payroll run
+    payrollRun.status = PayrollRunStatus.PAID;
+    payrollRun.bankPaymentReference = bankPaymentReference;
+    payrollRun.paidAt = new Date();
+
+    // Mark all items as paid
+    await payrollItemRepo.update({ payrollRunId }, { status: PayrollItemStatus.PAID });
+
+    return await payrollRunRepo.save(payrollRun);
+  }
+}
