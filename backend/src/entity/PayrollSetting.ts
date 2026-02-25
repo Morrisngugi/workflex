@@ -48,8 +48,8 @@ export class PayrollSetting {
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 7000 })
   nssfLowerEarningsLimit!: number; // LEL: KES 7,000
 
-  @Column({ type: 'decimal', precision: 10, scale: 2, default: 36000 })
-  nssfUpperEarningsLimit!: number; // UEL: KES 36,000
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 72000 })
+  nssfUpperEarningsLimit!: number; // UEL: KES 72,000 (2025)
 
   @Column({ type: 'decimal', precision: 5, scale: 2, default: 6 })
   nssfEmployeeRate!: number; // 6%
@@ -57,11 +57,11 @@ export class PayrollSetting {
   @Column({ type: 'decimal', precision: 5, scale: 2, default: 6 })
   nssfEmployerRate!: number; // 6%
 
-  @Column({ type: 'decimal', precision: 10, scale: 2, default: 2160 })
-  nssfMaxEmployeeDeduction!: number; // Max KES 2,160
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 4320 })
+  nssfMaxEmployeeDeduction!: number; // Max KES 4,320 (2025)
 
-  @Column({ type: 'decimal', precision: 10, scale: 2, default: 2160 })
-  nssfMaxEmployerDeduction!: number; // Max KES 2,160
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 4320 })
+  nssfMaxEmployerDeduction!: number; // Max KES 4,320 (2025)
 
   // SHIF Settings
   @Column({ type: 'decimal', precision: 5, scale: 2, default: 2.75 })

@@ -7,6 +7,7 @@ import { authenticateJWT } from '../middleware/auth';
 import { PayrollSetting } from '../entity/PayrollSetting';
 import { seedDefaultDepartments } from '../services/seedDepartments';
 import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
+import { runAll2025Migrations } from '../services/migration2025Service';
 
 const router = Router();
 
@@ -104,11 +105,11 @@ router.post('/companies', authenticateJWT, async (req, res) => {
       payeInsuranceReliefRate: 15,
       payeInsuranceReliefCap: 5000,
       nssfLowerEarningsLimit: 7000,
-      nssfUpperEarningsLimit: 36000,
+      nssfUpperEarningsLimit: 72000,
       nssfEmployeeRate: 6,
       nssfEmployerRate: 6,
-      nssfMaxEmployeeDeduction: 2160,
-      nssfMaxEmployerDeduction: 2160,
+      nssfMaxEmployeeDeduction: 4320,
+      nssfMaxEmployerDeduction: 4320,
       shifRate: 2.75,
       housingLevyEmployeeRate: 1.5,
       housingLevyEmployerRate: 1.5
@@ -529,6 +530,134 @@ router.post('/change-password', authenticateJWT, async (req, res) => {
   } catch (error) {
     console.error('Error changing password:', error);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Run 2025 Kenya Finance Act migrations (System Admin only)
+router.post('/migrate-2025-deductions', authenticateJWT, async (req, res) => {
+  try {
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+
+    console.log(`[MIGRATION] Starting 2025 deductions migration requested by user ${requestUser.email}...`);
+
+    // Run all migrations
+    const result = await runAll2025Migrations();
+
+    console.log(`[MIGRATION] Migration completed successfully`);
+
+    res.json({
+      message: result.message,
+      success: true,
+      details: result.details,
+      summary: {
+        payrollSettingsUpdated: result.details.payrollSettings.updatedCount,
+        payeConfigurationsUpdated: result.details.deductionTiers.payeUpdated,
+        nssfConfigurationsUpdated: result.details.deductionTiers.nssfUpdated
+      }
+    });
+  } catch (error) {
+    console.error('[MIGRATION] Error running 2025 migrations:', error);
+    res.status(500).json({ 
+      message: 'Migration failed', 
+      error: error instanceof Error ? error.message : 'Unknown error'
+    });
+  }
+});
+
+// Query deduction configuration (System Admin only) - for debugging
+router.get('/deduction-config', authenticateJWT, async (req, res) => {
+  try {
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+
+    const { PayrollDeductionConfig, DeductionType } = await import('../entity/PayrollDeductionConfig');
+    const { DeductionTier } = await import('../entity/DeductionTier');
+    
+    // Query PayrollSettings
+    const settingsRepo = getRepository(PayrollSetting);
+    const settings = await settingsRepo.find();
+
+    const payrollSettings = settings.map(s => ({
+      companyId: s.companyId,
+      nssfUpperEarningsLimit: s.nssfUpperEarningsLimit,
+      nssfMaxEmployeeDeduction: s.nssfMaxEmployeeDeduction,
+      nssfMaxEmployerDeduction: s.nssfMaxEmployerDeduction,
+      shifRate: s.shifRate,
+      housingLevyEmployeeRate: s.housingLevyEmployeeRate,
+      payePersonalRelief: s.payePersonalRelief
+    }));
+
+    // Query PAYE Tiers
+    const payeRepo = getRepository(PayrollDeductionConfig);
+    const payeConfigs = await payeRepo.find({
+      where: { deductionType: DeductionType.PAYE }
+    });
+
+    const payeTiers = [];
+    for (const config of payeConfigs) {
+      const tierRepo = getRepository(DeductionTier);
+      const tiers = await tierRepo.createQueryBuilder('tier')
+        .where('tier.deductionConfigId = :configId', { configId: config.id })
+        .orderBy('tier.order', 'ASC')
+        .getMany();
+
+      payeTiers.push({
+        companyId: config.companyId,
+        configId: config.id,
+        tiers: tiers.map(t => ({
+          tierName: t.tierName,
+          minAmount: t.minAmount,
+          maxAmount: t.maxAmount,
+          rate: t.rate,
+          order: t.order
+        }))
+      });
+    }
+
+    // Query NSSF Tiers
+    const nssfConfigs = await payeRepo.find({
+      where: { deductionType: DeductionType.NSSF }
+    });
+
+    const nssfTiers = [];
+    for (const config of nssfConfigs) {
+      const tierRepo = getRepository(DeductionTier);
+      const tiers = await tierRepo.createQueryBuilder('tier')
+        .where('tier.deductionConfigId = :configId', { configId: config.id })
+        .orderBy('tier.order', 'ASC')
+        .getMany();
+
+      nssfTiers.push({
+        companyId: config.companyId,
+        configId: config.id,
+        tiers: tiers.map(t => ({
+          tierName: t.tierName,
+          minAmount: t.minAmount,
+          maxAmount: t.maxAmount,
+          rate: t.rate,
+          order: t.order
+        }))
+      });
+    }
+
+    res.json({
+      payrollSettings,
+      payeTiers,
+      nssfTiers
+    });
+  } catch (error) {
+    console.error('[DEBUG] Error querying deduction config:', error);
+    res.status(500).json({ 
+      message: 'Query failed', 
+      error: error instanceof Error ? error.message : 'Unknown error'
+    });
   }
 });
 

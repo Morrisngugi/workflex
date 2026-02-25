@@ -14,11 +14,14 @@ import { Notification } from '../entity/Notification';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { Holiday } from '../entity/Holiday';
 import { Department } from '../entity/Department';
+import { EmployeeAllowance, AllowanceType } from '../entity/EmployeeAllowance';
+import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
 import { authenticateJWT } from '../middleware/auth';
 import {
   sendLeaveApprovedEmail,
   sendLeaveRejectedEmail
 } from '../services/emailService';
+import { PayrollDeductionService } from '../services/PayrollDeductionService';
 
 // Configure Cloudinary
 cloudinary.config({
@@ -582,6 +585,82 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       requirePasswordChange: true
     });
     await userRepo.save(employee);
+
+    // Save allowances if provided from frontend
+    const { allowances: frontendAllowances } = req.body;
+    if (frontendAllowances && Array.isArray(frontendAllowances) && frontendAllowances.length > 0) {
+      const allowanceRepo = getRepository(EmployeeAllowance);
+      for (const allowance of frontendAllowances) {
+        const newAllowance = allowanceRepo.create({
+          employeeId: employee.id,
+          companyId: requestUser.companyId!,
+          allowanceType: allowance.allowanceType,
+          amount: Number(allowance.amount),
+          customAllowanceName: allowance.customAllowanceName,
+          description: allowance.description,
+          isActive: true
+        });
+        await allowanceRepo.save(newAllowance);
+      }
+    }
+
+    // If salary data provided, use the calculated values from frontend
+    const { basicSalary: calcBasic, netSalary: calcNet, salaryType } = req.body;
+    if (grossSalary && calcBasic !== undefined && calcNet !== undefined && salaryType) {
+      const allowanceRepo = getRepository(EmployeeAllowance);
+      const employeeAllowances = await allowanceRepo.find({
+        where: { 
+          employeeId: employee.id,
+          companyId: requestUser.companyId,
+          isActive: true
+        }
+      });
+      
+      const totalAllowances = employeeAllowances.reduce((sum, a) => sum + Number(a.amount), 0);
+      
+      const deductionResult = await PayrollDeductionService.calculateDeductions(
+        Number(grossSalary),
+        requestUser.companyId
+      );
+      
+      // Save salary structure
+      const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+      
+      // Deactivate any previous salary structures
+      await salaryStructureRepo
+        .createQueryBuilder()
+        .update(EmployeeSalaryStructure)
+        .set({ isActive: false })
+        .where('employeeId = :employeeId', { employeeId: employee.id })
+        .execute();
+      
+      const salaryStructure = salaryStructureRepo.create({
+        employeeId: employee.id,
+        companyId: requestUser.companyId,
+        basicSalary: Number(calcBasic),
+        grossSalary: Number(grossSalary),
+        netSalary: Number(calcNet),
+        salaryType: salaryType,
+        totalAllowances,
+        allowanceBreakdown: employeeAllowances.map(a => ({
+          allowanceType: a.allowanceType,
+          amount: Number(a.amount),
+          customAllowanceName: a.customAllowanceName
+        })),
+        totalDeductions: deductionResult.totalEmployeeDeductions,
+        deductionBreakdown: deductionResult.breakdown,
+        effectiveFrom: new Date(),
+        isActive: true
+      });
+      await salaryStructureRepo.save(salaryStructure);
+      
+      // Update employee with calculated values
+      employee.basicSalary = Number(calcBasic);
+      employee.grossSalary = Number(grossSalary);
+      employee.netSalary = Number(calcNet);
+      employee.salaryType = salaryType;
+      await userRepo.save(employee);
+    }
     
     res.status(201).json({ 
       message: 'Employee created successfully',
@@ -646,6 +725,28 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
       }
     });
 
+    // Fetch employee allowances
+    const allowanceRepo = getRepository(EmployeeAllowance);
+    const allowances = await allowanceRepo.find({
+      where: { 
+        employeeId: parseInt(id),
+        companyId: requestUser.companyId,
+        isActive: true
+      },
+      order: { createdAt: 'DESC' }
+    });
+
+    // Fetch current salary structure
+    const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+    const currentSalaryStructure = await salaryStructureRepo.findOne({
+      where: { 
+        employeeId: parseInt(id), 
+        companyId: requestUser.companyId,
+        isActive: true 
+      },
+      order: { createdAt: 'DESC' }
+    });
+
     // Sanitize response - remove sensitive fields
     const { password, ...sanitizedEmployee } = employee as any;
     
@@ -653,7 +754,9 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
       employee: {
         ...sanitizedEmployee,
         annualLeaveTaken,
-        sickLeaveTaken
+        sickLeaveTaken,
+        allowances,
+        salaryStructure: currentSalaryStructure
       }
     });
   } catch (error) {
@@ -737,8 +840,66 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     if (position !== undefined) employee.position = position;
     if (department !== undefined) employee.department = department;
     
-    // Update salary
-    if (grossSalary !== undefined) employee.grossSalary = grossSalary;
+    // Update salary and calculate salary structure if grossSalary provided
+    if (grossSalary !== undefined) {
+      employee.grossSalary = grossSalary;
+      
+      // Calculate and save complete salary structure
+      const allowanceRepo = getRepository(EmployeeAllowance);
+      const employeeAllowances = await allowanceRepo.find({
+        where: { 
+          employeeId: employee.id,
+          companyId: requestUser.companyId,
+          isActive: true
+        }
+      });
+      
+      const totalAllowances = employeeAllowances.reduce((sum, a) => sum + Number(a.amount), 0);
+      const basicSalary = Number(grossSalary) - totalAllowances;
+      
+      const deductionResult = await PayrollDeductionService.calculateDeductions(
+        Number(grossSalary),
+        requestUser.companyId
+      );
+      
+      const netSalary = Number(grossSalary) - deductionResult.totalEmployeeDeductions;
+      
+      // Save salary structure
+      const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+      
+      // Deactivate any previous salary structures
+      await salaryStructureRepo
+        .createQueryBuilder()
+        .update(EmployeeSalaryStructure)
+        .set({ isActive: false })
+        .where('employeeId = :employeeId', { employeeId: employee.id })
+        .execute();
+      
+      const salaryStructure = salaryStructureRepo.create({
+        employeeId: employee.id,
+        companyId: requestUser.companyId,
+        basicSalary,
+        grossSalary: Number(grossSalary),
+        netSalary,
+        salaryType: 'GROSS',
+        totalAllowances,
+        allowanceBreakdown: employeeAllowances.map(a => ({
+          allowanceType: a.allowanceType,
+          amount: Number(a.amount),
+          customAllowanceName: a.customAllowanceName
+        })),
+        totalDeductions: deductionResult.totalEmployeeDeductions,
+        deductionBreakdown: deductionResult.breakdown,
+        effectiveFrom: new Date(),
+        isActive: true
+      });
+      await salaryStructureRepo.save(salaryStructure);
+      
+      // Update employee with calculated values
+      employee.basicSalary = basicSalary;
+      employee.netSalary = netSalary;
+      employee.salaryType = 'GROSS';
+    }
     
     await userRepo.save(employee);
     
@@ -752,7 +913,10 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         nationalId: employee.nationalId,
         kraPin: employee.kraPin,
         nssfNumber: employee.nssfNumber,
+        basicSalary: employee.basicSalary,
         grossSalary: employee.grossSalary,
+        netSalary: employee.netSalary,
+        salaryType: employee.salaryType,
         nhifNumber: employee.nhifNumber,
         bankAccountNumber: employee.bankAccountNumber,
         bankAccountName: employee.bankAccountName,
@@ -1957,6 +2121,619 @@ router.delete('/leave-policies/:id', authenticateJWT, async (req, res) => {
   } catch (error) {
     console.error('Error deleting leave policy:', error);
     res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// ==================== EMPLOYEE ALLOWANCES MANAGEMENT ====================
+
+// Get all allowance types
+router.get('/allowances/types', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    // Return all allowance types with user-friendly labels
+    const allowanceTypes = [
+      { value: AllowanceType.HOUSE, label: 'House Allowance' },
+      { value: AllowanceType.TRANSPORT, label: 'Transport Allowance' },
+      { value: AllowanceType.MEDICAL, label: 'Medical Allowance' },
+      { value: AllowanceType.LEAVE, label: 'Leave Allowance' },
+      { value: AllowanceType.LUNCH, label: 'Lunch Allowance' },
+      { value: AllowanceType.AIRTIME, label: 'Airtime Allowance' },
+      { value: AllowanceType.RISK, label: 'Risk Allowance' },
+      { value: AllowanceType.ACTING, label: 'Acting Allowance' },
+      { value: AllowanceType.HARDSHIP, label: 'Hardship Allowance' },
+      { value: AllowanceType.OVERTIME, label: 'Overtime Allowance' },
+      { value: AllowanceType.COMMUTER, label: 'Commuter Allowance' },
+      { value: AllowanceType.ENTERTAINMENT, label: 'Entertainment Allowance' },
+      { value: AllowanceType.UTILITY, label: 'Utility Allowance' },
+      { value: AllowanceType.FUEL, label: 'Fuel Allowance' },
+      { value: AllowanceType.CAR, label: 'Car Allowance' },
+      { value: AllowanceType.TRAVEL, label: 'Travel Allowance' },
+      { value: AllowanceType.EDUCATION, label: 'Education Allowance' },
+      { value: AllowanceType.RESPONSIBILITY, label: 'Responsibility Allowance' },
+      { value: AllowanceType.OTHER, label: 'Other Allowance' },
+    ];
+
+    res.json({ allowanceTypes });
+  } catch (error) {
+    console.error('Error fetching allowance types:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get employee allowances
+router.get('/employees/:employeeId/allowances', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const { employeeId } = req.params;
+    const allowanceRepo = getRepository(EmployeeAllowance);
+
+    const allowances = await allowanceRepo.find({
+      where: { 
+        employeeId: Number(employeeId),
+        companyId: requestUser.companyId 
+      },
+      order: { createdAt: 'DESC' }
+    });
+
+    res.json({ allowances });
+  } catch (error) {
+    console.error('Error fetching employee allowances:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Add allowance to employee
+router.post('/employees/:employeeId/allowances', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const { employeeId } = req.params;
+    const { allowanceType, amount, customAllowanceName, description } = req.body;
+
+    if (!allowanceType || !amount) {
+      return res.status(400).json({ message: 'Allowance type and amount are required' });
+    }
+
+    if (allowanceType === AllowanceType.OTHER && !customAllowanceName) {
+      return res.status(400).json({ message: 'Custom allowance name is required for OTHER type' });
+    }
+
+    // Check if employee exists and belongs to the same company
+    const employee = await getRepository(User).findOne({ 
+      where: { id: Number(employeeId), companyId: requestUser.companyId } 
+    });
+
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+
+    const allowanceRepo = getRepository(EmployeeAllowance);
+    const newAllowance = allowanceRepo.create({
+      employeeId: Number(employeeId),
+      companyId: requestUser.companyId!,
+      allowanceType,
+      amount: Number(amount),
+      customAllowanceName,
+      description,
+      isActive: true
+    });
+
+    await allowanceRepo.save(newAllowance);
+
+    res.status(201).json({ 
+      message: 'Allowance added successfully',
+      allowance: newAllowance 
+    });
+  } catch (error) {
+    console.error('Error adding allowance:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Update allowance
+router.put('/allowances/:allowanceId', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const { allowanceId } = req.params;
+    const { amount, customAllowanceName, description, isActive } = req.body;
+
+    const allowanceRepo = getRepository(EmployeeAllowance);
+    const allowance = await allowanceRepo.findOne({
+      where: { 
+        id: Number(allowanceId),
+        companyId: requestUser.companyId 
+      }
+    });
+
+    if (!allowance) {
+      return res.status(404).json({ message: 'Allowance not found' });
+    }
+
+    if (amount !== undefined) allowance.amount = Number(amount);
+    if (customAllowanceName !== undefined) allowance.customAllowanceName = customAllowanceName;
+    if (description !== undefined) allowance.description = description;
+    if (isActive !== undefined) allowance.isActive = isActive;
+
+    await allowanceRepo.save(allowance);
+
+    res.json({ 
+      message: 'Allowance updated successfully',
+      allowance 
+    });
+  } catch (error) {
+    console.error('Error updating allowance:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Delete allowance
+router.delete('/allowances/:allowanceId', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const { allowanceId } = req.params;
+    const allowanceRepo = getRepository(EmployeeAllowance);
+    
+    const allowance = await allowanceRepo.findOne({
+      where: { 
+        id: Number(allowanceId),
+        companyId: requestUser.companyId 
+      }
+    });
+
+    if (!allowance) {
+      return res.status(404).json({ message: 'Allowance not found' });
+    }
+
+    await allowanceRepo.remove(allowance);
+
+    res.json({ message: 'Allowance deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting allowance:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Calculate employee salary (gross/net with allowances and deductions)
+router.post('/employees/:employeeId/calculate-salary', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const { employeeId } = req.params;
+    const { inputAmount, inputType, allowances, saveToDatabase } = req.body;
+    // inputType: 'BASIC' | 'GROSS' | 'NET'
+    // inputAmount: The salary amount entered by user
+    // allowances: Array of {allowanceType, amount} (optional, can also fetch from DB)
+    // saveToDatabase: Boolean flag to save the calculated structure to database
+
+    if (!inputAmount || !inputType) {
+      return res.status(400).json({ message: 'Input amount and input type are required' });
+    }
+
+    if (!['BASIC', 'GROSS', 'NET'].includes(inputType)) {
+      return res.status(400).json({ message: 'Input type must be BASIC, GROSS, or NET' });
+    }
+
+    // Get employee allowances from DB or use provided allowances
+    let employeeAllowances = allowances || [];
+    
+    if (!allowances || allowances.length === 0) {
+      const allowanceRepo = getRepository(EmployeeAllowance);
+      const dbAllowances = await allowanceRepo.find({
+        where: { 
+          employeeId: Number(employeeId),
+          companyId: requestUser.companyId,
+          isActive: true
+        }
+      });
+      employeeAllowances = dbAllowances.map(a => ({ 
+        allowanceType: a.allowanceType, 
+        amount: Number(a.amount),
+        customAllowanceName: a.customAllowanceName
+      }));
+    }
+
+    // Calculate total allowances
+    const totalAllowances = employeeAllowances.reduce((sum: number, a: any) => sum + Number(a.amount), 0);
+    
+    let calculatedBasicSalary: number;
+    let calculatedGrossSalary: number;
+    let calculatedNetSalary: number;
+    let deductionBreakdown;
+    let iterations = 0;
+
+    // SCENARIO 1: User Enters BASIC
+    if (inputType === 'BASIC') {
+      calculatedBasicSalary = Number(inputAmount);
+      calculatedGrossSalary = calculatedBasicSalary + totalAllowances;
+      
+      const deductionResult = await PayrollDeductionService.calculateDeductions(
+        calculatedGrossSalary,
+        requestUser.companyId!
+      );
+      
+      calculatedNetSalary = calculatedGrossSalary - deductionResult.totalEmployeeDeductions;
+      deductionBreakdown = deductionResult.breakdown;
+      
+      // Save to database if requested
+      if (saveToDatabase) {
+        const userRepo = getRepository(User);
+        const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+        
+        // Deactivate previous structures
+        await salaryStructureRepo
+          .createQueryBuilder()
+          .update(EmployeeSalaryStructure)
+          .set({ isActive: false })
+          .where('employeeId = :employeeId', { employeeId: Number(employeeId) })
+          .execute();
+        
+        // Save new structure
+        const salaryStructure = salaryStructureRepo.create({
+          employeeId: Number(employeeId),
+          companyId: requestUser.companyId,
+          basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+          grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+          netSalary: Math.round(calculatedNetSalary * 100) / 100,
+          salaryType: 'BASIC',
+          totalAllowances,
+          allowanceBreakdown: employeeAllowances,
+          totalDeductions: Math.round(deductionResult.totalEmployeeDeductions * 100) / 100,
+          deductionBreakdown,
+          effectiveFrom: new Date(),
+          isActive: true
+        });
+        await salaryStructureRepo.save(salaryStructure);
+        
+        // Update employee record
+        await userRepo.update(Number(employeeId), {
+          basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+          grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+          netSalary: Math.round(calculatedNetSalary * 100) / 100,
+          salaryType: 'BASIC'
+        });
+      }
+      
+      return res.json({
+        inputType: 'BASIC',
+        inputAmount: Number(inputAmount),
+        basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+        totalAllowances,
+        allowanceBreakdown: employeeAllowances,
+        grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+        totalDeductions: Math.round(deductionResult.totalEmployeeDeductions * 100) / 100,
+        netSalary: Math.round(calculatedNetSalary * 100) / 100,
+        deductionBreakdown,
+        message: 'Forward calculation: BASIC → GROSS → NET',
+        saved: saveToDatabase || false
+      });
+    }
+    
+    // SCENARIO 2: User Enters GROSS
+    if (inputType === 'GROSS') {
+      calculatedGrossSalary = Number(inputAmount);
+      calculatedBasicSalary = calculatedGrossSalary - totalAllowances;
+      
+      const deductionResult = await PayrollDeductionService.calculateDeductions(
+        calculatedGrossSalary,
+        requestUser.companyId!
+      );
+      
+      calculatedNetSalary = calculatedGrossSalary - deductionResult.totalEmployeeDeductions;
+      deductionBreakdown = deductionResult.breakdown;
+      
+      // Save to database if requested
+      if (saveToDatabase) {
+        const userRepo = getRepository(User);
+        const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+        
+        // Deactivate previous structures
+        await salaryStructureRepo
+          .createQueryBuilder()
+          .update(EmployeeSalaryStructure)
+          .set({ isActive: false })
+          .where('employeeId = :employeeId', { employeeId: Number(employeeId) })
+          .execute();
+        
+        // Save new structure
+        const salaryStructure = salaryStructureRepo.create({
+          employeeId: Number(employeeId),
+          companyId: requestUser.companyId,
+          basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+          grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+          netSalary: Math.round(calculatedNetSalary * 100) / 100,
+          salaryType: 'GROSS',
+          totalAllowances,
+          allowanceBreakdown: employeeAllowances,
+          totalDeductions: Math.round(deductionResult.totalEmployeeDeductions * 100) / 100,
+          deductionBreakdown,
+          effectiveFrom: new Date(),
+          isActive: true
+        });
+        await salaryStructureRepo.save(salaryStructure);
+        
+        // Update employee record
+        await userRepo.update(Number(employeeId), {
+          basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+          grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+          netSalary: Math.round(calculatedNetSalary * 100) / 100,
+          salaryType: 'GROSS'
+        });
+      }
+      
+      return res.json({
+        inputType: 'GROSS',
+        inputAmount: Number(inputAmount),
+        basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+        totalAllowances,
+        allowanceBreakdown: employeeAllowances,
+        grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+        totalDeductions: Math.round(deductionResult.totalEmployeeDeductions * 100) / 100,
+        netSalary: Math.round(calculatedNetSalary * 100) / 100,
+        deductionBreakdown,
+        message: 'Forward calculation: GROSS → BASIC & NET',
+        saved: saveToDatabase || false
+      });
+    }
+    
+    // SCENARIO 3: User Enters NET (Reverse Calculation via Iteration)
+    if (inputType === 'NET') {
+      const targetNetSalary = Number(inputAmount);
+      
+      // Iterative approach to find the gross salary that yields the target net salary
+      // Start with initial estimate: Net / 0.78 (assuming ~22% deductions)
+      let estimatedGross = targetNetSalary / 0.78;
+      const tolerance = 1; // KES 1 tolerance
+      const maxIterations = 50;
+      
+      for (iterations = 0; iterations < maxIterations; iterations++) {
+        const testDeductions = await PayrollDeductionService.calculateDeductions(
+          estimatedGross,
+          requestUser.companyId!
+        );
+        const testNet = estimatedGross - testDeductions.totalEmployeeDeductions;
+        const difference = targetNetSalary - testNet;
+        
+        // Check if we've converged
+        if (Math.abs(difference) < tolerance) {
+          break;
+        }
+        
+        // Adjust estimate using the difference
+        // Since deductions increase with gross (progressive tax), we need a factor > 1.0
+        // But not too large to avoid overshooting. Factor of 1.25 works well.
+        const adjustmentFactor = Math.abs(difference) > 1000 ? 1.25 : 1.05;
+        estimatedGross += difference * adjustmentFactor;
+      }
+      
+      calculatedGrossSalary = estimatedGross;
+      calculatedBasicSalary = calculatedGrossSalary - totalAllowances;
+      calculatedNetSalary = targetNetSalary;
+      
+      // Recalculate final deductions with the converged gross
+      const finalDeductions = await PayrollDeductionService.calculateDeductions(
+        calculatedGrossSalary,
+        requestUser.companyId!
+      );
+      
+      // Save to database if requested
+      if (saveToDatabase) {
+        const userRepo = getRepository(User);
+        const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+        
+        // Deactivate previous structures
+        await salaryStructureRepo
+          .createQueryBuilder()
+          .update(EmployeeSalaryStructure)
+          .set({ isActive: false })
+          .where('employeeId = :employeeId', { employeeId: Number(employeeId) })
+          .execute();
+        
+        // Save new structure
+        const salaryStructure = salaryStructureRepo.create({
+          employeeId: Number(employeeId),
+          companyId: requestUser.companyId,
+          basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+          grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+          netSalary: Math.round(calculatedNetSalary * 100) / 100,
+          salaryType: 'NET',
+          totalAllowances,
+          allowanceBreakdown: employeeAllowances,
+          totalDeductions: Math.round(finalDeductions.totalEmployeeDeductions * 100) / 100,
+          deductionBreakdown: finalDeductions.breakdown,
+          effectiveFrom: new Date(),
+          isActive: true
+        });
+        await salaryStructureRepo.save(salaryStructure);
+        
+        // Update employee record
+        await userRepo.update(Number(employeeId), {
+          basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+          grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+          netSalary: Math.round(calculatedNetSalary * 100) / 100,
+          salaryType: 'NET'
+        });
+      }
+      
+      return res.json({
+        inputType: 'NET',
+        inputAmount: Number(inputAmount),
+        basicSalary: Math.round(calculatedBasicSalary * 100) / 100,
+        totalAllowances,
+        allowanceBreakdown: employeeAllowances,
+        grossSalary: Math.round(calculatedGrossSalary * 100) / 100,
+        totalDeductions: Math.round(finalDeductions.totalEmployeeDeductions * 100) / 100,
+        netSalary: Math.round(calculatedNetSalary * 100) / 100,
+        deductionBreakdown: finalDeductions.breakdown,
+        message: `Reverse calculation: NET → GROSS → BASIC (converged in ${iterations} iterations)`,
+        iterations,
+        saved: saveToDatabase || false
+      });
+    }
+  } catch (error) {
+    console.error('Error calculating salary:', error);
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
+  }
+});
+
+// Update employee salary with allowances
+router.put('/employees/:employeeId/salary', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const { employeeId } = req.params;
+    const { basicSalary, grossSalary, netSalary, salaryType, totalAllowances, allowanceBreakdown, totalDeductions, deductionBreakdown } = req.body;
+
+    const userRepo = getRepository(User);
+    const employee = await userRepo.findOne({ 
+      where: { id: Number(employeeId), companyId: requestUser.companyId } 
+    });
+
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+
+    // Update employee record
+    if (basicSalary !== undefined) employee.basicSalary = Number(basicSalary);
+    if (grossSalary !== undefined) employee.grossSalary = Number(grossSalary);
+    if (netSalary !== undefined) employee.netSalary = Number(netSalary);
+    if (salaryType !== undefined) employee.salaryType = salaryType;
+
+    await userRepo.save(employee);
+
+    // Save complete salary structure if all required data is provided
+    if (basicSalary !== undefined && grossSalary !== undefined && netSalary !== undefined) {
+      const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+      
+      // Deactivate any previous salary structures
+      await salaryStructureRepo
+        .createQueryBuilder()
+        .update(EmployeeSalaryStructure)
+        .set({ isActive: false })
+        .where('employeeId = :employeeId', { employeeId: Number(employeeId) })
+        .execute();
+      
+      const salaryStructure = salaryStructureRepo.create({
+        employeeId: Number(employeeId),
+        companyId: requestUser.companyId,
+        basicSalary: Number(basicSalary),
+        grossSalary: Number(grossSalary),
+        netSalary: Number(netSalary),
+        salaryType: salaryType || 'GROSS',
+        totalAllowances: totalAllowances || 0,
+        allowanceBreakdown: allowanceBreakdown || [],
+        totalDeductions: totalDeductions || 0,
+        deductionBreakdown: deductionBreakdown || [],
+        effectiveFrom: new Date(),
+        isActive: true
+      });
+      await salaryStructureRepo.save(salaryStructure);
+    }
+
+    res.json({ 
+      message: 'Employee salary updated successfully',
+      employee: {
+        id: employee.id,
+        name: employee.name,
+        basicSalary: employee.basicSalary,
+        grossSalary: employee.grossSalary,
+        netSalary: employee.netSalary,
+        salaryType: employee.salaryType
+      }
+    });
+  } catch (error) {
+    console.error('Error updating employee salary:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get employee's current salary structure
+router.get('/employees/:employeeId/salary-structure', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const { employeeId } = req.params;
+    
+    const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+    const currentStructure = await salaryStructureRepo.findOne({
+      where: { 
+        employeeId: Number(employeeId), 
+        companyId: requestUser.companyId,
+        isActive: true 
+      },
+      order: { createdAt: 'DESC' }
+    });
+
+    if (!currentStructure) {
+      return res.status(404).json({ message: 'No salary structure found for this employee' });
+    }
+
+    res.json({ salaryStructure: currentStructure });
+  } catch (error) {
+    console.error('Error fetching salary structure:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Get employee's salary structure history
+router.get('/employees/:employeeId/salary-structure/history', authenticateJWT, async (req, res) => {
+  try {
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser || requestUser.role !== 'hr_manager') {
+      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    }
+
+    const { employeeId } = req.params;
+    
+    const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+    const history = await salaryStructureRepo.find({
+      where: { 
+        employeeId: Number(employeeId), 
+        companyId: requestUser.companyId 
+      },
+      order: { createdAt: 'DESC' }
+    });
+
+    res.json({ history });
+  } catch (error) {
+    console.error('Error fetching salary structure history:', error);
+    res.status(500).json({ message: 'Server error' });
   }
 });
 

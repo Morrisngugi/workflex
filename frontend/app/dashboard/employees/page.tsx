@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { apiClient, getProfileImageUrl } from "@/lib/api";
-import { User, CreateEmployeeRequest } from "@/lib/types";
+import { User, CreateEmployeeRequest, AllowanceType } from "@/lib/types";
+import AllowanceManager from "../components/AllowanceManager";
+import SalaryCalculator from "../components/SalaryCalculator";
 
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<User[]>([]);
@@ -56,6 +58,18 @@ export default function EmployeesPage() {
       setEditMode(false);
     } catch (error: any) {
       throw error;
+    }
+  };
+
+  const handleViewEmployee = async (employeeId: number) => {
+    try {
+      const response = await apiClient.getEmployee(employeeId);
+      // The response has { employee: {...} } structure from backend
+      const fullEmployee = (response as any).employee || response;
+      setSelectedEmployee(fullEmployee);
+    } catch (error: any) {
+      console.error('Failed to load employee details:', error);
+      alert(error.message || 'Failed to load employee details');
     }
   };
 
@@ -121,65 +135,65 @@ export default function EmployeesPage() {
               const name = employee.name || 'N/A';
               const initials = name.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase() || 'NA';
               return (
-              <tr key={employee.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-[#ffe55c]/15 transition duration-200 border-b border-gray-100`}>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                  <div className="flex items-center">
-                    {employee.profileImageUrl ? (
-                      <img 
-                        src={getProfileImageUrl(employee.profileImageUrl) || ''} 
-                        alt={name}
-                        className="w-10 h-10 rounded-full object-cover shadow-sm"
-                      />
-                    ) : (
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-medium shadow-sm">
-                        {initials}
-                      </div>
-                    )}
-                    <div className="ml-4">
-                      <div className="text-sm font-medium text-gray-900">
-                        {name}
+                <tr key={employee.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-[#ffe55c]/15 transition duration-200 border-b border-gray-100`}>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <div className="flex items-center">
+                      {employee.profileImageUrl ? (
+                        <img 
+                          src={getProfileImageUrl(employee.profileImageUrl) || ''} 
+                          alt={name}
+                          className="w-10 h-10 rounded-full object-cover shadow-sm"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#e6b42b] to-[#9d6a0d] text-white flex items-center justify-center font-medium shadow-sm">
+                          {initials}
+                        </div>
+                      )}
+                      <div className="ml-4">
+                        <div className="text-sm font-medium text-gray-900">
+                          {name}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </td>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                  <div className="text-sm text-gray-700">
-                    {employee.employeeNumber || <span className="text-gray-400 italic">Not set</span>}
-                  </div>
-                </td>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                  <div className="text-sm text-gray-700">{employee.email}</div>
-                </td>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                  <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                    employee.role === 'admin' || employee.role === 'hr_manager' 
-                      ? 'bg-gradient-to-r from-[#ffe55c]/30 to-[#e6b42b]/30 text-[#9d6a0d] border border-[#e6b42b]/50' 
-                      : 'bg-green-100 text-green-800'
-                  }`}>
-                    {employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
-                  </span>
-                </td>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                  {employee.grossSalary
-                    ? `KES ${employee.grossSalary.toLocaleString()}`
-                    : <span className="text-gray-400">Not set</span>}
-                </td>
-                <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium">
-                  <button
-                    onClick={() => setSelectedEmployee(employee)}
-                    className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"
-                  >
-                    View
-                  </button>
-                  <button
-                    onClick={() => handleDeleteEmployee(employee.id)}
-                    className="text-red-600 hover:text-red-800 transition duration-150"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            );
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <div className="text-sm text-gray-700">
+                      {employee.employeeNumber || <span className="text-gray-400 italic">Not set</span>}
+                    </div>
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <div className="text-sm text-gray-700">{employee.email}</div>
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                      employee.role === 'admin' || employee.role === 'hr_manager' 
+                        ? 'bg-gradient-to-r from-[#ffe55c]/30 to-[#e6b42b]/30 text-[#9d6a0d] border border-[#e6b42b]/50' 
+                        : 'bg-green-100 text-green-800'
+                    }`}>
+                      {employee.role === 'hr_manager' ? 'HR Manager' : employee.role === 'system_admin' ? 'System Admin' : employee.role ? employee.role.charAt(0).toUpperCase() + employee.role.slice(1) : 'Employee'}
+                    </span>
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                    {employee.grossSalary
+                      ? `KES ${employee.grossSalary.toLocaleString()}`
+                      : <span className="text-gray-400">Not set</span>}
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium">
+                    <button
+                      onClick={() => handleViewEmployee(employee.id)}
+                      className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"
+                    >
+                      View
+                    </button>
+                    <button
+                      onClick={() => handleDeleteEmployee(employee.id)}
+                      className="text-red-600 hover:text-red-800 transition duration-150"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              );
             })}
           </tbody>
         </table>
@@ -224,6 +238,8 @@ function CreateEmployeeModal({
   const [companyPrefix, setCompanyPrefix] = useState("");
   const [employeeNumberSuffix, setEmployeeNumberSuffix] = useState("001");
   const [departments, setDepartments] = useState<any[]>([]);
+  const [allowances, setAllowances] = useState<Array<{ allowanceType: AllowanceType; amount: number; customAllowanceName?: string; description?: string }>>([]);
+  const [salaryData, setSalaryData] = useState<{ basicSalary: number; grossSalary: number; netSalary: number; salaryType: 'BASIC' | 'GROSS' | 'NET' } | null>(null);
 
   const {
     register,
@@ -327,7 +343,18 @@ function CreateEmployeeModal({
     setLoading(true);
     setError("");
     try {
-      await onCreate(data);
+      // Include salary data and allowances
+      const employeeData = {
+        ...data,
+        ...(salaryData && {
+          basicSalary: salaryData.basicSalary,
+          grossSalary: salaryData.grossSalary,
+          netSalary: salaryData.netSalary,
+          salaryType: salaryData.salaryType,
+        }),
+        allowances: allowances.length > 0 ? allowances : undefined,
+      };
+      await onCreate(employeeData);
     } catch (err: any) {
       setError(err.message || "Failed to create employee");
     } finally {
@@ -560,26 +587,11 @@ function CreateEmployeeModal({
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
             <div className="flex items-center gap-2 mb-4">
               <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
               </svg>
-              <h3 className="text-lg font-bold text-gray-900">Financial Information</h3>
+              <h3 className="text-lg font-bold text-gray-900">Bank Details</h3>
             </div>
             <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Gross Salary (KES)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  {...register("grossSalary", {
-                    valueAsNumber: true,
-                  })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
-                />
-              </div>
-
-              <div className="border-t pt-4 mt-4">
                 <h4 className="text-md font-semibold text-gray-800 mb-4">Bank Details</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
@@ -617,7 +629,36 @@ function CreateEmployeeModal({
                   </div>
                 </div>
               </div>
+          </div>
+
+          {/* Allowances Section */}
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <div className="flex items-center gap-2 mb-4">
+              <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <h3 className="text-lg font-bold text-gray-900">Allowances</h3>
             </div>
+            <AllowanceManager
+              mode="create"
+              onAllowancesChange={setAllowances}
+              initialAllowances={allowances}
+            />
+          </div>
+
+          {/* Salary Calculator Section */}
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <div className="flex items-center gap-2 mb-4">
+              <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+              </svg>
+              <h3 className="text-lg font-bold text-gray-900">Salary Calculation</h3>
+            </div>
+            <SalaryCalculator
+              mode="create"
+              allowances={allowances}
+              onSalaryCalculated={setSalaryData}
+            />
           </div>
 
           <div className="flex justify-end space-x-3 pt-4">
@@ -661,6 +702,8 @@ function EmployeeDetailModal({
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [tempPassword, setTempPassword] = useState("");
   const [resetting, setResetting] = useState(false);
+  const [allowances, setAllowances] = useState<Array<{ allowanceType: AllowanceType; amount: number; customAllowanceName?: string; description?: string }>>([]);
+  const [calculatedSalary, setCalculatedSalary] = useState<{ basicSalary: number; grossSalary: number; netSalary: number; salaryType: 'BASIC' | 'GROSS' | 'NET' } | null>(null);
   const employeeName = employee.name || 'N/A';
   
   const { register, handleSubmit, formState: { errors } } = useForm({
@@ -681,7 +724,18 @@ function EmployeeDetailModal({
     setLoading(true);
     setError("");
     try {
-      await onUpdate(employee.id, data);
+      // If salary was calculated, include it in the update
+      const updateData = calculatedSalary 
+        ? {
+            ...data,
+            grossSalary: calculatedSalary.grossSalary,
+            basicSalary: calculatedSalary.basicSalary,
+            netSalary: calculatedSalary.netSalary,
+            salaryType: calculatedSalary.salaryType,
+          }
+        : data;
+      
+      await onUpdate(employee.id, updateData);
     } catch (err: any) {
       setError(err.message || "Failed to update employee");
     } finally {
@@ -774,12 +828,8 @@ function EmployeeDetailModal({
             </div>
 
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Financial Information</h3>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Bank Details</h3>
               <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Gross Salary (KES)</label>
-                  <input type="number" step="0.01" {...register("grossSalary", { valueAsNumber: true })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
-                </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Bank Name</label>
                   <input type="text" {...register("bankName")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
@@ -793,6 +843,27 @@ function EmployeeDetailModal({
                   <input type="text" {...register("bankAccountName")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
                 </div>
               </div>
+            </div>
+
+            {/* Allowances Section */}
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Allowances</h3>
+              <AllowanceManager
+                mode="edit"
+                employeeId={employee.id}
+                onAllowancesChange={setAllowances}
+              />
+            </div>
+
+            {/* Salary Calculator Section */}
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">Salary Calculation</h3>
+              <SalaryCalculator
+                mode="edit"
+                employeeId={employee.id}
+                allowances={allowances}
+                onSalaryCalculated={setCalculatedSalary}
+              />
             </div>
 
             <div className="flex justify-end space-x-3 pt-4">
@@ -887,21 +958,131 @@ function EmployeeDetailModal({
               </div>
             </div>
 
-            {/* Financial Information */}
+            {/* Salary Information */}
             <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
               <div className="flex items-center gap-2 mb-4">
                 <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                <h3 className="text-lg font-bold text-gray-900">Financial Information</h3>
+                <h3 className="text-lg font-bold text-gray-900">Salary Information</h3>
               </div>
-              <div className="grid grid-cols-2 gap-6">
+              <div className="grid grid-cols-3 gap-6 mb-4">
+                <FancyInfoItem 
+                  label="Basic Salary" 
+                  value={employee.basicSalary ? `KES ${employee.basicSalary.toLocaleString()}` : undefined}
+                  icon="💵"
+                />
                 <FancyInfoItem 
                   label="Gross Salary" 
                   value={employee.grossSalary ? `KES ${employee.grossSalary.toLocaleString()}` : undefined}
                   icon="💰"
                   highlight
                 />
+                <FancyInfoItem 
+                  label="Net Salary" 
+                  value={employee.netSalary ? `KES ${employee.netSalary.toLocaleString()}` : undefined}
+                  icon="💸"
+                  highlight
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-6">
+                <FancyInfoItem 
+                  label="Salary Type" 
+                  value={employee.salaryType ? employee.salaryType.toUpperCase() : undefined}
+                  icon="📊"
+                />
+                <FancyInfoItem 
+                  label="Total Allowances" 
+                  value={employee.salaryStructure?.totalAllowances ? `KES ${employee.salaryStructure.totalAllowances.toLocaleString()}` : undefined}
+                  icon="➕"
+                />
+              </div>
+            </div>
+
+            {/* Allowances */}
+            {employee.allowances && employee.allowances.length > 0 && (
+              <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+                <div className="flex items-center gap-2 mb-4">
+                  <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                  </svg>
+                  <h3 className="text-lg font-bold text-gray-900">Allowances</h3>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  {employee.allowances.map((allowance: any) => (
+                    <div key={allowance.id} className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-sm font-medium text-green-900">
+                          {allowance.allowanceType === 'OTHER' && allowance.customAllowanceName 
+                            ? allowance.customAllowanceName 
+                            : allowance.allowanceType.replace(/_/g, ' ')}
+                        </span>
+                        {allowance.isActive && (
+                          <span className="text-xs bg-green-600 text-white px-2 py-1 rounded-full">Active</span>
+                        )}
+                      </div>
+                      <div className="text-2xl font-bold text-green-700">
+                        KES {Number(allowance.amount).toLocaleString()}
+                      </div>
+                      {allowance.description && (
+                        <div className="text-xs text-green-600 mt-1">{allowance.description}</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Salary Structure Details */}
+            {employee.salaryStructure && (
+              <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+                <div className="flex items-center gap-2 mb-4">
+                  <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                  </svg>
+                  <h3 className="text-lg font-bold text-gray-900">Salary Structure Breakdown</h3>
+                  <span className="ml-auto text-xs text-gray-500">
+                    Effective from: {new Date(employee.salaryStructure.effectiveFrom).toLocaleDateString()}
+                  </span>
+                </div>
+                
+                {/* Deductions */}
+                {employee.salaryStructure.deductionBreakdown && employee.salaryStructure.deductionBreakdown.length > 0 && (
+                  <div className="mb-4">
+                    <h4 className="text-sm font-semibold text-gray-700 mb-3">Deductions</h4>
+                    <div className="space-y-2">
+                      {employee.salaryStructure.deductionBreakdown.map((deduction: any, idx: number) => (
+                        <div key={idx} className="flex justify-between items-center bg-red-50 rounded-lg p-3 border border-red-100">
+                          <div>
+                            <span className="text-sm font-medium text-gray-900">{deduction.name}</span>
+                            <span className="text-xs text-gray-500 ml-2">({deduction.deductionType})</span>
+                          </div>
+                          <span className="text-sm font-bold text-red-600">
+                            - KES {Number(deduction.employeeDeduction).toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex justify-between items-center mt-3 pt-3 border-t border-gray-200">
+                      <span className="text-sm font-semibold text-gray-700">Total Deductions</span>
+                      <span className="text-lg font-bold text-red-600">
+                        KES {Number(employee.salaryStructure.totalDeductions).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Bank Details */}
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+              <div className="flex items-center gap-2 mb-4">
+                <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                </svg>
+                <h3 className="text-lg font-bold text-gray-900">Bank Details</h3>
+              </div>
+              <div className="grid grid-cols-2 gap-6">
                 <FancyInfoItem label="Bank Name" value={employee.bankName} icon="🏛️" />
                 <FancyInfoItem label="Account Number" value={employee.bankAccountNumber} icon="🔢" />
                 <FancyInfoItem label="Account Name" value={employee.bankAccountName} icon="👤" />
