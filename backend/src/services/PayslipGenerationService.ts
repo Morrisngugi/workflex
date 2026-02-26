@@ -44,11 +44,30 @@ export class PayslipGenerationService {
     }
 
     const generatedPaths: string[] = [];
+    const failedPayslips: { employeeId: number; employeeName: string; error: string }[] = [];
 
     // Create payslips directory if it doesn't exist
     const payslipsDir = path.join(__dirname, '../../uploads/payslips');
     if (!fs.existsSync(payslipsDir)) {
-      fs.mkdirSync(payslipsDir, { recursive: true });
+      console.log(`Creating payslips directory: ${payslipsDir}`);
+      try {
+        fs.mkdirSync(payslipsDir, { recursive: true, mode: 0o777 });
+        console.log(`✓ Directory created successfully`);
+      } catch (error) {
+        console.error(`✗ Failed to create directory:`, error);
+        throw new Error(`Cannot create payslips directory: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    }
+    
+    // Test write permissions
+    const testFile = path.join(payslipsDir, '.write-test');
+    try {
+      fs.writeFileSync(testFile, 'test');
+      fs.unlinkSync(testFile);
+      console.log(`✓ Directory is writable: ${payslipsDir}`);
+    } catch (error) {
+      console.error(`✗ Directory is not writable:`, error);
+      throw new Error(`Payslips directory is not writable. Please check file permissions: ${payslipsDir}`);
     }
 
     // Generate PDF for each employee
@@ -112,8 +131,24 @@ export class PayslipGenerationService {
           console.error(`  Error message: ${error.message}`);
           console.error(`  Stack trace: ${error.stack}`);
         }
-        // Continue with other employees
+        failedPayslips.push({
+          employeeId: item.employeeId,
+          employeeName: item.employeeName,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        });
+        // Continue with other employees to collect all errors
       }
+    }
+
+    // Report results
+    const successCount = generatedPaths.length;
+    const failureCount = failedPayslips.length;
+    
+    console.log(`Payslip generation complete: ${successCount} succeeded, ${failureCount} failed`);
+    
+    if (failureCount > 0) {
+      const errorDetails = failedPayslips.map(f => `${f.employeeName} (ID ${f.employeeId}): ${f.error}`).join('; ');
+      throw new Error(`Failed to generate ${failureCount} of ${payrollItems.length} payslips. Errors: ${errorDetails}`);
     }
 
     return generatedPaths;
