@@ -257,8 +257,8 @@ export class PayslipGenerationService {
       // Render logo if available
       if (logoBuffer) {
         try {
-          doc.image(logoBuffer, 40, 18, { width: 25, height: 25 });
-          console.log('✓ Logo rendered on PDF at position (40, 18)');
+          doc.image(logoBuffer, 40, 22, { width: 40, height: 40 });
+          console.log('✓ Logo rendered on PDF at position (40, 22) with size 40x40');
         } catch (err) {
           console.error('✗ Error rendering logo on PDF:', err);
         }
