@@ -423,7 +423,8 @@ router.post('/companies/:companyId/logo', authenticateJWT, logoUpload.single('lo
     }
 
     // Check access - HR of the company or system admin
-    if (requestUser.role !== 'system_admin' && (requestUser.role !== 'hr' || requestUser.companyId !== companyId)) {
+    const isHR = requestUser.role === 'hr_manager' || requestUser.role === 'hr_officer';
+    if (requestUser.role !== 'system_admin' && (!isHR || requestUser.companyId !== companyId)) {
       return res.status(403).json({ message: 'Access denied.' });
     }
 
