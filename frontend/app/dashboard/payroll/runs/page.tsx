@@ -12,8 +12,8 @@ interface PayrollRun {
   payrollYear: number;
   status: string;
   employeeCount: number;
-  totalNetSalary: number;
-  totalGrossSalary: number;
+  totalNet: number;
+  totalGross: number;
   totalDeductions: number;
   generatedBy?: { name: string };
   approvedByCEO?: { name: string };
@@ -236,10 +236,10 @@ export default function PayrollRunsPage() {
                     {run.employeeCount}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {formatCurrency(run.totalGrossSalary || 0)}
+                    {formatCurrency(run.totalGross || 0)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                    {formatCurrency(run.totalNetSalary || 0)}
+                    {formatCurrency(run.totalNet || 0)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                     {run.generatedBy?.name || "—"}

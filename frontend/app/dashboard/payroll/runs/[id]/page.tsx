@@ -5,6 +5,8 @@ import { apiClient } from "@/lib/api";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+
 interface PayrollItem {
   id: number;
   employeeId: number;
@@ -285,6 +287,45 @@ export default function PayrollRunDetailPage() {
     setIsEditing(false);
   };
 
+  const handleDownloadCSV = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_URL}/payroll/runs/${payrollRunId}/download-csv`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to download CSV');
+      }
+
+      // Get filename from Content-Disposition header
+      const contentDisposition = response.headers.get('Content-Disposition');
+      let filename = 'bank-payment.csv';
+      if (contentDisposition) {
+        const matches = /filename="?([^"]+)"?/.exec(contentDisposition);
+        if (matches) filename = matches[1];
+      }
+
+      // Download the file
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (error: any) {
+      console.error('Failed to download CSV:', error);
+      alert(error.message || 'Failed to download CSV');
+    }
+  };
+
   if (loading) {
     return (
       <div className="p-6 max-w-7xl mx-auto">
@@ -371,7 +412,7 @@ export default function PayrollRunDetailPage() {
             )}
             {canDownloadCSV && (
               <button
-                onClick={() => window.open(`/api/payroll/runs/${payrollRunId}/download-csv`, '_blank')}
+                onClick={handleDownloadCSV}
                 className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
