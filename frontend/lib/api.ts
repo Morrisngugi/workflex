@@ -289,7 +289,7 @@ class ApiClient {
   }
 
   // Payroll Run endpoints (new multi-level approval system)
-  async generatePayrollRun(data: { companyId: number; month: number; year: number }): Promise<any> {
+  async generatePayrollRun(data: { companyId: number; month: number; year: number; useAttendance?: boolean }): Promise<any> {
     return this.fetch<any>(`/payroll/runs/generate`, {
       method: "POST",
       body: JSON.stringify(data),

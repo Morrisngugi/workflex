@@ -60,12 +60,14 @@ export interface PayrollCalculationResult {
 export class PayrollCalculationService {
   /**
    * Calculate payroll for a single employee for a specific pay period
+   * @param useAttendance - If false, assumes employee worked all days. If true, uses actual attendance records.
    */
   static async calculateEmployeePayroll(
     employeeId: number,
     companyId: number,
     payPeriodStart: Date,
-    payPeriodEnd: Date
+    payPeriodEnd: Date,
+    useAttendance: boolean = false
   ): Promise<PayrollCalculationResult> {
     const userRepo = getRepository(User);
     const allowanceRepo = getRepository(EmployeeAllowance);
@@ -123,15 +125,16 @@ export class PayrollCalculationService {
     const attendance = await this.calculateAttendanceSummary(
       employeeId,
       payPeriodStart,
-      payPeriodEnd
+      payPeriodEnd,
+      useAttendance
     );
 
-    // Check if salary needs proration due to attendance
+    // Check if salary needs proration due to attendance (only if useAttendance is enabled)
     let finalGrossSalary = grossSalary;
     let prorated = false;
     let proratedSalary: number | undefined;
 
-    if (attendance.unpaidLeaveDays > 0 || attendance.effectiveWorkingDays < attendance.totalWorkingDays) {
+    if (useAttendance && (attendance.unpaidLeaveDays > 0 || attendance.effectiveWorkingDays < attendance.totalWorkingDays)) {
       // Prorate salary based on effective working days
       const prorationRatio = attendance.effectiveWorkingDays / attendance.totalWorkingDays;
       proratedSalary = Number(new Decimal(grossSalary).mul(prorationRatio).toFixed(2));
@@ -187,11 +190,13 @@ export class PayrollCalculationService {
 
   /**
    * Calculate attendance summary for an employee during a pay period
+   * @param useAttendance - If false, assumes employee worked all days. If true, uses actual attendance records.
    */
   static async calculateAttendanceSummary(
     employeeId: number,
     payPeriodStart: Date,
-    payPeriodEnd: Date
+    payPeriodEnd: Date,
+    useAttendance: boolean = false
   ): Promise<AttendanceSummary> {
     const attendanceRepo = getRepository(AttendanceRecord);
     const leaveRepo = getRepository(LeaveRequest);
@@ -199,7 +204,19 @@ export class PayrollCalculationService {
     // Calculate total working days (excluding weekends)
     const totalWorkingDays = this.calculateWorkingDays(payPeriodStart, payPeriodEnd);
 
-    // Get attendance records for the period
+    // If attendance tracking is disabled, assume employee worked all days
+    if (!useAttendance) {
+      return {
+        totalWorkingDays,
+        daysPresent: totalWorkingDays,
+        daysAbsent: 0,
+        paidLeaveDays: 0,
+        unpaidLeaveDays: 0,
+        effectiveWorkingDays: totalWorkingDays,
+      };
+    }
+
+    // Get attendance records for the period (count unique days with clock-in)
     const attendanceRecords = await attendanceRepo
       .createQueryBuilder('attendance')
       .innerJoin('attendance.user', 'user')
@@ -210,7 +227,14 @@ export class PayrollCalculationService {
       })
       .getMany();
 
-    const daysPresent = attendanceRecords.length;
+    // Count unique days present (in case of multiple clock-ins per day)
+    const uniqueDaysPresent = new Set(
+      attendanceRecords.map(record => 
+        new Date(record.timestamp_in).toDateString()
+      )
+    ).size;
+
+    const daysPresent = uniqueDaysPresent;
 
     // Get approved leave requests for the period
     const leaveRequests = await leaveRepo
@@ -274,12 +298,14 @@ export class PayrollCalculationService {
 
   /**
    * Batch calculate payroll for multiple employees
+   * @param useAttendance - If false, assumes all employees worked all days. If true, uses actual attendance records.
    */
   static async calculateBatchPayroll(
     employeeIds: number[],
     companyId: number,
     payPeriodStart: Date,
-    payPeriodEnd: Date
+    payPeriodEnd: Date,
+    useAttendance: boolean = false
   ): Promise<PayrollCalculationResult[]> {
     const results: PayrollCalculationResult[] = [];
 
@@ -289,7 +315,8 @@ export class PayrollCalculationService {
           employeeId,
           companyId,
           payPeriodStart,
-          payPeriodEnd
+          payPeriodEnd,
+          useAttendance
         );
         results.push(result);
       } catch (error) {

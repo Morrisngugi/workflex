@@ -43,6 +43,8 @@ export default function PayrollRunsPage() {
   const [selectedMonth, setSelectedMonth] = useState("");
   const [selectedYear, setSelectedYear] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  const [useAttendance, setUseAttendance] = useState(false);
+  const [useAttendance, setUseAttendance] = useState(false);
 
   useEffect(() => {
     loadUserAndCompany();
@@ -103,6 +105,7 @@ export default function PayrollRunsPage() {
         companyId,
         month: parseInt(selectedMonth),
         year: parseInt(selectedYear),
+        useAttendance,
       });
       
       alert("Payroll run generated successfully!");
@@ -270,6 +273,29 @@ export default function PayrollRunsPage() {
             </p>
             
             <div className="space-y-4 mb-6">
+              {/* Attendance Toggle */}
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <label className="flex items-start cursor-pointer">
+                  <div className="flex items-center h-5">
+                    <input
+                      type="checkbox"
+                      checked={useAttendance}
+                      onChange={(e) => setUseAttendance(e.target.checked)}
+                      className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="ml-3">
+                    <span className="text-sm font-medium text-gray-900">
+                      Use Attendance Tracking
+                    </span>
+                    <p className="text-xs text-gray-600 mt-1">
+                      {useAttendance
+                        ? "Salaries will be prorated based on days present and approved leaves. Unpaid leaves will reduce salary."
+                        : "All employees will be paid full salary regardless of attendance (recommended for most cases)."}
+                    </p>
+                  </div>
+                </label>
+              </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Month</label>
                 <select
