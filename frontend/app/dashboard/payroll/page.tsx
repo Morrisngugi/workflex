@@ -511,6 +511,17 @@ export default function PayrollPage() {
                   <div className="text-sm text-gray-600 mt-1">Manage employee records</div>
                 </button>
 
+                {/* NEW - Payroll Runs System */}
+                <button
+                  onClick={() => window.location.href = '/dashboard/payroll/runs'}
+                  className="p-4 bg-gradient-to-br from-blue-50 to-blue-100 border-2 border-blue-300 rounded-lg hover:shadow-lg transition text-left"
+                >
+                  <div className="text-2xl mb-2">📊</div>
+                  <div className="font-semibold text-blue-900">Payroll Runs (NEW)</div>
+                  <div className="text-sm text-blue-700 mt-1">Multi-level approval workflow</div>
+                  <div className="text-xs text-blue-600 mt-1 font-medium">✨ Generate → CEO Approval → Finance Approval</div>
+                </button>
+
                 <button
                   onClick={openProcessModal}
                   className="p-4 bg-gradient-to-br from-[#ffe55c] to-[#e6b42b] border border-yellow-300 rounded-lg hover:shadow-md transition text-left text-yellow-900"
