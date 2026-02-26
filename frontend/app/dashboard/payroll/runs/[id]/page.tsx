@@ -400,7 +400,7 @@ export default function PayrollRunDetailPage() {
                   onClick={() => openActionModal("approve-finance")}
                   className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
                 >
-                  Approve
+                  Process Payroll
                 </button>
                 <button
                   onClick={() => openActionModal("send-back")}
