@@ -318,6 +318,23 @@ export class PayslipGenerationService {
       // Dark stripe for header contrast
       doc.rect(0, 15, doc.page.width, 20).fill('#1a1a1a');
 
+      // ========== RENDER LOGO FIRST (BEFORE TEXT) IF AVAILABLE ==========
+      if (logoBuffer) {
+        try {
+          console.log('📸 RENDERING LOGO FIRST - Before text operations...');
+          console.log('Logo buffer size:', logoBuffer.length);
+          console.log('Logo is valid Buffer:', Buffer.isBuffer(logoBuffer));
+          
+          // Render logo on the right side of header - larger and more visible
+          doc.image(logoBuffer, 520, 20, { width: 60, height: 60 });
+          console.log('✅ LOGO SUCCESSFULLY RENDERED at (520, 20) with size 60x60');
+        } catch (logoErr: any) {
+          console.error('❌ CRITICAL: Failed to render logo with doc.image()');
+          console.error('Error:', logoErr instanceof Error ? logoErr.message : logoErr);
+          console.error('Stack:', logoErr instanceof Error ? logoErr.stack : '');
+        }
+      }
+
       // ========== HEADER SECTION ==========
       doc.moveDown(0.5);
       
@@ -331,7 +348,7 @@ export class PayslipGenerationService {
          .text(`Pay slip for ${monthYear}`, 40, 50);
       
       console.log('=== HEADER RENDERING ===');
-      console.log('Attempting to render company logo placeholder...');
+      console.log('Attempting to render company logo placeholder text...');
       doc.fontSize(9).font('Helvetica').fillColor('#6b7280')
          .text('Company Logo', 450, 50, { align: 'right' });
       console.log('✓ Company Logo placeholder text rendered');
@@ -340,25 +357,6 @@ export class PayslipGenerationService {
       doc.fontSize(13).font('Helvetica-Bold').fillColor('black')
          .text('Employee Pay Summary', 40, 70);
       
-      // Render actual logo if available
-      console.log('=== LOGO RENDERING ATTEMPT ===');
-      console.log('logoBuffer:', logoBuffer ? `${logoBuffer.length} bytes` : 'NULL');
-      console.log('logoBuffer is Buffer:', Buffer.isBuffer(logoBuffer));
-      
-      if (logoBuffer && logoBuffer.length > 0) {
-        try {
-          doc.image(logoBuffer, 470, 45, { width: 35, height: 35 });
-          console.log('✓ Logo IMAGE rendered on PDF at position (470, 45) with size 35x35');
-        } catch (err) {
-          console.error('✗ Error rendering logo IMAGE on PDF:', err);
-        }
-      } else {
-        console.log('⚠ Logo buffer not available for rendering:', {
-          logoBufferExists: !!logoBuffer,
-          bufferLength: logoBuffer?.length || 'N/A',
-          bufferType: typeof logoBuffer
-        });
-      }
       console.log('=== END HEADER RENDERING ===');
       
       doc.moveDown(0.8);
