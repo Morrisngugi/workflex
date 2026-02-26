@@ -12,11 +12,28 @@ interface PayrollItem {
   employeeNumber?: string;
   position?: string;
   department?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankAccountName?: string;
   basicSalary: number;
   grossSalary: number;
   netSalary: number;
   totalAllowances: number;
   totalDeductions: number;
+  allowanceBreakdown?: Array<{
+    allowanceType: string;
+    amount: number;
+    customAllowanceName?: string;
+    description?: string;
+  }>;
+  deductionBreakdown?: Array<{
+    name: string;
+    type: string;
+    amount: number;
+    employeeAmount: number;
+    employerAmount: number;
+  }>;
+  employerContributions?: number;
   workingDaysInPeriod: number;
   daysPresent: number;
   daysAbsent: number;
@@ -85,6 +102,12 @@ export default function PayrollRunDetailPage() {
   const [actionType, setActionType] = useState<"submit" | "approve-ceo" | "approve-finance" | "reject" | "send-back" | null>(null);
   const [actionComments, setActionComments] = useState("");
   const [processing, setProcessing] = useState(false);
+  
+  // Employee detail modal state
+  const [selectedEmployee, setSelectedEmployee] = useState<PayrollItem | null>(null);
+  const [showEmployeeModal, setShowEmployeeModal] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedEmployee, setEditedEmployee] = useState<PayrollItem | null>(null);
 
   useEffect(() => {
     loadUserProfile();
@@ -207,6 +230,54 @@ export default function PayrollRunDetailPage() {
   const canApproveFinance = (userRole === "finance_manager" || userRole === "cfo") && payrollRun?.payrollRun.status === "PENDING_FINANCE_APPROVAL";
   const canReject = (userRole === "ceo" || userRole === "managing_director" || userRole === "cfo" || userRole === "finance_manager") && 
                     payrollRun?.payrollRun.status?.includes("PENDING");
+  const canEditEmployee = (userRole === "hr_manager" || userRole === "payroll_officer") && payrollRun?.payrollRun.status === "DRAFT";
+
+  const openEmployeeModal = (employee: PayrollItem) => {
+    setSelectedEmployee(employee);
+    setEditedEmployee({...employee});
+    setIsEditing(false);
+    setShowEmployeeModal(true);
+  };
+
+  const closeEmployeeModal = () => {
+    setSelectedEmployee(null);
+    setEditedEmployee(null);
+    setIsEditing(false);
+    setShowEmployeeModal(false);
+  };
+
+  const handleEditEmployee = () => {
+    setIsEditing(true);
+  };
+
+  const handleSaveEmployee = async () => {
+    if (!editedEmployee || !payrollRunId) return;
+
+    try {
+      setProcessing(true);
+      await apiClient.updatePayrollItem(payrollRunId, editedEmployee.id, {
+        basicSalary: editedEmployee.basicSalary,
+        grossSalary: editedEmployee.grossSalary,
+        totalAllowances: editedEmployee.totalAllowances,
+        totalDeductions: editedEmployee.totalDeductions,
+        netSalary: editedEmployee.netSalary,
+      });
+      
+      alert("Employee payroll updated successfully");
+      closeEmployeeModal();
+      loadPayrollRun();
+    } catch (err: any) {
+      console.error("Failed to update employee:", err);
+      alert(err.message || "Failed to update employee");
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setEditedEmployee(selectedEmployee ? {...selectedEmployee} : null);
+    setIsEditing(false);
+  };
 
   if (loading) {
     return (
@@ -365,6 +436,7 @@ export default function PayrollRunDetailPage() {
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Deductions</th>
                 <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Net</th>
                 <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Days</th>
+                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Actions</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
@@ -393,6 +465,14 @@ export default function PayrollRunDetailPage() {
                       <span className="text-red-600 ml-1">(-{item.unpaidLeaveDays})</span>
                     )}
                   </td>
+                  <td className="px-6 py-4 text-center">
+                    <button
+                     onClick={() => openEmployeeModal(item)}
+                      className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                    >
+                      View Details →
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -411,6 +491,7 @@ export default function PayrollRunDetailPage() {
                 <td className="px-6 py-4 text-right text-sm font-bold text-green-600">
                   {formatCurrency(run.totalNetSalary)}
                 </td>
+                <td></td>
                 <td></td>
               </tr>
             </tfoot>
@@ -512,6 +593,212 @@ export default function PayrollRunDetailPage() {
               >
                 {processing ? "Processing..." : "Confirm"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Employee Detail Modal */}
+      {showEmployeeModal && selectedEmployee && editedEmployee && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex justify-between items-center">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900">{selectedEmployee.employeeName}</h2>
+                <p className="text-sm text-gray-600">{selectedEmployee.employeeNumber} • {selectedEmployee.position}</p>
+              </div>
+              <button
+                onClick={closeEmployeeModal}
+                className="text-gray-400 hover:text-gray-600 text-2xl"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6">
+              {/* Summary Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="bg-blue-50 rounded-lg p-4">
+                  <p className="text-xs text-blue-600 font-medium">Basic Salary</p>
+                  <p className="text-lg font-bold text-blue-900">{formatCurrency(editedEmployee.basicSalary)}</p>
+                </div>
+                <div className="bg-green-50 rounded-lg p-4">
+                  <p className="text-xs text-green-600 font-medium">Gross Salary</p>
+                  <p className="text-lg font-bold text-green-900">{formatCurrency(editedEmployee.grossSalary)}</p>
+                </div>
+                <div className="bg-red-50 rounded-lg p-4">
+                  <p className="text-xs text-red-600 font-medium">Total Deductions</p>
+                  <p className="text-lg font-bold text-red-900">{formatCurrency(editedEmployee.totalDeductions)}</p>
+                </div>
+                <div className="bg-purple-50 rounded-lg p-4">
+                  <p className="text-xs text-purple-600 font-medium">Net Salary</p>
+                  <p className="text-lg font-bold text-purple-900">{formatCurrency(editedEmployee.netSalary)}</p>
+                </div>
+              </div>
+
+              {/* Bank Details */}
+              <div className="bg-gray-50 rounded-lg p-4">
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">Bank Details</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                  <div>
+                    <p className="text-gray-600">Bank Name</p>
+                    <p className="font-medium text-gray-900">{editedEmployee.bankName || "—"}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Account Number</p>
+                    <p className="font-medium text-gray-900">{editedEmployee.bankAccountNumber || "—"}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Account Name</p>
+                    <p className="font-medium text-gray-900">{editedEmployee.bankAccountName || "—"}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Attendance Summary */}
+              <div className="bg-gray-50 rounded-lg p-4">
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">Attendance Summary</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                  <div>
+                    <p className="text-gray-600">Working Days</p>
+                    <p className="font-medium text-gray-900">{editedEmployee.workingDaysInPeriod}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Days Present</p>
+                    <p className="font-medium text-green-600">{editedEmployee.daysPresent}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Days Absent</p>
+                    <p className="font-medium text-yellow-600">{editedEmployee.daysAbsent}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Unpaid Leave</p>
+                    <p className="font-medium text-red-600">{editedEmployee.unpaidLeaveDays}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Allowances Breakdown */}
+              {editedEmployee.allowanceBreakdown && editedEmployee.allowanceBreakdown.length > 0 && (
+                <div className="bg-white rounded-lg border border-gray-200">
+                  <div className="px-4 py-3 bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-sm font-semibold text-gray-900">Allowances Breakdown</h3>
+                  </div>
+                  <div className="p-4">
+                    <table className="w-full text-sm">
+                      <thead className="border-b border-gray-200">
+                        <tr>
+                          <th className="text-left py-2 text-gray-600 font-medium">Allowance Type</th>
+                          <th className="text-right py-2 text-gray-600 font-medium">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {editedEmployee.allowanceBreakdown.map((allowance, index) => (
+                          <tr key={index}>
+                            <td className="py-2 text-gray-900">
+                              {allowance.customAllowanceName || allowance.allowanceType}
+                              {allowance.description && (
+                                <span className="text-xs text-gray-500 block">{allowance.description}</span>
+                              )}
+                            </td>
+                            <td className="py-2 text-right font-medium text-gray-900">
+                              {formatCurrency(allowance.amount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="border-t-2 border-gray-300">
+                        <tr>
+                          <td className="py-2 font-semibold text-gray-900">Total Allowances</td>
+                          <td className="py-2 text-right font-bold text-gray-900">
+                            {formatCurrency(editedEmployee.totalAllowances)}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Deductions Breakdown */}
+              {editedEmployee.deductionBreakdown && editedEmployee.deductionBreakdown.length > 0 && (
+                <div className="bg-white rounded-lg border border-gray-200">
+                  <div className="px-4 py-3 bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-sm font-semibold text-gray-900">Deductions Breakdown</h3>
+                  </div>
+                  <div className="p-4">
+                    <table className="w-full text-sm">
+                      <thead className="border-b border-gray-200">
+                        <tr>
+                          <th className="text-left py-2 text-gray-600 font-medium">Deduction</th>
+                          <th className="text-right py-2 text-gray-600 font-medium">Employee</th>
+                          <th className="text-right py-2 text-gray-600 font-medium">Employer</th>
+                          <th className="text-right py-2 text-gray-600 font-medium">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {editedEmployee.deductionBreakdown.map((deduction, index) => (
+                          <tr key={index}>
+                            <td className="py-2 text-gray-900">{deduction.name}</td>
+                            <td className="py-2 text-right text-red-600">{formatCurrency(deduction.employeeAmount)}</td>
+                            <td className="py-2 text-right text-blue-600">{formatCurrency(deduction.employerAmount)}</td>
+                            <td className="py-2 text-right font-medium text-gray-900">{formatCurrency(deduction.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="border-t-2 border-gray-300">
+                        <tr>
+                          <td className="py-2 font-semibold text-gray-900">Total Deductions</td>
+                          <td className="py-2 text-right font-bold text-red-600">
+                            {formatCurrency(editedEmployee.totalDeductions)}
+                          </td>
+                          <td className="py-2 text-right font-bold text-blue-600">
+                            {formatCurrency(editedEmployee.employerContributions || 0)}
+                          </td>
+                          <td className="py-2 text-right font-bold text-gray-900">
+                            {formatCurrency(editedEmployee.totalDeductions + (editedEmployee.employerContributions || 0))}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <div className="flex gap-3 pt-4 border-t border-gray-200">
+                <button
+                  onClick={closeEmployeeModal}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                >
+                  Close
+                </button>
+                {canEditEmployee && !isEditing && (
+                  <button
+                    onClick={handleEditEmployee}
+                    className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                  >
+                    Edit Employee
+                  </button>
+                )}
+                {isEditing && (
+                  <>
+                    <button
+                      onClick={handleCancelEdit}
+                      className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={handleSaveEmployee}
+                      disabled={processing}
+                      className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400"
+                    >
+                      {processing ? "Saving..." : "Save Changes"}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>
