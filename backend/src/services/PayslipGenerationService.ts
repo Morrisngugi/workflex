@@ -356,9 +356,10 @@ export class PayslipGenerationService {
            .font('Courier').text('2,400.00', leftCol + 340, taxBlockY + 35);
         
         // PAYE Due
+        const payeAmount = payeDeduction.employeeAmount || 0;
         doc.fontSize(9).font('Helvetica-Bold').fillColor('#92400e')
            .text('PAYE TAX DUE', leftCol + 200, taxBlockY + 50)
-           .font('Courier-Bold').text(payeDeduction.employeeAmount.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+           .font('Courier-Bold').text(payeAmount.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
                                       leftCol + 340, taxBlockY + 50);
         
         doc.y = taxBlockY + 85;
