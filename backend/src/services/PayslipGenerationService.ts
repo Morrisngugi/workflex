@@ -155,7 +155,7 @@ export class PayslipGenerationService {
   }
 
   /**
-   * Generate PDF payslip for a single employee
+   * Generate PDF payslip for a single employee using "Faras" professional pattern
    */
   private static async generatePayslipPDF(
     payrollRun: PayrollRun,
@@ -168,109 +168,260 @@ export class PayslipGenerationService {
       const filePath = path.join(outputDir, fileName);
       const relativePath = `/uploads/payslips/${fileName}`;
 
-      const doc = new PDFDocument({ margin: 50 });
+      const doc = new PDFDocument({ 
+        margin: 40,
+        size: 'A4'
+      });
       const stream = fs.createWriteStream(filePath);
 
       doc.pipe(stream);
 
-      // Header
-      doc.fontSize(20).text(company.name || 'Company Name', { align: 'center' });
-      doc.fontSize(10).text(company.address || '', { align: 'center' });
-      doc.moveDown();
-      doc.fontSize(16).text('PAYSLIP', { align: 'center', underline: true });
-      doc.moveDown();
+      // ========== GREEN TOP BORDER (Faras Pattern) ==========
+      doc.rect(0, 0, doc.page.width, 15).fill('#16a34a');
 
-      // Period
+      // ========== HEADER SECTION ==========
+      doc.moveDown(0.5);
+      
+      // Company name and logo
+      doc.fontSize(18).font('Helvetica-Bold').fillColor('black')
+         .text(company.name || 'Company Name', 40, 30, { align: 'left' });
+      
+      // Payslip title (centered)
       const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 
                           'July', 'August', 'September', 'October', 'November', 'December'];
       const periodText = `${monthNames[payrollRun.payrollMonth - 1]} ${payrollRun.payrollYear}`;
-      doc.fontSize(12).text(`Period: ${periodText}`, { align: 'center' });
+      doc.fontSize(14).font('Helvetica-Bold')
+         .text(`PAYSLIP FOR ${periodText.toUpperCase()}`, 40, 35, { align: 'center' });
+
       doc.moveDown(2);
 
-      // Employee Details
-      doc.fontSize(11).text('Employee Information', { underline: true });
-      doc.moveDown(0.5);
-      doc.fontSize(10);
-      doc.text(`Name: ${item.employeeName}`);
-      if (item.employeeNumber) doc.text(`Employee No: ${item.employeeNumber}`);
-      if (item.position) doc.text(`Position: ${item.position}`);
-      if (item.department) doc.text(`Department: ${item.department}`);
-      doc.moveDown();
-
-      // Attendance
-      doc.fontSize(11).text('Attendance', { underline: true });
-      doc.moveDown(0.5);
-      doc.fontSize(10);
-      doc.text(`Working Days: ${item.workingDaysInPeriod}`);
-      doc.text(`Days Present: ${item.daysPresent}`);
-      if (item.daysAbsent > 0) doc.text(`Days Absent: ${item.daysAbsent}`);
-      if (item.unpaidLeaveDays > 0) {
-        doc.fillColor('red').text(`Unpaid Leave Days: ${item.unpaidLeaveDays}`).fillColor('black');
-      }
-      doc.moveDown();
-
-      // Salary Breakdown
-      doc.fontSize(11).text('Salary Breakdown', { underline: true });
-      doc.moveDown(0.5);
-
-      // Earnings
-      doc.fontSize(10).text('EARNINGS', { underline: true });
-      doc.text(`Basic Salary: KES ${item.basicSalary.toLocaleString('en-KE', { minimumFractionDigits: 2 })}`);
+      // ========== EMPLOYEE DETAILS GRID (2-Column) ==========
+      const startY = doc.y;
+      const leftCol = 40;
+      const rightCol = 300;
       
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151')
+         .text('EMPLOYEE INFORMATION', leftCol, startY);
+      
+      doc.moveDown(0.5);
+      const detailsY = doc.y;
+      
+      // Left column
+      doc.fontSize(8).font('Helvetica').fillColor('#6b7280');
+      doc.text('Employee Name:', leftCol, detailsY);
+      doc.text('Employee Number:', leftCol, detailsY + 12);
+      doc.text('Designation:', leftCol, detailsY + 24);
+      doc.text('Department:', leftCol, detailsY + 36);
+      
+      // Right column values
+      doc.font('Helvetica-Bold').fillColor('black');
+      doc.text(item.employeeName || 'N/A', leftCol + 100, detailsY);
+      doc.text(item.employeeNumber || 'N/A', leftCol + 100, detailsY + 12);
+      doc.text(item.position || 'N/A', leftCol + 100, detailsY + 24);
+      doc.text(item.department || 'N/A', leftCol + 100, detailsY + 36);
+
+      // Right side details
+      doc.font('Helvetica').fillColor('#6b7280');
+      doc.text('KRA PIN:', rightCol, detailsY);
+      doc.text('Bank:', rightCol, detailsY + 12);
+      doc.text('Account No:', rightCol, detailsY + 24);
+      doc.text('Pay Period:', rightCol, detailsY + 36);
+      
+      doc.font('Helvetica-Bold').fillColor('black');
+      doc.text('N/A', rightCol + 70, detailsY);
+      doc.text(item.bankName || 'N/A', rightCol + 70, detailsY + 12);
+      doc.text(item.bankAccountNumber || 'N/A', rightCol + 70, detailsY + 24);
+      doc.text(periodText, rightCol + 70, detailsY + 36);
+
+      doc.y = detailsY + 55;
+      doc.moveTo(leftCol, doc.y).lineTo(doc.page.width - 40, doc.y).stroke('#e5e7eb');
+      doc.moveDown(1);
+
+      // ========== FINANCIAL CORE: 2-COLUMN SPLIT ==========
+      const financeStartY = doc.y;
+      const colWidth = 250;
+      
+      // LEFT COLUMN: EARNINGS
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151')
+         .text('EARNINGS', leftCol, financeStartY);
+      
+      doc.moveDown(0.5);
+      let earningsY = doc.y;
+      
+      // Table header background
+      doc.rect(leftCol, earningsY, colWidth, 15).fill('#f9fafb');
+      doc.fontSize(7).font('Helvetica-Bold').fillColor('#6b7280')
+         .text('Description', leftCol + 5, earningsY + 4)
+         .text('Amount (KES)', leftCol + 170, earningsY + 4, { align: 'right', width: 70 });
+      
+      earningsY += 18;
+      
+      // Basic Salary
+      doc.fontSize(8).font('Helvetica').fillColor('black')
+         .text('Basic Salary', leftCol + 5, earningsY)
+         .font('Courier').text(item.basicSalary.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+                               leftCol + 170, earningsY, { align: 'right', width: 70 });
+      earningsY += 12;
+      
+      // Allowances
       if (item.allowanceBreakdown && item.allowanceBreakdown.length > 0) {
         item.allowanceBreakdown.forEach((allowance: any) => {
-          const name = allowance.customAllowanceName || allowance.allowanceType;
-          doc.text(`${name}: KES ${allowance.amount.toLocaleString('en-KE', { minimumFractionDigits: 2 })}`);
+          const name = allowance.customAllowanceName || this.formatAllowanceType(allowance.allowanceType);
+          doc.font('Helvetica').text(name, leftCol + 5, earningsY);
+          doc.font('Courier').text(allowance.amount.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+                                   leftCol + 170, earningsY, { align: 'right', width: 70 });
+          earningsY += 12;
         });
       }
       
-      doc.moveDown(0.5);
-      doc.font('Helvetica-Bold').fontSize(11).text(`Gross Salary: KES ${item.grossSalary.toLocaleString('en-KE', { minimumFractionDigits: 2 })}`);
-      doc.font('Helvetica');
-      doc.moveDown();
-
-      // Deductions
-      doc.fontSize(10).text('DEDUCTIONS', { underline: true });
-      if (item.deductionBreakdown && item.deductionBreakdown.length > 0) {
-        item.deductionBreakdown.forEach((deduction: any) => {
-          doc.text(`${deduction.name}: KES ${deduction.employeeAmount.toLocaleString('en-KE', { minimumFractionDigits: 2 })}`);
-        });
-      }
+      // Gross line
+      doc.moveTo(leftCol, earningsY).lineTo(leftCol + colWidth, earningsY).stroke('#d1d5db');
+      earningsY += 5;
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#16a34a')
+         .text('GROSS SALARY', leftCol + 5, earningsY)
+         .font('Courier-Bold').text(item.grossSalary.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+                                    leftCol + 170, earningsY, { align: 'right', width: 70 });
       
-      doc.moveDown(0.5);
-      doc.font('Helvetica-Bold').fontSize(11).text(`Total Deductions: KES ${item.totalDeductions.toLocaleString('en-KE', { minimumFractionDigits: 2 })}`);
-      doc.font('Helvetica');
-      doc.moveDown();
+      // RIGHT COLUMN: STATUTORY DEDUCTIONS
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151')
+         .text('STATUTORY DEDUCTIONS', rightCol, financeStartY);
+      
+      let deductionsY = financeStartY + 18;
+      
+      // Table header background
+      doc.rect(rightCol, deductionsY, colWidth, 15).fill('#f9fafb');
+      doc.fontSize(7).font('Helvetica-Bold').fillColor('#6b7280')
+         .text('Description', rightCol + 5, deductionsY + 4)
+         .text('Amount (KES)', rightCol + 170, deductionsY + 4, { align: 'right', width: 70 });
+      
+      deductionsY += 18;
+      
+      // Deductions (excluding PAYE for now - it goes in tax block)
+      const payeDeduction = item.deductionBreakdown?.find((d: any) => d.type === 'PAYE');
+      const otherDeductions = item.deductionBreakdown?.filter((d: any) => d.type !== 'PAYE') || [];
+      
+      otherDeductions.forEach((deduction: any) => {
+        doc.fontSize(8).font('Helvetica').fillColor('black')
+           .text(deduction.name, rightCol + 5, deductionsY);
+        doc.font('Courier').text(deduction.employeeAmount.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+                                 rightCol + 170, deductionsY, { align: 'right', width: 70 });
+        deductionsY += 12;
+      });
 
-      // Net Salary
-      doc.font('Helvetica-Bold').fontSize(14).fillColor('green').text(
-        `NET SALARY: KES ${item.netSalary.toLocaleString('en-KE', { minimumFractionDigits: 2 })}`,
-        { underline: true }
-      );
-      doc.font('Helvetica').fillColor('black');
-      doc.moveDown(2);
+      // Taxable income line
+      const taxableIncome = item.grossSalary - otherDeductions.reduce((sum: number, d: any) => sum + d.employeeAmount, 0);
+      doc.moveTo(rightCol, deductionsY).lineTo(rightCol + colWidth, deductionsY).stroke('#d1d5db');
+      deductionsY += 5;
+      doc.fontSize(8).font('Helvetica-Bold').fillColor('#374151')
+         .text('TAXABLE INCOME', rightCol + 5, deductionsY)
+         .font('Courier-Bold').text(taxableIncome.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+                                    rightCol + 170, deductionsY, { align: 'right', width: 70 });
+      
+      // Position for PAYE block
+      const maxColumnY = Math.max(earningsY + 25, deductionsY + 20);
+      doc.y = maxColumnY;
+      doc.moveDown(1);
 
-      // Bank Details
-      if (item.bankName || item.bankAccountNumber) {
-        doc.fontSize(11).text('Payment Details', { underline: true });
-        doc.moveDown(0.5);
-        doc.fontSize(10);
-        if (item.bankName) doc.text(`Bank: ${item.bankName}`);
-        if (item.bankAccountNumber) doc.text(`Account Number: ${item.bankAccountNumber}`);
-        if (item.bankAccountName) doc.text(`Account Name: ${item.bankAccountName}`);
-        doc.moveDown();
+      // ========== PAYE TAX CALCULATION BLOCK (Crucial for Transparency) ==========
+      if (payeDeduction) {
+        const taxBlockY = doc.y;
+        doc.rect(leftCol, taxBlockY, doc.page.width - 80, 80).fillAndStroke('#fef3c7', '#f59e0b');
+        
+        doc.fontSize(9).font('Helvetica-Bold').fillColor('#92400e')
+           .text('PAYE TAX CALCULATION', leftCol + 10, taxBlockY + 8);
+        
+        doc.fontSize(7).font('Helvetica').fillColor('#78350f')
+           .text('Tax Bands (2025 Kenya Finance Act):', leftCol + 10, taxBlockY + 22);
+        
+        // Simplified tax bands display
+        const taxBands = [
+          { range: '0 - 24,000', rate: '10%' },
+          { range: '24,001 - 32,333', rate: '25%' },
+          { range: '32,334 - 500,000', rate: '30%' },
+          { range: '500,001 - 800,000', rate: '32.5%' },
+          { range: 'Above 800,000', rate: '35%' }
+        ];
+        
+        let bandY = taxBlockY + 35;
+        doc.fontSize(7).font('Courier');
+        taxBands.forEach(band => {
+          doc.text(`${band.range}`, leftCol + 15, bandY, { width: 120 });
+          doc.text(`@ ${band.rate}`, leftCol + 140, bandY);
+          bandY += 9;
+        });
+        
+        // Personal Relief
+        doc.fontSize(8).font('Helvetica').fillColor('#78350f')
+           .text('Less: Personal Relief', leftCol + 200, taxBlockY + 35)
+           .font('Courier').text('2,400.00', leftCol + 340, taxBlockY + 35);
+        
+        // PAYE Due
+        doc.fontSize(9).font('Helvetica-Bold').fillColor('#92400e')
+           .text('PAYE TAX DUE', leftCol + 200, taxBlockY + 50)
+           .font('Courier-Bold').text(payeDeduction.employeeAmount.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+                                      leftCol + 340, taxBlockY + 50);
+        
+        doc.y = taxBlockY + 85;
       }
 
-      // Footer
+      doc.moveDown(1);
+
+      // ========== TOTAL DEDUCTIONS & NET PAY ==========
+      doc.moveTo(leftCol, doc.y).lineTo(doc.page.width - 40, doc.y).stroke('#9ca3af');
+      doc.moveDown(0.5);
+      
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#dc2626')
+         .text('TOTAL DEDUCTIONS', leftCol, doc.y)
+         .font('Courier-Bold').text(item.totalDeductions.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+                                    doc.page.width - 200, doc.y, { align: 'right', width: 150 });
+      
+      doc.moveDown(0.8);
+      
+      // Net Pay - Large and Bold
+      doc.rect(leftCol, doc.y - 5, doc.page.width - 80, 30).fill('#dcfce7');
+      doc.fontSize(14).font('Helvetica-Bold').fillColor('#16a34a')
+         .text('NET PAY', leftCol + 10, doc.y)
+         .fontSize(16).font('Courier-Bold').text(`KES ${item.netSalary.toLocaleString('en-KE', { minimumFractionDigits: 2 })}`, 
+                                                  doc.page.width - 250, doc.y, { align: 'right', width: 200 });
+      
       doc.moveDown(2);
-      doc.fontSize(8).fillColor('gray');
-      doc.text('This is a computer-generated payslip and does not require a signature.', { align: 'center' });
-      doc.text(`Generated on: ${new Date().toLocaleString()}`, { align: 'center' });
+
+      // ========== FOOTER: DISCLAIMER & DIGITAL STAMP ==========
+      const footerY = doc.page.height - 80;
+      doc.y = footerY;
+      
+      doc.fontSize(7).font('Helvetica').fillColor('#6b7280')
+         .text('This is a computer-generated payslip and does not require a physical signature.', 
+               leftCol, footerY, { align: 'left', width: 300 });
+      doc.text(`Generated on: ${new Date().toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' })}`, 
+               leftCol, footerY + 10, { align: 'left', width: 300 });
+      doc.text(`Document Reference: PAY-${payrollRun.id}-${item.employeeId}-${payrollRun.payrollMonth}${payrollRun.payrollYear}`, 
+               leftCol, footerY + 20, { align: 'left', width: 300 });
+      
+      // Digital Stamp Placeholder (bottom right)
+      doc.fontSize(6).fillColor('#9ca3af')
+         .text('[DIGITAL STAMP]', doc.page.width - 150, footerY + 20, { align: 'center', width: 100 });
+      doc.text('Authorized Payroll System', doc.page.width - 150, footerY + 30, { align: 'center', width: 100 });
 
       doc.end();
 
       stream.on('finish', () => resolve(relativePath));
       stream.on('error', reject);
     });
+  }
+
+  /**
+   * Helper: Format allowance type for display
+   */
+  private static formatAllowanceType(type: string): string {
+    const types: Record<string, string> = {
+      'HOUSE': 'House Allowance',
+      'TRANSPORT': 'Transport Allowance',
+      'MEDICAL': 'Medical Allowance',
+      'AIRTIME': 'Airtime Allowance',
+      'OVERTIME': 'Overtime Pay',
+      'COMMUTER': 'Commuter Allowance'
+    };
+    return types[type] || type;
   }
 }
