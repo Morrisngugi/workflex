@@ -38,11 +38,11 @@ export class PayslipPDFService {
       }
     }
 
-    // Title
+    // Title (positioned to the right of logo)
     doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827')
-      .text(`Pay slip for ${payslip.salaryMonth} ${payslip.salaryYear}`, leftMargin + 60, currentY + 10);
+      .text(`Pay slip for ${payslip.salaryMonth} ${payslip.salaryYear}`, leftMargin + 60, currentY + 5);
     doc.fontSize(11).font('Helvetica-Bold').fillColor('#374151')
-      .text('Employee Pay Summary', leftMargin + 60, currentY + 28);
+      .text('Employee Pay Summary', leftMargin + 60, currentY + 25);
 
     currentY += 70;
 
@@ -124,7 +124,9 @@ export class PayslipPDFService {
     currentY += 3;
     doc.fontSize(9).font('Helvetica-Bold').fillColor('#111827');
     doc.text('Gross Earnings', leftMargin + 3, currentY);
-    doc.text(totalEarnings.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+    // Use the saved gross salary from database
+    const grossEarnings = payslip.grossSalary || totalEarnings;
+    doc.text(grossEarnings.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
              leftMargin + tableColWidth1 + 3, currentY, { align: 'right', width: tableColWidth2 - 6 });
     currentY += 15;
 
@@ -168,7 +170,7 @@ export class PayslipPDFService {
     currentY += 10;
 
     // Taxable Pay
-    const taxableIncome = totalEarnings - nssf - shif - housingLevy;
+    const taxableIncome = grossEarnings - nssf - shif - housingLevy;
     doc.moveTo(leftMargin, currentY).lineTo(pageWidth - rightMargin, currentY).stroke('#666666');
     currentY += 3;
     doc.fontSize(9).font('Helvetica-Bold').fillColor('#111827');
@@ -313,7 +315,7 @@ export class PayslipPDFService {
       .text('Amount (Ksh)', leftMargin + tableColWidth1 + 3, currentY + 2, { align: 'right', width: tableColWidth2 - 6 });
     currentY += 12;
 
-    const netPay = totalEarnings - totalDeductions;
+    const netPay = grossEarnings - totalDeductions;
     doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827');
     doc.text('NET PAY', leftMargin + 3, currentY);
     doc.text(netPay.toLocaleString('en-KE', { minimumFractionDigits: 2 }), leftMargin + tableColWidth1 + 3, currentY, { align: 'right', width: tableColWidth2 - 6 });
