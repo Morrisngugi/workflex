@@ -346,15 +346,15 @@ export class PayslipService {
       doc.fontSize(8).font('Helvetica').fillColor('#6b7280');
       doc.text('Employee Name:', leftCol, detailsY);
       doc.text('Employee Number:', leftCol, detailsY + 12);
-      doc.text('Designation:', leftCol, detailsY + 24);
-      doc.text('Department:', leftCol, detailsY + 36);
+      doc.text('Email:', leftCol, detailsY + 24);
+      doc.text('National ID:', leftCol, detailsY + 36);
       
       // Right column values
       doc.font('Helvetica-Bold').fillColor('black');
       doc.text(employee.name || 'N/A', leftCol + 100, detailsY);
       doc.text(employee.employeeNumber || 'N/A', leftCol + 100, detailsY + 12);
-      doc.text(employee.designation || 'N/A', leftCol + 100, detailsY + 24);
-      doc.text(employee.department || 'N/A', leftCol + 100, detailsY + 36);
+      doc.text(employee.email || 'N/A', leftCol + 100, detailsY + 24);
+      doc.text(employee.nationalId || 'N/A', leftCol + 100, detailsY + 36);
 
       // Right side details
       doc.font('Helvetica').fillColor('#6b7280');
@@ -460,7 +460,7 @@ export class PayslipService {
 
       // ========== FINANCIAL CORE: 2-COLUMN SPLIT ==========
       const financeStartY = doc.y;
-      const colWidth = 250;
+      const earningsColWidth = 250;
       
       // LEFT COLUMN: EARNINGS (Basic Salary + Total)
       doc.fontSize(9).font('Helvetica-Bold').fillColor('#FFC20E')
@@ -470,7 +470,7 @@ export class PayslipService {
       let earningsY = doc.y;
       
       // Table header background
-      doc.rect(leftCol, earningsY, colWidth, 15).fill('#f9fafb');
+      doc.rect(leftCol, earningsY, earningsColWidth, 15).fill('#f9fafb');
       doc.fontSize(7).font('Helvetica-Bold').fillColor('#6b7280')
          .text('Description', leftCol + 5, earningsY + 4)
          .text('Amount (KES)', leftCol + 170, earningsY + 4, { align: 'right', width: 70 });
@@ -478,17 +478,18 @@ export class PayslipService {
       earningsY += 18;
       
       // Basic Salary
+      const basicSalary = payslip.basicSalary || 0;
       doc.fontSize(8).font('Helvetica').fillColor('black')
          .text('Basic Salary', leftCol + 5, earningsY)
-         .font('Courier').text(payslip.basicSalary.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+         .font('Courier').text(basicSalary.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
                                leftCol + 170, earningsY, { align: 'right', width: 70 });
       earningsY += 12;
       
       // Allowances
       if (payslip.allowances && payslip.allowances.length > 0) {
         for (const allowance of payslip.allowances) {
-          const allowanceName = typeof allowance === 'string' ? allowance : (allowance.name || 'Allowance');
-          const allowanceAmount = typeof allowance === 'number' ? allowance : (allowance.amount || 0);
+          const allowanceName = (allowance as any).customAllowanceName || (allowance as any).allowanceType || 'Allowance';
+          const allowanceAmount = (allowance as any).amount || 0;
           doc.font('Helvetica').text(allowanceName, leftCol + 5, earningsY);
           doc.font('Courier').text(Number(allowanceAmount).toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
                                    leftCol + 170, earningsY, { align: 'right', width: 70 });
@@ -497,7 +498,7 @@ export class PayslipService {
       }
       
       // Gross Salary line
-      doc.moveTo(leftCol, earningsY).lineTo(leftCol + colWidth, earningsY).stroke('#d1d5db');
+      doc.moveTo(leftCol, earningsY).lineTo(leftCol + earningsColWidth, earningsY).stroke('#d1d5db');
       earningsY += 5;
       doc.fontSize(9).font('Helvetica-Bold').fillColor('#FFC20E')
          .text('GROSS SALARY', leftCol + 5, earningsY)
@@ -511,7 +512,7 @@ export class PayslipService {
       let deductionsY = financeStartY + 18;
       
       // Table header background
-      doc.rect(rightCol, deductionsY, colWidth, 15).fill('#f9fafb');
+      doc.rect(rightCol, deductionsY, earningsColWidth, 15).fill('#f9fafb');
       doc.fontSize(7).font('Helvetica-Bold').fillColor('#6b7280')
          .text('Description', rightCol + 5, deductionsY + 4)
          .text('Amount (KES)', rightCol + 170, deductionsY + 4, { align: 'right', width: 70 });
@@ -539,7 +540,7 @@ export class PayslipService {
       }, 0);
       const taxableIncome = payslip.grossSalary - totalOtherDeductions;
       
-      doc.moveTo(rightCol, deductionsY).lineTo(rightCol + colWidth, deductionsY).stroke('#d1d5db');
+      doc.moveTo(rightCol, deductionsY).lineTo(rightCol + earningsColWidth, deductionsY).stroke('#d1d5db');
       deductionsY += 5;
       doc.fontSize(8).font('Helvetica-Bold').fillColor('#374151')
          .text('TAXABLE INCOME', rightCol + 5, deductionsY)
