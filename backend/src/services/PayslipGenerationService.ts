@@ -31,10 +31,17 @@ export class PayslipGenerationService {
     }
 
     // Get all payroll items
+    console.log(`Querying PayrollItems for payrollRunId ${payrollRunId}...`);
     const payrollItems = await payrollItemRepo.find({
       where: { payrollRunId },
       order: { employeeName: 'ASC' },
     });
+
+    console.log(`✓ Found ${payrollItems.length} PayrollItems for payroll run ${payrollRunId}`);
+    
+    if (payrollItems.length === 0) {
+      throw new Error(`No PayrollItems found for payroll run ${payrollRunId}. Payroll run must be generated first before CEO approval.`);
+    }
 
     const generatedPaths: string[] = [];
 
