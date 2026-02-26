@@ -716,7 +716,7 @@ router.post('/generate-bulk', authenticateJWT, async (req, res) => {
 // Generate new payroll run for a company
 router.post('/runs/generate', authenticateJWT, requirePermission(Permission.INITIATE_PAYROLL), async (req, res) => {
   try {
-    const { companyId, month, year } = req.body;
+    const { companyId, month, year, useAttendance = false } = req.body;
     const userId = (req as any).user.id;
 
     // Validate inputs
@@ -742,7 +742,8 @@ router.post('/runs/generate', authenticateJWT, requirePermission(Permission.INIT
       Number(companyId),
       month,
       year,
-      userId
+      userId,
+      Boolean(useAttendance)
     );
 
     res.status(201).json({

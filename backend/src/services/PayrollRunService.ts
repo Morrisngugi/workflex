@@ -23,12 +23,14 @@ export interface PayrollRunSummary {
 export class PayrollRunService {
   /**
    * Generate a new payroll run for all active employees in a company
+   * @param useAttendance - If false (default), assumes all employees worked all days. If true, uses actual attendance records.
    */
   static async generatePayrollRun(
     companyId: number,
     month: number,
     year: number,
-    generatedById: number
+    generatedById: number,
+    useAttendance: boolean = false
   ): Promise<PayrollRunSummary> {
     const payrollRunRepo = getRepository(PayrollRun);
     const payrollItemRepo = getRepository(PayrollItem);
@@ -102,7 +104,8 @@ export class PayrollRunService {
       employeeIds,
       companyId,
       payPeriodStart,
-      payPeriodEnd
+      payPeriodEnd,
+      useAttendance
     );
 
     // Create payroll items
