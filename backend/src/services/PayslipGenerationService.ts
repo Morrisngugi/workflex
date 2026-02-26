@@ -324,10 +324,18 @@ export class PayslipGenerationService {
           console.log('📸 RENDERING LOGO FIRST - Before text operations...');
           console.log('Logo buffer size:', logoBuffer.length);
           console.log('Logo is valid Buffer:', Buffer.isBuffer(logoBuffer));
+          console.log('Page width:', doc.page.width);
+          console.log('Page height:', doc.page.height);
           
-          // Render logo on the right side of header - larger and more visible
-          doc.image(logoBuffer, 520, 20, { width: 60, height: 60 });
-          console.log('✅ LOGO SUCCESSFULLY RENDERED at (520, 20) with size 60x60');
+          // A4 page is 595x842 points. Margins reduce usable space.
+          // Position logo on RIGHT side of header area (far right but still visible)
+          const logoX = doc.page.width - 110;  // 110px from right edge = 485px (well within page)
+          const logoY = 20;
+          const logoSize = 70;
+          
+          console.log(`Rendering logo at X=${logoX}, Y=${logoY}, Size=${logoSize}x${logoSize}`);
+          doc.image(logoBuffer, logoX, logoY, { width: logoSize, height: logoSize });
+          console.log('✅ LOGO SUCCESSFULLY RENDERED');
         } catch (logoErr: any) {
           console.error('❌ CRITICAL: Failed to render logo with doc.image()');
           console.error('Error:', logoErr instanceof Error ? logoErr.message : logoErr);
