@@ -20,6 +20,10 @@ interface Company {
   industry?: string;
   website?: string;
   businessType?: string;
+  incorporationDate?: string;
+  numberOfEmployees?: number;
+  workingDays?: string;
+  workingHours?: string;
   logo?: string;
   isActive?: boolean;
   clockInLocation?: {
@@ -37,8 +41,14 @@ interface CompanyForm {
   city: string;
   postalCode: string;
   registrationNumber: string;
+  kraPin?: string;
   industry: string;
   website: string;
+  businessType?: string;
+  incorporationDate?: string;
+  numberOfEmployees?: number;
+  workingDays?: string;
+  workingHours?: string;
   latitude?: number;
   longitude?: number;
   radiusMeters?: number;
@@ -103,8 +113,14 @@ export default function CompanyInfoPage() {
       setValue("city", data.city || "");
       setValue("postalCode", data.postalCode || "");
       setValue("registrationNumber", data.registrationNumber || "");
+      setValue("kraPin", data.kraPin || "");
       setValue("industry", data.industry || "");
       setValue("website", data.website || "");
+      setValue("businessType", data.businessType || "");
+      setValue("incorporationDate", data.incorporationDate ? data.incorporationDate.split('T')[0] : "");
+      setValue("numberOfEmployees", data.numberOfEmployees || 0);
+      setValue("workingDays", data.workingDays || "");
+      setValue("workingHours", data.workingHours || "");
       setValue("latitude", data.clockInLocation?.latitude || "");
       setValue("longitude", data.clockInLocation?.longitude || "");
       setValue("radiusMeters", data.clockInLocation?.radiusMeters || "");
@@ -391,6 +407,20 @@ export default function CompanyInfoPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
+                    KRA PIN
+                  </label>
+                  {isEditMode ? (
+                    <input
+                      {...register("kraPin")}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                    />
+                  ) : (
+                    <p className="text-gray-900 py-2">{company.kraPin || "N/A"}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
                     Email
                   </label>
                   {isEditMode ? (
@@ -443,6 +473,80 @@ export default function CompanyInfoPage() {
                     />
                   ) : (
                     <p className="text-gray-900 py-2">{company.website || "N/A"}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Business Type
+                  </label>
+                  {isEditMode ? (
+                    <input
+                      {...register("businessType")}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                    />
+                  ) : (
+                    <p className="text-gray-900 py-2">{company.businessType || "N/A"}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Incorporation Date
+                  </label>
+                  {isEditMode ? (
+                    <input
+                      type="date"
+                      {...register("incorporationDate")}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                    />
+                  ) : (
+                    <p className="text-gray-900 py-2">{company.incorporationDate ? new Date(company.incorporationDate).toLocaleDateString() : "N/A"}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Number of Employees
+                  </label>
+                  {isEditMode ? (
+                    <input
+                      type="number"
+                      {...register("numberOfEmployees")}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                    />
+                  ) : (
+                    <p className="text-gray-900 py-2">{company.numberOfEmployees || "N/A"}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Working Days
+                  </label>
+                  {isEditMode ? (
+                    <input
+                      {...register("workingDays")}
+                      placeholder="e.g., Monday-Friday"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                    />
+                  ) : (
+                    <p className="text-gray-900 py-2">{company.workingDays || "N/A"}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Working Hours
+                  </label>
+                  {isEditMode ? (
+                    <input
+                      {...register("workingHours")}
+                      placeholder="e.g., 8:00 AM - 5:00 PM"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                    />
+                  ) : (
+                    <p className="text-gray-900 py-2">{company.workingHours || "N/A"}</p>
                   )}
                 </div>
 
