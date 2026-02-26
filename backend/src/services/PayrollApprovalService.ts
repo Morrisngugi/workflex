@@ -211,10 +211,14 @@ export class PayrollApprovalService {
     payrollRun.approvedByFinanceId = financeManagerId;
     payrollRun.approvedByFinanceAt = new Date();
 
-    // Lock the payroll run
+    // Save the payroll run FIRST to ensure status is updated in DB
+    await payrollRunRepo.save(payrollRun);
+
+    // Then lock the payroll run (which checks if status is APPROVED in DB)
     await PayrollRunService.lockPayrollRun(payrollRunId);
 
-    return await payrollRunRepo.save(payrollRun);
+    // Return the updated payroll run
+    return payrollRun;
   }
 
   /**
