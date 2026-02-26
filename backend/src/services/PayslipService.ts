@@ -7,6 +7,7 @@ import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
 import { PayrollDeductionService } from './PayrollDeductionService';
 import { PayslipPDFService } from './PayslipPDFService';
 import PDFDocument from 'pdfkit';
+import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
 import https from 'https';
@@ -304,11 +305,20 @@ export class PayslipService {
       let logoBuffer: Buffer | null = null;
       if (company?.logo) {
         try {
-          const logoPath = company.logo.startsWith('/') 
-            ? path.join(process.cwd(), company.logo.slice(1))
-            : path.join(process.cwd(), company.logo);
-          if (fs.existsSync(logoPath)) {
-            logoBuffer = fs.readFileSync(logoPath);
+          // Check if logo is a URL (Cloudinary or external)
+          if (company.logo.startsWith('http://') || company.logo.startsWith('https://')) {
+            // Fetch logo from Cloudinary or external URL
+            const response = await axios.get(company.logo, { responseType: 'arraybuffer' });
+            logoBuffer = Buffer.from(response.data, 'binary');
+            console.log('Logo fetched from URL:', company.logo);
+          } else {
+            // Load logo from local file system
+            const logoPath = company.logo.startsWith('/') 
+              ? path.join(process.cwd(), company.logo.slice(1))
+              : path.join(process.cwd(), company.logo);
+            if (fs.existsSync(logoPath)) {
+              logoBuffer = fs.readFileSync(logoPath);
+            }
           }
         } catch (err) {
           console.warn('Could not load logo:', err);
