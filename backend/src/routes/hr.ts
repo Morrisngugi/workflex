@@ -228,8 +228,8 @@ router.get('/company', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
     
-    // Allow both HR managers and employees to read company info
-    if (!['hr_manager', 'employee'].includes(requestUser.role)) {
+    // Allow HR managers, HR officers, and employees to read company info
+    if (!['hr_manager', 'hr_officer', 'employee'].includes(requestUser.role)) {
       return res.status(403).json({ message: 'Access denied.' });
     }
     
