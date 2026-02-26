@@ -1027,7 +1027,8 @@ router.post('/runs/:id/approve-finance', authenticateJWT, requirePermission(Perm
     if (error.message.includes('current status')) {
       return res.status(400).json({ message: error.message });
     }
-    res.status(500).json({ message: 'Error approving payroll', error: error.message });
+    // Return the detailed error message for CSV generation and other failures
+    res.status(500).json({ message: error.message || 'Error approving payroll' });
   }
 });
 

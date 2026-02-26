@@ -128,14 +128,18 @@ export class PayrollApprovalService {
     const savedRun = await payrollRunRepo.save(payrollRun);
 
     // Generate PDF payslips for all employees after CEO approval
+    console.log(`Generating payslips for payroll run ${payrollRunId}...`);
     try {
-      console.log(`Generating payslips for payroll run ${payrollRunId}...`);
       await PayslipGenerationService.generatePayslipsForRun(payrollRunId);
-      console.log(`Payslips generated successfully for payroll run ${payrollRunId}`);
+      console.log(`✓ Payslips generated successfully for payroll run ${payrollRunId}`);
     } catch (error) {
-      console.error(`Failed to generate payslips for run ${payrollRunId}:`, error);
-      // Don't block the approval if payslip generation fails
-      // The payslips can be regenerated later
+      console.error(`✗ Failed to generate payslips for run ${payrollRunId}:`, error);
+      if (error instanceof Error) {
+        console.error(`  Error message: ${error.message}`);
+        console.error(`  Stack trace: ${error.stack}`);
+      }
+      // Throw the error so CEO knows payslip generation failed
+      throw new Error(`CEO approval completed but payslip generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
 
     return savedRun;
