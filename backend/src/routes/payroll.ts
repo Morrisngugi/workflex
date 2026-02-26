@@ -14,6 +14,7 @@ import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipService } from '../services/PayslipService';
 import { PayrollRunService } from '../services/PayrollRunService';
 import { PayrollApprovalService } from '../services/PayrollApprovalService';
+import { CSVExportService } from '../services/CSVExportService';
 import path from 'path';
 import fs from 'fs';
 
@@ -1242,6 +1243,57 @@ router.post('/runs/:id/mark-paid', authenticateJWT, requirePermission(Permission
       return res.status(400).json({ message: error.message });
     }
     res.status(500).json({ message: 'Error marking as paid', error: error.message });
+  }
+});
+
+// Download CSV for bank payment
+router.get('/runs/:id/download-csv', authenticateJWT, requirePermission(Permission.APPROVE_PAYROLL_FINANCE), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = (req as any).user.id;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    // Get payroll run to verify access
+    const payrollRun = await getRepository(PayrollRun).findOne({ where: { id: Number(id) } });
+    if (!payrollRun) {
+      return res.status(404).json({ message: 'Payroll run not found' });
+    }
+
+    // Verify user has access to this company's payroll
+    if (user.role !== 'system_admin' && user.companyId !== payrollRun.companyId) {
+      return res.status(403).json({ message: 'Access denied to this payroll run' });
+    }
+
+    // Payroll must be approved to download CSV
+    if (payrollRun.status !== 'APPROVED' && payrollRun.status !== 'PROCESSING_PAYMENT' && payrollRun.status !== 'PAID') {
+      return res.status(400).json({ message: 'CSV is only available for approved payroll runs' });
+    }
+
+    // Get CSV file
+    const { filePath, fileName } = await CSVExportService.downloadCSV(Number(id));
+
+    // Send file
+    res.download(filePath, fileName, (err) => {
+      if (err) {
+        console.error('Error sending CSV file:', err);
+        if (!res.headersSent) {
+          res.status(500).json({ message: 'Error downloading CSV file' });
+        }
+      }
+    });
+  } catch (error: any) {
+    console.error('Error downloading CSV:', error);
+    if (error.message.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message.includes('not been generated')) {
+      return res.status(400).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Error downloading CSV', error: error.message });
   }
 });
 

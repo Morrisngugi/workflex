@@ -4,6 +4,8 @@ import { PayrollApproval, PayrollApprovalLevel, PayrollApprovalAction } from '..
 import { PayrollItem, PayrollItemStatus } from '../entity/PayrollItem';
 import { User } from '../entity/User';
 import { PayrollRunService } from './PayrollRunService';
+import { PayslipGenerationService } from './PayslipGenerationService';
+import { CSVExportService } from './CSVExportService';
 
 export interface ApprovalContext {
   ipAddress?: string;
@@ -123,7 +125,20 @@ export class PayrollApprovalService {
     payrollRun.approvedByCEOId = ceoId;
     payrollRun.approvedByCEOAt = new Date();
 
-    return await payrollRunRepo.save(payrollRun);
+    const savedRun = await payrollRunRepo.save(payrollRun);
+
+    // Generate PDF payslips for all employees after CEO approval
+    try {
+      console.log(`Generating payslips for payroll run ${payrollRunId}...`);
+      await PayslipGenerationService.generatePayslipsForRun(payrollRunId);
+      console.log(`Payslips generated successfully for payroll run ${payrollRunId}`);
+    } catch (error) {
+      console.error(`Failed to generate payslips for run ${payrollRunId}:`, error);
+      // Don't block the approval if payslip generation fails
+      // The payslips can be regenerated later
+    }
+
+    return savedRun;
   }
 
   /**
@@ -216,6 +231,17 @@ export class PayrollApprovalService {
 
     // Then lock the payroll run (which checks if status is APPROVED in DB)
     await PayrollRunService.lockPayrollRun(payrollRunId);
+
+    // Generate CSV file for bank payment processing after Finance approval
+    try {
+      console.log(`Generating bank payment CSV for payroll run ${payrollRunId}...`);
+      await CSVExportService.generateBankPaymentCSV(payrollRunId);
+      console.log(`CSV generated successfully for payroll run ${payrollRunId}`);
+    } catch (error) {
+      console.error(`Failed to generate CSV for run ${payrollRunId}:`, error);
+      // Don't block the approval if CSV generation fails
+      // The CSV can be regenerated later
+    }
 
     // Return the updated payroll run
     return payrollRun;
