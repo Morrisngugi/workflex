@@ -374,6 +374,13 @@ router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req,
     if (!req.file) {
       return res.status(400).json({ message: 'No file uploaded' });
     }
+
+    console.log('File uploaded to Cloudinary:', {
+      secure_url: (req.file as any).secure_url,
+      path: (req.file as any).path,
+      public_id: (req.file as any).public_id,
+      filename: (req.file as any).filename
+    });
     
     const companyRepo = getRepository(Company);
     const company = await companyRepo.findOne({ where: { id: requestUser.companyId } });
@@ -382,7 +389,19 @@ router.post('/company/logo', authenticateJWT, upload.single('logo'), async (req,
       return res.status(404).json({ message: 'Company not found' });
     }
     
-    const cloudinaryUrl = (req.file as any).secure_url || (req.file as any).path;
+    // Use secure_url if available, otherwise construct URL from public_id
+    let cloudinaryUrl = (req.file as any).secure_url;
+    if (!cloudinaryUrl && (req.file as any).public_id) {
+      // Construct URL manually: https://res.cloudinary.com/{cloud_name}/image/upload/{public_id}
+      cloudinaryUrl = `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/${(req.file as any).public_id}`;
+      console.log('Constructed Cloudinary URL:', cloudinaryUrl);
+    }
+    
+    if (!cloudinaryUrl) {
+      return res.status(500).json({ message: 'Could not get Cloudinary URL for logo' });
+    }
+
+    console.log('Saving logo URL to database:', cloudinaryUrl);
     company.logo = cloudinaryUrl;
     await companyRepo.save(company);
     
