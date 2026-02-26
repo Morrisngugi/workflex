@@ -13,6 +13,8 @@ export class CSVExportService {
     const payrollRunRepo = getRepository(PayrollRun);
     const payrollItemRepo = getRepository(PayrollItem);
 
+    console.log(`Starting CSV generation for payroll run ${payrollRunId}...`);
+
     // Get payroll run
     const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
     if (!payrollRun) {
@@ -25,10 +27,14 @@ export class CSVExportService {
       order: { employeeName: 'ASC' },
     });
 
+    console.log(`Found ${payrollItems.length} payroll items`);
+
     // Filter out employees without bank details
     const itemsWithBankDetails = payrollItems.filter(
       item => item.bankName && item.bankAccountNumber && item.netSalary > 0
     );
+
+    console.log(`${itemsWithBankDetails.length} employees have valid bank details`);
 
     if (itemsWithBankDetails.length === 0) {
       throw new Error('No employees with valid bank details found');
@@ -37,6 +43,7 @@ export class CSVExportService {
     // Create exports directory if it doesn't exist
     const exportsDir = path.join(__dirname, '../../uploads/exports');
     if (!fs.existsSync(exportsDir)) {
+      console.log(`Creating exports directory: ${exportsDir}`);
       fs.mkdirSync(exportsDir, { recursive: true });
     }
 
@@ -44,6 +51,8 @@ export class CSVExportService {
     const fileName = `bank-payment-${payrollRun.payrollMonth}-${payrollRun.payrollYear}-${Date.now()}.csv`;
     const filePath = path.join(exportsDir, fileName);
     const relativePath = `/uploads/exports/${fileName}`;
+
+    console.log(`Generating CSV file: ${fileName}`);
 
     // Generate CSV content
     const csvLines: string[] = [];
@@ -75,10 +84,12 @@ export class CSVExportService {
     // Write to file
     const csvContent = csvLines.join('\n');
     fs.writeFileSync(filePath, csvContent, 'utf-8');
+    console.log(`✓ CSV file written successfully: ${filePath}`);
 
     // Update payroll run with CSV path
     payrollRun.csvFilePath = relativePath;
     await payrollRunRepo.save(payrollRun);
+    console.log(`✓ Payroll run updated with CSV path: ${relativePath}`);
 
     return relativePath;
   }
