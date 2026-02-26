@@ -30,6 +30,15 @@ export class PayslipGenerationService {
     if (!company) {
       throw new Error(`Company ${payrollRun.companyId} not found`);
     }
+    
+    // DEBUG: Log company object to verify logo field is loaded
+    console.log('=== COMPANY LOADED FOR PAYSLIP GENERATION ===');
+    console.log('Company ID:', company.id);
+    console.log('Company Name:', company.name);
+    console.log('Company Logo field:', company.logo);
+    console.log('Company Logo exists:', !!company.logo);
+    console.log('Full company object keys:', Object.keys(company));
+    console.log('=== END COMPANY DEBUG ===');
 
     // Get all payroll items
     console.log(`Querying PayrollItems for payrollRunId ${payrollRunId}...`);
