@@ -254,11 +254,27 @@ export class PayslipGenerationService {
       // ========== HEADER SECTION ==========
       doc.moveDown(0.5);
       
-      // Render logo if available
+      // Extract month and year for payslip header
+      const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 
+                          'July', 'August', 'September', 'October', 'November', 'December'];
+      const monthYear = `${monthNames[payrollRun.payrollMonth - 1]} ${payrollRun.payrollYear}`;
+      
+      // Line 1: "Pay slip for [Month] [Year]" on left + Logo placeholder on right
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('black')
+         .text(`Pay slip for ${monthYear}`, 40, 50);
+      
+      doc.fontSize(9).font('Helvetica').fillColor('#6b7280')
+         .text('Company Logo', 450, 50, { align: 'right' });
+      
+      // Line 2: "Employee Pay Summary" title
+      doc.fontSize(13).font('Helvetica-Bold').fillColor('black')
+         .text('Employee Pay Summary', 40, 70);
+      
+      // Render actual logo if available
       if (logoBuffer) {
         try {
-          doc.image(logoBuffer, 40, 22, { width: 40, height: 40 });
-          console.log('✓ Logo rendered on PDF at position (40, 22) with size 40x40');
+          doc.image(logoBuffer, 470, 45, { width: 35, height: 35 });
+          console.log('✓ Logo rendered on PDF at position (470, 45) with size 35x35');
         } catch (err) {
           console.error('✗ Error rendering logo on PDF:', err);
         }
@@ -266,59 +282,54 @@ export class PayslipGenerationService {
         console.log('No logo buffer available to render on PDF');
       }
       
-      // Company name and logo (white text on dark stripe)
-      doc.fontSize(18).font('Helvetica-Bold').fillColor('white')
-         .text(company.name || 'Company Name', 40, 22, { align: 'left' });
-      
-      // Payslip title (centered, on dark stripe)
-      const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 
-                          'July', 'August', 'September', 'October', 'November', 'December'];
-      const periodText = `${monthNames[payrollRun.payrollMonth - 1]} ${payrollRun.payrollYear}`;
-      doc.fontSize(12).font('Helvetica-Bold').fillColor('#FFC20E')
-         .text(`PAYSLIP FOR ${periodText.toUpperCase()}`, 40, 22, { align: 'center' });
-
       doc.moveDown(0.8);
-      doc.y = 50;
+      doc.y = 95;
 
       // ========== EMPLOYEE DETAILS GRID (2-Column) ==========
       const startY = doc.y;
       const leftCol = 40;
       const rightCol = 300;
       
-      doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151')
-         .text('EMPLOYEE INFORMATION', leftCol, startY);
-      
-      doc.moveDown(0.5);
+      // ========== EMPLOYEE DETAILS (3×2 Grid Format) ==========
       const detailsY = doc.y;
+      const detailsRowHeight = 14;
+      const col1X = leftCol;
+      const col2X = rightCol;
       
-      // Left column
-      doc.fontSize(8).font('Helvetica').fillColor('#6b7280');
-      doc.text('Employee Name:', leftCol, detailsY);
-      doc.text('Employee Number:', leftCol, detailsY + 12);
-      doc.text('Designation:', leftCol, detailsY + 24);
-      doc.text('Department:', leftCol, detailsY + 36);
+      // Row 1: Employee Name | Staff Number
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('black')
+         .text('Employee Name:', col1X, detailsY)
+         .text('Staff Number:', col2X, detailsY);
       
-      // Right column values
-      doc.font('Helvetica-Bold').fillColor('black');
-      doc.text(item.employeeName || 'N/A', leftCol + 100, detailsY);
-      doc.text(item.employeeNumber || 'N/A', leftCol + 100, detailsY + 12);
-      doc.text(item.position || 'N/A', leftCol + 100, detailsY + 24);
-      doc.text(item.department || 'N/A', leftCol + 100, detailsY + 36);
+      doc.fontSize(9).font('Helvetica').fillColor('#1f2937')
+         .text(item.employeeName || 'N/A', col1X + 95, detailsY)
+         .text(item.employeeNumber || 'N/A', col2X + 90, detailsY);
+      
+      // Row 2: Designation | KRA PIN
+      const row2Y = detailsY + detailsRowHeight;
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('black')
+         .text('Designation:', col1X, row2Y)
+         .text('Kra Pin:', col2X, row2Y);
+      
+      doc.fontSize(9).font('Helvetica').fillColor('#1f2937')
+         .text(item.position || 'N/A', col1X + 95, row2Y)
+         .text('N/A', col2X + 90, row2Y);
+      
+      // Row 3: Department | Pay Period
+      const row3Y = row2Y + detailsRowHeight;
+      const payPeriodStart = new Date(payrollRun.payrollYear, payrollRun.payrollMonth - 1, 1);
+      const payPeriodEnd = new Date(payrollRun.payrollYear, payrollRun.payrollMonth, 0);
+      const periodText = `${payPeriodStart.toLocaleDateString('en-KE')} - ${payPeriodEnd.toLocaleDateString('en-KE')}`;
+      
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('black')
+         .text('Department:', col1X, row3Y)
+         .text('Pay Period:', col2X, row3Y);
+      
+      doc.fontSize(9).font('Helvetica').fillColor('#1f2937')
+         .text(item.department || 'N/A', col1X + 95, row3Y)
+         .text(periodText, col2X + 90, row3Y);
 
-      // Right side details
-      doc.font('Helvetica').fillColor('#6b7280');
-      doc.text('KRA PIN:', rightCol, detailsY);
-      doc.text('Bank:', rightCol, detailsY + 12);
-      doc.text('Account No:', rightCol, detailsY + 24);
-      doc.text('Pay Period:', rightCol, detailsY + 36);
-      
-      doc.font('Helvetica-Bold').fillColor('black');
-      doc.text('N/A', rightCol + 70, detailsY);
-      doc.text(item.bankName || 'N/A', rightCol + 70, detailsY + 12);
-      doc.text(item.bankAccountNumber || 'N/A', rightCol + 70, detailsY + 24);
-      doc.text(periodText, rightCol + 70, detailsY + 36);
-
-      doc.y = detailsY + 55;
+      doc.y = row3Y + detailsRowHeight + 8;
       doc.moveTo(leftCol, doc.y).lineTo(doc.page.width - 40, doc.y).stroke('#FFC20E');
       doc.moveDown(1.2);
 
