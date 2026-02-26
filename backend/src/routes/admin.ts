@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import { getRepository } from 'typeorm';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
@@ -10,6 +13,36 @@ import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
 import { runAll2025Migrations } from '../services/migration2025Service';
 
 const router = Router();
+
+// Set up multer for logo uploads
+const logoStoragePath = path.join(__dirname, '../../uploads/logos');
+if (!fs.existsSync(logoStoragePath)) {
+  fs.mkdirSync(logoStoragePath, { recursive: true });
+}
+
+const logoStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, logoStoragePath);
+  },
+  filename: (req, file, cb) => {
+    const companyId = (req as any).params.companyId || 'temp';
+    const ext = path.extname(file.originalname);
+    cb(null, `company-${companyId}-${Date.now()}${ext}`);
+  }
+});
+
+const logoUpload = multer({
+  storage: logoStorage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  fileFilter: (req, file, cb) => {
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Only JPEG, PNG, and WebP allowed.'));
+    }
+  }
+});
 
 // Create a new company and its HR Manager (System Admin only)
 router.post('/companies', authenticateJWT, async (req, res) => {
@@ -375,6 +408,68 @@ router.put('/companies/:companyId', authenticateJWT, async (req, res) => {
   } catch (error) {
     console.error('Error updating company:', error);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Upload company logo (HR or System Admin)
+router.post('/companies/:companyId/logo', authenticateJWT, logoUpload.single('logo'), async (req, res) => {
+  try {
+    const companyIdParam = req.params.companyId;
+    const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    // Check access - HR of the company or system admin
+    if (requestUser.role !== 'system_admin' && (requestUser.role !== 'hr' || requestUser.companyId !== companyId)) {
+      return res.status(403).json({ message: 'Access denied.' });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ message: 'No file provided' });
+    }
+
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: companyId } });
+
+    if (!company) {
+      // Clean up file
+      if (req.file.path) fs.unlinkSync(req.file.path);
+      return res.status(404).json({ message: 'Company not found' });
+    }
+
+    // Delete old logo if exists
+    if (company.logo && fs.existsSync(company.logo)) {
+      try {
+        fs.unlinkSync(company.logo);
+      } catch (err) {
+        console.error('Error deleting old logo:', err);
+      }
+    }
+
+    // Store relative path for serving
+    const relativePath = `/uploads/logos/${req.file.filename}`;
+    company.logo = relativePath;
+
+    await companyRepo.save(company);
+
+    res.json({
+      message: 'Logo uploaded successfully',
+      logo: relativePath,
+      company
+    });
+  } catch (error) {
+    console.error('Error uploading logo:', error);
+    if (req.file && req.file.path) {
+      try {
+        fs.unlinkSync(req.file.path);
+      } catch (err) {
+        console.error('Error cleaning up file:', err);
+      }
+    }
+    res.status(500).json({ message: 'Server error', error: error instanceof Error ? error.message : 'Unknown error' });
   }
 });
 
