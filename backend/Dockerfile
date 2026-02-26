@@ -24,8 +24,8 @@ COPY package*.json ./
 RUN npm ci --omit=dev --no-audit
 
 # Create uploads directory structure for runtime
-RUN mkdir -p /app/uploads/profiles /app/uploads/payslips /app/uploads/logos && \
-    chmod -R 755 /app/uploads
+RUN mkdir -p /app/uploads/profiles /app/uploads/payslips /app/uploads/logos /app/uploads/exports && \
+    chmod -R 777 /app/uploads
 
 # ============= RUNTIME IMAGE =============
 # Use Chainguard image for minimal attack surface and zero CVEs
