@@ -39,42 +39,49 @@ export class PayslipPDFService {
     }
 
     // Title (positioned to the right of logo)
+    // Extract month and year from payslip data
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
+                       'July', 'August', 'September', 'October', 'November', 'December'];
+    const payslipMonth = payslip.salaryMonth || monthNames[new Date().getMonth()];
+    const payslipYear = payslip.salaryYear || new Date().getFullYear();
+    
     doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827')
-      .text(`Pay slip for ${payslip.salaryMonth} ${payslip.salaryYear}`, leftMargin + 60, currentY + 5);
+      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin + 60, currentY + 5);
     doc.fontSize(11).font('Helvetica-Bold').fillColor('#374151')
       .text('Employee Pay Summary', leftMargin + 60, currentY + 25);
 
     currentY += 70;
 
-    // ========== EMPLOYEE DETAILS TABLE ==========
+    // ========== EMPLOYEE DETAILS (3 ROWS × 2 COLUMNS) ==========
     const col1X = leftMargin;
     const col2X = leftMargin + contentWidth / 2;
-    const rowHeight = 14;
-
-    doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151');
-    doc.text('Employee Name', col1X, currentY);
+    const detailRowHeight = 11;
+    
     doc.fontSize(9).font('Helvetica').fillColor('#111827');
-    doc.text(employee.name || 'N/A', col1X + 100, currentY);
 
-    currentY += rowHeight;
-    doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151');
-    doc.text('Designation', col1X, currentY);
-    doc.fontSize(9).font('Helvetica').fillColor('#111827');
-    doc.text(employee.designation || 'Employee', col1X + 100, currentY);
+    // Row 1: Employee Name | Staff Number
+    doc.font('Helvetica-Bold').text('Employee Name:', col1X, currentY);
+    doc.font('Helvetica').text(employee.name || 'N/A', col1X + 95, currentY);
+    doc.font('Helvetica-Bold').text('Staff Number:', col2X, currentY);
+    doc.font('Helvetica').text(employee.employeeNumber || 'N/A', col2X + 95, currentY);
+    
+    currentY += detailRowHeight;
 
-    currentY += rowHeight;
-    doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151');
-    doc.text('Date of Joining', col1X, currentY);
-    doc.fontSize(9).font('Helvetica').fillColor('#111827');
+    // Row 2: Designation | KRA PIN
+    doc.font('Helvetica-Bold').text('Designation:', col1X, currentY);
+    doc.font('Helvetica').text(employee.designation || 'Employee', col1X + 95, currentY);
+    doc.font('Helvetica-Bold').text('KRA PIN:', col2X, currentY);
+    doc.font('Helvetica').text(employee.kraPin || 'N/A', col2X + 95, currentY);
+    
+    currentY += detailRowHeight;
+
+    // Row 3: Date of Joining | Email
+    doc.font('Helvetica-Bold').text('Date of Joining:', col1X, currentY);
     const joinDate = (employee as any).dateOfJoining ? new Date((employee as any).dateOfJoining).toLocaleDateString('en-KE') : 'Not specified';
-    doc.text(joinDate, col1X + 100, currentY);
-
-    currentY += rowHeight;
-    doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151');
-    doc.text('Staff Number', col1X, currentY);
-    doc.fontSize(9).font('Helvetica').fillColor('#111827');
-    doc.text(employee.employeeNumber || 'N/A', col1X + 100, currentY);
-
+    doc.font('Helvetica').text(joinDate, col1X + 95, currentY);
+    doc.font('Helvetica-Bold').text('Email:', col2X, currentY);
+    doc.font('Helvetica').text(employee.email || 'N/A', col2X + 95, currentY);
+    
     currentY += 20;
 
     // ========== DIVIDER ==========
