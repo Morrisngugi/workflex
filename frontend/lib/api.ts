@@ -381,6 +381,13 @@ class ApiClient {
     });
   }
 
+  async updatePayrollItem(payrollRunId: number, itemId: number, updates: Partial<any>): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/items/${itemId}`, {
+      method: "PUT",
+      body: JSON.stringify(updates),
+    });
+  }
+
   // Company endpoints
   async getCompany(): Promise<Company> {
     const response = await this.fetch<{ company: Company }>("/hr/company");
