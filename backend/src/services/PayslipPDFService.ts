@@ -159,9 +159,9 @@ export class PayslipPDFService {
     // Gross Salary total
     doc.moveTo(leftMargin, earningsRowY).lineTo(leftMargin + tableColWidth, earningsRowY).stroke('#d1d5db');
     earningsRowY += 4;
-    doc.fontSize(7).font('Helvetica-Bold').fillColor('#FFC20E')
-      .text('GROSS SALARY', leftMargin + 3, earningsRowY)
-      .text(totalEarnings.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+    doc.fontSize(7).font('Helvetica-Bold').fillColor('#FFC20E');
+    doc.text('GROSS SALARY', leftMargin + 3, earningsRowY);
+    doc.text(totalEarnings.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
             leftMargin + tableColWidth * 0.65 + 2, earningsRowY, { align: 'right', width: tableColWidth * 0.35 - 5 });
 
     const grossSalary = payslip.grossSalary || totalEarnings;
@@ -204,9 +204,9 @@ export class PayslipPDFService {
     doc.moveTo(deductionX, deductionsRowY).lineTo(deductionX + tableColWidth, deductionsRowY).stroke('#d1d5db');
     deductionsRowY += 4;
     const totalDeductions = totalNonPayeDeductions + payeAmount;
-    doc.fontSize(7).font('Helvetica-Bold').fillColor('#FFC20E')
-      .text('TOTAL DEDUCTIONS', deductionX + 3, deductionsRowY)
-      .text(totalDeductions.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
+    doc.fontSize(7).font('Helvetica-Bold').fillColor('#FFC20E');
+    doc.text('TOTAL DEDUCTIONS', deductionX + 3, deductionsRowY);
+    doc.text(totalDeductions.toLocaleString('en-KE', { minimumFractionDigits: 2 }), 
             deductionX + tableColWidth * 0.65 + 2, deductionsRowY, { align: 'right', width: tableColWidth * 0.35 - 5 });
 
     // ========== SUMMARY & NET PAY ==========
@@ -214,18 +214,18 @@ export class PayslipPDFService {
     
     // Taxable Pay
     const taxableIncome = grossSalary - totalNonPayeDeductions;
-    doc.fontSize(8).font('Helvetica').fillColor('#111827')
-      .text('TAXABLE PAY:', leftMargin, summaryY)
-      .font('Courier-Bold').text(`KES ${taxableIncome.toLocaleString('en-KE', { minimumFractionDigits: 2 })}`, 
-                                 pageWidth - rightMargin, summaryY, { align: 'right', width: 100 });
+    doc.fontSize(8).font('Helvetica').fillColor('#111827');
+    doc.text('TAXABLE PAY:', leftMargin, summaryY);
+    doc.fontSize(8).font('Courier-Bold').text(`KES ${taxableIncome.toLocaleString('en-KE', { minimumFractionDigits: 2 })}`, 
+                                              pageWidth - rightMargin - 100, summaryY, { width: 100, align: 'right' });
 
     // Net Payable - EMPHASIZED BOX
     doc.rect(leftMargin, summaryY + 15, contentWidth, 30).fill('#FFFAE6').stroke('#FFC20E');
     doc.fontSize(10).font('Helvetica-Bold').fillColor('#111827')
-      .text('NET PAYABLE', leftMargin + 5, summaryY + 20);
-    doc.fontSize(16).font('Courier-Bold').fillColor('#FFC20E')
-      .text(`KES ${(payslip.netSalary || (grossSalary - totalDeductions)).toLocaleString('en-KE', { minimumFractionDigits: 2 })}`, 
-            pageWidth - rightMargin - 5, summaryY + 20, { align: 'right', width: 100 });
+      .text('NET PAYABLE:', leftMargin + 5, summaryY + 18);
+    doc.fontSize(14).font('Courier-Bold').fillColor('#FFC20E');
+    const netPayAmount = payslip.netSalary || (grossSalary - totalDeductions);
+    doc.text(`KES ${netPayAmount.toLocaleString('en-KE', { minimumFractionDigits: 2 })}`, pageWidth - rightMargin - 100, summaryY + 18, { width: 100, align: 'right' });
 
     // ========== AUTHORIZATION & FOOTER ==========
     const footerY = pageHeight - 60;
