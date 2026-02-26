@@ -348,7 +348,10 @@ export class PayrollRunService {
     const payrollRunRepo = getRepository(PayrollRun);
     const payrollItemRepo = getRepository(PayrollItem);
 
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    const payrollRun = await payrollRunRepo.findOne({ 
+      where: { id: payrollRunId },
+      relations: ['generatedBy', 'approvedByCEO', 'approvedByFinance']
+    });
     if (!payrollRun) {
       throw new Error(`Payroll run ${payrollRunId} not found`);
     }

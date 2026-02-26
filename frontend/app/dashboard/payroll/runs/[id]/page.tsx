@@ -50,8 +50,8 @@ interface PayrollRunDetail {
     status: string;
     employeeCount: number;
     totalBasicSalary: number;
-    totalGrossSalary: number;
-    totalNetSalary: number;
+    totalGross: number;
+    totalNet: number;
     totalAllowances: number;
     totalDeductions: number;
     totalEmployerContributions: number;
@@ -381,7 +381,7 @@ export default function PayrollRunDetailPage() {
         </div>
         <div className="bg-white rounded-lg shadow p-4">
           <p className="text-sm text-gray-600">Total Gross</p>
-          <p className="text-2xl font-bold text-gray-900">{formatCurrency(run.totalGrossSalary)}</p>
+          <p className="text-2xl font-bold text-gray-900">{formatCurrency(run.totalGross)}</p>
         </div>
         <div className="bg-white rounded-lg shadow p-4">
           <p className="text-sm text-gray-600">Total Deductions</p>
@@ -389,7 +389,7 @@ export default function PayrollRunDetailPage() {
         </div>
         <div className="bg-white rounded-lg shadow p-4">
           <p className="text-sm text-gray-600">Total Net</p>
-          <p className="text-2xl font-bold text-green-600">{formatCurrency(run.totalNetSalary)}</p>
+          <p className="text-2xl font-bold text-green-600">{formatCurrency(run.totalNet)}</p>
         </div>
       </div>
 
@@ -483,13 +483,13 @@ export default function PayrollRunDetailPage() {
                   {formatCurrency(run.totalBasicSalary)}
                 </td>
                 <td className="px-6 py-4 text-right text-sm font-bold text-gray-900">
-                  {formatCurrency(run.totalGrossSalary)}
+                  {formatCurrency(run.totalGross)}
                 </td>
                 <td className="px-6 py-4 text-right text-sm font-bold text-red-600">
                   {formatCurrency(run.totalDeductions)}
                 </td>
                 <td className="px-6 py-4 text-right text-sm font-bold text-green-600">
-                  {formatCurrency(run.totalNetSalary)}
+                  {formatCurrency(run.totalNet)}
                 </td>
                 <td></td>
                 <td></td>
