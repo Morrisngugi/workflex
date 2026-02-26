@@ -233,18 +233,30 @@ export class PayrollApprovalService {
     await PayrollRunService.lockPayrollRun(payrollRunId);
 
     // Generate CSV file for bank payment processing after Finance approval
+    console.log(`Generating bank payment CSV for payroll run ${payrollRunId}...`);
     try {
-      console.log(`Generating bank payment CSV for payroll run ${payrollRunId}...`);
       await CSVExportService.generateBankPaymentCSV(payrollRunId);
-      console.log(`CSV generated successfully for payroll run ${payrollRunId}`);
+      console.log(`✓ CSV generated successfully for payroll run ${payrollRunId}`);
     } catch (error) {
-      console.error(`Failed to generate CSV for run ${payrollRunId}:`, error);
-      // Don't block the approval if CSV generation fails
-      // The CSV can be regenerated later
+      console.error(`✗ Failed to generate CSV for run ${payrollRunId}:`, error);
+      if (error instanceof Error) {
+        console.error(`  Error message: ${error.message}`);
+        console.error(`  Stack trace: ${error.stack}`);
+      }
+      // Still throw the error so we know CSV generation failed
+      throw new Error(`Finance approval completed but CSV generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
 
-    // Return the updated payroll run
-    return payrollRun;
+    // Reload payroll run to get the updated csvFilePath
+    const updatedRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    if (!updatedRun) {
+      throw new Error(`Failed to reload payroll run ${payrollRunId}`);
+    }
+
+    console.log(`✓ Finance approval completed. CSV path: ${updatedRun.csvFilePath}`);
+    
+    // Return the updated payroll run with csvFilePath
+    return updatedRun;
   }
 
   /**
