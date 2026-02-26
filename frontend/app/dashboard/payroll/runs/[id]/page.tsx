@@ -55,6 +55,7 @@ interface PayrollRunDetail {
     totalAllowances: number;
     totalDeductions: number;
     totalEmployerContributions: number;
+    csvFilePath?: string;
     generatedBy?: { name: string };
     approvedByCEO?: { name: string };
     approvedByCEOAt?: string;
@@ -228,8 +229,13 @@ export default function PayrollRunDetailPage() {
   const canSubmit = (userRole === "hr_manager" || userRole === "payroll_officer") && payrollRun?.payrollRun.status === "DRAFT";
   const canApproveCEO = (userRole === "ceo" || userRole === "managing_director") && payrollRun?.payrollRun.status === "PENDING_CEO_APPROVAL";
   const canApproveFinance = (userRole === "finance_manager" || userRole === "cfo") && payrollRun?.payrollRun.status === "PENDING_FINANCE_APPROVAL";
+  const canDownloadCSV = (userRole === "finance_manager" || userRole === "cfo") && 
+                         (payrollRun?.payrollRun.status === "APPROVED" || 
+                          payrollRun?.payrollRun.status === "PROCESSING_PAYMENT" || 
+                          payrollRun?.payrollRun.status === "PAID");
   const canReject = (userRole === "ceo" || userRole === "managing_director" || userRole === "cfo" || userRole === "finance_manager") && 
-                    payrollRun?.payrollRun.status?.includes("PENDING");
+                    payrollRun?.payrollRun.status?.includes("PENDING") &&
+                    !payrollRun?.payrollRun.approvedByCEOAt; // Cannot reject after CEO approval
   const canEditEmployee = (userRole === "hr_manager" || userRole === "payroll_officer") && payrollRun?.payrollRun.status === "DRAFT";
 
   const openEmployeeModal = (employee: PayrollItem) => {
@@ -361,13 +367,18 @@ export default function PayrollRunDetailPage() {
                 >
                   Send Back
                 </button>
-                <button
-                  onClick={() => openActionModal("reject")}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
-                >
-                  Reject
-                </button>
               </>
+            )}
+            {canDownloadCSV && (
+              <button
+                onClick={() => window.open(`/api/payroll/runs/${payrollRunId}/download-csv`, '_blank')}
+                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Download Bank Payment CSV
+              </button>
             )}
           </div>
         </div>

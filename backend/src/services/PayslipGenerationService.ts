@@ -47,8 +47,10 @@ export class PayslipGenerationService {
     // Generate PDF for each employee
     for (const item of payrollItems) {
       try {
+        console.log(`Generating payslip for employee ${item.employeeId} (${item.employeeName})...`);
         const pdfPath = await this.generatePayslipPDF(payrollRun, item, company, payslipsDir);
         generatedPaths.push(pdfPath);
+        console.log(`PDF generated at: ${pdfPath}`);
 
         // Create or update Payslip record
         // Calculate pay period dates
@@ -69,6 +71,9 @@ export class PayslipGenerationService {
           payslip.payPeriodStart = payPeriodStart;
           payslip.payPeriodEnd = payPeriodEnd;
           payslip.processedById = payrollRun.generatedById;
+          console.log(`Creating new payslip record for employee ${item.employeeId}`);
+        } else {
+          console.log(`Updating existing payslip record for employee ${item.employeeId}`);
         }
 
         payslip.payrollRunId = payrollRunId;
@@ -93,8 +98,13 @@ export class PayslipGenerationService {
         }
 
         await payslipRepo.save(payslip);
+        console.log(`✓ Payslip saved successfully for employee ${item.employeeId}`);
       } catch (error) {
-        console.error(`Failed to generate payslip for employee ${item.employeeId}:`, error);
+        console.error(`✗ Failed to generate payslip for employee ${item.employeeId} (${item.employeeName}):`, error);
+        if (error instanceof Error) {
+          console.error(`  Error message: ${error.message}`);
+          console.error(`  Stack trace: ${error.stack}`);
+        }
         // Continue with other employees
       }
     }
