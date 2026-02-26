@@ -39,11 +39,21 @@ export class PayslipPDFService {
     }
 
     // Title (positioned to the right of logo)
-    // Extract month and year from payslip data
+    // Extract month and year from payPeriodStart date
     const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
                        'July', 'August', 'September', 'October', 'November', 'December'];
-    const payslipMonth = payslip.salaryMonth || monthNames[new Date().getMonth()];
-    const payslipYear = payslip.salaryYear || new Date().getFullYear();
+    
+    let payslipMonth = 'Month';
+    let payslipYear = new Date().getFullYear();
+    
+    if (payslip.payPeriodStart) {
+      const periodDate = new Date(payslip.payPeriodStart);
+      payslipMonth = monthNames[periodDate.getMonth()];
+      payslipYear = periodDate.getFullYear();
+    } else if (payslip.salaryMonth && payslip.salaryYear) {
+      payslipMonth = payslip.salaryMonth;
+      payslipYear = payslip.salaryYear;
+    }
     
     doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827')
       .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin + 60, currentY + 5);

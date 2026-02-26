@@ -305,24 +305,62 @@ export class PayslipService {
       let logoBuffer: Buffer | null = null;
       if (company?.logo) {
         try {
+          console.log('=== LOGO FETCHING DEBUG ===');
+          console.log('Company:', company.name);
+          console.log('Logo field value:', company.logo);
+          console.log('Logo URL type:', company.logo.startsWith('http') ? 'URL' : 'PATH');
+          
           // Check if logo is a URL (Cloudinary or external)
           if (company.logo.startsWith('http://') || company.logo.startsWith('https://')) {
             // Fetch logo from Cloudinary or external URL
-            const response = await axios.get(company.logo, { responseType: 'arraybuffer' });
+            console.log('Fetching logo from URL with axios...');
+            console.log('URL:', company.logo);
+            
+            const response = await axios.get(company.logo, { 
+              responseType: 'arraybuffer',
+              timeout: 10000,
+              headers: {
+                'User-Agent': 'Mozilla/5.0'
+              }
+            });
+            
             logoBuffer = Buffer.from(response.data, 'binary');
-            console.log('Logo fetched from URL:', company.logo);
+            console.log('✓ Logo successfully fetched from URL');
+            console.log('Buffer size:', logoBuffer.length, 'bytes');
+            console.log('Response status:', response.status);
+            console.log('Content-Type:', response.headers['content-type']);
           } else {
             // Load logo from local file system
+            console.log('Loading logo from local file system...');
             const logoPath = company.logo.startsWith('/') 
               ? path.join(process.cwd(), company.logo.slice(1))
               : path.join(process.cwd(), company.logo);
+            console.log('Looking for logo at path:', logoPath);
+            
             if (fs.existsSync(logoPath)) {
               logoBuffer = fs.readFileSync(logoPath);
+              console.log('✓ Logo successfully loaded from file');
+              console.log('Buffer size:', logoBuffer.length, 'bytes');
+            } else {
+              console.warn('✗ Logo file does not exist at:', logoPath);
             }
           }
-        } catch (err) {
-          console.warn('Could not load logo:', err);
+          console.log('=== END LOGO FETCHING ===');
+        } catch (err: any) {
+          console.error('✗ Error loading logo:');
+          if (err.response) {
+            console.error('Response status:', err.response.status);
+            console.error('Response statusText:', err.response.statusText);
+            console.error('Response headers:', err.response.headers);
+          } else if (err.code) {
+            console.error('Error code:', err.code);
+            console.error('Error message:', err.message);
+          } else {
+            console.error('Error:', err instanceof Error ? err.message : err);
+          }
         }
+      } else {
+        console.log('No logo found for company:', company?.name);
       }
 
       const doc: InstanceType<typeof PDFDocument> = new PDFDocument({ margin: 0, size: 'A4' });
