@@ -98,7 +98,7 @@ export default function EmployeePayslipsPage() {
               {filtered.map((ps: any) => (
                 <tr key={ps.id} className="border-t">
                   <td className="px-4 py-3 text-sm text-gray-700">
-                    {new Date(ps.payPeriodStart).toLocaleDateString()} — {new Date(ps.payPeriodEnd).toLocaleDateString()}
+                    {new Date(ps.payPeriodStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })} — {new Date(ps.payPeriodEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-700">{Number(ps.grossSalary).toLocaleString()}</td>
                   <td className="px-4 py-3 text-sm text-gray-700">{Number(ps.netSalary).toLocaleString()}</td>

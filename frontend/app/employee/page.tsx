@@ -93,7 +93,7 @@ export default function EmployeeOverviewPage() {
             <div>
               <p className="font-semibold text-gray-900">Period</p>
               <p className="text-sm text-gray-700">
-                {new Date(latestPayslip.payPeriodStart).toLocaleDateString()} — {new Date(latestPayslip.payPeriodEnd).toLocaleDateString()}
+                {new Date(latestPayslip.payPeriodStart).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })} — {new Date(latestPayslip.payPeriodEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
               </p>
               <p className="text-sm text-gray-700 mt-1">Net: {(latestPayslip.netSalary || 0).toLocaleString()}</p>
             </div>
