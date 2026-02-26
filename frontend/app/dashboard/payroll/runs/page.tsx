@@ -44,7 +44,6 @@ export default function PayrollRunsPage() {
   const [selectedYear, setSelectedYear] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
   const [useAttendance, setUseAttendance] = useState(false);
-  const [useAttendance, setUseAttendance] = useState(false);
 
   useEffect(() => {
     loadUserAndCompany();
