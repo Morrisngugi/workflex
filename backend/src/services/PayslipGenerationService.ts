@@ -25,19 +25,56 @@ export class PayslipGenerationService {
       throw new Error(`Payroll run ${payrollRunId} not found`);
     }
 
-    // Get company
-    const company = await companyRepo.findOne({ where: { id: payrollRun.companyId } });
+    // Get company WITH EXPLICIT COLUMN SELECTION
+    console.log('DIAGNOSTIC: Querying company with ID:', payrollRun.companyId);
+    
+    // Try method 1: Direct findOne
+    const company = await companyRepo.createQueryBuilder('company')
+      .where('company.id = :id', { id: payrollRun.companyId })
+      .getOne();
+    
     if (!company) {
       throw new Error(`Company ${payrollRun.companyId} not found`);
     }
     
     // DEBUG: Log company object to verify logo field is loaded
     console.log('=== COMPANY LOADED FOR PAYSLIP GENERATION ===');
+    console.log('Payroll Run ID:', payrollRunId);
+    console.log('Payroll Run Company ID:', payrollRun.companyId);
     console.log('Company ID:', company.id);
     console.log('Company Name:', company.name);
-    console.log('Company Logo field:', company.logo);
-    console.log('Company Logo exists:', !!company.logo);
-    console.log('Full company object keys:', Object.keys(company));
+    console.log('Company Logo field value:', company.logo);
+    console.log('Company Logo type:', typeof company.logo);
+    console.log('Company Logo is NULL:', company.logo === null);
+    console.log('Company Logo is UNDEFINED:', company.logo === undefined);
+    console.log('Company Logo is empty string:', company.logo === '');
+    console.log('Company Logo truthy:', !!company.logo);
+    console.log('Company Logo length:', company.logo?.length);
+    
+    // DEBUG: Show all company fields
+    console.log('Company object keys:', Object.keys(company));
+    console.log('Company fields:');
+    Object.keys(company).forEach(key => {
+      const value = (company as any)[key];
+      console.log(`  ${key}: ${typeof value === 'object' ? JSON.stringify(value) : value}`);
+    });
+    
+    // DIAGNOSTIC: If no logo, check raw database query
+    if (!company.logo) {
+      console.log('⚠️  WARNING: Company has NO LOGO field');
+      console.log('Attempting to verify logo exists in database...');
+      
+      // Query raw to check if column exists
+      try {
+        const rawResult = await companyRepo.query(
+          'SELECT id, name, logo FROM company WHERE id = $1',
+          [payrollRun.companyId]
+        );
+        console.log('Raw SQL query result:', rawResult);
+      } catch (err) {
+        console.log('Could not run raw SQL query:', err);
+      }
+    }
     console.log('=== END COMPANY DEBUG ===');
 
     // Get all payroll items
@@ -184,27 +221,51 @@ export class PayslipGenerationService {
         console.log('=== LOGO FETCHING DEBUG ===');
         console.log('Company:', company.name);
         console.log('Logo field value:', company.logo);
+        console.log('Logo string length:', company.logo.length);
+        console.log('Logo string starts with http:', company.logo.startsWith('http'));
         console.log('Logo URL type:', company.logo.startsWith('http') ? 'URL' : 'PATH');
         
         if (company.logo.startsWith('http://') || company.logo.startsWith('https://')) {
-          console.log('Fetching logo from URL with axios...');
+          console.log('✓ Logo is a URL - Fetching from Cloudinary/Web...');
           console.log('URL:', company.logo);
           
-          const response = await axios.get(company.logo, { 
-            responseType: 'arraybuffer',
-            timeout: 10000,
-            headers: {
-              'User-Agent': 'Mozilla/5.0'
+          try {
+            console.log('Sending axios request...');
+            const response = await axios.get(company.logo, { 
+              responseType: 'arraybuffer',
+              timeout: 10000,
+              headers: {
+                'User-Agent': 'Mozilla/5.0'
+              }
+            });
+            
+            console.log('✓ Axios request successful');
+            console.log('Response status:', response.status);
+            
+            logoBuffer = Buffer.from(response.data, 'binary');
+            console.log('✓ Logo successfully fetched and converted to buffer');
+            console.log('Buffer size:', logoBuffer.length, 'bytes');
+            console.log('Content-Type:', response.headers['content-type']);
+            
+            if (logoBuffer.length === 0) {
+              console.warn('⚠️  WARNING: Logo buffer is empty (0 bytes)');
             }
-          });
-          
-          logoBuffer = Buffer.from(response.data, 'binary');
-          console.log('✓ Logo successfully fetched from URL');
-          console.log('Buffer size:', logoBuffer.length, 'bytes');
-          console.log('Response status:', response.status);
-          console.log('Content-Type:', response.headers['content-type']);
+          } catch (axiosErr: any) {
+            console.error('✗ Axios request FAILED');
+            if (axiosErr.response) {
+              console.error('  Response status:', axiosErr.response.status);
+              console.error('  Response statusText:', axiosErr.response.statusText);
+              console.error('  Response data (first 200 chars):', String(axiosErr.response.data).substring(0, 200));
+            } else if (axiosErr.code) {
+              console.error('  Error code:', axiosErr.code);
+              console.error('  Error message:', axiosErr.message);
+            } else {
+              console.error('  Error:', axiosErr instanceof Error ? axiosErr.message : axiosErr);
+            }
+            throw axiosErr;
+          }
         } else {
-          console.log('Loading logo from local file system...');
+          console.log('Logo appears to be a local PATH');
           const logoPath = company.logo.startsWith('/') 
             ? path.join(process.cwd(), company.logo.slice(1))
             : path.join(process.cwd(), company.logo);
@@ -216,11 +277,13 @@ export class PayslipGenerationService {
             console.log('Buffer size:', logoBuffer.length, 'bytes');
           } else {
             console.warn('✗ Logo file does not exist at:', logoPath);
+            console.warn('  Current working directory:', process.cwd());
           }
         }
         console.log('=== END LOGO FETCHING ===');
       } catch (err: any) {
-        console.error('✗ Error loading logo:');
+        console.error('✗ Error in logo loading catch block:');
+        console.error('Error type:', err?.constructor?.name);
         if (err.response) {
           console.error('Response status:', err.response.status);
           console.error('Response statusText:', err.response.statusText);
@@ -230,10 +293,14 @@ export class PayslipGenerationService {
           console.error('Error message:', err.message);
         } else {
           console.error('Error:', err instanceof Error ? err.message : err);
+          console.error('Error stack:', err instanceof Error ? err.stack : 'No stack');
         }
+        console.log('Continuing without logo (logoBuffer remains null)');
       }
     } else {
-      console.log('No logo found for company:', company?.name);
+      console.log('⚠️  Company has NO LOGO field set');
+      console.log('Company name:', company?.name);
+      console.log('Company logo field:', company?.logo);
     }
 
     return new Promise((resolve, reject) => {
@@ -263,24 +330,36 @@ export class PayslipGenerationService {
       doc.fontSize(11).font('Helvetica-Bold').fillColor('black')
          .text(`Pay slip for ${monthYear}`, 40, 50);
       
+      console.log('=== HEADER RENDERING ===');
+      console.log('Attempting to render company logo placeholder...');
       doc.fontSize(9).font('Helvetica').fillColor('#6b7280')
          .text('Company Logo', 450, 50, { align: 'right' });
+      console.log('✓ Company Logo placeholder text rendered');
       
       // Line 2: "Employee Pay Summary" title
       doc.fontSize(13).font('Helvetica-Bold').fillColor('black')
          .text('Employee Pay Summary', 40, 70);
       
       // Render actual logo if available
-      if (logoBuffer) {
+      console.log('=== LOGO RENDERING ATTEMPT ===');
+      console.log('logoBuffer:', logoBuffer ? `${logoBuffer.length} bytes` : 'NULL');
+      console.log('logoBuffer is Buffer:', Buffer.isBuffer(logoBuffer));
+      
+      if (logoBuffer && logoBuffer.length > 0) {
         try {
           doc.image(logoBuffer, 470, 45, { width: 35, height: 35 });
-          console.log('✓ Logo rendered on PDF at position (470, 45) with size 35x35');
+          console.log('✓ Logo IMAGE rendered on PDF at position (470, 45) with size 35x35');
         } catch (err) {
-          console.error('✗ Error rendering logo on PDF:', err);
+          console.error('✗ Error rendering logo IMAGE on PDF:', err);
         }
       } else {
-        console.log('No logo buffer available to render on PDF');
+        console.log('⚠ Logo buffer not available for rendering:', {
+          logoBufferExists: !!logoBuffer,
+          bufferLength: logoBuffer?.length || 'N/A',
+          bufferType: typeof logoBuffer
+        });
       }
+      console.log('=== END HEADER RENDERING ===');
       
       doc.moveDown(0.8);
       doc.y = 95;
