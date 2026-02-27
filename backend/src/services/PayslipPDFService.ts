@@ -31,7 +31,7 @@ export class PayslipPDFService {
 
     // ========== LOGO & HEADER ==========
     let logoEmbedded = false;
-    const logoSize = 50;
+    const logoSize = 70;
     const logoX = pageWidth / 2; // Position logo almost at center
     
     if (logoBuffer) {
