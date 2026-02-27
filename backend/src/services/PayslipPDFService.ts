@@ -41,52 +41,22 @@ export class PayslipPDFService {
     const contentWidth = pageWidth - (leftMargin + rightMargin);
 
     let currentY = 20;
-
-    // ========== COMPANY NAME ROW (Top, Centered) ==========
     const lightAccentColor = this.lightenColor(accentColor, 30);
+
+    // ========== TOP ROW: Company Name (left) and Logo (right) ==========
+    const logoSize = 70;
+    const topRowY = currentY;
     
+    // Company name on the left
     if (company?.name) {
       doc.fontSize(14).font('Helvetica-Bold').fillColor('#111827')
-        .text(company.name, leftMargin, currentY, {
-          width: contentWidth,
-          align: 'center'
-        });
-    }
-    currentY += 22; // Space after company name row
-
-    // ========== HEADER ROW (Payslip title, Logo, Employee Pay Summary) ==========
-    const logoSize = 70;
-    const headingSpacing = 50; // Spacing from left edge for heading
-    const logoX = pageWidth / 2; // Position logo almost at center
-    const headerRowY = currentY;
-    
-    // Extract month and year from payPeriodStart date
-    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
-                       'July', 'August', 'September', 'October', 'November', 'December'];
-    
-    let payslipMonth = 'Month';
-    let payslipYear = new Date().getFullYear();
-    
-    if (payslip.payPeriodStart) {
-      const periodDate = new Date(payslip.payPeriodStart);
-      payslipMonth = monthNames[periodDate.getMonth()];
-      payslipYear = periodDate.getFullYear();
-    } else if (payslip.salaryMonth && payslip.salaryYear) {
-      payslipMonth = payslip.salaryMonth;
-      payslipYear = payslip.salaryYear;
+        .text(company.name, leftMargin, topRowY);
     }
     
-    // Payslip title on the left
-    doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827')
-      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin + headingSpacing, headerRowY);
-    
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827')
-      .text('Employee Pay Summary', leftMargin + headingSpacing, headerRowY + 17);
-    
-    // Embed logo in the center (slightly higher and to the right)
+    // Embed logo on the right side
     let logoEmbedded = false;
-    const logoAdjustY = headerRowY - 10; // Move logo slightly higher
-    const logoAdjustX = logoX + 20; // Move logo slightly to the right
+    const logoAdjustX = pageWidth - logoSize - rightMargin; // Right aligned
+    const logoAdjustY = topRowY;
     
     if (logoBuffer) {
       try {
@@ -105,7 +75,7 @@ export class PayslipPDFService {
 
     // Draw placeholder if logo not embedded
     if (!logoEmbedded) {
-      // Draw bordered box as placeholder at center
+      // Draw bordered box as placeholder on right
       doc.save();
       doc.strokeColor('#D1D5DB')
         .lineWidth(1.5)
@@ -123,7 +93,41 @@ export class PayslipPDFService {
       doc.restore();
     }
 
-    currentY = logoAdjustY + logoSize + 12; // Move past the logo and add spacing
+    currentY = topRowY + logoSize + 12; // Move past the top row
+
+    // Extract month and year from payPeriodStart date
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
+                       'July', 'August', 'September', 'October', 'November', 'December'];
+    
+    let payslipMonth = 'Month';
+    let payslipYear = new Date().getFullYear();
+    
+    if (payslip.payPeriodStart) {
+      const periodDate = new Date(payslip.payPeriodStart);
+      payslipMonth = monthNames[periodDate.getMonth()];
+      payslipYear = periodDate.getFullYear();
+    } else if (payslip.salaryMonth && payslip.salaryYear) {
+      payslipMonth = payslip.salaryMonth;
+      payslipYear = payslip.salaryYear;
+    }
+
+    // ========== SECOND ROW: Payslip title (centered) ==========
+    doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827')
+      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin, currentY, {
+        width: contentWidth,
+        align: 'center'
+      });
+
+    currentY += 18;
+
+    // ========== THIRD ROW: Employee Pay Summary (centered) ==========
+    doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827')
+      .text('Employee Pay Summary', leftMargin, currentY, {
+        width: contentWidth,
+        align: 'center'
+      });
+
+    currentY += 20;
 
     // ========== EMPLOYEE DETAILS (3 ROWS × 2 COLUMNS) ==========
     const col1X = leftMargin;
