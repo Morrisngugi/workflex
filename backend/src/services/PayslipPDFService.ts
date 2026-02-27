@@ -42,10 +42,23 @@ export class PayslipPDFService {
 
     let currentY = 20;
 
-    // ========== LOGO & HEADER ==========
+    // ========== COMPANY NAME ROW (Top, Centered) ==========
+    const lightAccentColor = this.lightenColor(accentColor, 30);
+    
+    if (company?.name) {
+      doc.fontSize(14).font('Helvetica-Bold').fillColor(accentColor)
+        .text(company.name, leftMargin, currentY, {
+          width: contentWidth,
+          align: 'center'
+        });
+    }
+    currentY += 22; // Space after company name row
+
+    // ========== HEADER ROW (Payslip title, Logo, Employee Pay Summary) ==========
     const logoSize = 70;
     const headingSpacing = 50; // Spacing from left edge for heading
     const logoX = pageWidth / 2; // Position logo almost at center
+    const headerRowY = currentY;
     
     // Extract month and year from payPeriodStart date
     const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
@@ -63,23 +76,14 @@ export class PayslipPDFService {
       payslipYear = payslip.salaryYear;
     }
     
-    // Use accent color for main header
-    const lightAccentColor = this.lightenColor(accentColor, 30);
+    // Payslip title on the left
+    doc.fontSize(16).font('Helvetica-Bold').fillColor(accentColor)
+      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin + headingSpacing, headerRowY);
     
-    // Company name at the top, centered and bold
-    if (company?.name) {
-      doc.fontSize(14).font('Helvetica-Bold').fillColor(accentColor)
-        .text(company.name, leftMargin, currentY, {
-          width: contentWidth,
-          align: 'center'
-        });
-      currentY += 25; // Space after company name
-    }
+    doc.fontSize(11).font('Helvetica-Bold').fillColor(accentColor)
+      .text('Employee Pay Summary', leftMargin + headingSpacing, headerRowY + 17);
     
-    // Remember this position for the logo
-    const headerRowY = currentY;
-    
-    // Embed logo at the header row position
+    // Embed logo in the center
     let logoEmbedded = false;
     if (logoBuffer) {
       try {
@@ -116,14 +120,7 @@ export class PayslipPDFService {
       doc.restore();
     }
 
-    // Payslip title on the left
-    doc.fontSize(16).font('Helvetica-Bold').fillColor(accentColor)
-      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin + headingSpacing, headerRowY);
-    
-    doc.fontSize(11).font('Helvetica-Bold').fillColor(accentColor)
-      .text('Employee Pay Summary', leftMargin + headingSpacing, headerRowY + 17);
-
-    currentY += 50;
+    currentY = headerRowY + logoSize + 12; // Move past the logo and add spacing
 
     // ========== EMPLOYEE DETAILS (3 ROWS × 2 COLUMNS) ==========
     const col1X = leftMargin;
