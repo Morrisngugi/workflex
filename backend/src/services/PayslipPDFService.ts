@@ -43,47 +43,10 @@ export class PayslipPDFService {
     let currentY = 20;
 
     // ========== LOGO & HEADER ==========
-    let logoEmbedded = false;
     const logoSize = 70;
     const headingSpacing = 50; // Spacing from left edge for heading
     const logoX = pageWidth / 2; // Position logo almost at center
     
-    if (logoBuffer) {
-      try {
-        console.log('Attempting to embed logo in PDF...');
-        console.log('Logo buffer size:', logoBuffer.length, 'bytes');
-        doc.image(logoBuffer, logoX, currentY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
-        console.log('✓ Logo successfully embedded in PDF');
-        logoEmbedded = true;
-      } catch (err) {
-        console.error('✗ Could not embed logo in PDF:', err);
-        console.error('Error details:', err instanceof Error ? err.message : String(err));
-      }
-    } else {
-      console.log('⚠ No logo buffer provided to PDF generator');
-    }
-
-    // Draw placeholder if logo not embedded
-    if (!logoEmbedded) {
-      // Draw bordered box as placeholder at center
-      doc.save();
-      doc.strokeColor('#D1D5DB')
-        .lineWidth(1.5)
-        .roundedRect(logoX, currentY, logoSize, logoSize, 3)
-        .stroke();
-      
-      // Add placeholder text
-      doc.fillColor('#9CA3AF')
-        .fontSize(7)
-        .font('Helvetica-Bold')
-        .text('LOGO', logoX + 14, currentY + 20, {
-          width: 22,
-          align: 'center'
-        });
-      doc.restore();
-    }
-
-    // Title (positioned on the left)
     // Extract month and year from payPeriodStart date
     const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
                        'July', 'August', 'September', 'October', 'November', 'December'];
@@ -103,19 +66,64 @@ export class PayslipPDFService {
     // Use accent color for main header
     const lightAccentColor = this.lightenColor(accentColor, 30);
     
-    doc.fontSize(16).font('Helvetica-Bold').fillColor(accentColor)
-      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin + headingSpacing, currentY + 5);
-    
-    // Add company name underneath
+    // Company name at the top, centered and bold
     if (company?.name) {
-      doc.fontSize(9).font('Helvetica').fillColor(lightAccentColor)
-        .text(`${company.name}`, leftMargin + headingSpacing, currentY + 22);
+      doc.fontSize(14).font('Helvetica-Bold').fillColor(accentColor)
+        .text(company.name, leftMargin, currentY, {
+          width: contentWidth,
+          align: 'center'
+        });
+      currentY += 25; // Space after company name
     }
     
-    doc.fontSize(11).font('Helvetica-Bold').fillColor(accentColor)
-      .text('Employee Pay Summary', leftMargin + headingSpacing, currentY + 32);
+    // Remember this position for the logo
+    const headerRowY = currentY;
+    
+    // Embed logo at the header row position
+    let logoEmbedded = false;
+    if (logoBuffer) {
+      try {
+        console.log('Attempting to embed logo in PDF...');
+        console.log('Logo buffer size:', logoBuffer.length, 'bytes');
+        doc.image(logoBuffer, logoX, headerRowY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
+        console.log('✓ Logo successfully embedded in PDF');
+        logoEmbedded = true;
+      } catch (err) {
+        console.error('✗ Could not embed logo in PDF:', err);
+        console.error('Error details:', err instanceof Error ? err.message : String(err));
+      }
+    } else {
+      console.log('⚠ No logo buffer provided to PDF generator');
+    }
 
-    currentY += 70;
+    // Draw placeholder if logo not embedded
+    if (!logoEmbedded) {
+      // Draw bordered box as placeholder at center
+      doc.save();
+      doc.strokeColor('#D1D5DB')
+        .lineWidth(1.5)
+        .roundedRect(logoX, headerRowY, logoSize, logoSize, 3)
+        .stroke();
+      
+      // Add placeholder text
+      doc.fillColor('#9CA3AF')
+        .fontSize(7)
+        .font('Helvetica-Bold')
+        .text('LOGO', logoX + 14, headerRowY + 20, {
+          width: 22,
+          align: 'center'
+        });
+      doc.restore();
+    }
+
+    // Payslip title on the left
+    doc.fontSize(16).font('Helvetica-Bold').fillColor(accentColor)
+      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin + headingSpacing, headerRowY);
+    
+    doc.fontSize(11).font('Helvetica-Bold').fillColor(accentColor)
+      .text('Employee Pay Summary', leftMargin + headingSpacing, headerRowY + 17);
+
+    currentY += 50;
 
     // ========== EMPLOYEE DETAILS (3 ROWS × 2 COLUMNS) ==========
     const col1X = leftMargin;
