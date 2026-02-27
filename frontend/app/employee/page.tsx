@@ -27,7 +27,7 @@ export default function EmployeeOverviewPage() {
         setNotifications(notif);
         setLatestPayslip(myPs.payslips[0] || null);
       } catch (e: any) {
-        console.error(e);
+      }
       } finally {
         setLoading(false);
       }

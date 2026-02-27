@@ -58,7 +58,6 @@ router.get('/settings/:companyId', authenticateJWT, async (req, res) => {
     }
     res.json({ payrollSetting });
   } catch (error) {
-    console.error('Error fetching payroll settings:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -95,7 +94,6 @@ router.put('/settings/:companyId', authenticateJWT, async (req, res) => {
     await payrollSettingRepo.save(payrollSetting);
     res.json({ message: 'Payroll settings updated', payrollSetting });
   } catch (error) {
-    console.error('Error updating payroll settings:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -129,7 +127,6 @@ router.get('/deductions/:companyId', authenticateJWT, async (req, res) => {
 
     res.json({ deductions });
   } catch (error) {
-    console.error('Error fetching deductions:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -212,7 +209,6 @@ router.post('/deductions/:companyId', authenticateJWT, async (req, res) => {
     });
     res.status(201).json({ message: 'Deduction configuration saved', deduction: updatedDeduction });
   } catch (error) {
-    console.error('Error saving deduction:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -247,7 +243,6 @@ router.patch('/deductions/:companyId/:deductionId/toggle', authenticateJWT, asyn
 
     res.json({ message: 'Deduction status updated', deduction });
   } catch (error) {
-    console.error('Error toggling deduction:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -276,7 +271,6 @@ router.post('/calculate/:companyId', authenticateJWT, async (req, res) => {
     const result = await PayrollDeductionService.calculateDeductions(grossSalary, Number(companyId));
     res.json(result);
   } catch (error) {
-    console.error('Error calculating deductions:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -409,7 +403,6 @@ router.post('/init-defaults/:companyId', authenticateJWT, async (req, res) => {
       payrollSetting,
     });
   } catch (error) {
-    console.error('Error initializing defaults:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -471,7 +464,6 @@ router.post('/process-bulk/:companyId', authenticateJWT, async (req, res) => {
       count: payslips.length,
     });
   } catch (error) {
-    console.error('Error processing bulk payroll:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -538,7 +530,6 @@ router.post('/process-single/:employeeId', authenticateJWT, async (req, res) => 
       payslip,
     });
   } catch (error) {
-    console.error('Error processing single payroll:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -583,7 +574,6 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
 
     res.download(filePath, `payslip_${payslip.id}.pdf`);
   } catch (error) {
-    console.error('Error downloading payslip:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -628,7 +618,6 @@ router.get('/payslips/:companyId', authenticateJWT, async (req, res) => {
 
     res.json({ payslips, count: payslips.length });
   } catch (error) {
-    console.error('Error fetching payslips:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -646,7 +635,6 @@ router.get('/my-payslips', authenticateJWT, async (req, res) => {
 
     res.json({ payslips, count: payslips.length });
   } catch (error) {
-    console.error('Error fetching employee payslips:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -675,7 +663,6 @@ router.post('/generate-single', authenticateJWT, async (req, res) => {
 
     res.json(payslip);
   } catch (error) {
-    console.error('Error generating single payslip:', error);
     res.status(500).json({ message: 'Error generating payslip', error: String(error) });
   }
 });
@@ -705,7 +692,6 @@ router.post('/generate-bulk', authenticateJWT, async (req, res) => {
 
     res.json(payslips);
   } catch (error) {
-    console.error('Error generating bulk payslips:', error);
     res.status(500).json({ message: 'Error generating payslips', error: String(error) });
   }
 });
@@ -752,7 +738,6 @@ router.post('/runs/generate', authenticateJWT, requirePermission(Permission.INIT
       data: summary
     });
   } catch (error: any) {
-    console.error('Error generating payroll run:', error);
     if (error.message.includes('already exists') || error.message.includes('duplicate')) {
       return res.status(409).json({ message: error.message });
     }
@@ -815,7 +800,6 @@ router.get('/runs', authenticateJWT, requirePermission(Permission.VIEW_PAYROLL),
       }
     });
   } catch (error: any) {
-    console.error('Error fetching payroll runs:', error);
     res.status(500).json({ message: 'Error fetching payroll runs', error: error.message });
   }
 });
@@ -842,7 +826,6 @@ router.get('/runs/:id', authenticateJWT, requirePermission(Permission.VIEW_PAYRO
 
     res.json(payrollRun);
   } catch (error: any) {
-    console.error('Error fetching payroll run:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -882,7 +865,6 @@ router.put('/runs/:runId/items/:itemId', authenticateJWT, requirePermission(Perm
       data: updatedItem
     });
   } catch (error: any) {
-    console.error('Error updating payroll item:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -934,7 +916,6 @@ router.post('/runs/:id/submit-ceo', authenticateJWT, requirePermission(Permissio
       data: updatedRun
     });
   } catch (error: any) {
-    console.error('Error submitting for CEO approval:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -974,7 +955,6 @@ router.post('/runs/:id/approve-ceo', authenticateJWT, requirePermission(Permissi
       data: updatedRun
     });
   } catch (error: any) {
-    console.error('Error approving by CEO:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -1017,7 +997,6 @@ router.post('/runs/:id/approve-finance', authenticateJWT, requirePermission(Perm
       data: updatedRun
     });
   } catch (error: any) {
-    console.error('Error approving by Finance:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -1071,7 +1050,6 @@ router.post('/runs/:id/reject', authenticateJWT, async (req, res) => {
       data: updatedRun
     });
   } catch (error: any) {
-    console.error('Error rejecting payroll:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -1121,7 +1099,6 @@ router.post('/runs/:id/send-back', authenticateJWT, async (req, res) => {
       data: updatedRun
     });
   } catch (error: any) {
-    console.error('Error sending back payroll:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -1164,7 +1141,6 @@ router.get('/runs/:id/approvals', authenticateJWT, requirePermission(Permission.
       data: approvals
     });
   } catch (error: any) {
-    console.error('Error fetching approval history:', error);
     res.status(500).json({ message: 'Error fetching approval history', error: error.message });
   }
 });
@@ -1192,7 +1168,6 @@ router.post('/runs/:id/process-payment', authenticateJWT, requirePermission(Perm
       data: updatedRun
     });
   } catch (error: any) {
-    console.error('Error processing payment:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -1236,7 +1211,6 @@ router.post('/runs/:id/mark-paid', authenticateJWT, requirePermission(Permission
       data: updatedRun
     });
   } catch (error: any) {
-    console.error('Error marking as paid:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -1280,14 +1254,12 @@ router.get('/runs/:id/download-csv', authenticateJWT, requirePermission(Permissi
     // Send file
     res.download(filePath, fileName, (err) => {
       if (err) {
-        console.error('Error sending CSV file:', err);
         if (!res.headersSent) {
           res.status(500).json({ message: 'Error downloading CSV file' });
         }
       }
     });
   } catch (error: any) {
-    console.error('Error downloading CSV:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -1330,7 +1302,6 @@ router.post('/runs/:id/cancel', authenticateJWT, requirePermission(Permission.IN
       data: updatedRun
     });
   } catch (error: any) {
-    console.error('Error cancelling payroll run:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -1371,7 +1342,6 @@ router.delete('/runs/:id', authenticateJWT, requirePermission(Permission.INITIAT
       message: 'Payroll run deleted successfully'
     });
   } catch (error: any) {
-    console.error('Error deleting payroll run:', error);
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }

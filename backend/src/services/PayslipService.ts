@@ -73,13 +73,11 @@ export class PayslipService {
           return h.length === 1 ? '0' + h : h;
         }).join('').toUpperCase();
         
-        console.log(`Extracted color: ${hex} from ${count} samples`);
         return hex;
       }
       
       return '#111827'; // Default color if extraction fails
     } catch (error) {
-      console.warn('Could not extract dominant color from logo:', error);
       return '#111827'; // Default color if extraction fails
     }
   }
@@ -105,7 +103,6 @@ export class PayslipService {
 
     for (const employee of employees) {
       if (!employee.grossSalary || employee.grossSalary <= 0) {
-        console.warn(`Skipping employee ${employee.id} - no salary configured`);
         continue;
       }
 
@@ -203,7 +200,6 @@ export class PayslipService {
         savedPayslip.pdfPath = pdfPath;
         await payslipRepo.save(savedPayslip);
       } catch (error) {
-        console.error(`Error generating PDF for employee ${employee.id}:`, error);
       }
 
       payslips.push(savedPayslip);
@@ -252,8 +248,6 @@ export class PayslipService {
 
     if (savedStructure && !grossSalaryOverride) {
       // Use saved salary structure (only if no override)
-      console.log(`[Payslip] Using saved salary structure for employee ${employeeId}`);
-      
       basicSalary = Number(savedStructure.basicSalary);
       netSalary = Number(savedStructure.netSalary);
       totalDeductions = Number(savedStructure.totalDeductions);
@@ -272,19 +266,12 @@ export class PayslipService {
       employerContributions = (savedStructure.deductionBreakdown || []).reduce(
         (sum: number, d: any) => sum + (Number(d.employerDeduction || d.employerAmount) || 0), 0
       );
-      
-      console.log(`[Payslip] Loaded ${deductions.length} deductions from saved structure`);
     } else {
       // Fallback: Calculate deductions on the fly
-      console.log(`[Payslip] Calculating deductions on the fly for employee ${employeeId}`);
-      
       const calculation = await PayrollDeductionService.calculateDeductions(
         grossSalary,
         employee.companyId!
       );
-
-      console.log(`[Payslip] Employee ${employeeId}: Received ${calculation.breakdown.length} deductions from calculation`);
-      console.log(`[Payslip] Breakdown types:`, calculation.breakdown.map(d => d.deductionType));
 
       basicSalary = Number(employee.basicSalary || 0);
       netSalary = calculation.netSalary;
@@ -298,19 +285,15 @@ export class PayslipService {
       for (const d of calculation.breakdown) {
         const key = d.deductionType;
         if (!deductionsByType.has(key)) {
-          console.log(`[Payslip] Adding deduction: ${key} (${d.name})`);
           deductionsByType.set(key, {
             name: d.name,
             type: d.deductionType,
             amount: d.employeeDeduction,
             appliedTo: d.appliedTo,
           });
-        } else {
-          console.log(`[Payslip] SKIPPING duplicate deduction: ${key}`);
         }
       }
       deductions = Array.from(deductionsByType.values());
-      console.log(`[Payslip] Final unique deductions: ${deductions.length}`);
     }
 
     // Create payslip
@@ -339,7 +322,6 @@ export class PayslipService {
       savedPayslip.pdfPath = pdfPath;
       await payslipRepo.save(savedPayslip);
     } catch (error) {
-      console.error(`Error generating PDF for employee ${employee.id}:`, error);
       throw error;
     }
 
@@ -363,22 +345,14 @@ export class PayslipService {
       try {
         company = await getRepository(Company).findOne({ where: { id: payslip.companyId } }) as Company | null;
       } catch (err) {
-        console.warn('Could not load company:', err);
       }
 
       let logoBuffer: Buffer | null = null;
       if (company?.logo) {
         try {
-          console.log('=== LOGO FETCHING DEBUG ===');
-          console.log('Company:', company.name);
-          console.log('Logo field value:', company.logo);
-          console.log('Logo URL type:', company.logo.startsWith('http') ? 'URL' : 'PATH');
-          
           // Check if logo is a URL (Cloudinary or external)
           if (company.logo.startsWith('http://') || company.logo.startsWith('https://')) {
             // Fetch logo from Cloudinary or external URL
-            console.log('Fetching logo from URL with axios...');
-            console.log('URL:', company.logo);
             
             const response = await axios.get(company.logo, { 
               responseType: 'arraybuffer',
@@ -389,42 +363,19 @@ export class PayslipService {
             });
             
             logoBuffer = Buffer.from(response.data);
-            console.log('✓ Logo successfully fetched from URL');
-            console.log('Buffer size:', logoBuffer.length, 'bytes');
-            console.log('Response status:', response.status);
-            console.log('Content-Type:', response.headers['content-type']);
           } else {
             // Load logo from local file system
-            console.log('Loading logo from local file system...');
             const logoPath = company.logo.startsWith('/') 
               ? path.join(process.cwd(), company.logo.slice(1))
               : path.join(process.cwd(), company.logo);
-            console.log('Looking for logo at path:', logoPath);
             
             if (fs.existsSync(logoPath)) {
               logoBuffer = fs.readFileSync(logoPath);
-              console.log('✓ Logo successfully loaded from file');
-              console.log('Buffer size:', logoBuffer.length, 'bytes');
-            } else {
-              console.warn('✗ Logo file does not exist at:', logoPath);
+            }
             }
           }
-          console.log('=== END LOGO FETCHING ===');
         } catch (err: any) {
-          console.error('✗ Error loading logo:');
-          if (err.response) {
-            console.error('Response status:', err.response.status);
-            console.error('Response statusText:', err.response.statusText);
-            console.error('Response headers:', err.response.headers);
-          } else if (err.code) {
-            console.error('Error code:', err.code);
-            console.error('Error message:', err.message);
-          } else {
-            console.error('Error:', err instanceof Error ? err.message : err);
-          }
         }
-      } else {
-        console.log('No logo found for company:', company?.name);
       }
 
       // Extract dominant color from logo for branding
@@ -432,9 +383,7 @@ export class PayslipService {
       if (logoBuffer) {
         try {
           accentColor = await PayslipService.extractDominantColor(logoBuffer);
-          console.log('✓ Extracted dominant color:', accentColor);
         } catch (err) {
-          console.warn('Could not extract color, using default:', err);
         }
       }
 

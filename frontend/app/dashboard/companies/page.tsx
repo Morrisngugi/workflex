@@ -68,7 +68,6 @@ export default function CompaniesPage() {
       const data = await apiClient.getCompanies();
       setCompanies(Array.isArray(data) ? data : []);
     } catch (error) {
-      console.error("Failed to load companies:", error);
       setCompanies([]);
     } finally {
       setLoading(false);

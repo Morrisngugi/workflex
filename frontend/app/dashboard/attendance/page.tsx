@@ -43,10 +43,8 @@ export default function AttendancePage() {
     try {
       setLoading(true);
       const response = await apiClient.getAttendanceRecords(selectedDate);
-      console.log("Attendance data for", selectedDate, ":", response);
       setAttendanceData(response as any);
     } catch (error) {
-      console.error("Failed to load attendance:", error);
     } finally {
       setLoading(false);
     }

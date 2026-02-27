@@ -246,9 +246,9 @@ export class PayrollDeductionService {
   }
 
   /**
-   * Calculate PAYE with graduated tax bands and reliefs
+   * Calculate PAYE with graduated tax bands and cumulative relief logic
    * Taxable Income = Gross - (NSSF + SHIF + HousingLevy)
-   * Progressive bands: 10%, 25%, 30%, 32.5%, 35%
+   * Uses cumulative band calculation to prevent rounding errors
    */
   private static calculatePAYE(
     grossSalary: Decimal,

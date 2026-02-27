@@ -14,7 +14,7 @@ export default function EmployeeHolidaysPage() {
         const data = await apiClient.getUpcomingHolidays();
         setHolidays(Array.isArray(data) ? data : []);
       } catch (e: any) {
-        console.error(e);
+      }
       } finally {
         setLoading(false);
       }

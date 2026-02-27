@@ -42,7 +42,6 @@ export default function EmployeeAttendancePage() {
       try {
         await refresh();
       } catch (e: any) {
-        console.error(e);
       } finally {
         setLoading(false);
       }

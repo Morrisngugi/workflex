@@ -39,7 +39,6 @@ export default function DepartmentsPage() {
       const response = await apiClient.getDepartments();
       setDepartments(response || []);
     } catch (error) {
-      console.error("Failed to load departments:", error);
     } finally {
       setLoading(false);
     }

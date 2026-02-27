@@ -34,7 +34,6 @@ export default function DashboardPage() {
       setPendingLeaves(pending);
       setMe(profile as any);
     } catch (error) {
-      console.error("Failed to load dashboard data:", error);
       setEmployees([]);
       setPendingLeaves([]);
     } finally {

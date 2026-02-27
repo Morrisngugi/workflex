@@ -125,7 +125,6 @@ export default function PayrollRunDetailPage() {
       const profile = await apiClient.getProfile();
       setUserRole(profile.role);
     } catch (err) {
-      console.error("Failed to load user profile:", err);
     }
   };
 
@@ -137,7 +136,6 @@ export default function PayrollRunDetailPage() {
       const data = await apiClient.getPayrollRun(payrollRunId);
       setPayrollRun(data);
     } catch (err: any) {
-      console.error("Failed to load payroll run:", err);
       alert(err.message || "Failed to load payroll run");
     } finally {
       setLoading(false);
@@ -151,7 +149,6 @@ export default function PayrollRunDetailPage() {
       const response = await apiClient.getApprovalHistory(payrollRunId);
       setApprovalHistory(response.data || []);
     } catch (err) {
-      console.error("Failed to load approval history:", err);
     }
   };
 
@@ -193,7 +190,6 @@ export default function PayrollRunDetailPage() {
       loadPayrollRun();
       loadApprovalHistory();
     } catch (err: any) {
-      console.error("Action failed:", err);
       alert(err.message || "Action failed");
     } finally {
       setProcessing(false);
@@ -275,7 +271,6 @@ export default function PayrollRunDetailPage() {
       closeEmployeeModal();
       loadPayrollRun();
     } catch (err: any) {
-      console.error("Failed to update employee:", err);
       alert(err.message || "Failed to update employee");
     } finally {
       setProcessing(false);
@@ -321,7 +316,6 @@ export default function PayrollRunDetailPage() {
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch (error: any) {
-      console.error('Failed to download CSV:', error);
       alert(error.message || 'Failed to download CSV');
     }
   };

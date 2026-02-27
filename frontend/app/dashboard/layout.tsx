@@ -102,10 +102,7 @@ export default function DashboardLayout({
         try {
           const latestProfile = await apiClient.getProfile();
           setUser(latestProfile as User);
-        } catch (error) {
-          console.error("Failed to fetch latest profile:", error);
-          // Fall back to localStorage data if fetch fails
-          setUser(userData as User);
+
         } finally {
           setLoading(false);
         }

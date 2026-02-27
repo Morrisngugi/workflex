@@ -125,7 +125,6 @@ export default function CompanyInfoPage() {
       setValue("longitude", data.clockInLocation?.longitude || "");
       setValue("radiusMeters", data.clockInLocation?.radiusMeters || "");
     } catch (error) {
-      console.error("Failed to load company:", error);
     } finally {
       setLoading(false);
     }
@@ -155,7 +154,6 @@ export default function CompanyInfoPage() {
         ...rest,
         clockInLocation
       };
-      console.log('Submitting company payload:', payload);
       // Use HR manager endpoint if user is HR manager, else admin endpoint
       if (user && user.role === 'hr_manager') {
         response = await fetch(`${getImageBaseUrl()}/api/hr/company`, {
@@ -184,7 +182,6 @@ export default function CompanyInfoPage() {
       setIsEditMode(false);
       alert("Company information updated successfully!");
     } catch (error) {
-      console.error("Failed to update company:", error);
       alert("Failed to update company. Please try again.");
     } finally {
       setSaving(false);
@@ -217,7 +214,6 @@ export default function CompanyInfoPage() {
       setCompany((prev) => prev ? { ...prev, logo: result.logoUrl } : prev);
       alert("Logo uploaded successfully!");
     } catch (error) {
-      console.error("Failed to upload logo:", error);
       alert("Failed to upload logo. Please try again.");
     } finally {
       setUploadingLogo(false);

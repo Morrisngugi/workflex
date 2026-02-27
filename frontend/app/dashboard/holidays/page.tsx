@@ -20,7 +20,6 @@ export default function HolidaysPage() {
       const response: any = await apiClient.getHolidays();
       setHolidays(response.holidays || []);
     } catch (error) {
-      console.error("Failed to load holidays:", error);
     } finally {
       setLoading(false);
     }
