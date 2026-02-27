@@ -14,12 +14,25 @@ import PDFDocument from 'pdfkit';
  * - Net pay
  */
 export class PayslipPDFService {
+  /**
+   * Lighten a hex color by a percentage (0-100)
+   */
+  private static lightenColor(hex: string, percent: number): string {
+    const num = parseInt(hex.replace('#', ''), 16);
+    const amt = Math.round(2.55 * percent);
+    const R = Math.min(255, (num >> 16) + amt);
+    const G = Math.min(255, (num >> 8 & 0x00FF) + amt);
+    const B = Math.min(255, (num & 0x0000FF) + amt);
+    return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
+  }
+
   static generatePayslip(
     doc: InstanceType<typeof PDFDocument>,
     payslip: any,
     employee: User,
     company: Company | null,
-    logoBuffer: Buffer | null
+    logoBuffer: Buffer | null,
+    accentColor: string = '#111827'
   ): void {
     const pageWidth = doc.page.width;
     const pageHeight = doc.page.height;
@@ -32,6 +45,7 @@ export class PayslipPDFService {
     // ========== LOGO & HEADER ==========
     let logoEmbedded = false;
     const logoSize = 70;
+    const headingSpacing = 50; // Spacing from left edge for heading
     const logoX = pageWidth / 2; // Position logo almost at center
     
     if (logoBuffer) {
@@ -86,10 +100,20 @@ export class PayslipPDFService {
       payslipYear = payslip.salaryYear;
     }
     
-    doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827')
-      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin, currentY + 5);
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#374151')
-      .text('Employee Pay Summary', leftMargin, currentY + 25);
+    // Use accent color for main header
+    const lightAccentColor = this.lightenColor(accentColor, 30);
+    
+    doc.fontSize(16).font('Helvetica-Bold').fillColor(accentColor)
+      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin + headingSpacing, currentY + 5);
+    
+    // Add company name underneath
+    if (company?.name) {
+      doc.fontSize(9).font('Helvetica').fillColor(lightAccentColor)
+        .text(`${company.name}`, leftMargin + headingSpacing, currentY + 22);
+    }
+    
+    doc.fontSize(11).font('Helvetica-Bold').fillColor(accentColor)
+      .text('Employee Pay Summary', leftMargin + headingSpacing, currentY + 32);
 
     currentY += 70;
 
@@ -126,11 +150,11 @@ export class PayslipPDFService {
     currentY += 20;
 
     // ========== DIVIDER ==========
-    doc.moveTo(leftMargin, currentY).lineTo(pageWidth - rightMargin, currentY).stroke('#666666');
+    doc.moveTo(leftMargin, currentY).lineTo(pageWidth - rightMargin, currentY).stroke(lightAccentColor);
     currentY += 12;
 
     // ========== EARNINGS SECTION ==========
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827').text('EARNINGS', leftMargin, currentY);
+    doc.fontSize(11).font('Helvetica-Bold').fillColor(accentColor).text('EARNINGS', leftMargin, currentY);
     currentY += 12;
 
     const tableColWidth1 = contentWidth * 0.65;
@@ -312,11 +336,11 @@ export class PayslipPDFService {
     currentY += 15;
 
     // ========== DIVIDER ==========
-    doc.moveTo(leftMargin, currentY).lineTo(pageWidth - rightMargin, currentY).stroke('#666666');
+    doc.moveTo(leftMargin, currentY).lineTo(pageWidth - rightMargin, currentY).stroke(lightAccentColor);
     currentY += 12;
 
-    // ========== DEDUCTIONS SUMMARY ==========
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827').text('DEDUCTIONS SUMMARY', leftMargin, currentY);
+    // ========== DEDUCTIONS SECTION ==========
+    doc.fontSize(11).font('Helvetica-Bold').fillColor(accentColor).text('DEDUCTIONS & TAXABLE PAY', leftMargin, currentY);
     currentY += 12;
 
     doc.rect(leftMargin, currentY, contentWidth, 12).fill('#f0f0f0');
@@ -350,11 +374,11 @@ export class PayslipPDFService {
     currentY += 15;
 
     // ========== DIVIDER ==========
-    doc.moveTo(leftMargin, currentY).lineTo(pageWidth - rightMargin, currentY).stroke('#666666');
+    doc.moveTo(leftMargin, currentY).lineTo(pageWidth - rightMargin, currentY).stroke(lightAccentColor);
     currentY += 12;
 
     // ========== NET PAY ==========
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827').text('NET PAY', leftMargin, currentY);
+    doc.fontSize(11).font('Helvetica-Bold').fillColor(accentColor).text('NET PAY', leftMargin, currentY);
     currentY += 12;
 
     doc.rect(leftMargin, currentY, contentWidth, 12).fill('#f0f0f0');
@@ -379,11 +403,11 @@ export class PayslipPDFService {
     currentY += 20;
 
     // ========== DIVIDER ==========
-    doc.moveTo(leftMargin, currentY).lineTo(pageWidth - rightMargin, currentY).stroke('#666666');
+    doc.moveTo(leftMargin, currentY).lineTo(pageWidth - rightMargin, currentY).stroke(lightAccentColor);
     currentY += 12;
 
     // ========== FOOTER ==========
-    doc.fontSize(10).font('Helvetica-Bold').fillColor('#111827')
+    doc.fontSize(10).font('Helvetica-Bold').fillColor(accentColor)
       .text(company?.name || 'Company Name', leftMargin, currentY);
     doc.fontSize(9).font('Helvetica').fillColor('#374151')
       .text(company?.address || 'Address not specified', leftMargin, currentY + 14);
