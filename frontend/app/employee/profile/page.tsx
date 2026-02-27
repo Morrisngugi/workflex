@@ -26,7 +26,6 @@ export default function EmployeeProfilePage() {
         }
       } catch (e: any) {
       }
-      }
     })();
   }, []);
 

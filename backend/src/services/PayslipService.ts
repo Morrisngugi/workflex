@@ -3,11 +3,8 @@ import { User } from '../entity/User';
 import { Payslip, PayslipStatus } from '../entity/Payslip';
 import { Company } from '../entity/Company';
 import { PayrollDeductionConfig } from '../entity/PayrollDeductionConfig';
-import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
 import { PayrollDeductionService } from './PayrollDeductionService';
-import { PayslipPDFService } from './PayslipPDFService';
 import PDFDocument from 'pdfkit';
-import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
 import https from 'https';
@@ -18,68 +15,6 @@ export class PayslipService {
 
   constructor() {
     this.payrollDeductionService = new PayrollDeductionService();
-  }
-
-  /**
-   * Extract dominant color from a logo buffer using a simple sampling algorithm
-   */
-  static async extractDominantColor(logoBuffer: Buffer): Promise<string> {
-    try {
-      // Simple color extraction by sampling pixels
-      // This is a basic implementation that looks for non-white, non-transparent colors
-      // For a more accurate result, you could use a proper image processing library
-      
-      // Try to detect common image formats and extract color information
-      // For now, we'll use a simple heuristic based on common RGB patterns
-      
-      const sample: number[] = [];
-      let r = 0, g = 0, b = 0, count = 0;
-      
-      // Sample every nth byte to find RGB values
-      // Start from a reasonable offset to skip headers
-      const sampleRate = 100;
-      for (let i = 1000; i < Math.min(logoBuffer.length - 3, 50000); i += sampleRate) {
-        const red = logoBuffer[i];
-        const green = logoBuffer[i + 1];
-        const blue = logoBuffer[i + 2];
-        
-        // Skip very light colors (likely background)
-        if (red + green + blue < 700 && red + green + blue > 50) {
-          r += red;
-          g += green;
-          b += blue;
-          count++;
-        }
-      }
-      
-      if (count > 0) {
-        // Calculate average
-        r = Math.round(r / count);
-        g = Math.round(g / count);
-        b = Math.round(b / count);
-        
-        // Enhance saturation slightly
-        const max = Math.max(r, g, b);
-        if (max > 0) {
-          const factor = 1.2;
-          r = Math.min(255, Math.round(r * factor));
-          g = Math.min(255, Math.round(g * factor));
-          b = Math.min(255, Math.round(b * factor));
-        }
-        
-        // Convert to hex
-        const hex = '#' + [r, g, b].map(x => {
-          const h = x.toString(16);
-          return h.length === 1 ? '0' + h : h;
-        }).join('').toUpperCase();
-        
-        return hex;
-      }
-      
-      return '#111827'; // Default color if extraction fails
-    } catch (error) {
-      return '#111827'; // Default color if extraction fails
-    }
   }
 
   /**
@@ -103,76 +38,30 @@ export class PayslipService {
 
     for (const employee of employees) {
       if (!employee.grossSalary || employee.grossSalary <= 0) {
+        console.warn(`Skipping employee ${employee.id} - no salary configured`);
         continue;
       }
 
-      // Try to fetch saved salary structure first
-      const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
-      const savedStructure = await salaryStructureRepo.findOne({
-        where: { employeeId: employee.id, companyId, isActive: true },
-        order: { createdAt: 'DESC' }
-      });
+      // Calculate deductions
+      const calculation = await PayrollDeductionService.calculateDeductions(
+        employee.grossSalary,
+        employee.companyId!
+      );
 
-      let basicSalary: number;
-      let grossSalary: number;
-      let netSalary: number;
-      let totalDeductions: number;
-      let totalAllowances: number;
-      let allowances: any[];
-      let deductions: any[];
-      let employerContributions: number;
-
-      if (savedStructure) {
-        // Use saved salary structure
-        basicSalary = Number(savedStructure.basicSalary);
-        grossSalary = Number(savedStructure.grossSalary);
-        netSalary = Number(savedStructure.netSalary);
-        totalDeductions = Number(savedStructure.totalDeductions);
-        totalAllowances = Number(savedStructure.totalAllowances);
-        allowances = savedStructure.allowanceBreakdown || [];
-        
-        // Transform deduction breakdown to payslip format
-        deductions = (savedStructure.deductionBreakdown || []).map((d: any) => ({
-          name: d.name,
-          type: d.deductionType || d.type || 'other',
-          amount: d.employeeDeduction || d.employeeAmount || d.amount || 0,
-          appliedTo: d.appliedTo || 'Gross Salary'
-        }));
-        
-        // Calculate employer contributions
-        employerContributions = (savedStructure.deductionBreakdown || []).reduce(
-          (sum: number, d: any) => sum + (Number(d.employerDeduction || d.employerAmount) || 0), 0
-        );
-      } else {
-        // Fallback: Calculate deductions on the fly
-        const calculation = await PayrollDeductionService.calculateDeductions(
-          employee.grossSalary,
-          employee.companyId!
-        );
-
-        basicSalary = Number(employee.basicSalary || 0);
-        grossSalary = Number(employee.grossSalary);
-        netSalary = calculation.netSalary;
-        totalDeductions = calculation.totalEmployeeDeductions;
-        totalAllowances = 0;
-        allowances = [];
-        employerContributions = calculation.totalEmployerDeductions;
-
-        // Deduplicate deductions by type (fail-safe to prevent duplicates)
-        const deductionsByType = new Map<string, any>();
-        for (const d of calculation.breakdown) {
-          const key = d.deductionType;
-          if (!deductionsByType.has(key)) {
-            deductionsByType.set(key, {
-              name: d.name,
-              type: d.deductionType,
-              amount: d.employeeDeduction,
-              appliedTo: d.appliedTo,
-            });
-          }
+      // Deduplicate deductions by type (fail-safe to prevent duplicates)
+      const deductionsByType = new Map<string, any>();
+      for (const d of calculation.breakdown) {
+        const key = d.deductionType;
+        if (!deductionsByType.has(key)) {
+          deductionsByType.set(key, {
+            name: d.name,
+            type: d.deductionType,
+            amount: d.employeeDeduction,
+            appliedTo: d.appliedTo,
+          });
         }
-        deductions = Array.from(deductionsByType.values());
       }
+      const uniqueDeductions = Array.from(deductionsByType.values());
 
       // Create payslip
       const payslip = payslipRepo.create({
@@ -180,14 +69,11 @@ export class PayslipService {
         companyId,
         payPeriodStart,
         payPeriodEnd,
-        basicSalary,
-        grossSalary,
-        allowances,
-        totalAllowances,
-        deductions,
-        totalDeductions,
-        netSalary,
-        employerContributions,
+        grossSalary: employee.grossSalary,
+        deductions: uniqueDeductions,
+        totalDeductions: calculation.totalEmployeeDeductions,
+        netSalary: calculation.netSalary,
+        employerContributions: calculation.totalEmployerDeductions,
         status: PayslipStatus.PROCESSED,
         processedById,
       });
@@ -200,6 +86,7 @@ export class PayslipService {
         savedPayslip.pdfPath = pdfPath;
         await payslipRepo.save(savedPayslip);
       } catch (error) {
+        console.error(`Error generating PDF for employee ${employee.id}:`, error);
       }
 
       payslips.push(savedPayslip);
@@ -231,70 +118,33 @@ export class PayslipService {
       throw new Error('Invalid gross salary');
     }
 
-    // Try to fetch saved salary structure first
-    const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
-    const savedStructure = await salaryStructureRepo.findOne({
-      where: { employeeId, companyId: employee.companyId!, isActive: true },
-      order: { createdAt: 'DESC' }
-    });
+    // Calculate deductions
+    const calculation = await PayrollDeductionService.calculateDeductions(
+      grossSalary,
+      employee.companyId!
+    );
 
-    let basicSalary: number;
-    let netSalary: number;
-    let totalDeductions: number;
-    let totalAllowances: number;
-    let allowances: any[];
-    let deductions: any[];
-    let employerContributions: number;
+    console.log(`[Payslip] Employee ${employeeId}: Received ${calculation.breakdown.length} deductions from calculation`);
+    console.log(`[Payslip] Breakdown types:`, calculation.breakdown.map(d => d.deductionType));
 
-    if (savedStructure && !grossSalaryOverride) {
-      // Use saved salary structure (only if no override)
-      basicSalary = Number(savedStructure.basicSalary);
-      netSalary = Number(savedStructure.netSalary);
-      totalDeductions = Number(savedStructure.totalDeductions);
-      totalAllowances = Number(savedStructure.totalAllowances);
-      allowances = savedStructure.allowanceBreakdown || [];
-      
-      // Transform deduction breakdown to payslip format
-      deductions = (savedStructure.deductionBreakdown || []).map((d: any) => ({
-        name: d.name,
-        type: d.deductionType || d.type || 'other',
-        amount: d.employeeDeduction || d.employeeAmount || d.amount || 0,
-        appliedTo: d.appliedTo || 'Gross Salary'
-      }));
-      
-      // Calculate employer contributions
-      employerContributions = (savedStructure.deductionBreakdown || []).reduce(
-        (sum: number, d: any) => sum + (Number(d.employerDeduction || d.employerAmount) || 0), 0
-      );
-    } else {
-      // Fallback: Calculate deductions on the fly
-      const calculation = await PayrollDeductionService.calculateDeductions(
-        grossSalary,
-        employee.companyId!
-      );
-
-      basicSalary = Number(employee.basicSalary || 0);
-      netSalary = calculation.netSalary;
-      totalDeductions = calculation.totalEmployeeDeductions;
-      totalAllowances = 0;
-      allowances = [];
-      employerContributions = calculation.totalEmployerDeductions;
-
-      // Deduplicate deductions by type (fail-safe to prevent duplicates)
-      const deductionsByType = new Map<string, any>();
-      for (const d of calculation.breakdown) {
-        const key = d.deductionType;
-        if (!deductionsByType.has(key)) {
-          deductionsByType.set(key, {
-            name: d.name,
-            type: d.deductionType,
-            amount: d.employeeDeduction,
-            appliedTo: d.appliedTo,
-          });
-        }
+    // Deduplicate deductions by type (fail-safe to prevent duplicates)
+    const deductionsByType = new Map<string, any>();
+    for (const d of calculation.breakdown) {
+      const key = d.deductionType;
+      if (!deductionsByType.has(key)) {
+        console.log(`[Payslip] Adding deduction: ${key} (${d.name})`);
+        deductionsByType.set(key, {
+          name: d.name,
+          type: d.deductionType,
+          amount: d.employeeDeduction,
+          appliedTo: d.appliedTo,
+        });
+      } else {
+        console.log(`[Payslip] SKIPPING duplicate deduction: ${key}`);
       }
-      deductions = Array.from(deductionsByType.values());
     }
+    const uniqueDeductions = Array.from(deductionsByType.values());
+    console.log(`[Payslip] Final unique deductions: ${uniqueDeductions.length}`);
 
     // Create payslip
     const payslip = payslipRepo.create({
@@ -302,14 +152,11 @@ export class PayslipService {
       companyId: employee.companyId!,
       payPeriodStart,
       payPeriodEnd,
-      basicSalary,
       grossSalary,
-      allowances,
-      totalAllowances,
-      deductions,
-      totalDeductions,
-      netSalary,
-      employerContributions,
+      deductions: uniqueDeductions,
+      totalDeductions: calculation.totalEmployeeDeductions,
+      netSalary: calculation.netSalary,
+      employerContributions: calculation.totalEmployerDeductions,
       status: PayslipStatus.PROCESSED,
       processedById,
     });
@@ -322,6 +169,7 @@ export class PayslipService {
       savedPayslip.pdfPath = pdfPath;
       await payslipRepo.save(savedPayslip);
     } catch (error) {
+      console.error(`Error generating PDF for employee ${employee.id}:`, error);
       throw error;
     }
 
@@ -333,6 +181,7 @@ export class PayslipService {
    */
   private async generatePayslipPDF(payslip: Payslip, employee: User): Promise<string> {
     return new Promise(async (resolve, reject) => {
+      // Create uploads/payslips directory if it doesn't exist
       const uploadsDir = path.join(process.cwd(), 'uploads', 'payslips');
       if (!fs.existsSync(uploadsDir)) {
         fs.mkdirSync(uploadsDir, { recursive: true });
@@ -341,57 +190,230 @@ export class PayslipService {
       const filename = `payslip_${employee.id}_${payslip.id}_${Date.now()}.pdf`;
       const filePath = path.join(uploadsDir, filename);
 
+      // Create PDF document with minimal margins for compact single-page layout
+      const doc = new PDFDocument({ margin: 20, size: 'A4' });
+      const stream = fs.createWriteStream(filePath);
+
+      doc.pipe(stream);
+
+      // Load company details
       let company: Company | null = null;
       try {
         company = await getRepository(Company).findOne({ where: { id: payslip.companyId } }) as Company | null;
-      } catch (err) {
-      }
+      } catch {}
 
-      let logoBuffer: Buffer | null = null;
+      // ===== HEADER SECTION - 3 COLUMN LAYOUT =====
+      const headerY = 20;
+      const headerHeight = 100;
+      const pageWidth = doc.page.width - 40; // accounting for margins (20 on each side)
+      const colWidth = pageWidth / 3;
+
+      // LEFT COLUMN: Company name and address
+      doc.fontSize(12).font('Helvetica-Bold').fillColor('#111827').text(company?.name || 'Company', 20, headerY, { width: colWidth });
+      const addressLine = [company?.address, company?.city, company?.postalCode].filter(Boolean).join(', ');
+      doc.fontSize(7).font('Helvetica').fillColor('#6b7280').text(addressLine || (company?.email || ''), 20, headerY + 14, { width: colWidth - 5 });
+
+      // CENTER COLUMN: Logo
+      let logoEmbedded = false;
+      const centerX = 20 + colWidth;
       if (company?.logo) {
         try {
-          // Check if logo is a URL (Cloudinary or external)
-          if (company.logo.startsWith('http://') || company.logo.startsWith('https://')) {
-            // Fetch logo from Cloudinary or external URL
+          let logoPath = company.logo;
+          let logoFileToUse: string | null = null;
+
+          // Check if it's a URL (http/https)
+          if (logoPath.startsWith('http://') || logoPath.startsWith('https://')) {
+            const tempLogoPath = path.join(process.cwd(), 'uploads', 'temp', `logo_${Date.now()}.png`);
+            const tempDir = path.dirname(tempLogoPath);
             
-            const response = await axios.get(company.logo, { 
-              responseType: 'arraybuffer',
-              timeout: 10000,
-              headers: {
-                'User-Agent': 'Mozilla/5.0'
-              }
-            });
-            
-            logoBuffer = Buffer.from(response.data);
-          } else {
-            // Load logo from local file system
-            const logoPath = company.logo.startsWith('/') 
-              ? path.join(process.cwd(), company.logo.slice(1))
-              : path.join(process.cwd(), company.logo);
-            
-            if (fs.existsSync(logoPath)) {
-              logoBuffer = fs.readFileSync(logoPath);
+            if (!fs.existsSync(tempDir)) {
+              fs.mkdirSync(tempDir, { recursive: true });
             }
+
+            try {
+              await this.downloadFile(logoPath, tempLogoPath);
+              if (fs.existsSync(tempLogoPath) && fs.statSync(tempLogoPath).size > 0) {
+                logoFileToUse = tempLogoPath;
+              }
+            } catch (downloadError) {
+              console.warn(`Failed to download logo from URL: ${downloadError}`);
+            }
+          } else {
+            // Handle local file path
+            let resolvedPath = logoPath;
+            
+            if (!path.isAbsolute(logoPath)) {
+              let candidatePath = path.join(process.cwd(), logoPath);
+              if (!fs.existsSync(candidatePath)) {
+                const cleanPath = logoPath.startsWith('/') ? logoPath.slice(1) : logoPath;
+                candidatePath = path.join(process.cwd(), cleanPath);
+              }
+              resolvedPath = candidatePath;
+            }
+
+            if (fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).size > 0) {
+              logoFileToUse = resolvedPath;
             }
           }
-        } catch (err: any) {
+
+          // Embed logo in center column, vertically centered
+          if (logoFileToUse && fs.existsSync(logoFileToUse)) {
+            try {
+              const logoWidth = 100;
+              const logoHeight = 100;
+              const logoX = centerX + (colWidth - logoWidth) / 2;
+              const logoY = headerY + (headerHeight - logoHeight) / 2;
+              doc.image(logoFileToUse, logoX, logoY, { width: logoWidth, height: logoHeight, fit: [logoWidth, logoHeight] });
+              logoEmbedded = true;
+            } catch (imageError) {
+              console.warn(`Error embedding logo image: ${imageError}`);
+            }
+          }
+        } catch (error) {
+          console.warn(`Error loading company logo: ${error}`);
         }
       }
 
-      // Extract dominant color from logo for branding
-      let accentColor = '#111827'; // Default dark color
-      if (logoBuffer) {
-        try {
-          accentColor = await PayslipService.extractDominantColor(logoBuffer);
-        } catch (err) {
+      // RIGHT COLUMN: PAYSLIP title and date range - aligned with left column
+      const rightX = 20 + colWidth * 2;
+      doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827').text('PAYSLIP', rightX, headerY, { width: colWidth, align: 'center' });
+      doc.fontSize(7).font('Helvetica').fillColor('#6b7280').text(
+        `${this.formatDate(payslip.payPeriodStart)} —\n${this.formatDate(payslip.payPeriodEnd)}`,
+        rightX,
+        headerY + 18,
+        { width: colWidth, align: 'center' }
+      );
+
+      let contentStartY = headerY + headerHeight + 6;
+
+      // ===== INFORMATION GRID (Compact) =====
+      const gridCols = 3;
+      const gridColWidth = (doc.page.width - 40) / gridCols;
+      let y = contentStartY;
+
+      // Grid data - compact with smaller fonts
+      const gridData = [
+        [
+          { label: 'Employee', value: employee.name || 'N/A' },
+          { label: 'Employee Number', value: employee.employeeNumber || String(employee.id) },
+          { label: 'Email', value: employee.email || 'N/A' },
+        ],
+        [
+          { label: 'National ID', value: employee.nationalId || 'N/A' },
+          { label: 'KRA PIN', value: employee.kraPin || 'N/A' },
+          { label: 'Payment Date', value: this.formatDate(payslip.createdAt) },
+        ],
+        [
+          { label: 'Bank Name', value: employee.bankName || 'N/A' },
+          { label: 'Account Name', value: employee.bankAccountName || 'N/A' },
+          { label: 'Account Number', value: employee.bankAccountNumber || 'N/A' },
+        ],
+      ];
+
+      gridData.forEach((row) => {
+        row.forEach((cell, idx) => {
+          const x = 20 + idx * gridColWidth;
+          doc.fontSize(6).font('Helvetica').fillColor('#6b7280').text(cell.label, x, y);
+          doc.fontSize(8).font('Helvetica-Bold').fillColor('#111827').text(cell.value, x, y + 8, { width: gridColWidth - 10 });
+        });
+        y += 24;
+      });
+
+
+
+      // ===== DEDUCTIONS TABLE =====
+      y += 1;
+      const tableStartY = y;
+      const headerRowHeight = 16;
+      const dataRowHeight = 14;
+
+      // Table header background - gradient effect with rounded corners
+      doc.save();
+      doc.fillColor('#f0f9ff').fillOpacity(0.7);
+      doc.rect(20, tableStartY, doc.page.width - 40, headerRowHeight).fill();
+      doc.restore();
+
+      // Table headers with elegant styling
+      const col1 = 20;    // Deduction Name
+      const col2 = 185;   // Type
+      const col3 = 280;   // Amount
+      const colGap = 4;
+
+      doc.fontSize(8).font('Helvetica').fillColor('#1f2937');
+      doc.text('Deduction', col1 + colGap, tableStartY + 4, { width: 160 });
+      doc.text('Type', col2 + colGap, tableStartY + 4, { width: 90 });
+      doc.text('Amount (KES)', col3 + colGap, tableStartY + 4, { width: 70, align: 'right' });
+
+      // Table rows with light striped styling
+      let currentY = tableStartY + headerRowHeight;
+      doc.fontSize(7).fillColor('#111827');
+      
+      let rowCount = 0;
+      payslip.deductions.forEach((d) => {
+        // Alternate row backgrounds - subtle striped effect
+        if (rowCount % 2 === 1) {
+          doc.save();
+          doc.fillColor('#fafbfc').fillOpacity(1).rect(20, currentY, doc.page.width - 40, dataRowHeight).fill();
+          doc.restore();
         }
-      }
 
-      const doc: InstanceType<typeof PDFDocument> = new PDFDocument({ margin: 0, size: 'A4' });
-      const stream = fs.createWriteStream(filePath);
-      doc.pipe(stream);
+        // Subtle row dividers
+        doc.save();
+        doc.strokeColor('#e0e7ff').lineWidth(0.3);
+        doc.moveTo(20, currentY + dataRowHeight).lineTo(doc.page.width - 20, currentY + dataRowHeight).stroke();
+        doc.restore();
 
-      PayslipPDFService.generatePayslip(doc, payslip, employee, company, logoBuffer, accentColor);
+        // Row text with elegant styling
+        doc.font('Helvetica').fillColor('#1f2937').text(d.name, col1 + colGap, currentY + 2, { width: 160, height: dataRowHeight });
+        doc.font('Helvetica').fillColor('#6b7280').text(d.type, col2 + colGap, currentY + 2, { width: 90, height: dataRowHeight });
+        doc.font('Helvetica-Bold').fillColor('#000000').text(this.formatCurrency(Number(d.amount)), col3 + colGap, currentY + 2, { width: 70 - colGap, align: 'right', height: dataRowHeight });
+
+        currentY += dataRowHeight;
+        rowCount++;
+      });
+
+      // Table border - elegant thin border
+      doc.save();
+      doc.strokeColor('#cbd5e1').lineWidth(0.8);
+      doc.rect(20, tableStartY, doc.page.width - 40, currentY - tableStartY).stroke();
+      doc.restore();
+
+      // ===== SUMMARY SECTION (Below table) =====
+      y = currentY + 8;
+      const summaryBoxWidth = (doc.page.width - 40) / 3 - 4;
+      const summaryBoxH = 38;
+
+      // Gross Salary box - light blue with gradient effect
+      doc.save();
+      doc.fillColor('#eff6ff').rect(20, y, summaryBoxWidth, summaryBoxH).fill();
+      doc.strokeColor('#93c5fd').lineWidth(1.2).rect(20, y, summaryBoxWidth, summaryBoxH).stroke();
+      doc.fontSize(6).font('Helvetica').fillColor('#1e40af').text('Gross Salary', 24, y + 5);
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.grossSalary)}`, 24, y + 16);
+      doc.restore();
+
+      // Total Deductions box - light orange with gradient effect
+      doc.save();
+      doc.fillColor('#fffbeb').rect(20 + summaryBoxWidth + 4, y, summaryBoxWidth, summaryBoxH).fill();
+      doc.strokeColor('#fed7aa').lineWidth(1.2).rect(20 + summaryBoxWidth + 4, y, summaryBoxWidth, summaryBoxH).stroke();
+      doc.fontSize(6).font('Helvetica').fillColor('#b45309').text('Total Deductions', 24 + summaryBoxWidth + 4, y + 5);
+      doc.fontSize(10).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.totalDeductions)}`, 24 + summaryBoxWidth + 4, y + 16);
+      doc.restore();
+
+      // Net Salary box - light green with stronger border and gradient effect
+      doc.save();
+      doc.fillColor('#ecfdf5').rect(20 + 2*summaryBoxWidth + 8, y, summaryBoxWidth, summaryBoxH).fill();
+      doc.strokeColor('#6ee7b7').lineWidth(1.8).rect(20 + 2*summaryBoxWidth + 8, y, summaryBoxWidth, summaryBoxH).stroke();
+      doc.fontSize(6).font('Helvetica').fillColor('#065f46').text('Net Salary', 24 + 2*summaryBoxWidth + 8, y + 5);
+      doc.fontSize(11).font('Helvetica-Bold').fillColor('#000000').text(`KES ${this.formatCurrency(payslip.netSalary)}`, 24 + 2*summaryBoxWidth + 8, y + 16);
+      doc.restore();
+
+      // ===== FOOTER =====
+      doc.fontSize(6).font('Helvetica').fillColor('#9ca3af').text(
+        'This is a computer-generated document. No signature required.',
+        20,
+        doc.page.height - 20,
+        { align: 'center', width: doc.page.width - 40 }
+      );
 
       doc.end();
 
@@ -404,7 +426,6 @@ export class PayslipService {
       });
     });
   }
-
 
   private formatDate(date: Date): string {
     return new Date(date).toLocaleDateString('en-US', {
@@ -462,5 +483,57 @@ export class PayslipService {
         reject(err);
       });
     });
+  }
+
+  /**
+   * Extract dominant color from logo buffer for payslip branding
+   * Samples RGB values, filters light/dark colors, enhances saturation
+   * @param logoBuffer - Image buffer to extract color from
+   * @returns Hex color string (e.g., '#E94B3C') or default '#111827'
+   */
+  static extractDominantColor(logoBuffer: Buffer): string {
+    try {
+      const sampleSize = 1000;
+      const colors: { r: number; g: number; b: number }[] = [];
+
+      // Sample RGB values from buffer
+      for (let i = 0; i < Math.min(logoBuffer.length - 2, sampleSize * 3); i += 3) {
+        const r = logoBuffer[i];
+        const g = logoBuffer[i + 1];
+        const b = logoBuffer[i + 2];
+
+        // Filter out very light and very dark colors
+        if (r > 240 && g > 240 && b > 240) continue; // Skip whites
+        if (r < 15 && g < 15 && b < 15) continue; // Skip blacks
+
+        colors.push({ r, g, b });
+      }
+
+      if (colors.length === 0) {
+        return '#111827'; // Default dark gray
+      }
+
+      // Calculate average RGB
+      const avgR = colors.reduce((sum, c) => sum + c.r, 0) / colors.length;
+      const avgG = colors.reduce((sum, c) => sum + c.g, 0) / colors.length;
+      const avgB = colors.reduce((sum, c) => sum + c.b, 0) / colors.length;
+
+      // Enhance saturation by 1.2x
+      const enhanceFactor = 1.2;
+      const enhancedR = Math.min(255, Math.round(avgR * enhanceFactor));
+      const enhancedG = Math.min(255, Math.round(avgG * enhanceFactor));
+      const enhancedB = Math.min(255, Math.round(avgB * enhanceFactor));
+
+      // Convert to hex
+      const toHex = (n: number) => {
+        const hex = n.toString(16);
+        return hex.length === 1 ? '0' + hex : hex;
+      };
+
+      return `#${toHex(enhancedR)}${toHex(enhancedG)}${toHex(enhancedB)}`;
+    } catch (error) {
+      console.error('Error extracting dominant color:', error);
+      return '#111827'; // Default dark gray on error
+    }
   }
 }
