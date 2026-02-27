@@ -28,8 +28,16 @@ export class PayslipGenerationService {
     // Get company WITH EXPLICIT COLUMN SELECTION
     console.log('DIAGNOSTIC: Querying company with ID:', payrollRun.companyId);
     
-    // Try method 1: Direct findOne
+    // Try method 1: Direct findOne with all columns
     const company = await companyRepo.createQueryBuilder('company')
+      .select([
+        'company.id',
+        'company.name',
+        'company.logo',
+        'company.address',
+        'company.email',
+        'company.phone'
+      ])
       .where('company.id = :id', { id: payrollRun.companyId })
       .getOne();
     
@@ -216,7 +224,7 @@ export class PayslipGenerationService {
 
     // Load company logo BEFORE creating PDF
     let logoBuffer: Buffer | null = null;
-    if (company?.logo) {
+    if (company?.logo && company.logo.trim() !== '') {
       try {
         console.log('=== LOGO FETCHING DEBUG ===');
         console.log('Company:', company.name);
@@ -266,18 +274,30 @@ export class PayslipGenerationService {
           }
         } else {
           console.log('Logo appears to be a local PATH');
-          const logoPath = company.logo.startsWith('/') 
-            ? path.join(process.cwd(), company.logo.slice(1))
-            : path.join(process.cwd(), company.logo);
-          console.log('Looking for logo at path:', logoPath);
+          // Try multiple path resolution strategies
+          const possiblePaths = [
+            company.logo,  // As-is
+            path.join(__dirname, '..', '..', company.logo),  // Relative to src/
+            path.join(process.cwd(), company.logo),  // Relative to cwd
+            company.logo.startsWith('/') ? path.join(process.cwd(), company.logo.slice(1)) : null,  // Remove leading slash
+          ].filter(p => p !== null) as string[];
           
-          if (fs.existsSync(logoPath)) {
-            logoBuffer = fs.readFileSync(logoPath);
-            console.log('✓ Logo successfully loaded from file');
-            console.log('Buffer size:', logoBuffer.length, 'bytes');
-          } else {
-            console.warn('✗ Logo file does not exist at:', logoPath);
-            console.warn('  Current working directory:', process.cwd());
+          console.log('Trying paths:', possiblePaths);
+          
+          let logoFound = false;
+          for (const logoPath of possiblePaths) {
+            console.log(`  Checking: ${logoPath}`);
+            if (fs.existsSync(logoPath)) {
+              logoBuffer = fs.readFileSync(logoPath);
+              console.log('✓ Logo successfully loaded from:', logoPath);
+              console.log('Buffer size:', logoBuffer.length, 'bytes');
+              logoFound = true;
+              break;
+            }
+          }
+          
+          if (!logoFound) {
+            console.warn('⚠️  Logo file not found in any of the possible paths');
           }
         }
         console.log('=== END LOGO FETCHING ===');
@@ -364,8 +384,10 @@ export class PayslipGenerationService {
         }
       } else {
         // Show placeholder if no logo
-        doc.fontSize(9).font('Helvetica').fillColor('#9ca3af')
-           .text('Company Logo', rightColX, headerStartY + 30, { width: logoSize, align: 'center' });
+        doc.fontSize(10).font('Helvetica-Bold').fillColor('#666666')
+           .text('Company Logo', rightColX, headerStartY + 25, { width: logoSize, align: 'center' });
+        doc.fontSize(8).font('Helvetica').fillColor('#999999')
+           .text('[Not Uploaded]', rightColX, headerStartY + 40, { width: logoSize, align: 'center' });
         console.log('⚠️  No logo - showing placeholder text');
       }
       
