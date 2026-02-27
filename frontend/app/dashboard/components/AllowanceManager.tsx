@@ -40,7 +40,6 @@ export default function AllowanceManager({ employeeId, onAllowancesChange, initi
       const response = await apiClient.getAllowanceTypes();
       setAllowanceTypes(response.allowanceTypes);
     } catch (err) {
-      console.error('Error fetching allowance types:', err);
       setError('Failed to load allowance types');
     }
   };
@@ -53,7 +52,6 @@ export default function AllowanceManager({ employeeId, onAllowancesChange, initi
       const response = await apiClient.getEmployeeAllowances(employeeId);
       setAllowances(response.allowances);
     } catch (err) {
-      console.error('Error fetching allowances:', err);
       setError('Failed to load allowances');
     } finally {
       setLoading(false);
@@ -95,7 +93,6 @@ export default function AllowanceManager({ employeeId, onAllowancesChange, initi
         await fetchEmployeeAllowances(); // Refresh list
         resetForm();
       } catch (err: any) {
-        console.error('Error adding allowance:', err);
         setError(err.message || 'Failed to add allowance');
       } finally {
         setLoading(false);
@@ -118,7 +115,6 @@ export default function AllowanceManager({ employeeId, onAllowancesChange, initi
         await apiClient.deleteAllowance(allowanceId);
         await fetchEmployeeAllowances(); // Refresh list
       } catch (err: any) {
-        console.error('Error deleting allowance:', err);
         setError(err.message || 'Failed to delete allowance');
       } finally {
         setLoading(false);

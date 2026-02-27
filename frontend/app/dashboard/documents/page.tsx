@@ -72,7 +72,6 @@ export default function DocumentsPage() {
         },
       ]);
     } catch (error) {
-      console.error("Failed to load documents:", error);
     } finally {
       setLoading(false);
     }
@@ -87,7 +86,6 @@ export default function DocumentsPage() {
       // TODO: Implement document upload
       alert("Document upload will be implemented with the backend API");
     } catch (error) {
-      console.error("Failed to upload document:", error);
       alert("Failed to upload document. Please try again.");
     } finally {
       setUploading(false);

@@ -28,7 +28,6 @@ export default function EmployeeLeavePage() {
       try {
         await refresh();
       } catch (e: any) {
-        console.error(e);
       } finally {
         setLoading(false);
       }

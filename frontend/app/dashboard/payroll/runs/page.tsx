@@ -66,7 +66,6 @@ export default function PayrollRunsPage() {
       setSelectedMonth((now.getMonth() + 1).toString());
       setSelectedYear(now.getFullYear().toString());
     } catch (err) {
-      console.error("Failed to load user profile:", err);
     }
   };
 
@@ -80,7 +79,6 @@ export default function PayrollRunsPage() {
       const response = await apiClient.getPayrollRuns(params);
       setPayrollRuns(response.data || []);
     } catch (err: any) {
-      console.error("Failed to load payroll runs:", err);
       alert(err.message || "Failed to load payroll runs");
     } finally {
       setLoading(false);
@@ -111,7 +109,6 @@ export default function PayrollRunsPage() {
       setShowGenerateModal(false);
       loadPayrollRuns();
     } catch (err: any) {
-      console.error("Failed to generate payroll:", err);
       alert(err.message || "Failed to generate payroll run");
     } finally {
       setGenerating(false);

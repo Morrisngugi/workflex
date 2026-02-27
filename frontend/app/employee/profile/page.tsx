@@ -25,7 +25,7 @@ export default function EmployeeProfilePage() {
           setPreviewImage(`${getImageBaseUrl()}${p.profileImageUrl}`);
         }
       } catch (e: any) {
-        console.error(e);
+      }
       }
     })();
   }, []);

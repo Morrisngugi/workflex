@@ -22,7 +22,6 @@ export default function EmployeePayslipsPage() {
         const data = await apiClient.getMyPayslips();
         setPayslips(data.payslips || []);
       } catch (e: any) {
-        console.error(e);
       } finally {
         setLoading(false);
       }

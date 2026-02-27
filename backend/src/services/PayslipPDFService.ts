@@ -60,17 +60,11 @@ export class PayslipPDFService {
     
     if (logoBuffer) {
       try {
-        console.log('Attempting to embed logo in PDF...');
-        console.log('Logo buffer size:', logoBuffer.length, 'bytes');
         doc.image(logoBuffer, logoAdjustX, logoAdjustY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
-        console.log('✓ Logo successfully embedded in PDF');
         logoEmbedded = true;
       } catch (err) {
-        console.error('✗ Could not embed logo in PDF:', err);
-        console.error('Error details:', err instanceof Error ? err.message : String(err));
+        // Logo embedding failed, will show placeholder
       }
-    } else {
-      console.log('⚠ No logo buffer provided to PDF generator');
     }
 
     // Draw placeholder if logo not embedded

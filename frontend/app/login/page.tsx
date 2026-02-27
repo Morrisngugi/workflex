@@ -44,7 +44,6 @@ export default function LoginPage() {
         url.searchParams.delete("email");
         url.searchParams.delete("password");
         window.history.replaceState({}, "", url.pathname);
-        console.warn("Security Warning: Credentials were removed from URL. Never put passwords in URLs!");
       }
     }
 

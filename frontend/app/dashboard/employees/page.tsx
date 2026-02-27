@@ -62,7 +62,6 @@ export default function EmployeesPage() {
         const userData = JSON.parse(userStr);
         setCurrentUserRole(userData.role as UserRole);
       } catch (error) {
-        console.error("Failed to parse user data:", error);
       }
     }
     
@@ -74,7 +73,6 @@ export default function EmployeesPage() {
       const data = await apiClient.getEmployees();
       setEmployees(data);
     } catch (error) {
-      console.error("Failed to load employees:", error);
     } finally {
       setLoading(false);
     }
@@ -86,7 +84,6 @@ export default function EmployeesPage() {
       setInactiveEmployees(data.employees);
       setShowInactive(true);
     } catch (error) {
-      console.error("Failed to load inactive employees:", error);
       alert("Failed to load inactive employees");
     }
   };
@@ -142,7 +139,6 @@ export default function EmployeesPage() {
       const fullEmployee = (response as any).employee || response;
       setSelectedEmployee(fullEmployee);
     } catch (error: any) {
-      console.error('Failed to load employee details:', error);
       alert(error.message || 'Failed to load employee details');
     }
   };
@@ -437,7 +433,6 @@ function CreateEmployeeModal({
           const depts = await apiClient.getDepartments();
           setDepartments(depts);
         } catch (error) {
-          console.error('Failed to load departments:', error);
         }
 
         const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -495,7 +490,6 @@ function CreateEmployeeModal({
           setValue('employeeNumber', `${initials}${suggestedSuffix}`);
         }
       } catch (error) {
-        console.error('Failed to generate employee number:', error);
       }
     };
 

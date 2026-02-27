@@ -88,7 +88,6 @@ export default function WorkingHoursPage() {
         }
       }
     } catch (error) {
-      console.error("Failed to load company:", error);
     } finally {
       setLoading(false);
     }
@@ -129,7 +128,6 @@ export default function WorkingHoursPage() {
       setIsEditMode(false);
       alert("Working hours updated successfully!");
     } catch (error) {
-      console.error("Failed to update working hours:", error);
       alert("Failed to update working hours. Please try again.");
     } finally {
       setSaving(false);
