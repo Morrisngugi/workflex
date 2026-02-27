@@ -78,20 +78,21 @@ export class CSVExportService {
 
     // Data rows
     for (const item of itemsWithBankDetails) {
+      const netSalaryNum = Number(item.netSalary); // Convert decimal string to number
       const row = [
         this.escapeCSV(item.employeeName),
         this.escapeCSV(item.employeeNumber || ''),
         this.escapeCSV(item.bankName || ''),
         this.escapeCSV(item.bankAccountNumber || ''),
         this.escapeCSV(item.bankAccountName || item.employeeName),
-        item.netSalary.toFixed(2),
+        netSalaryNum.toFixed(2),
         'KES'
       ];
       csvLines.push(row.join(','));
     }
 
     // Add summary row
-    const totalNet = itemsWithBankDetails.reduce((sum, item) => sum + item.netSalary, 0);
+    const totalNet = itemsWithBankDetails.reduce((sum, item) => sum + Number(item.netSalary), 0);
     csvLines.push('');
     csvLines.push(`TOTAL,,,,,${totalNet.toFixed(2)},KES`);
     csvLines.push(`Total Employees: ${itemsWithBankDetails.length}`);
@@ -198,16 +199,17 @@ export class CSVExportService {
     let totalAmount = 0;
     for (const payslip of validPayslips) {
       const emp = payslip.employee;
+      const netSalaryNum = Number(payslip.netSalary); // Convert decimal string to number
       const row = [
         this.escapeCSV(emp.name || ''),
         this.escapeCSV(emp.bankAccountNumber || ''),
         this.escapeCSV(emp.bankBranchCode || ''), // Bank/Branch Code
-        payslip.netSalary.toFixed(2),
+        netSalaryNum.toFixed(2),
         this.escapeCSV(narrative),
         valueDateFormatted
       ];
       csvLines.push(row.join(','));
-      totalAmount += payslip.netSalary;
+      totalAmount += netSalaryNum;
     }
 
     // Add summary rows
