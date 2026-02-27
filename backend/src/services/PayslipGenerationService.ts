@@ -318,65 +318,70 @@ export class PayslipGenerationService {
       // Dark stripe for header contrast
       doc.rect(0, 15, doc.page.width, 20).fill('#1a1a1a');
 
-      // ========== RENDER LOGO FIRST (BEFORE TEXT) IF AVAILABLE ==========
-      if (logoBuffer) {
-        try {
-          console.log('📸 RENDERING LOGO FIRST - Before text operations...');
-          console.log('Logo buffer size:', logoBuffer.length);
-          console.log('Logo is valid Buffer:', Buffer.isBuffer(logoBuffer));
-          console.log('Page width:', doc.page.width);
-          console.log('Page height:', doc.page.height);
-          
-          // A4 page is 595x842 points. Margins reduce usable space.
-          // Position logo on RIGHT side of header area (far right but still visible)
-          const logoX = doc.page.width - 110;  // 110px from right edge = 485px (well within page)
-          const logoY = 20;
-          const logoSize = 70;
-          
-          console.log(`Rendering logo at X=${logoX}, Y=${logoY}, Size=${logoSize}x${logoSize}`);
-          doc.image(logoBuffer, logoX, logoY, { width: logoSize, height: logoSize });
-          console.log('✅ LOGO SUCCESSFULLY RENDERED');
-        } catch (logoErr: any) {
-          console.error('❌ CRITICAL: Failed to render logo with doc.image()');
-          console.error('Error:', logoErr instanceof Error ? logoErr.message : logoErr);
-          console.error('Stack:', logoErr instanceof Error ? logoErr.stack : '');
-        }
-      }
-
-      // ========== HEADER SECTION ==========
-      doc.moveDown(0.5);
+      // ========== TWO-COLUMN HEADER LAYOUT ==========
+      // Define header area with fixed positions
+      const headerStartY = 50;
+      const leftColX = 40;
+      const rightColX = doc.page.width - 120;  // Right column for logo
+      const leftColWidth = rightColX - leftColX - 20;  // Space between left and right columns
+      const logoSize = 80;
+      
+      console.log('=== TWO-COLUMN HEADER RENDERING ===');
+      console.log('Left column X:', leftColX);
+      console.log('Right column X:', rightColX);
+      console.log('Logo size:', logoSize);
       
       // Extract month and year for payslip header
       const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 
                           'July', 'August', 'September', 'October', 'November', 'December'];
       const monthYear = `${monthNames[payrollRun.payrollMonth - 1]} ${payrollRun.payrollYear}`;
       
-      // Line 1: "Pay slip for [Month] [Year]" on left + Logo placeholder on right
+      // LEFT COLUMN: PAYSLIP HEADER TEXT (Two rows)
+      // Row 1: "Pay slip for [Month] [Year]"
       doc.fontSize(11).font('Helvetica-Bold').fillColor('black')
-         .text(`Pay slip for ${monthYear}`, 40, 50);
+         .text(`Pay slip for ${monthYear}`, leftColX, headerStartY, { width: leftColWidth });
       
-      console.log('=== HEADER RENDERING ===');
-      console.log('Attempting to render company logo placeholder text...');
-      doc.fontSize(9).font('Helvetica').fillColor('#6b7280')
-         .text('Company Logo', 450, 50, { align: 'right' });
-      console.log('✓ Company Logo placeholder text rendered');
-      
-      // Line 2: "Employee Pay Summary" title
+      // Row 2: "Employee Pay Summary"
       doc.fontSize(13).font('Helvetica-Bold').fillColor('black')
-         .text('Employee Pay Summary', 40, 70);
+         .text('Employee Pay Summary', leftColX, headerStartY + 22, { width: leftColWidth });
       
-      console.log('=== END HEADER RENDERING ===');
+      console.log('✓ Left column text rendered');
       
-      doc.moveDown(0.8);
-      doc.y = 95;
+      // RIGHT COLUMN: LOGO (Rendered on same row as header)
+      if (logoBuffer) {
+        try {
+          console.log('📸 RENDERING LOGO in RIGHT COLUMN...');
+          console.log('Logo buffer size:', logoBuffer.length);
+          console.log('Logo rendering position - X:', rightColX, 'Y:', headerStartY);
+          
+          // Render logo on right side, at the same vertical level as header
+          doc.image(logoBuffer, rightColX, headerStartY, { width: logoSize, height: logoSize });
+          console.log('✅ LOGO SUCCESSFULLY RENDERED ON RIGHT COLUMN');
+        } catch (logoErr: any) {
+          console.error('❌ CRITICAL: Failed to render logo with doc.image()');
+          console.error('Error:', logoErr instanceof Error ? logoErr.message : logoErr);
+          console.error('Stack:', logoErr instanceof Error ? logoErr.stack : '');
+        }
+      } else {
+        // Show placeholder if no logo
+        doc.fontSize(9).font('Helvetica').fillColor('#9ca3af')
+           .text('Company Logo', rightColX, headerStartY + 30, { width: logoSize, align: 'center' });
+        console.log('⚠️  No logo - showing placeholder text');
+      }
+      
+      console.log('=== END TWO-COLUMN HEADER RENDERING ===');
+      
+      // Move to next section (below the header area)
+      doc.y = headerStartY + logoSize + 15;
 
       // ========== EMPLOYEE DETAILS GRID (2-Column) ==========
+      const detailsStartY = doc.y;
       const startY = doc.y;
       const leftCol = 40;
       const rightCol = 300;
       
       // ========== EMPLOYEE DETAILS (3×2 Grid Format) ==========
-      const detailsY = doc.y;
+      const detailsY = detailsStartY;
       const detailsRowHeight = 14;
       const col1X = leftCol;
       const col2X = rightCol;
