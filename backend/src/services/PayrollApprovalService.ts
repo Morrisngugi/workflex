@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+﻿import { getRepository } from 'typeorm';
 import { PayrollRun, PayrollRunStatus } from '../entity/PayrollRun';
 import { PayrollApproval, PayrollApprovalLevel, PayrollApprovalAction } from '../entity/PayrollApproval';
 import { PayrollItem, PayrollItemStatus } from '../entity/PayrollItem';
@@ -128,12 +128,12 @@ export class PayrollApprovalService {
     const savedRun = await payrollRunRepo.save(payrollRun);
 
     // Generate PDF payslips for all employees after CEO approval
-    console.log(`Generating payslips for payroll run ${payrollRunId}...`);
+
     try {
       await PayslipGenerationService.generatePayslipsForRun(payrollRunId);
-      console.log(`✓ Payslips generated successfully for payroll run ${payrollRunId}`);
+
     } catch (error) {
-      console.error(`✗ Failed to generate payslips for run ${payrollRunId}:`, error);
+      console.error(`âœ— Failed to generate payslips for run ${payrollRunId}:`, error);
       if (error instanceof Error) {
         console.error(`  Error message: ${error.message}`);
         console.error(`  Stack trace: ${error.stack}`);
@@ -237,12 +237,12 @@ export class PayrollApprovalService {
     await PayrollRunService.lockPayrollRun(payrollRunId);
 
     // Generate CSV file for bank payment processing after Finance approval
-    console.log(`Generating bank payment CSV for payroll run ${payrollRunId}...`);
+
     try {
       await CSVExportService.generateBankPaymentCSV(payrollRunId);
-      console.log(`✓ CSV generated successfully for payroll run ${payrollRunId}`);
+
     } catch (error) {
-      console.error(`✗ Failed to generate CSV for run ${payrollRunId}:`, error);
+      console.error(`âœ— Failed to generate CSV for run ${payrollRunId}:`, error);
       if (error instanceof Error) {
         console.error(`  Error message: ${error.message}`);
         console.error(`  Stack trace: ${error.stack}`);
@@ -257,7 +257,7 @@ export class PayrollApprovalService {
       throw new Error(`Failed to reload payroll run ${payrollRunId}`);
     }
 
-    console.log(`✓ Finance approval completed. CSV path: ${updatedRun.csvFilePath}`);
+
     
     // Return the updated payroll run with csvFilePath
     return updatedRun;

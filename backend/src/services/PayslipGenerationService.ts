@@ -1,4 +1,4 @@
-import PDFDocument from 'pdfkit';
+﻿import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
@@ -26,7 +26,7 @@ export class PayslipGenerationService {
     }
 
     // Get company WITH EXPLICIT COLUMN SELECTION
-    console.log('DIAGNOSTIC: Querying company with ID:', payrollRun.companyId);
+
     
     // Try method 1: Direct findOne with all columns
     const company = await companyRepo.createQueryBuilder('company')
@@ -46,31 +46,31 @@ export class PayslipGenerationService {
     }
     
     // DEBUG: Log company object to verify logo field is loaded
-    console.log('=== COMPANY LOADED FOR PAYSLIP GENERATION ===');
-    console.log('Payroll Run ID:', payrollRunId);
-    console.log('Payroll Run Company ID:', payrollRun.companyId);
-    console.log('Company ID:', company.id);
-    console.log('Company Name:', company.name);
-    console.log('Company Logo field value:', company.logo);
-    console.log('Company Logo type:', typeof company.logo);
-    console.log('Company Logo is NULL:', company.logo === null);
-    console.log('Company Logo is UNDEFINED:', company.logo === undefined);
-    console.log('Company Logo is empty string:', company.logo === '');
-    console.log('Company Logo truthy:', !!company.logo);
-    console.log('Company Logo length:', company.logo?.length);
+
+
+
+
+
+
+
+
+
+
+
+
     
     // DEBUG: Show all company fields
-    console.log('Company object keys:', Object.keys(company));
-    console.log('Company fields:');
+
+
     Object.keys(company).forEach(key => {
       const value = (company as any)[key];
-      console.log(`  ${key}: ${typeof value === 'object' ? JSON.stringify(value) : value}`);
+
     });
     
     // DIAGNOSTIC: If no logo, check raw database query
     if (!company.logo) {
-      console.log('⚠️  WARNING: Company has NO LOGO field');
-      console.log('Attempting to verify logo exists in database...');
+
+
       
       // Query raw to check if column exists
       try {
@@ -78,21 +78,21 @@ export class PayslipGenerationService {
           'SELECT id, name, logo FROM company WHERE id = $1',
           [payrollRun.companyId]
         );
-        console.log('Raw SQL query result:', rawResult);
+
       } catch (err) {
-        console.log('Could not run raw SQL query:', err);
+
       }
     }
-    console.log('=== END COMPANY DEBUG ===');
+
 
     // Get all payroll items
-    console.log(`Querying PayrollItems for payrollRunId ${payrollRunId}...`);
+
     const payrollItems = await payrollItemRepo.find({
       where: { payrollRunId },
       order: { employeeName: 'ASC' },
     });
 
-    console.log(`✓ Found ${payrollItems.length} PayrollItems for payroll run ${payrollRunId}`);
+
     
     if (payrollItems.length === 0) {
       throw new Error(`No PayrollItems found for payroll run ${payrollRunId}. Payroll run must be generated first before CEO approval.`);
@@ -104,12 +104,12 @@ export class PayslipGenerationService {
     // Create payslips directory if it doesn't exist
     const payslipsDir = path.join(__dirname, '../../uploads/payslips');
     if (!fs.existsSync(payslipsDir)) {
-      console.log(`Creating payslips directory: ${payslipsDir}`);
+
       try {
         fs.mkdirSync(payslipsDir, { recursive: true, mode: 0o777 });
-        console.log(`✓ Directory created successfully`);
+
       } catch (error) {
-        console.error(`✗ Failed to create directory:`, error);
+        console.error(`âœ— Failed to create directory:`, error);
         throw new Error(`Cannot create payslips directory: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
     }
@@ -119,19 +119,19 @@ export class PayslipGenerationService {
     try {
       fs.writeFileSync(testFile, 'test');
       fs.unlinkSync(testFile);
-      console.log(`✓ Directory is writable: ${payslipsDir}`);
+
     } catch (error) {
-      console.error(`✗ Directory is not writable:`, error);
+      console.error(`âœ— Directory is not writable:`, error);
       throw new Error(`Payslips directory is not writable. Please check file permissions: ${payslipsDir}`);
     }
 
     // Generate PDF for each employee
     for (const item of payrollItems) {
       try {
-        console.log(`Generating payslip for employee ${item.employeeId} (${item.employeeName})...`);
+
         const pdfPath = await this.generatePayslipPDF(payrollRun, item, company, payslipsDir);
         generatedPaths.push(pdfPath);
-        console.log(`PDF generated at: ${pdfPath}`);
+
 
         // Create or update Payslip record
         // Calculate pay period dates
@@ -152,9 +152,9 @@ export class PayslipGenerationService {
           payslip.payPeriodStart = payPeriodStart;
           payslip.payPeriodEnd = payPeriodEnd;
           payslip.processedById = payrollRun.generatedById;
-          console.log(`Creating new payslip record for employee ${item.employeeId}`);
+
         } else {
-          console.log(`Updating existing payslip record for employee ${item.employeeId}`);
+
         }
 
         payslip.payrollRunId = payrollRunId;
@@ -179,9 +179,9 @@ export class PayslipGenerationService {
         }
 
         await payslipRepo.save(payslip);
-        console.log(`✓ Payslip saved successfully for employee ${item.employeeId}`);
+
       } catch (error) {
-        console.error(`✗ Failed to generate payslip for employee ${item.employeeId} (${item.employeeName}):`, error);
+        console.error(`âœ— Failed to generate payslip for employee ${item.employeeId} (${item.employeeName}):`, error);
         if (error instanceof Error) {
           console.error(`  Error message: ${error.message}`);
           console.error(`  Stack trace: ${error.stack}`);
@@ -199,7 +199,7 @@ export class PayslipGenerationService {
     const successCount = generatedPaths.length;
     const failureCount = failedPayslips.length;
     
-    console.log(`Payslip generation complete: ${successCount} succeeded, ${failureCount} failed`);
+
     
     if (failureCount > 0) {
       const errorDetails = failedPayslips.map(f => `${f.employeeName} (ID ${f.employeeId}): ${f.error}`).join('; ');
@@ -226,19 +226,19 @@ export class PayslipGenerationService {
     let logoBuffer: Buffer | null = null;
     if (company?.logo && company.logo.trim() !== '') {
       try {
-        console.log('=== LOGO FETCHING DEBUG ===');
-        console.log('Company:', company.name);
-        console.log('Logo field value:', company.logo);
-        console.log('Logo string length:', company.logo.length);
-        console.log('Logo string starts with http:', company.logo.startsWith('http'));
-        console.log('Logo URL type:', company.logo.startsWith('http') ? 'URL' : 'PATH');
+
+
+
+
+
+
         
         if (company.logo.startsWith('http://') || company.logo.startsWith('https://')) {
-          console.log('✓ Logo is a URL - Fetching from Cloudinary/Web...');
-          console.log('URL:', company.logo);
+
+
           
           try {
-            console.log('Sending axios request...');
+
             const response = await axios.get(company.logo, { 
               responseType: 'arraybuffer',
               timeout: 10000,
@@ -247,19 +247,19 @@ export class PayslipGenerationService {
               }
             });
             
-            console.log('✓ Axios request successful');
-            console.log('Response status:', response.status);
+
+
             
             logoBuffer = Buffer.from(response.data, 'binary');
-            console.log('✓ Logo successfully fetched and converted to buffer');
-            console.log('Buffer size:', logoBuffer.length, 'bytes');
-            console.log('Content-Type:', response.headers['content-type']);
+
+
+
             
             if (logoBuffer.length === 0) {
-              console.warn('⚠️  WARNING: Logo buffer is empty (0 bytes)');
+              console.warn('âš ï¸  WARNING: Logo buffer is empty (0 bytes)');
             }
           } catch (axiosErr: any) {
-            console.error('✗ Axios request FAILED');
+            console.error('âœ— Axios request FAILED');
             if (axiosErr.response) {
               console.error('  Response status:', axiosErr.response.status);
               console.error('  Response statusText:', axiosErr.response.statusText);
@@ -273,7 +273,7 @@ export class PayslipGenerationService {
             throw axiosErr;
           }
         } else {
-          console.log('Logo appears to be a local PATH');
+
           // Try multiple path resolution strategies
           const possiblePaths = [
             company.logo,  // As-is
@@ -282,27 +282,27 @@ export class PayslipGenerationService {
             company.logo.startsWith('/') ? path.join(process.cwd(), company.logo.slice(1)) : null,  // Remove leading slash
           ].filter(p => p !== null) as string[];
           
-          console.log('Trying paths:', possiblePaths);
+
           
           let logoFound = false;
           for (const logoPath of possiblePaths) {
-            console.log(`  Checking: ${logoPath}`);
+
             if (fs.existsSync(logoPath)) {
               logoBuffer = fs.readFileSync(logoPath);
-              console.log('✓ Logo successfully loaded from:', logoPath);
-              console.log('Buffer size:', logoBuffer.length, 'bytes');
+
+
               logoFound = true;
               break;
             }
           }
           
           if (!logoFound) {
-            console.warn('⚠️  Logo file not found in any of the possible paths');
+            console.warn('âš ï¸  Logo file not found in any of the possible paths');
           }
         }
-        console.log('=== END LOGO FETCHING ===');
+
       } catch (err: any) {
-        console.error('✗ Error in logo loading catch block:');
+        console.error('âœ— Error in logo loading catch block:');
         console.error('Error type:', err?.constructor?.name);
         if (err.response) {
           console.error('Response status:', err.response.status);
@@ -315,12 +315,12 @@ export class PayslipGenerationService {
           console.error('Error:', err instanceof Error ? err.message : err);
           console.error('Error stack:', err instanceof Error ? err.stack : 'No stack');
         }
-        console.log('Continuing without logo (logoBuffer remains null)');
+
       }
     } else {
-      console.log('⚠️  Company has NO LOGO field set');
-      console.log('Company name:', company?.name);
-      console.log('Company logo field:', company?.logo);
+
+
+
     }
 
     return new Promise((resolve, reject) => {
@@ -346,10 +346,10 @@ export class PayslipGenerationService {
       const leftColWidth = rightColX - leftColX - 20;  // Space between left and right columns
       const logoSize = 80;
       
-      console.log('=== TWO-COLUMN HEADER RENDERING ===');
-      console.log('Left column X:', leftColX);
-      console.log('Right column X:', rightColX);
-      console.log('Logo size:', logoSize);
+
+
+
+
       
       // Extract month and year for payslip header
       const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 
@@ -365,20 +365,20 @@ export class PayslipGenerationService {
       doc.fontSize(13).font('Helvetica-Bold').fillColor('black')
          .text('Employee Pay Summary', leftColX, headerStartY + 22, { width: leftColWidth });
       
-      console.log('✓ Left column text rendered');
+
       
       // RIGHT COLUMN: LOGO (Rendered on same row as header)
       if (logoBuffer) {
         try {
-          console.log('📸 RENDERING LOGO in RIGHT COLUMN...');
-          console.log('Logo buffer size:', logoBuffer.length);
-          console.log('Logo rendering position - X:', rightColX, 'Y:', headerStartY);
+
+
+
           
           // Render logo on right side, at the same vertical level as header
           doc.image(logoBuffer, rightColX, headerStartY, { width: logoSize, height: logoSize });
-          console.log('✅ LOGO SUCCESSFULLY RENDERED ON RIGHT COLUMN');
+
         } catch (logoErr: any) {
-          console.error('❌ CRITICAL: Failed to render logo with doc.image()');
+          console.error('âŒ CRITICAL: Failed to render logo with doc.image()');
           console.error('Error:', logoErr instanceof Error ? logoErr.message : logoErr);
           console.error('Stack:', logoErr instanceof Error ? logoErr.stack : '');
         }
@@ -388,10 +388,10 @@ export class PayslipGenerationService {
            .text('Company Logo', rightColX, headerStartY + 25, { width: logoSize, align: 'center' });
         doc.fontSize(8).font('Helvetica').fillColor('#999999')
            .text('[Not Uploaded]', rightColX, headerStartY + 40, { width: logoSize, align: 'center' });
-        console.log('⚠️  No logo - showing placeholder text');
+
       }
       
-      console.log('=== END TWO-COLUMN HEADER RENDERING ===');
+
       
       // Move to next section (below the header area)
       doc.y = headerStartY + logoSize + 15;
@@ -402,7 +402,7 @@ export class PayslipGenerationService {
       const leftCol = 40;
       const rightCol = 300;
       
-      // ========== EMPLOYEE DETAILS (3×2 Grid Format) ==========
+      // ========== EMPLOYEE DETAILS (3Ã—2 Grid Format) ==========
       const detailsY = detailsStartY;
       const detailsRowHeight = 14;
       const col1X = leftCol;
@@ -566,9 +566,9 @@ export class PayslipGenerationService {
         taxBands.forEach((band, idx) => {
           if (idx < 3) { // Show first 3 bands as example
             doc.text(band.range, leftCol + 5, taxTableY, { width: 110 });
-            doc.text('—', leftCol + 120, taxTableY, { width: 60 });
+            doc.text('â€”', leftCol + 120, taxTableY, { width: 60 });
             doc.text(`${band.rate}%`, leftCol + 185, taxTableY, { width: 35 });
-            doc.text('—', leftCol + 225, taxTableY, { width: 70 });
+            doc.text('â€”', leftCol + 225, taxTableY, { width: 70 });
             taxTableY += 10;
           }
         });
@@ -640,7 +640,7 @@ export class PayslipGenerationService {
       
       // Right: Authorization & Digital Signature
       doc.fontSize(8).font('Helvetica-Bold').fillColor('#FFC20E')
-         .text('✓ AUTHORIZED', doc.page.width - 200, stampAreaY + 5);
+         .text('âœ“ AUTHORIZED', doc.page.width - 200, stampAreaY + 5);
       doc.fontSize(6).font('Helvetica').fillColor('#9ca3af')
          .text('WorkFlex Payroll System', doc.page.width - 200, stampAreaY + 18)
          .text(`Generated: ${new Date().toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' })}`, 

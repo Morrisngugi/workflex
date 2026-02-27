@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+﻿import { getRepository } from 'typeorm';
 import { PayrollDeductionConfig, DeductionType, DeductionCalculationType, AppliedTo } from '../entity/PayrollDeductionConfig';
 import { DeductionTier } from '../entity/DeductionTier';
 
@@ -90,8 +90,8 @@ export async function seedDefaultPayrollDeductions() {
       }
     }
 
-    console.log('✅ Default payroll deductions seeded');
+
   } catch (error) {
-    console.error('❌ Error seeding payroll deductions:', error);
+    console.error('âŒ Error seeding payroll deductions:', error);
   }
 }

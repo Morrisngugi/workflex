@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+﻿import { getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { PayrollDeductionConfig, DeductionType, DeductionCalculationType, AppliedTo } from '../entity/PayrollDeductionConfig';
 import { DeductionTier } from '../entity/DeductionTier';
@@ -23,7 +23,7 @@ export async function seedMissingPayrollDeductions() {
       });
 
       if (hasDeductions === 0) {
-        console.log(`✓ Initializing default deductions for company: ${company.name} (ID: ${company.id})`);
+
         
         const defaultDeductions = [
           {
@@ -102,8 +102,8 @@ export async function seedMissingPayrollDeductions() {
       }
     }
 
-    console.log('✅ Missing payroll deductions seeding completed');
+
   } catch (error) {
-    console.error('❌ Error seeding missing payroll deductions:', error);
+    console.error('âŒ Error seeding missing payroll deductions:', error);
   }
 }
