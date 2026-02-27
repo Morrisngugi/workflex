@@ -56,7 +56,7 @@ export class PayslipPDFService {
     // Embed logo on the right side
     let logoEmbedded = false;
     const logoAdjustX = pageWidth - logoSize - rightMargin; // Right aligned
-    const logoAdjustY = topRowY;
+    const logoAdjustY = topRowY - 10; // Move logo up to align with company name
     
     if (logoBuffer) {
       try {
