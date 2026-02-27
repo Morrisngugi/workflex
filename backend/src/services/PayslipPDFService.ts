@@ -32,7 +32,7 @@ export class PayslipPDFService {
     // ========== LOGO & HEADER ==========
     let logoEmbedded = false;
     const logoSize = 50;
-    const logoX = pageWidth - rightMargin - logoSize; // Position on the right
+    const logoX = pageWidth / 2; // Position logo almost at center
     
     if (logoBuffer) {
       try {
@@ -51,7 +51,7 @@ export class PayslipPDFService {
 
     // Draw placeholder if logo not embedded
     if (!logoEmbedded) {
-      // Draw bordered box as placeholder on the right
+      // Draw bordered box as placeholder at center
       doc.save();
       doc.strokeColor('#D1D5DB')
         .lineWidth(1.5)
