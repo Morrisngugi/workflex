@@ -36,7 +36,6 @@ export default function LeaveRequestsPage() {
       const response: any = await apiClient.getLeaveRequests();
       setLeaveRequests(response.leaveRequests || []);
     } catch (error) {
-      console.error("Failed to load leave requests:", error);
     } finally {
       setLoading(false);
     }

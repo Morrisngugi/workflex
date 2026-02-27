@@ -61,17 +61,12 @@ export default function PayrollPage() {
       setLoading(true);
       
       // Get company first
-      console.log("Fetching company...");
       const company = await apiClient.getCompany();
-      console.log("Company fetched:", company);
       setCompanyId(company.id);
       
       // Then load payroll data with the company ID
-      console.log("Fetching payroll data for company ID:", company.id);
-      
       try {
         const settingsData = await apiClient.getPayrollSettings(company.id);
-        console.log("Settings data:", settingsData);
         setSettings(settingsData);
         
         // Calculate next payment date
@@ -89,49 +84,34 @@ export default function PayrollPage() {
           setNextPaymentDate(nextPayment.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }));
         }
       } catch (err: any) {
-        console.error("Failed to load settings:", err.message);
+        // Settings load failed, continuing with other data
       }
       
       try {
         const deductionsData = await apiClient.getPayrollDeductions(company.id);
-        console.log("Deductions data:", deductionsData);
-        console.log("Number of deductions:", deductionsData.length);
         setDeductions(deductionsData);
-        console.log("Deductions state updated");
       } catch (err: any) {
-        console.error("Failed to load deductions:", err.message);
+        // Deductions load failed, continuing
       }
       
       // Load employees for payroll calculations
       try {
         const employeesData = await apiClient.getEmployees();
-        console.log("Employees data:", employeesData);
         setEmployees(employeesData);
         
         // Calculate total payroll and active employee count
-        // Filter for employees (not HR managers or admins)
-        const employeeUsers = employeesData.filter((emp: any) => emp.role === 'employee');
+        // Include all employees with salaries (CEO, CFO, managers, employees, etc.)
+        const employeeUsers = employeesData.filter((emp: any) => emp.grossSalary && emp.grossSalary > 0);
         setActiveEmployeeCount(employeeUsers.length);
-        
-        // Log individual salaries for debugging
-        console.log("=== EMPLOYEE SALARIES ===");
-        employeeUsers.forEach((emp: any) => {
-          console.log(`${emp.name || 'No name'} (${emp.employeeNumber || `ID: ${emp.id}`}): ${emp.grossSalary ? 'KES ' + emp.grossSalary.toLocaleString() : 'Not set'}`);
-        });
         
         const total = employeeUsers.reduce((sum: number, emp: any) => sum + (parseFloat(emp.grossSalary) || 0), 0);
         setTotalPayroll(total);
-        console.log("=========================");
-        console.log("Active employees:", employeeUsers.length);
-        console.log("Total payroll: KES", total.toLocaleString());
-        console.log("=========================");
       } catch (err: any) {
-        console.error("Failed to load employees:", err.message);
+        // Employees load failed, continuing
       }
       
     } catch (error: any) {
-      console.error("Failed to load company or payroll data:", error);
-      console.error("Error details:", error.message);
+      // Error loading payroll data
     } finally {
       setLoading(false);
     }
@@ -152,7 +132,6 @@ export default function PayrollPage() {
       setEditingSettings(false);
       alert("Settings updated successfully!");
     } catch (error) {
-      console.error("Failed to save settings:", error);
       alert("Failed to save settings. Please try again.");
     } finally {
       setSavingSettings(false);
@@ -240,7 +219,6 @@ export default function PayrollPage() {
       setPayslips(res.payslips || []);
       setPayslipCount(res.count || 0);
     } catch (err: any) {
-      console.error('Failed to load payslips:', err?.message);
       alert(err?.message || 'Failed to load payslips');
     } finally {
       setLoadingPayslips(false);
@@ -263,7 +241,6 @@ export default function PayrollPage() {
       setShowInitializeDialog(false);
       alert('Default deductions initialized successfully!');
     } catch (error: any) {
-      console.error('Failed to initialize deductions:', error);
       alert(error.message || 'Failed to initialize deductions');
     } finally {
       setInitializing(false);
@@ -287,7 +264,6 @@ export default function PayrollPage() {
         d.id === deductionId ? { ...d, isActive: !d.isActive } : d
       ));
     } catch (error: any) {
-      console.error('Failed to toggle deduction:', error);
       alert(error.message || 'Failed to toggle deduction');
     } finally {
       setTogglingDeduction(null);
@@ -509,6 +485,17 @@ export default function PayrollPage() {
                   <div className="text-2xl mb-2">👥</div>
                   <div className="font-semibold text-gray-900">View Employees</div>
                   <div className="text-sm text-gray-600 mt-1">Manage employee records</div>
+                </button>
+
+                {/* NEW - Payroll Runs System */}
+                <button
+                  onClick={() => window.location.href = '/dashboard/payroll/runs'}
+                  className="p-4 bg-gradient-to-br from-blue-50 to-blue-100 border-2 border-blue-300 rounded-lg hover:shadow-lg transition text-left"
+                >
+                  <div className="text-2xl mb-2">📊</div>
+                  <div className="font-semibold text-blue-900">Payroll Runs (NEW)</div>
+                  <div className="text-sm text-blue-700 mt-1">Multi-level approval workflow</div>
+                  <div className="text-xs text-blue-600 mt-1 font-medium">✨ Generate → CEO Approval → Finance Approval</div>
                 </button>
 
                 <button
@@ -1043,7 +1030,7 @@ export default function PayrollPage() {
                 className="w-full border border-gray-300 rounded-lg px-3 py-2"
               >
                 <option value="">All employees</option>
-                {employees.filter((emp: any) => emp.role === 'employee').map((emp: any) => (
+                {employees.filter((emp: any) => emp.grossSalary && emp.grossSalary > 0).map((emp: any) => (
                   <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.employeeNumber || emp.id}`} {emp.employeeNumber && `(${emp.employeeNumber})`}</option>
                 ))}
               </select>
@@ -1187,7 +1174,7 @@ export default function PayrollPage() {
                   className="w-full border border-gray-300 rounded-lg px-3 py-2"
                 >
                   <option value="">-- Choose employee --</option>
-                  {employees.filter((emp: any) => emp.role === 'employee').map((emp: any) => (
+                  {employees.filter((emp: any) => emp.grossSalary && emp.grossSalary > 0).map((emp: any) => (
                     <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.employeeNumber || emp.id}`} {emp.employeeNumber && `(${emp.employeeNumber})`}</option>
                   ))}
                 </select>

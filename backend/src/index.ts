@@ -30,19 +30,15 @@ const logosDir = 'uploads/logos';
 
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
-  console.log('Created uploads directory');
 }
 if (!fs.existsSync(profilesDir)) {
   fs.mkdirSync(profilesDir, { recursive: true });
-  console.log('Created uploads/profiles directory');
 }
 if (!fs.existsSync(payslipsDir)) {
   fs.mkdirSync(payslipsDir, { recursive: true });
-  console.log('Created uploads/payslips directory');
 }
 if (!fs.existsSync(logosDir)) {
   fs.mkdirSync(logosDir, { recursive: true });
-  console.log('Created uploads/logos directory');
 }
 
 const envFile = process.env.NODE_ENV === 'production'
@@ -89,15 +85,6 @@ const corsOptions = isProduction ? {
 };
 
 app.use(cors(corsOptions));
-
-// Log CORS configuration
-if (isProduction) {
-  console.log('[CORS] ✅ Production CORS - Allowed origins:', corsOptions.origin);
-} else if (isDevelopment) {
-  console.log('[CORS] ✅ Development CORS - Allowed origins:', corsOptions.origin);
-} else {
-  console.log('[CORS] ✅ Local CORS - Allowed origins:', corsOptions.origin);
-}
 
 app.use(express.json());
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
@@ -173,8 +160,6 @@ if (process.env.DATABASE_URL) {
     database: url.pathname.slice(1), // Remove leading '/'
     ssl: isProd ? { rejectUnauthorized: false } : false, // Enable SSL for production Railway
   };
-  console.log(`[DB] Using DATABASE_URL for ${process.env.NODE_ENV || 'local'} environment`);
-  console.log(`[DB] Connecting to: ${url.hostname}:${url.port}/${url.pathname.slice(1)}`);
 } 
 // Priority 2: Use individual environment variables (local development)
 else {
@@ -186,43 +171,33 @@ else {
     password: process.env.DB_PASSWORD || 'workflexpass',
     database: process.env.DB_NAME || (isProd ? 'workflex' : 'workflex_dev'),
   };
-  console.log(`[DB] Using individual DB variables for ${process.env.NODE_ENV || 'local'} environment`);
-  console.log(`[DB] Connecting to: ${connectionOptions.host}:${connectionOptions.port}/${connectionOptions.database}`);
 }
 
 createConnection(connectionOptions).then(async () => {
   // Seed default admin on startup
-  console.log('[INIT] Running seeders...');
   await seedDefaultAdmin();
   await seedDefaultHolidays();
   await seedDefaultPayrollDeductions();
-  console.log('[INIT] About to run seedMissingPayrollDeductions...');
   await seedMissingPayrollDeductions().catch((error) => {
     console.error('[INIT] Error in seedMissingPayrollDeductions:', error);
   });
-  console.log('[INIT] About to run seedMissingDepartments...');
   await seedMissingDepartments().catch((error) => {
     console.error('[INIT] Error in seedMissingDepartments:', error);
   });
-  console.log('[INIT] About to run seedMissingLeavePolicies...');
   await seedMissingLeavePolicies().catch((error) => {
     console.error('[INIT] Error in seedMissingLeavePolicies:', error);
   });
-  console.log('[INIT] Seeders complete');
   
   // Initialize email service (non-blocking - won't delay startup)
-  console.log('[INIT] Initializing email service...');
   initializeEmailService().catch((error) => {
     console.warn('[INIT] Email service initialization error (non-blocking):', error);
   });
   
   // Start attendance notification scheduler
-  console.log('[INIT] Starting attendance notification scheduler...');
   startAttendanceScheduler();
   
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[INIT] ✅ Server running on port ${PORT}`);
-    console.log('[CORS] ✅ CORS middleware is ACTIVE - Allowed origins: https://frontend-production-1b84a.up.railway.app');
+    // Server started successfully
   });
 }).catch((error) => {
   console.error('Database connection error:', error);

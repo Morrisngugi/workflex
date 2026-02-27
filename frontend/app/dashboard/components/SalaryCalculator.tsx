@@ -64,7 +64,6 @@ export default function SalaryCalculator({
         });
       }
     } catch (err: any) {
-      console.error('Error calculating salary:', err);
       setError(err.message || 'Failed to calculate salary');
     } finally {
       setCalculating(false);

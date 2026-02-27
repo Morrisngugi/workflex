@@ -1,0 +1,854 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { apiClient } from "@/lib/api";
+import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+
+interface PayrollItem {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  employeeNumber?: string;
+  position?: string;
+  department?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankAccountName?: string;
+  basicSalary: number;
+  grossSalary: number;
+  netSalary: number;
+  totalAllowances: number;
+  totalDeductions: number;
+  allowanceBreakdown?: Array<{
+    allowanceType: string;
+    amount: number;
+    customAllowanceName?: string;
+    description?: string;
+  }>;
+  deductionBreakdown?: Array<{
+    name: string;
+    type: string;
+    amount: number;
+    employeeAmount: number;
+    employerAmount: number;
+  }>;
+  employerContributions?: number;
+  workingDaysInPeriod: number;
+  daysPresent: number;
+  daysAbsent: number;
+  unpaidLeaveDays: number;
+  status: string;
+}
+
+interface PayrollRunDetail {
+  payrollRun: {
+    id: number;
+    companyId: number;
+    payrollMonth: number;
+    payrollYear: number;
+    status: string;
+    employeeCount: number;
+    totalBasicSalary: number;
+    totalGross: number;
+    totalNet: number;
+    totalAllowances: number;
+    totalDeductions: number;
+    totalEmployerContributions: number;
+    csvFilePath?: string;
+    generatedBy?: { name: string };
+    approvedByCEO?: { name: string };
+    approvedByCEOAt?: string;
+    approvedByFinance?: { name: string };
+    approvedByFinanceAt?: string;
+    rejectionReason?: string;
+    createdAt: string;
+  };
+  items: PayrollItem[];
+}
+
+interface ApprovalRecord {
+  id: number;
+  approverName: string;
+  approverRole: string;
+  approvalLevel: string;
+  action: string;
+  comments?: string;
+  rejectionReason?: string;
+  createdAt: string;
+}
+
+const STATUS_COLORS: Record<string, { bg: string; text: string; label: string }> = {
+  DRAFT: { bg: "bg-gray-100", text: "text-gray-800", label: "Draft" },
+  PENDING_HR_REVIEW: { bg: "bg-yellow-100", text: "text-yellow-800", label: "Pending HR Review" },
+  PENDING_CEO_APPROVAL: { bg: "bg-blue-100", text: "text-blue-800", label: "Pending CEO" },
+  PENDING_FINANCE_APPROVAL: { bg: "bg-purple-100", text: "text-purple-800", label: "Pending Finance" },
+  APPROVED: { bg: "bg-green-100", text: "text-green-800", label: "Approved" },
+  PROCESSING_PAYMENT: { bg: "bg-indigo-100", text: "text-indigo-800", label: "Processing Payment" },
+  PAID: { bg: "bg-emerald-100", text: "text-emerald-800", label: "Paid" },
+  REJECTED: { bg: "bg-red-100", text: "text-red-800", label: "Rejected" },
+  CANCELLED: { bg: "bg-gray-100", text: "text-gray-600", label: "Cancelled" },
+};
+
+export default function PayrollRunDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const payrollRunId = params?.id ? parseInt(params.id as string) : null;
+
+  const [payrollRun, setPayrollRun] = useState<PayrollRunDetail | null>(null);
+  const [approvalHistory, setApprovalHistory] = useState<ApprovalRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [userRole, setUserRole] = useState("");
+  const [showActionModal, setShowActionModal] = useState(false);
+  const [actionType, setActionType] = useState<"submit" | "approve-ceo" | "approve-finance" | "reject" | "send-back" | null>(null);
+  const [actionComments, setActionComments] = useState("");
+  const [processing, setProcessing] = useState(false);
+  
+  // Employee detail modal state
+  const [selectedEmployee, setSelectedEmployee] = useState<PayrollItem | null>(null);
+  const [showEmployeeModal, setShowEmployeeModal] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedEmployee, setEditedEmployee] = useState<PayrollItem | null>(null);
+
+  useEffect(() => {
+    loadUserProfile();
+    if (payrollRunId) {
+      loadPayrollRun();
+      loadApprovalHistory();
+    }
+  }, [payrollRunId]);
+
+  const loadUserProfile = async () => {
+    try {
+      const profile = await apiClient.getProfile();
+      setUserRole(profile.role);
+    } catch (err) {
+    }
+  };
+
+  const loadPayrollRun = async () => {
+    if (!payrollRunId) return;
+    
+    try {
+      setLoading(true);
+      const data = await apiClient.getPayrollRun(payrollRunId);
+      setPayrollRun(data);
+    } catch (err: any) {
+      alert(err.message || "Failed to load payroll run");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadApprovalHistory = async () => {
+    if (!payrollRunId) return;
+    
+    try {
+      const response = await apiClient.getApprovalHistory(payrollRunId);
+      setApprovalHistory(response.data || []);
+    } catch (err) {
+    }
+  };
+
+  const handleAction = async () => {
+    if (!payrollRunId || !actionType) return;
+
+    if ((actionType === "reject" || actionType === "send-back") && !actionComments.trim()) {
+      alert("Please provide a reason");
+      return;
+    }
+
+    setProcessing(true);
+    try {
+      switch (actionType) {
+        case "submit":
+          await apiClient.submitForCEOApproval(payrollRunId, actionComments);
+          alert("Payroll submitted for CEO approval");
+          break;
+        case "approve-ceo":
+          await apiClient.approveByCEO(payrollRunId, actionComments);
+          alert("Payroll approved by CEO");
+          break;
+        case "approve-finance":
+          await apiClient.approveByFinance(payrollRunId, actionComments);
+          alert("Payroll approved by Finance");
+          break;
+        case "reject":
+          await apiClient.rejectPayrollRun(payrollRunId, actionComments);
+          alert("Payroll rejected");
+          break;
+        case "send-back":
+          await apiClient.sendBackForCorrection(payrollRunId, actionComments);
+          alert("Payroll sent back for correction");
+          break;
+      }
+
+      setShowActionModal(false);
+      setActionComments("");
+      loadPayrollRun();
+      loadApprovalHistory();
+    } catch (err: any) {
+      alert(err.message || "Action failed");
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const openActionModal = (type: typeof actionType) => {
+    setActionType(type);
+    setActionComments("");
+    setShowActionModal(true);
+  };
+
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat("en-KE", {
+      style: "currency",
+      currency: "KES",
+      minimumFractionDigits: 0,
+    }).format(amount);
+  };
+
+  const formatMonthYear = (month: number, year: number) => {
+    const date = new Date(year, month - 1);
+    return date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  };
+
+  const getStatusBadge = (status: string) => {
+    const config = STATUS_COLORS[status] || STATUS_COLORS.DRAFT;
+    return (
+      <span className={`px-4 py-2 rounded-full text-sm font-medium ${config.bg} ${config.text}`}>
+        {config.label}
+      </span>
+    );
+  };
+
+  const canSubmit = (userRole === "hr_manager" || userRole === "payroll_officer") && payrollRun?.payrollRun.status === "DRAFT";
+  const canApproveCEO = (userRole === "ceo" || userRole === "managing_director") && payrollRun?.payrollRun.status === "PENDING_CEO_APPROVAL";
+  const canApproveFinance = (userRole === "finance_manager" || userRole === "cfo") && payrollRun?.payrollRun.status === "PENDING_FINANCE_APPROVAL";
+  const canDownloadCSV = (userRole === "finance_manager" || userRole === "cfo") && 
+                         (payrollRun?.payrollRun.status === "APPROVED" || 
+                          payrollRun?.payrollRun.status === "PROCESSING_PAYMENT" || 
+                          payrollRun?.payrollRun.status === "PAID");
+  const canReject = (userRole === "ceo" || userRole === "managing_director" || userRole === "cfo" || userRole === "finance_manager") && 
+                    payrollRun?.payrollRun.status?.includes("PENDING") &&
+                    !payrollRun?.payrollRun.approvedByCEOAt; // Cannot reject after CEO approval
+  const canEditEmployee = (userRole === "hr_manager" || userRole === "payroll_officer") && payrollRun?.payrollRun.status === "DRAFT";
+
+  const openEmployeeModal = (employee: PayrollItem) => {
+    setSelectedEmployee(employee);
+    setEditedEmployee({...employee});
+    setIsEditing(false);
+    setShowEmployeeModal(true);
+  };
+
+  const closeEmployeeModal = () => {
+    setSelectedEmployee(null);
+    setEditedEmployee(null);
+    setIsEditing(false);
+    setShowEmployeeModal(false);
+  };
+
+  const handleEditEmployee = () => {
+    setIsEditing(true);
+  };
+
+  const handleSaveEmployee = async () => {
+    if (!editedEmployee || !payrollRunId) return;
+
+    try {
+      setProcessing(true);
+      await apiClient.updatePayrollItem(payrollRunId, editedEmployee.id, {
+        basicSalary: editedEmployee.basicSalary,
+        grossSalary: editedEmployee.grossSalary,
+        totalAllowances: editedEmployee.totalAllowances,
+        totalDeductions: editedEmployee.totalDeductions,
+        netSalary: editedEmployee.netSalary,
+      });
+      
+      alert("Employee payroll updated successfully");
+      closeEmployeeModal();
+      loadPayrollRun();
+    } catch (err: any) {
+      alert(err.message || "Failed to update employee");
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setEditedEmployee(selectedEmployee ? {...selectedEmployee} : null);
+    setIsEditing(false);
+  };
+
+  const handleDownloadCSV = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_URL}/payroll/runs/${payrollRunId}/download-csv`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to download CSV');
+      }
+
+      // Get filename from Content-Disposition header
+      const contentDisposition = response.headers.get('Content-Disposition');
+      let filename = 'bank-payment.csv';
+      if (contentDisposition) {
+        const matches = /filename="?([^"]+)"?/.exec(contentDisposition);
+        if (matches) filename = matches[1];
+      }
+
+      // Download the file
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (error: any) {
+      alert(error.message || 'Failed to download CSV');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="p-6 max-w-7xl mx-auto">
+        <p className="text-center text-gray-600">Loading payroll run details...</p>
+      </div>
+    );
+  }
+
+  if (!payrollRun) {
+    return (
+      <div className="p-6 max-w-7xl mx-auto">
+        <p className="text-center text-red-600">Payroll run not found</p>
+      </div>
+    );
+  }
+
+  const run = payrollRun.payrollRun;
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      {/* Header */}
+      <div className="mb-6">
+        <Link href="/dashboard/payroll/runs" className="text-blue-600 hover:text-blue-800 mb-2 inline-block">
+          ← Back to Payroll Runs
+        </Link>
+        <div className="flex justify-between items-start">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
+              Payroll Run: {formatMonthYear(run.payrollMonth, run.payrollYear)}
+              {getStatusBadge(run.status)}
+            </h1>
+            <p className="text-gray-600 mt-1">
+              Generated on {new Date(run.createdAt).toLocaleDateString()} by {run.generatedBy?.name || "Unknown"}
+            </p>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex gap-2">
+            {canSubmit && (
+              <button
+                onClick={() => openActionModal("submit")}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+              >
+                Submit for CEO Approval
+              </button>
+            )}
+            {canApproveCEO && (
+              <>
+                <button
+                  onClick={() => openActionModal("approve-ceo")}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+                >
+                  Approve
+                </button>
+                <button
+                  onClick={() => openActionModal("send-back")}
+                  className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700"
+                >
+                  Send Back
+                </button>
+                <button
+                  onClick={() => openActionModal("reject")}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+                >
+                  Reject
+                </button>
+              </>
+            )}
+            {canApproveFinance && (
+              <>
+                <button
+                  onClick={() => openActionModal("approve-finance")}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+                >
+                  Process Payroll
+                </button>
+                <button
+                  onClick={() => openActionModal("send-back")}
+                  className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700"
+                >
+                  Send Back
+                </button>
+              </>
+            )}
+            {canDownloadCSV && (
+              <button
+                onClick={handleDownloadCSV}
+                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Download Bank Payment CSV
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+        <div className="bg-white rounded-lg shadow p-4">
+          <p className="text-sm text-gray-600">Employees</p>
+          <p className="text-2xl font-bold text-gray-900">{run.employeeCount}</p>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4">
+          <p className="text-sm text-gray-600">Total Gross</p>
+          <p className="text-2xl font-bold text-gray-900">{formatCurrency(run.totalGross)}</p>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4">
+          <p className="text-sm text-gray-600">Total Deductions</p>
+          <p className="text-2xl font-bold text-red-600">{formatCurrency(run.totalDeductions)}</p>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4">
+          <p className="text-sm text-gray-600">Total Net</p>
+          <p className="text-2xl font-bold text-green-600">{formatCurrency(run.totalNet)}</p>
+        </div>
+      </div>
+
+      {/* Rejection Reason */}
+      {run.rejectionReason && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
+          <p className="text-sm font-medium text-red-800">Rejection Reason:</p>
+          <p className="text-red-700 mt-1">{run.rejectionReason}</p>
+        </div>
+      )}
+
+      {/* Approval Status */}
+      {(run.approvedByCEOAt || run.approvedByFinanceAt) && (
+        <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-6">
+          <p className="text-sm font-medium text-green-800 mb-2">Approval Progress:</p>
+          <div className="space-y-1">
+            {run.approvedByCEOAt && (
+              <p className="text-sm text-green-700">
+                ✓ CEO Approved on {new Date(run.approvedByCEOAt).toLocaleString()} by {run.approvedByCEO?.name}
+              </p>
+            )}
+            {run.approvedByFinanceAt && (
+              <p className="text-sm text-green-700">
+                ✓ Finance Approved on {new Date(run.approvedByFinanceAt).toLocaleString()} by {run.approvedByFinance?.name}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Employee List */}
+      <div className="bg-white rounded-lg shadow mb-6">
+        <div className="px-6 py-4 border-b border-gray-200">
+          <h2 className="text-xl font-semibold text-gray-900">Employee Payroll Details</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-gray-200">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Employee</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Position</th>
+                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Basic</th>
+                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Gross</th>
+                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Deductions</th>
+                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Net</th>
+                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Days</th>
+                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="bg-white divide-y divide-gray-200">
+              {payrollRun.items.map((item) => (
+                <tr key={item.id} className="hover:bg-gray-50">
+                  <td className="px-6 py-4">
+                    <div className="text-sm font-medium text-gray-900">{item.employeeName}</div>
+                    <div className="text-sm text-gray-500">{item.employeeNumber || `-`}</div>
+                  </td>
+                  <td className="px-6 py-4 text-sm text-gray-600">{item.position || "—"}</td>
+                  <td className="px-6 py-4 text-right text-sm text-gray-900">
+                    {formatCurrency(item.basicSalary)}
+                  </td>
+                  <td className="px-6 py-4 text-right text-sm font-medium text-gray-900">
+                    {formatCurrency(item.grossSalary)}
+                  </td>
+                  <td className="px-6 py-4 text-right text-sm text-red-600">
+                    {formatCurrency(item.totalDeductions)}
+                  </td>
+                  <td className="px-6 py-4 text-right text-sm font-bold text-green-600">
+                    {formatCurrency(item.netSalary)}
+                  </td>
+                  <td className="px-6 py-4 text-center text-sm text-gray-600">
+                    {item.daysPresent}/{item.workingDaysInPeriod}
+                    {item.unpaidLeaveDays > 0 && (
+                      <span className="text-red-600 ml-1">(-{item.unpaidLeaveDays})</span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4 text-center">
+                    <button
+                     onClick={() => openEmployeeModal(item)}
+                      className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                    >
+                      View Details →
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="bg-gray-50">
+              <tr>
+                <td colSpan={2} className="px-6 py-4 text-sm font-bold text-gray-900">TOTAL</td>
+                <td className="px-6 py-4 text-right text-sm font-bold text-gray-900">
+                  {formatCurrency(run.totalBasicSalary)}
+                </td>
+                <td className="px-6 py-4 text-right text-sm font-bold text-gray-900">
+                  {formatCurrency(run.totalGross)}
+                </td>
+                <td className="px-6 py-4 text-right text-sm font-bold text-red-600">
+                  {formatCurrency(run.totalDeductions)}
+                </td>
+                <td className="px-6 py-4 text-right text-sm font-bold text-green-600">
+                  {formatCurrency(run.totalNet)}
+                </td>
+                <td></td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      {/* Approval History */}
+      {approvalHistory.length > 0 && (
+        <div className="bg-white rounded-lg shadow">
+          <div className="px-6 py-4 border-b border-gray-200">
+            <h2 className="text-xl font-semibold text-gray-900">Approval History</h2>
+          </div>
+          <div className="p-6">
+            <div className="space-y-4">
+              {approvalHistory.map((record, index) => (
+                <div key={record.id} className="flex gap-4">
+                  <div className="flex-shrink-0">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                      record.action === "APPROVED" ? "bg-green-100 text-green-600" :
+                      record.action === "REJECTED" ? "bg-red-100 text-red-600" :
+                      record.action === "SENT_BACK" ? "bg-yellow-100 text-yellow-600" :
+                      "bg-blue-100 text-blue-600"
+                    }`}>
+                      {index + 1}
+                    </div>
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <p className="font-medium text-gray-900">{record.action}</p>
+                        <p className="text-sm text-gray-600">
+                          by {record.approverName} ({record.approverRole}) • {record.approvalLevel}
+                        </p>
+                      </div>
+                      <p className="text-sm text-gray-500">
+                        {new Date(record.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                    {record.comments && (
+                      <p className="text-sm text-gray-700 mt-1 italic">"{record.comments}"</p>
+                    )}
+                    {record.rejectionReason && (
+                      <p className="text-sm text-red-600 mt-1">Reason: {record.rejectionReason}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Action Modal */}
+      {showActionModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+            <h2 className="text-2xl font-bold text-gray-900 mb-4">
+              {actionType === "submit" && "Submit for CEO Approval"}
+              {actionType === "approve-ceo" && "Approve Payroll (CEO)"}
+              {actionType === "approve-finance" && "Approve Payroll (Finance)"}
+              {actionType === "reject" && "Reject Payroll"}
+              {actionType === "send-back" && "Send Back for Correction"}
+            </h2>
+
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                {(actionType === "reject" || actionType === "send-back") ? "Reason (Required)" : "Comments (Optional)"}
+              </label>
+              <textarea
+                value={actionComments}
+                onChange={(e) => setActionComments(e.target.value)}
+                rows={4}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                placeholder={
+                  actionType === "reject" ? "Explain why you are rejecting..." :
+                  actionType === "send-back" ? "Explain what needs to be corrected..." :
+                  "Add any comments..."
+                }
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowActionModal(false)}
+                disabled={processing}
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleAction}
+                disabled={processing}
+                className={`flex-1 px-4 py-2 text-white rounded-lg ${
+                  actionType === "reject" ? "bg-red-600 hover:bg-red-700" :
+                  actionType === "send-back" ? "bg-yellow-600 hover:bg-yellow-700" :
+                  "bg-green-600 hover:bg-green-700"
+                } disabled:bg-gray-400`}
+              >
+                {processing ? "Processing..." : "Confirm"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Employee Detail Modal */}
+      {showEmployeeModal && selectedEmployee && editedEmployee && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex justify-between items-center">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900">{selectedEmployee.employeeName}</h2>
+                <p className="text-sm text-gray-600">{selectedEmployee.employeeNumber} • {selectedEmployee.position}</p>
+              </div>
+              <button
+                onClick={closeEmployeeModal}
+                className="text-gray-400 hover:text-gray-600 text-2xl"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6">
+              {/* Summary Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="bg-blue-50 rounded-lg p-4">
+                  <p className="text-xs text-blue-600 font-medium">Basic Salary</p>
+                  <p className="text-lg font-bold text-blue-900">{formatCurrency(editedEmployee.basicSalary)}</p>
+                </div>
+                <div className="bg-green-50 rounded-lg p-4">
+                  <p className="text-xs text-green-600 font-medium">Gross Salary</p>
+                  <p className="text-lg font-bold text-green-900">{formatCurrency(editedEmployee.grossSalary)}</p>
+                </div>
+                <div className="bg-red-50 rounded-lg p-4">
+                  <p className="text-xs text-red-600 font-medium">Total Deductions</p>
+                  <p className="text-lg font-bold text-red-900">{formatCurrency(editedEmployee.totalDeductions)}</p>
+                </div>
+                <div className="bg-purple-50 rounded-lg p-4">
+                  <p className="text-xs text-purple-600 font-medium">Net Salary</p>
+                  <p className="text-lg font-bold text-purple-900">{formatCurrency(editedEmployee.netSalary)}</p>
+                </div>
+              </div>
+
+              {/* Bank Details */}
+              <div className="bg-gray-50 rounded-lg p-4">
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">Bank Details</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                  <div>
+                    <p className="text-gray-600">Bank Name</p>
+                    <p className="font-medium text-gray-900">{editedEmployee.bankName || "—"}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Account Number</p>
+                    <p className="font-medium text-gray-900">{editedEmployee.bankAccountNumber || "—"}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Account Name</p>
+                    <p className="font-medium text-gray-900">{editedEmployee.bankAccountName || "—"}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Attendance Summary */}
+              <div className="bg-gray-50 rounded-lg p-4">
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">Attendance Summary</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                  <div>
+                    <p className="text-gray-600">Working Days</p>
+                    <p className="font-medium text-gray-900">{editedEmployee.workingDaysInPeriod}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Days Present</p>
+                    <p className="font-medium text-green-600">{editedEmployee.daysPresent}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Days Absent</p>
+                    <p className="font-medium text-yellow-600">{editedEmployee.daysAbsent}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Unpaid Leave</p>
+                    <p className="font-medium text-red-600">{editedEmployee.unpaidLeaveDays}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Allowances Breakdown */}
+              {editedEmployee.allowanceBreakdown && editedEmployee.allowanceBreakdown.length > 0 && (
+                <div className="bg-white rounded-lg border border-gray-200">
+                  <div className="px-4 py-3 bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-sm font-semibold text-gray-900">Allowances Breakdown</h3>
+                  </div>
+                  <div className="p-4">
+                    <table className="w-full text-sm">
+                      <thead className="border-b border-gray-200">
+                        <tr>
+                          <th className="text-left py-2 text-gray-600 font-medium">Allowance Type</th>
+                          <th className="text-right py-2 text-gray-600 font-medium">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {editedEmployee.allowanceBreakdown.map((allowance, index) => (
+                          <tr key={index}>
+                            <td className="py-2 text-gray-900">
+                              {allowance.customAllowanceName || allowance.allowanceType}
+                              {allowance.description && (
+                                <span className="text-xs text-gray-500 block">{allowance.description}</span>
+                              )}
+                            </td>
+                            <td className="py-2 text-right font-medium text-gray-900">
+                              {formatCurrency(allowance.amount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="border-t-2 border-gray-300">
+                        <tr>
+                          <td className="py-2 font-semibold text-gray-900">Total Allowances</td>
+                          <td className="py-2 text-right font-bold text-gray-900">
+                            {formatCurrency(editedEmployee.totalAllowances)}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Deductions Breakdown */}
+              {editedEmployee.deductionBreakdown && editedEmployee.deductionBreakdown.length > 0 && (
+                <div className="bg-white rounded-lg border border-gray-200">
+                  <div className="px-4 py-3 bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-sm font-semibold text-gray-900">Deductions Breakdown</h3>
+                  </div>
+                  <div className="p-4">
+                    <table className="w-full text-sm">
+                      <thead className="border-b border-gray-200">
+                        <tr>
+                          <th className="text-left py-2 text-gray-600 font-medium">Deduction</th>
+                          <th className="text-right py-2 text-gray-600 font-medium">Employee</th>
+                          <th className="text-right py-2 text-gray-600 font-medium">Employer</th>
+                          <th className="text-right py-2 text-gray-600 font-medium">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {editedEmployee.deductionBreakdown.map((deduction, index) => (
+                          <tr key={index}>
+                            <td className="py-2 text-gray-900">{deduction.name}</td>
+                            <td className="py-2 text-right text-red-600">{formatCurrency(deduction.employeeAmount)}</td>
+                            <td className="py-2 text-right text-blue-600">{formatCurrency(deduction.employerAmount)}</td>
+                            <td className="py-2 text-right font-medium text-gray-900">{formatCurrency(deduction.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="border-t-2 border-gray-300">
+                        <tr>
+                          <td className="py-2 font-semibold text-gray-900">Total Deductions</td>
+                          <td className="py-2 text-right font-bold text-red-600">
+                            {formatCurrency(editedEmployee.totalDeductions)}
+                          </td>
+                          <td className="py-2 text-right font-bold text-blue-600">
+                            {formatCurrency(editedEmployee.employerContributions || 0)}
+                          </td>
+                          <td className="py-2 text-right font-bold text-gray-900">
+                            {formatCurrency(editedEmployee.totalDeductions + (editedEmployee.employerContributions || 0))}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <div className="flex gap-3 pt-4 border-t border-gray-200">
+                <button
+                  onClick={closeEmployeeModal}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                >
+                  Close
+                </button>
+                {canEditEmployee && !isEditing && (
+                  <button
+                    onClick={handleEditEmployee}
+                    className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                  >
+                    Edit Employee
+                  </button>
+                )}
+                {isEditing && (
+                  <>
+                    <button
+                      onClick={handleCancelEdit}
+                      className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={handleSaveEmployee}
+                      disabled={processing}
+                      className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400"
+                    >
+                      {processing ? "Saving..." : "Save Changes"}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

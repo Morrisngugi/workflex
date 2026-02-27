@@ -91,20 +91,18 @@ export default function DashboardLayout({
         router.push("/employee");
         return;
       }
-      if (userData.role !== "admin" && userData.role !== "system_admin" && userData.role !== "hr_manager") {
-        router.push("/login");
-        return;
-      }
+      // Allow all management/admin roles to access dashboard
+      // Employees are redirected above, system_admin has special menu
+      // All other roles (ceo, cfo, managing_director, finance_manager, hr_manager, 
+      // payroll_officer, hr_officer, department_manager, team_lead, project_manager)
+      // can access dashboard based on their RBAC permissions
       
       // Fetch latest profile data from server to get updated profileImageUrl
       const fetchLatestProfile = async () => {
         try {
           const latestProfile = await apiClient.getProfile();
           setUser(latestProfile as User);
-        } catch (error) {
-          console.error("Failed to fetch latest profile:", error);
-          // Fall back to localStorage data if fetch fails
-          setUser(userData as User);
+
         } finally {
           setLoading(false);
         }

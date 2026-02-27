@@ -44,7 +44,6 @@ export default function LoginPage() {
         url.searchParams.delete("email");
         url.searchParams.delete("password");
         window.history.replaceState({}, "", url.pathname);
-        console.warn("Security Warning: Credentials were removed from URL. Never put passwords in URLs!");
       }
     }
 
@@ -93,13 +92,12 @@ export default function LoginPage() {
       // Redirect based on role
       if (response.user.role === "system_admin") {
         router.push("/dashboard/companies");
-      } else if (response.user.role === "hr_manager") {
-        router.push("/dashboard");
       } else if (response.user.role === "employee") {
         router.push("/employee");
       } else {
-        setError("Access denied.");
-        setFailedAttempts(prev => prev + 1);
+        // All other roles (hr_manager, ceo, cfo, managing_director, finance_manager, payroll_officer, hr_officer, department_manager, team_lead, project_manager)
+        // go to the main dashboard
+        router.push("/dashboard");
       }
     } catch (err: any) {
       const errorMessage = err.message || "Login failed. Please check your credentials.";

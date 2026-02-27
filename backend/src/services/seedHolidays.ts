@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+﻿import { getRepository } from 'typeorm';
 import { Holiday } from '../entity/Holiday';
 
 const kenyanHolidays = [
@@ -35,5 +35,5 @@ export async function seedDefaultHolidays() {
     }
   }
   
-  console.log('✅ Default Kenyan holidays seeded');
+
 }

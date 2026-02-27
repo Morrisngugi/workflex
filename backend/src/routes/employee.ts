@@ -14,6 +14,8 @@ import {
   sendLeaveApprovedEmail,
   sendLeaveRejectedEmail
 } from '../services/emailService';
+import { PayslipPDFService } from '../services/PayslipPDFService';
+import { PayslipService } from '../services/PayslipService';
 import path from 'path';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
@@ -1193,9 +1195,40 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       return res.status(500).json({ message: 'Payslip data incomplete' });
     }
 
-    // Generate PDF dynamically
+    // Generate PDF using PayslipPDFService with new professional layout
+    let logoBuffer: Buffer | null = null;
+    if (payslip.company?.logo) {
+      try {
+        // Check if logo is a URL (Cloudinary or external)
+        if (payslip.company.logo.startsWith('http://') || payslip.company.logo.startsWith('https://')) {
+          // Fetch logo from URL
+          const axios = require('axios');
+          const response = await axios.get(payslip.company.logo, { 
+            responseType: 'arraybuffer',
+            timeout: 10000,
+            headers: {
+              'User-Agent': 'Mozilla/5.0'
+            }
+          });
+          logoBuffer = Buffer.from(response.data);
+          console.log('✓ Logo fetched from URL for payslip download');
+        } else {
+          // Load logo from local file system
+          const logoPath = payslip.company.logo.startsWith('/') 
+            ? path.join(process.cwd(), payslip.company.logo.slice(1))
+            : path.join(process.cwd(), payslip.company.logo);
+          if (require('fs').existsSync(logoPath)) {
+            logoBuffer = require('fs').readFileSync(logoPath);
+            console.log('✓ Logo loaded from local file for payslip download');
+          }
+        }
+      } catch (err) {
+        console.error('✗ Logo load failed:', err);
+      }
+    }
+
     const PDFDocument = require('pdfkit');
-    const doc = new PDFDocument();
+    const doc = new PDFDocument({ margin: 0, size: 'A4' });
     let responseStarted = false;
 
     // Set response headers
@@ -1219,65 +1252,19 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
     responseStarted = true;
     doc.pipe(res);
 
-    // Add title
-    doc.fontSize(20).font('Helvetica-Bold').text('PAYSLIP', { align: 'center' });
-    doc.moveDown(0.5);
-
-    // Company and employee info
-    doc.fontSize(10).font('Helvetica');
-    if (payslip.company) {
-      doc.text(`Company: ${payslip.company.name}`, { align: 'left' });
-    }
-    doc.text(`Employee: ${payslip.employee?.name}`, { align: 'left' });
-    doc.text(`Email: ${payslip.employee?.email}`, { align: 'left' });
-    doc.moveDown(0.5);
-
-    // Pay period
-    doc.text(`Pay Period: ${payslip.payPeriodStart} to ${payslip.payPeriodEnd}`, { align: 'left' });
-    doc.text(`Generated: ${new Date().toLocaleDateString()}`, { align: 'left' });
-    doc.moveDown(1);
-
-    // Salary breakdown
-    doc.fontSize(12).font('Helvetica-Bold').text('SALARY BREAKDOWN');
-    doc.fontSize(10).font('Helvetica');
-    doc.moveDown(0.3);
-
-    // Headers
-    doc.text('Description', { continued: true, width: 250 });
-    doc.text('Amount (KES)', { align: 'right' });
-    doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
-    doc.moveDown(0.3);
-
-    // Gross salary
-    doc.text('Gross Salary', { continued: true, width: 250 });
-    doc.text(Number(payslip.grossSalary).toFixed(2), { align: 'right' });
-    doc.moveDown(0.3);
-
-    // Deductions
-    if (payslip.deductions && payslip.deductions.length > 0) {
-      doc.text('DEDUCTIONS:', { font: 'Helvetica-Bold' });
-      payslip.deductions.forEach((deduction: any) => {
-        doc.text(`  ${deduction.name} (${deduction.type})`, { continued: true, width: 250 });
-        doc.text(`- ${Number(deduction.amount).toFixed(2)}`, { align: 'right' });
-      });
-      doc.moveDown(0.3);
+    // Extract dominant color from logo for branding
+    let accentColor = '#111827'; // Default dark color
+    if (logoBuffer) {
+      try {
+        accentColor = await PayslipService.extractDominantColor(logoBuffer);
+        console.log('✓ Extracted dominant color for payslip download:', accentColor);
+      } catch (err) {
+        console.warn('Could not extract color, using default:', err);
+      }
     }
 
-    // Total deductions
-    doc.text('Total Deductions', { continued: true, width: 250 });
-    doc.text(`- ${Number(payslip.totalDeductions).toFixed(2)}`, { align: 'right' });
-    doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
-    doc.moveDown(0.3);
-
-    // Net salary
-    doc.fontSize(12).font('Helvetica-Bold');
-    doc.text('Net Salary', { continued: true, width: 250 });
-    doc.text(Number(payslip.netSalary).toFixed(2), { align: 'right' });
-    doc.moveDown(1);
-
-    // Status
-    doc.fontSize(10).font('Helvetica');
-    doc.text(`Status: ${payslip.status}`);
+    // Generate payslip using the reusable service
+    PayslipPDFService.generatePayslip(doc, payslip, payslip.employee, payslip.company, logoBuffer, accentColor);
 
     // Finalize the PDF
     doc.end();

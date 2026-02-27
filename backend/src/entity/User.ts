@@ -55,6 +55,12 @@ export class User {
   position!: string;
 
   @Column({ nullable: true })
+  designation!: string; // Job title/designation for payslips
+
+  @Column({ nullable: true })
+  dateOfJoining!: Date; // Date the employee joined the company
+
+  @Column({ nullable: true })
   department!: string;
 
   // Salary Structure

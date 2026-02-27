@@ -3,7 +3,6 @@ import { User } from '../entity/User';
 import { Payslip, PayslipStatus } from '../entity/Payslip';
 import { Company } from '../entity/Company';
 import { PayrollDeductionConfig } from '../entity/PayrollDeductionConfig';
-import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
 import { PayrollDeductionService } from './PayrollDeductionService';
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
@@ -43,73 +42,26 @@ export class PayslipService {
         continue;
       }
 
-      // Try to fetch saved salary structure first
-      const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
-      const savedStructure = await salaryStructureRepo.findOne({
-        where: { employeeId: employee.id, companyId, isActive: true },
-        order: { createdAt: 'DESC' }
-      });
+      // Calculate deductions
+      const calculation = await PayrollDeductionService.calculateDeductions(
+        employee.grossSalary,
+        employee.companyId!
+      );
 
-      let basicSalary: number;
-      let grossSalary: number;
-      let netSalary: number;
-      let totalDeductions: number;
-      let totalAllowances: number;
-      let allowances: any[];
-      let deductions: any[];
-      let employerContributions: number;
-
-      if (savedStructure) {
-        // Use saved salary structure
-        basicSalary = Number(savedStructure.basicSalary);
-        grossSalary = Number(savedStructure.grossSalary);
-        netSalary = Number(savedStructure.netSalary);
-        totalDeductions = Number(savedStructure.totalDeductions);
-        totalAllowances = Number(savedStructure.totalAllowances);
-        allowances = savedStructure.allowanceBreakdown || [];
-        
-        // Transform deduction breakdown to payslip format
-        deductions = (savedStructure.deductionBreakdown || []).map((d: any) => ({
-          name: d.name,
-          type: d.deductionType || d.type || 'other',
-          amount: d.employeeDeduction || d.employeeAmount || d.amount || 0,
-          appliedTo: d.appliedTo || 'Gross Salary'
-        }));
-        
-        // Calculate employer contributions
-        employerContributions = (savedStructure.deductionBreakdown || []).reduce(
-          (sum: number, d: any) => sum + (Number(d.employerDeduction || d.employerAmount) || 0), 0
-        );
-      } else {
-        // Fallback: Calculate deductions on the fly
-        const calculation = await PayrollDeductionService.calculateDeductions(
-          employee.grossSalary,
-          employee.companyId!
-        );
-
-        basicSalary = Number(employee.basicSalary || 0);
-        grossSalary = Number(employee.grossSalary);
-        netSalary = calculation.netSalary;
-        totalDeductions = calculation.totalEmployeeDeductions;
-        totalAllowances = 0;
-        allowances = [];
-        employerContributions = calculation.totalEmployerDeductions;
-
-        // Deduplicate deductions by type (fail-safe to prevent duplicates)
-        const deductionsByType = new Map<string, any>();
-        for (const d of calculation.breakdown) {
-          const key = d.deductionType;
-          if (!deductionsByType.has(key)) {
-            deductionsByType.set(key, {
-              name: d.name,
-              type: d.deductionType,
-              amount: d.employeeDeduction,
-              appliedTo: d.appliedTo,
-            });
-          }
+      // Deduplicate deductions by type (fail-safe to prevent duplicates)
+      const deductionsByType = new Map<string, any>();
+      for (const d of calculation.breakdown) {
+        const key = d.deductionType;
+        if (!deductionsByType.has(key)) {
+          deductionsByType.set(key, {
+            name: d.name,
+            type: d.deductionType,
+            amount: d.employeeDeduction,
+            appliedTo: d.appliedTo,
+          });
         }
-        deductions = Array.from(deductionsByType.values());
       }
+      const uniqueDeductions = Array.from(deductionsByType.values());
 
       // Create payslip
       const payslip = payslipRepo.create({
@@ -117,14 +69,11 @@ export class PayslipService {
         companyId,
         payPeriodStart,
         payPeriodEnd,
-        basicSalary,
-        grossSalary,
-        allowances,
-        totalAllowances,
-        deductions,
-        totalDeductions,
-        netSalary,
-        employerContributions,
+        grossSalary: employee.grossSalary,
+        deductions: uniqueDeductions,
+        totalDeductions: calculation.totalEmployeeDeductions,
+        netSalary: calculation.netSalary,
+        employerContributions: calculation.totalEmployerDeductions,
         status: PayslipStatus.PROCESSED,
         processedById,
       });
@@ -169,83 +118,33 @@ export class PayslipService {
       throw new Error('Invalid gross salary');
     }
 
-    // Try to fetch saved salary structure first
-    const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
-    const savedStructure = await salaryStructureRepo.findOne({
-      where: { employeeId, companyId: employee.companyId!, isActive: true },
-      order: { createdAt: 'DESC' }
-    });
+    // Calculate deductions
+    const calculation = await PayrollDeductionService.calculateDeductions(
+      grossSalary,
+      employee.companyId!
+    );
 
-    let basicSalary: number;
-    let netSalary: number;
-    let totalDeductions: number;
-    let totalAllowances: number;
-    let allowances: any[];
-    let deductions: any[];
-    let employerContributions: number;
+    console.log(`[Payslip] Employee ${employeeId}: Received ${calculation.breakdown.length} deductions from calculation`);
+    console.log(`[Payslip] Breakdown types:`, calculation.breakdown.map(d => d.deductionType));
 
-    if (savedStructure && !grossSalaryOverride) {
-      // Use saved salary structure (only if no override)
-      console.log(`[Payslip] Using saved salary structure for employee ${employeeId}`);
-      
-      basicSalary = Number(savedStructure.basicSalary);
-      netSalary = Number(savedStructure.netSalary);
-      totalDeductions = Number(savedStructure.totalDeductions);
-      totalAllowances = Number(savedStructure.totalAllowances);
-      allowances = savedStructure.allowanceBreakdown || [];
-      
-      // Transform deduction breakdown to payslip format
-      deductions = (savedStructure.deductionBreakdown || []).map((d: any) => ({
-        name: d.name,
-        type: d.deductionType || d.type || 'other',
-        amount: d.employeeDeduction || d.employeeAmount || d.amount || 0,
-        appliedTo: d.appliedTo || 'Gross Salary'
-      }));
-      
-      // Calculate employer contributions
-      employerContributions = (savedStructure.deductionBreakdown || []).reduce(
-        (sum: number, d: any) => sum + (Number(d.employerDeduction || d.employerAmount) || 0), 0
-      );
-      
-      console.log(`[Payslip] Loaded ${deductions.length} deductions from saved structure`);
-    } else {
-      // Fallback: Calculate deductions on the fly
-      console.log(`[Payslip] Calculating deductions on the fly for employee ${employeeId}`);
-      
-      const calculation = await PayrollDeductionService.calculateDeductions(
-        grossSalary,
-        employee.companyId!
-      );
-
-      console.log(`[Payslip] Employee ${employeeId}: Received ${calculation.breakdown.length} deductions from calculation`);
-      console.log(`[Payslip] Breakdown types:`, calculation.breakdown.map(d => d.deductionType));
-
-      basicSalary = Number(employee.basicSalary || 0);
-      netSalary = calculation.netSalary;
-      totalDeductions = calculation.totalEmployeeDeductions;
-      totalAllowances = 0;
-      allowances = [];
-      employerContributions = calculation.totalEmployerDeductions;
-
-      // Deduplicate deductions by type (fail-safe to prevent duplicates)
-      const deductionsByType = new Map<string, any>();
-      for (const d of calculation.breakdown) {
-        const key = d.deductionType;
-        if (!deductionsByType.has(key)) {
-          console.log(`[Payslip] Adding deduction: ${key} (${d.name})`);
-          deductionsByType.set(key, {
-            name: d.name,
-            type: d.deductionType,
-            amount: d.employeeDeduction,
-            appliedTo: d.appliedTo,
-          });
-        } else {
-          console.log(`[Payslip] SKIPPING duplicate deduction: ${key}`);
-        }
+    // Deduplicate deductions by type (fail-safe to prevent duplicates)
+    const deductionsByType = new Map<string, any>();
+    for (const d of calculation.breakdown) {
+      const key = d.deductionType;
+      if (!deductionsByType.has(key)) {
+        console.log(`[Payslip] Adding deduction: ${key} (${d.name})`);
+        deductionsByType.set(key, {
+          name: d.name,
+          type: d.deductionType,
+          amount: d.employeeDeduction,
+          appliedTo: d.appliedTo,
+        });
+      } else {
+        console.log(`[Payslip] SKIPPING duplicate deduction: ${key}`);
       }
-      deductions = Array.from(deductionsByType.values());
-      console.log(`[Payslip] Final unique deductions: ${deductions.length}`);
     }
+    const uniqueDeductions = Array.from(deductionsByType.values());
+    console.log(`[Payslip] Final unique deductions: ${uniqueDeductions.length}`);
 
     // Create payslip
     const payslip = payslipRepo.create({
@@ -253,14 +152,11 @@ export class PayslipService {
       companyId: employee.companyId!,
       payPeriodStart,
       payPeriodEnd,
-      basicSalary,
       grossSalary,
-      allowances,
-      totalAllowances,
-      deductions,
-      totalDeductions,
-      netSalary,
-      employerContributions,
+      deductions: uniqueDeductions,
+      totalDeductions: calculation.totalEmployeeDeductions,
+      netSalary: calculation.netSalary,
+      employerContributions: calculation.totalEmployerDeductions,
       status: PayslipStatus.PROCESSED,
       processedById,
     });
@@ -587,5 +483,57 @@ export class PayslipService {
         reject(err);
       });
     });
+  }
+
+  /**
+   * Extract dominant color from logo buffer for payslip branding
+   * Samples RGB values, filters light/dark colors, enhances saturation
+   * @param logoBuffer - Image buffer to extract color from
+   * @returns Hex color string (e.g., '#E94B3C') or default '#111827'
+   */
+  static extractDominantColor(logoBuffer: Buffer): string {
+    try {
+      const sampleSize = 1000;
+      const colors: { r: number; g: number; b: number }[] = [];
+
+      // Sample RGB values from buffer
+      for (let i = 0; i < Math.min(logoBuffer.length - 2, sampleSize * 3); i += 3) {
+        const r = logoBuffer[i];
+        const g = logoBuffer[i + 1];
+        const b = logoBuffer[i + 2];
+
+        // Filter out very light and very dark colors
+        if (r > 240 && g > 240 && b > 240) continue; // Skip whites
+        if (r < 15 && g < 15 && b < 15) continue; // Skip blacks
+
+        colors.push({ r, g, b });
+      }
+
+      if (colors.length === 0) {
+        return '#111827'; // Default dark gray
+      }
+
+      // Calculate average RGB
+      const avgR = colors.reduce((sum, c) => sum + c.r, 0) / colors.length;
+      const avgG = colors.reduce((sum, c) => sum + c.g, 0) / colors.length;
+      const avgB = colors.reduce((sum, c) => sum + c.b, 0) / colors.length;
+
+      // Enhance saturation by 1.2x
+      const enhanceFactor = 1.2;
+      const enhancedR = Math.min(255, Math.round(avgR * enhanceFactor));
+      const enhancedG = Math.min(255, Math.round(avgG * enhanceFactor));
+      const enhancedB = Math.min(255, Math.round(avgB * enhanceFactor));
+
+      // Convert to hex
+      const toHex = (n: number) => {
+        const hex = n.toString(16);
+        return hex.length === 1 ? '0' + hex : hex;
+      };
+
+      return `#${toHex(enhancedR)}${toHex(enhancedG)}${toHex(enhancedB)}`;
+    } catch (error) {
+      console.error('Error extracting dominant color:', error);
+      return '#111827'; // Default dark gray on error
+    }
   }
 }

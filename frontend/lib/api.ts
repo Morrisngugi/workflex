@@ -288,6 +288,106 @@ class ApiClient {
     return response.blob();
   }
 
+  // Payroll Run endpoints (new multi-level approval system)
+  async generatePayrollRun(data: { companyId: number; month: number; year: number; useAttendance?: boolean }): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/generate`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async getPayrollRuns(params?: { companyId?: number; status?: string; month?: number; year?: number; page?: number; limit?: number }): Promise<any> {
+    let query = "";
+    if (params) {
+      const queryParams = new URLSearchParams();
+      if (params.companyId) queryParams.append("companyId", params.companyId.toString());
+      if (params.status) queryParams.append("status", params.status);
+      if (params.month) queryParams.append("month", params.month.toString());
+      if (params.year) queryParams.append("year", params.year.toString());
+      if (params.page) queryParams.append("page", params.page.toString());
+      if (params.limit) queryParams.append("limit", params.limit.toString());
+      if (queryParams.toString()) query = `?${queryParams.toString()}`;
+    }
+    return this.fetch<any>(`/payroll/runs${query}`);
+  }
+
+  async getPayrollRun(id: number): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${id}`);
+  }
+
+  async submitForCEOApproval(payrollRunId: number, comments?: string): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/submit-ceo`, {
+      method: "POST",
+      body: JSON.stringify({ comments }),
+    });
+  }
+
+  async approveByCEO(payrollRunId: number, comments?: string): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/approve-ceo`, {
+      method: "POST",
+      body: JSON.stringify({ comments }),
+    });
+  }
+
+  async approveByFinance(payrollRunId: number, comments?: string): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/approve-finance`, {
+      method: "POST",
+      body: JSON.stringify( { comments }),
+    });
+  }
+
+  async rejectPayrollRun(payrollRunId: number, reason: string): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  async sendBackForCorrection(payrollRunId: number, reason: string): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/send-back`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  async getApprovalHistory(payrollRunId: number): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/approvals`);
+  }
+
+  async markAsProcessingPayment(payrollRunId: number, csvFilePath?: string): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/process-payment`, {
+      method: "POST",
+      body: JSON.stringify({ csvFilePath }),
+    });
+  }
+
+  async markAsPaid(payrollRunId: number, bankPaymentReference: string): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/mark-paid`, {
+      method: "POST",
+      body: JSON.stringify({ bankPaymentReference }),
+    });
+  }
+
+  async cancelPayrollRun(payrollRunId: number, reason?: string): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  async deletePayrollRun(payrollRunId: number): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}`, {
+      method: "DELETE",
+    });
+  }
+
+  async updatePayrollItem(payrollRunId: number, itemId: number, updates: Partial<any>): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/items/${itemId}`, {
+      method: "PUT",
+      body: JSON.stringify(updates),
+    });
+  }
+
   // Company endpoints
   async getCompany(): Promise<Company> {
     const response = await this.fetch<{ company: Company }>("/hr/company");

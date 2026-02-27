@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+﻿import { getRepository } from 'typeorm';
 import { Department } from '../entity/Department';
 import { Company } from '../entity/Company';
 
@@ -120,7 +120,7 @@ export async function seedDefaultDepartments(companyId: number) {
     });
     
     if (existingCount > 0) {
-      console.log(`[SEED] Departments already exist for company ${companyId}`);
+
       return;
     }
     
@@ -134,7 +134,7 @@ export async function seedDefaultDepartments(companyId: number) {
     );
     
     await departmentRepository.save(departments);
-    console.log(`[SEED] ✅ Seeded ${departments.length} departments for company ${companyId}`);
+
   } catch (error) {
     console.error('[SEED] Error seeding departments:', error);
   }
@@ -147,17 +147,17 @@ export async function seedDefaultDepartments(companyId: number) {
  */
 export async function seedMissingDepartments() {
   try {
-    console.log('[SEED] Starting seedMissingDepartments...');
+
     const companyRepository = getRepository(Company);
     const departmentRepository = getRepository(Department);
     
     // Get all companies
     const companies = await companyRepository.find();
-    console.log(`[SEED] Found ${companies.length} companies`);
-    console.log(`[SEED] COMMON_DEPARTMENTS has ${COMMON_DEPARTMENTS.length} total departments`);
+
+
     
     if (companies.length === 0) {
-      console.log('[SEED] No companies found, skipping department seeding');
+
       return;
     }
     
@@ -168,25 +168,25 @@ export async function seedMissingDepartments() {
       });
       
       const departmentCount = existingDepartments.length;
-      console.log(`[SEED] Company ${company.id} (${company.name}) has ${departmentCount} departments`);
+
       
       if (departmentCount === 0) {
         // No departments at all - seed all 19
-        console.log(`[SEED] Company ${company.id} has no departments, seeding all...`);
+
         await seedDefaultDepartments(company.id);
       } else {
         // Has some departments - add missing ones (for incremental updates)
         const existingNames = new Set(existingDepartments.map(d => d.name));
-        console.log(`[SEED] Existing department names: ${Array.from(existingNames).join(', ')}`);
+
         
         const missingDepartments = COMMON_DEPARTMENTS.filter(
           dept => !existingNames.has(dept.name)
         );
         
-        console.log(`[SEED] Missing departments to add: ${missingDepartments.map(d => d.name).join(', ')}`);
+
         
         if (missingDepartments.length > 0) {
-          console.log(`[SEED] Company ${company.id} missing ${missingDepartments.length} departments, adding...`);
+
           const departmentsToAdd = missingDepartments.map(dept =>
             departmentRepository.create({
               name: dept.name,
@@ -196,14 +196,14 @@ export async function seedMissingDepartments() {
           );
           
           await departmentRepository.save(departmentsToAdd);
-          console.log(`[SEED] ✅ Added ${departmentsToAdd.length} missing departments to company ${company.id}`);
+
         } else {
-          console.log(`[SEED] Company ${company.id} has all departments up to date`);
+
         }
       }
     }
     
-    console.log('[SEED] ✅ Department seeding check complete');
+
   } catch (error) {
     console.error('[SEED] Error in seedMissingDepartments:', error);
   }

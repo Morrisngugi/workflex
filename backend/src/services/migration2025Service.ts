@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+﻿import { getRepository } from 'typeorm';
 import { PayrollSetting } from '../entity/PayrollSetting';
 import { PayrollDeductionConfig, DeductionType } from '../entity/PayrollDeductionConfig';
 import { DeductionTier } from '../entity/DeductionTier';
@@ -14,7 +14,7 @@ export async function migratePayrollSettings2025(): Promise<{ success: boolean; 
     const settingsRepo = getRepository(PayrollSetting);
     const allSettings = await settingsRepo.find();
 
-    console.log(`Found ${allSettings.length} payroll settings to update`);
+
 
     for (const setting of allSettings) {
       // Update NSSF limits to match 2025 requirements
@@ -43,7 +43,7 @@ export async function migratePayrollSettings2025(): Promise<{ success: boolean; 
       setting.payeInsuranceReliefCap = 5000;
 
       await settingsRepo.save(setting);
-      console.log(`✓ Updated payroll settings for company ID: ${setting.companyId}`);
+
     }
 
     return {
@@ -73,7 +73,7 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
       relations: ['tiers']
     });
 
-    console.log(`\nUpdating PAYE tiers for ${payeDeductions.length} configurations...`);
+
 
     for (const paye of payeDeductions) {
       // Delete existing tiers
@@ -130,7 +130,7 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
       ];
 
       await tierRepo.save(newTiers);
-      console.log(`✓ Updated PAYE tiers for company ID: ${paye.companyId}`);
+
     }
 
     // Update NSSF tiers (increase UEL to 72,000)
@@ -139,7 +139,7 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
       relations: ['tiers']
     });
 
-    console.log(`\nUpdating NSSF tiers for ${nssfDeductions.length} configurations...`);
+
 
     for (const nssf of nssfDeductions) {
       // Delete existing tiers
@@ -170,7 +170,7 @@ export async function migrateDeductionTiers2025(): Promise<{ success: boolean; m
       ];
 
       await tierRepo.save(newTiers);
-      console.log(`✓ Updated NSSF tiers for company ID: ${nssf.companyId}`);
+
     }
 
     return {
@@ -197,26 +197,26 @@ export async function runAll2025Migrations(): Promise<{
   }
 }> {
   try {
-    console.log('Starting 2025 Kenya Finance Act migrations...\n');
+
 
     // Step 1: Update PayrollSettings
-    console.log('Step 1: Updating PayrollSettings...');
+
     const settingsResult = await migratePayrollSettings2025();
     
     // Step 2: Update DeductionTiers
-    console.log('\nStep 2: Updating DeductionTiers...');
+
     const tiersResult = await migrateDeductionTiers2025();
 
-    console.log('\n✅ All migrations completed successfully!');
-    console.log('\nSummary:');
-    console.log(`  - PayrollSettings updated: ${settingsResult.updatedCount}`);
-    console.log(`  - PAYE configurations updated: ${tiersResult.payeUpdated}`);
-    console.log(`  - NSSF configurations updated: ${tiersResult.nssfUpdated}`);
-    console.log('\nNew 2025 Configuration:');
-    console.log('  NSSF: UEL 72,000, Max deduction 4,320 (6%)');
-    console.log('  PAYE: 5 progressive brackets (10%, 25%, 30%, 32.5%, 35%)');
-    console.log('  SHIF: 2.75% with 300 minimum');
-    console.log('  Housing Levy: 1.5% employee + employer');
+
+
+
+
+
+
+
+
+
+
 
     return {
       success: true,
