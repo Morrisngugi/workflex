@@ -46,7 +46,7 @@ export class PayslipPDFService {
     const lightAccentColor = this.lightenColor(accentColor, 30);
     
     if (company?.name) {
-      doc.fontSize(14).font('Helvetica-Bold').fillColor(accentColor)
+      doc.fontSize(14).font('Helvetica-Bold').fillColor('#111827')
         .text(company.name, leftMargin, currentY, {
           width: contentWidth,
           align: 'center'
@@ -77,10 +77,10 @@ export class PayslipPDFService {
     }
     
     // Payslip title on the left
-    doc.fontSize(16).font('Helvetica-Bold').fillColor(accentColor)
+    doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827')
       .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin + headingSpacing, headerRowY);
     
-    doc.fontSize(11).font('Helvetica-Bold').fillColor(accentColor)
+    doc.fontSize(11).font('Helvetica-Bold').fillColor('#111827')
       .text('Employee Pay Summary', leftMargin + headingSpacing, headerRowY + 17);
     
     // Embed logo in the center (slightly higher and to the right)
