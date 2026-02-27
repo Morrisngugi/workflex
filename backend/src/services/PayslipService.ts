@@ -324,7 +324,7 @@ export class PayslipService {
               }
             });
             
-            logoBuffer = Buffer.from(response.data, 'binary');
+            logoBuffer = Buffer.from(response.data);
             console.log('✓ Logo successfully fetched from URL');
             console.log('Buffer size:', logoBuffer.length, 'bytes');
             console.log('Response status:', response.status);

@@ -30,12 +30,40 @@ export class PayslipPDFService {
     let currentY = 20;
 
     // ========== LOGO & HEADER ==========
+    let logoEmbedded = false;
     if (logoBuffer) {
       try {
+        console.log('Attempting to embed logo in PDF...');
+        console.log('Logo buffer size:', logoBuffer.length, 'bytes');
         doc.image(logoBuffer, leftMargin, currentY, { width: 50, height: 50, fit: [50, 50] });
+        console.log('✓ Logo successfully embedded in PDF');
+        logoEmbedded = true;
       } catch (err) {
-        console.warn('Could not embed logo:', err);
+        console.error('✗ Could not embed logo in PDF:', err);
+        console.error('Error details:', err instanceof Error ? err.message : String(err));
       }
+    } else {
+      console.log('⚠ No logo buffer provided to PDF generator');
+    }
+
+    // Draw placeholder if logo not embedded
+    if (!logoEmbedded) {
+      // Draw bordered box as placeholder
+      doc.save();
+      doc.strokeColor('#D1D5DB')
+        .lineWidth(1.5)
+        .roundedRect(leftMargin, currentY, 50, 50, 3)
+        .stroke();
+      
+      // Add placeholder text
+      doc.fillColor('#9CA3AF')
+        .fontSize(7)
+        .font('Helvetica-Bold')
+        .text('LOGO', leftMargin + 14, currentY + 20, {
+          width: 22,
+          align: 'center'
+        });
+      doc.restore();
     }
 
     // Title (positioned to the right of logo)

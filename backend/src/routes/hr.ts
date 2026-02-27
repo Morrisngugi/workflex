@@ -1880,14 +1880,31 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
     let logoBuffer: Buffer | null = null;
     if (payslip.company?.logo) {
       try {
-        const logoPath = payslip.company.logo.startsWith('/') 
-          ? path.join(process.cwd(), payslip.company.logo.slice(1))
-          : path.join(process.cwd(), payslip.company.logo);
-        if (fs.existsSync(logoPath)) {
-          logoBuffer = fs.readFileSync(logoPath);
+        // Check if logo is a URL (Cloudinary or external)
+        if (payslip.company.logo.startsWith('http://') || payslip.company.logo.startsWith('https://')) {
+          // Fetch logo from URL
+          const axios = require('axios');
+          const response = await axios.get(payslip.company.logo, { 
+            responseType: 'arraybuffer',
+            timeout: 10000,
+            headers: {
+              'User-Agent': 'Mozilla/5.0'
+            }
+          });
+          logoBuffer = Buffer.from(response.data);
+          console.log('✓ Logo fetched from URL for payslip download');
+        } else {
+          // Load logo from local file system
+          const logoPath = payslip.company.logo.startsWith('/') 
+            ? path.join(process.cwd(), payslip.company.logo.slice(1))
+            : path.join(process.cwd(), payslip.company.logo);
+          if (fs.existsSync(logoPath)) {
+            logoBuffer = fs.readFileSync(logoPath);
+            console.log('✓ Logo loaded from local file for payslip download');
+          }
         }
       } catch (err) {
-        console.warn('Logo load failed:', err);
+        console.error('✗ Logo load failed:', err);
       }
     }
 
