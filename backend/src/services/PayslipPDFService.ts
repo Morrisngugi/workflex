@@ -229,17 +229,17 @@ export class PayslipPDFService {
       .text('Amount (Ksh)', leftMargin + tableColWidth1 + 3, currentY + 2, { align: 'right', width: tableColWidth2 - 6 });
     currentY += 12;
 
-    // Deductions
+    // Deductions - Recalculate using correct Kenyan tax formulas
     doc.fontSize(9).font('Helvetica').fillColor('#111827');
-    let nssf = 0, shif = 0, housingLevy = 0;
-
-    const nssDeduction = payslip.deductions?.find((d: any) => d.type?.toUpperCase() === 'NSSF');
-    const shifDeduction = payslip.deductions?.find((d: any) => d.type?.toUpperCase() === 'SHIF' || d.type?.toUpperCase() === 'SHA');
-    const housingDeduction = payslip.deductions?.find((d: any) => d.type?.toUpperCase()?.includes('HOUSING') || d.type?.toUpperCase()?.includes('LEVY'));
-
-    if (nssDeduction) nssf = typeof nssDeduction.amount === 'number' ? nssDeduction.amount : (nssDeduction as any).employeeAmount || 0;
-    if (shifDeduction) shif = typeof shifDeduction.amount === 'number' ? shifDeduction.amount : (shifDeduction as any).employeeAmount || 0;
-    if (housingDeduction) housingLevy = typeof housingDeduction.amount === 'number' ? housingDeduction.amount : (housingDeduction as any).employeeAmount || 0;
+    
+    // NSSF: MIN(Gross * 0.06, 4320) - Employee contribution only
+    const nssf = Math.min(grossEarnings * 0.06, 4320);
+    
+    // SHIF (SHA): Gross * 0.0275 - 2.75% of gross
+    const shif = grossEarnings * 0.0275;
+    
+    // Housing Levy: Gross * 0.015 - 1.5% of gross
+    const housingLevy = grossEarnings * 0.015;
 
     doc.text('NSSF/Pension', leftMargin + 3, currentY);
     doc.text(nssf.toLocaleString('en-KE', { minimumFractionDigits: 2 }), leftMargin + tableColWidth1 + 3, currentY, { align: 'right', width: tableColWidth2 - 6 });
@@ -283,40 +283,33 @@ export class PayslipPDFService {
     doc.text('Tax (Ksh)', leftMargin + bandColWidth * 3 + 3, currentY + 2, { align: 'right', width: bandColWidth - 6 });
     currentY += 12;
 
-    // Calculate PAYE tax based on bands
+    // Calculate PAYE tax using cumulative band logic
     const taxBands = [
-      { upper: 24000, rate: 0.10 },
-      { upper: 32333, rate: 0.25 },
-      { upper: 500000, rate: 0.30 },
-      { upper: 800000, rate: 0.325 },
-      { upper: Infinity, rate: 0.35 }
+      { lower: 0, upper: 24000, rate: 0.10 },
+      { lower: 24000, upper: 32333, rate: 0.25 },
+      { lower: 32333, upper: 500000, rate: 0.30 },
+      { lower: 500000, upper: 800000, rate: 0.325 },
+      { lower: 800000, upper: Infinity, rate: 0.35 }
     ];
 
-    let remainingIncome = taxableIncome;
     let totalPAYE = 0;
-    let previousUpper = 0;
     doc.fontSize(8).font('Helvetica').fillColor('#111827');
 
     for (const band of taxBands) {
-      const bandSize = band.upper - previousUpper;
-      const amountInBand = Math.min(remainingIncome, bandSize);
+      // Cumulative logic: MIN(TaxablePay, upper) - lower
+      const amountInBand = Math.max(0, Math.min(taxableIncome, band.upper) - band.lower);
       const taxAmount = amountInBand * band.rate;
       totalPAYE += taxAmount;
 
-      const bandText = previousUpper === 0 
-        ? `1 - ${band.upper.toLocaleString('en-KE')}`
-        : band.upper === Infinity
-          ? `Over ${previousUpper.toLocaleString('en-KE')}`
-          : `${(previousUpper + 1).toLocaleString('en-KE')} - ${band.upper.toLocaleString('en-KE')}`;
+      const bandText = band.upper === Infinity
+        ? `Over ${band.lower.toLocaleString('en-KE')}`
+        : `${band.lower.toLocaleString('en-KE')} - ${band.upper.toLocaleString('en-KE')}`;
 
       doc.text(bandText, leftMargin + 3, currentY);
       doc.text(amountInBand.toLocaleString('en-KE', { minimumFractionDigits: 2 }), leftMargin + bandColWidth + 3, currentY);
       doc.text((band.rate * 100) + '%', leftMargin + bandColWidth * 2 + 3, currentY);
       doc.text(taxAmount.toLocaleString('en-KE', { minimumFractionDigits: 2 }), leftMargin + bandColWidth * 3 + 3, currentY, { align: 'right', width: bandColWidth - 6 });
       currentY += 10;
-
-      remainingIncome -= amountInBand;
-      previousUpper = band.upper;
     }
 
     // Total row
