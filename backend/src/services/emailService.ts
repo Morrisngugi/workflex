@@ -15,9 +15,14 @@ export const initializeEmailService = async () => {
   const brevoKey = process.env.BREVO_API_KEY;
   const gmailUser = process.env.GMAIL_USER;
   const gmailAppPassword = process.env.GMAIL_APP_PASSWORD;
+
+  console.log('[EMAIL_SERVICE] Checking configuration...');
   
   // Priority 1: Gmail SMTP (recommended for simplicity)
   if (gmailUser && gmailAppPassword) {
+    console.log('[EMAIL_SERVICE] Using Gmail SMTP');
+    console.log(`[EMAIL_SERVICE] GMAIL_USER: ${gmailUser}`);
+    console.log(`[EMAIL_SERVICE] GMAIL_APP_PASSWORD: ✓`);
     
     try {
       transporter = nodemailer.createTransport({
@@ -30,11 +35,16 @@ export const initializeEmailService = async () => {
         socketTimeout: 10000
       });
 
+      console.log('[EMAIL_SERVICE] Testing Gmail SMTP connection...');
       await transporter.verify();
       emailServiceReady = true;
       useGmail = true;
+      console.log('✅ Email service initialized with Gmail SMTP');
       return { type: 'gmail' };
     } catch (error: any) {
+      console.error('❌ Gmail SMTP verification failed:', error.message);
+      console.warn('⚠️  Make sure you are using an App Password, not your regular Gmail password');
+      console.warn('⚠️  Enable 2FA and generate an App Password: https://myaccount.google.com/apppasswords');
       transporter = null;
       emailServiceReady = false;
       // Don't return null, continue to check other options
@@ -46,14 +56,22 @@ export const initializeEmailService = async () => {
     console.log('[EMAIL_SERVICE] Using Brevo API (recommended for PaaS platforms)');
     console.log(`[EMAIL_SERVICE] BREVO_API_KEY: ✓`);
     console.log(`[EMAIL_SERVICE] FROM_EMAIL: ${process.env.FROM_EMAIL ? '✓' : '✗ Missing'}`);
+    
     if (!process.env.FROM_EMAIL) {
+      console.warn('⚠️  FROM_EMAIL is required for Brevo API');
       emailServiceReady = false;
       return null;
     }
 
     useBrevoAPI = true;
     brevoAPIKey = brevoKey;
-    emailServiceReady = true
+    emailServiceReady = true;
+    const keyPreview = brevoKey ? `${brevoKey.substring(0, 20)}...${brevoKey.substring(brevoKey.length - 10)}` : 'EMPTY';
+    console.log(`[EMAIL_SERVICE] Brevo API Key (preview): ${keyPreview}`);
+    console.log('✅ Email service initialized with Brevo API');
+    return { type: 'brevo' };
+  }
+
   // Fallback to SMTP
   console.log('[EMAIL_SERVICE] Using SMTP configuration');
   console.log(`[EMAIL_SERVICE] SMTP_HOST: ${smtpHost ? '✓' : '✗ Missing'}`);
@@ -63,7 +81,16 @@ export const initializeEmailService = async () => {
   console.log(`[EMAIL_SERVICE] FROM_EMAIL: ${process.env.FROM_EMAIL ? '✓' : 'Using SMTP_USER'}`);
 
   if (!smtpHost || !smtpUser || !smtpPass) {
-  if (!smtpHost || !smtpUser || !smtpPass) {
+    console.warn('⚠️  Email service not configured. Notifications will be disabled.');
+    console.warn('Add these to your .env: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, FROM_EMAIL');
+    emailServiceReady = false;
+    return null;
+  }
+
+  try {
+    transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort,
       secure: smtpPort === 465,
       auth: {
         user: smtpUser,
@@ -82,12 +109,18 @@ export const initializeEmailService = async () => {
 
     try {
       await Promise.race([verifyPromise, timeoutPromise]);
-      emturn transporter;
-    } if (verifyError.message?.includes('timeout') || verifyError.code === 'ETIMEDOUT') {
+      emailServiceReady = true;
+      console.log('✅ Email service initialized with SMTP');
+      return transporter;
+    } catch (verifyError: any) {
+      if (verifyError.message?.includes('timeout') || verifyError.code === 'ETIMEDOUT') {
         console.warn('⚠️  Email service verification timed out.');
         console.warn('Your hosting platform may not support outbound SMTP connections.');
         console.warn('Try: BREVO_API_KEY environment variable (recommended for hosted platforms)');
-        
+        emailServiceReady = false;
+        transporter = null;
+        return null;
+      }
       throw verifyError;
     }
   } catch (error) {
@@ -95,7 +128,9 @@ export const initializeEmailService = async () => {
     console.warn('⚠️  Continuing without email notifications');
     transporter = null;
     emailServiceReady = false;
-    
+    return null;
+  }
+};
 
 export const isEmailServiceReady = () => emailServiceReady;
 
@@ -109,8 +144,14 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
 
     const keyPreview = brevoAPIKey ? `${brevoAPIKey.substring(0, 10)}...${brevoAPIKey.substring(brevoAPIKey.length - 5)}` : 'EMPTY';
     console.log(`[BREVO] Sending email with key preview: ${keyPreview}`);
-    coreturn false;
-    }
+    console.log(`[BREVO] From: ${process.env.FROM_EMAIL}, To: ${to}`);
+    console.log(`[BREVO] Subject: ${subject}`);
+
+    const response = await axios.post(
+      'https://api.brevo.com/v3/smtp/email',
+      {
+        to: [{ email: to }],
+        sender: {
           name: 'WorkFlex',
           email: process.env.FROM_EMAIL
         },
@@ -137,6 +178,8 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
     if (error.response?.data?.message) {
       console.error(`   Brevo Error: ${error.response.data.message}`);
     }
+    if (error.response?.data?.errors) {
+      console.error(`   Brevo Errors: ${JSON.stringify(error.response.data.errors)}`);
     }
     return false;
   }
@@ -158,34 +201,27 @@ export const sendEmail = async (to: string, subject: string, html: string) => {
           name: 'WorkFlex',
           address: fromEmail!
         },
-      return false;
-    }
-
-    // Use Gmail SMTP if configured
-    if (useGmail && transporter) {
-      const fromEmail = process.env.FROM_EMAIL || process.env.GMAIL_USER;
-      await transporter.sendMail({
-        from: {
-          name: 'WorkFlex',
-          address: fromEmail!
-        },
         to,
         subject,
         html
       });
+      console.log(`✅ Email sent via Gmail to ${to}`);
       return true;
     }
 
     // Use Brevo API if configured
     if (useBrevoAPI) {
+      console.log(`[EMAIL] Sending via Brevo API to ${to}`);
       return await sendEmailViaBrevo(to, subject, html);
     }
 
     // Fall back to SMTP
     if (!transporter) {
+      console.warn(`[EMAIL] Service not ready. Email to ${to} not sent.`);
       return false;
     }
 
+    console.log(`[EMAIL] Attempting to send via SMTP to ${to}`);
     await transporter.sendMail({
       from: process.env.FROM_EMAIL || process.env.SMTP_USER,
       to,
@@ -193,6 +229,20 @@ export const sendEmail = async (to: string, subject: string, html: string) => {
       html
     });
 
+    console.log(`✅ Email sent to ${to}`);
+    return true;
+  } catch (error) {
+    console.error(`❌ Failed to send email to ${to}:`, error);
+    return false;
+  }
+};
+
+export const sendClockOutReminderEmail = async (
+  employeeName: string,
+  employeeEmail: string,
+  hoursLate: number,
+  expectedClockOutTime: string
+) => {
   console.log(`[CLOCK_OUT_EMAIL] Sending clock-out reminder to ${employeeName} (${employeeEmail})`);
   const subject = `⏰ Clock-Out Reminder`;
   const appUrl = process.env.FRONTEND_APP_URL || 'https://workflex.up.railway.app';
@@ -210,7 +260,8 @@ export const sendEmail = async (to: string, subject: string, html: string) => {
     </div>
   `;
 
-  retu
+  return sendEmail(employeeEmail, subject, html);
+};
 
 export const sendClockInReminderEmail = async (
   employeeName: string,
@@ -235,6 +286,7 @@ export const sendClockInReminderEmail = async (
       </p>
     </div>
   `;
+
   return sendEmail(employeeEmail, subject, html);
 };
 
@@ -264,6 +316,7 @@ export const sendLeaveApplicationEmail = async (
           <td style="padding: 10px; border: 1px solid #ddd;"><strong>Leave Type:</strong></td>
           <td style="padding: 10px; border: 1px solid #ddd;">${leaveType}</td>
         </tr>
+        <tr style="background-color: #f5f5f5;">
           <td style="padding: 10px; border: 1px solid #ddd;"><strong>From Date:</strong></td>
           <td style="padding: 10px; border: 1px solid #ddd;">${startDate}</td>
         </tr>
@@ -318,6 +371,7 @@ export const sendLeaveApprovedEmail = async (
         </tr>
         <tr style="background-color: #f5f5f5;">
           <td style="padding: 10px; border: 1px solid #ddd;"><strong>To Date:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${endDate}</td>
         </tr>
         <tr>
           <td style="padding: 10px; border: 1px solid #ddd;"><strong>Number of Days:</strong></td>
@@ -357,6 +411,7 @@ export const sendLeaveRejectedEmail = async (
           <td style="padding: 10px; border: 1px solid #ddd;">${leaveType}</td>
         </tr>
         <tr>
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>From Date:</strong></td>
           <td style="padding: 10px; border: 1px solid #ddd;">${startDate}</td>
         </tr>
         <tr style="background-color: #f5f5f5;">
@@ -405,6 +460,7 @@ export const sendLeaveStatusUpdateToHREmail = async (
         </tr>
         <tr>
           <td style="padding: 10px; border: 1px solid #ddd;"><strong>Leave Type:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${leaveType}</td>
         </tr>
         <tr style="background-color: #f5f5f5;">
           <td style="padding: 10px; border: 1px solid #ddd;"><strong>From Date:</strong></td>
@@ -453,6 +509,7 @@ export const sendLeaveReminderEmail = async (
         ✓ Handover any pending tasks<br>
         ✓ Set your out-of-office status
       </p>
+      <p>Enjoy your well-deserved time off!</p>
       <p style="text-align: center; margin-top: 15px;">
         <a href="${appUrl}" style="color: #1976d2; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #e3f2fd; border: 2px solid #1976d2; border-radius: 4px;">👉 Open WorkFlex App</a>
       </p>
@@ -477,6 +534,7 @@ export const sendReturnToWorkReminderEmail = async (
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #4caf50;">Welcome Back!</h2>
       <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>We hope you had a great time during your <strong>${leaveType}</strong> leave!</p>
       <p style="background-color: #e8f5e9; padding: 10px; border-left: 4px solid #4caf50;">
         <strong>Today is your first day back.</strong> Don't forget to clock in when you arrive!
       </p>
@@ -505,6 +563,7 @@ export const sendLeavePendingReminderEmail = async (
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #ff9800;">Pending Leave Request</h2>
       <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>Your <strong>${leaveType}</strong> leave request has been pending for <strong>${daysWaiting} days</strong> and is awaiting HR approval.</p>
       <p style="background-color: #fff3e0; padding: 10px; border-left: 4px solid #ff9800;">
         <strong>Next Step:</strong> Check with your HR department or resend your request if necessary.
       </p>
