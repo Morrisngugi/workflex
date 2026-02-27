@@ -31,6 +31,7 @@ import {
 } from '../services/emailService';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
+import { PayslipService } from '../services/PayslipService';
 
 // Configure Cloudinary
 cloudinary.config({
@@ -1933,8 +1934,19 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
     responseStarted = true;
     doc.pipe(res);
 
+    // Extract dominant color from logo for branding
+    let accentColor = '#111827'; // Default dark color
+    if (logoBuffer) {
+      try {
+        accentColor = await PayslipService.extractDominantColor(logoBuffer);
+        console.log('✓ Extracted dominant color for payslip download:', accentColor);
+      } catch (err) {
+        console.warn('Could not extract color, using default:', err);
+      }
+    }
+
     // Generate payslip using the reusable service
-    PayslipPDFService.generatePayslip(doc, payslip, payslip.employee, payslip.company, logoBuffer);
+    PayslipPDFService.generatePayslip(doc, payslip, payslip.employee, payslip.company, logoBuffer, accentColor);
 
     // Finalize the PDF
     doc.end();

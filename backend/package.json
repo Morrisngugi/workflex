@@ -12,6 +12,7 @@
     "axios": "^1.13.5",
     "bcrypt": "^6.0.0",
     "cloudinary": "^1.41.3",
+    "colorthief": "^2.6.0",
     "cors": "^2.8.6",
     "decimal.js": "^10.6.0",
     "dotenv": "^16.3.1",

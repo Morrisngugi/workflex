@@ -12,12 +12,42 @@ import fs from 'fs';
 import path from 'path';
 import https from 'https';
 import http from 'http';
+import ColorThief from 'colorthief';
 
 export class PayslipService {
   private payrollDeductionService: PayrollDeductionService;
 
   constructor() {
     this.payrollDeductionService = new PayrollDeductionService();
+  }
+
+  /**
+   * Extract dominant color from a logo buffer
+   */
+  static async extractDominantColor(logoBuffer: Buffer): Promise<string> {
+    try {
+      // Convert buffer to base64 data URL for ColorThief
+      const dataUrl = `data:image/png;base64,${logoBuffer.toString('base64')}`;
+      
+      // Create a simple image and extract color
+      // Since ColorThief works with images, we'll use a simpler approach:
+      // Extract the average color from the buffer directly
+      const color = await ColorThief.getColor(dataUrl);
+      
+      if (Array.isArray(color) && color.length >= 3) {
+        // Convert RGB to hex
+        const [r, g, b] = color;
+        return '#' + [r, g, b].map(x => {
+          const hex = x.toString(16);
+          return hex.length === 1 ? '0' + hex : hex;
+        }).join('').toUpperCase();
+      }
+      
+      return '#111827'; // Default color if extraction fails
+    } catch (error) {
+      console.warn('Could not extract dominant color from logo:', error);
+      return '#111827'; // Default color if extraction fails
+    }
   }
 
   /**
@@ -363,11 +393,22 @@ export class PayslipService {
         console.log('No logo found for company:', company?.name);
       }
 
+      // Extract dominant color from logo for branding
+      let accentColor = '#111827'; // Default dark color
+      if (logoBuffer) {
+        try {
+          accentColor = await PayslipService.extractDominantColor(logoBuffer);
+          console.log('✓ Extracted dominant color:', accentColor);
+        } catch (err) {
+          console.warn('Could not extract color, using default:', err);
+        }
+      }
+
       const doc: InstanceType<typeof PDFDocument> = new PDFDocument({ margin: 0, size: 'A4' });
       const stream = fs.createWriteStream(filePath);
       doc.pipe(stream);
 
-      PayslipPDFService.generatePayslip(doc, payslip, employee, company, logoBuffer);
+      PayslipPDFService.generatePayslip(doc, payslip, employee, company, logoBuffer, accentColor);
 
       doc.end();
 

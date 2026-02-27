@@ -15,6 +15,7 @@ import {
   sendLeaveRejectedEmail
 } from '../services/emailService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
+import { PayslipService } from '../services/PayslipService';
 import path from 'path';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
@@ -1251,8 +1252,19 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
     responseStarted = true;
     doc.pipe(res);
 
+    // Extract dominant color from logo for branding
+    let accentColor = '#111827'; // Default dark color
+    if (logoBuffer) {
+      try {
+        accentColor = await PayslipService.extractDominantColor(logoBuffer);
+        console.log('✓ Extracted dominant color for payslip download:', accentColor);
+      } catch (err) {
+        console.warn('Could not extract color, using default:', err);
+      }
+    }
+
     // Generate payslip using the reusable service
-    PayslipPDFService.generatePayslip(doc, payslip, payslip.employee, payslip.company, logoBuffer);
+    PayslipPDFService.generatePayslip(doc, payslip, payslip.employee, payslip.company, logoBuffer, accentColor);
 
     // Finalize the PDF
     doc.end();
