@@ -83,13 +83,16 @@ export class PayslipPDFService {
     doc.fontSize(11).font('Helvetica-Bold').fillColor(accentColor)
       .text('Employee Pay Summary', leftMargin + headingSpacing, headerRowY + 17);
     
-    // Embed logo in the center
+    // Embed logo in the center (slightly higher and to the right)
     let logoEmbedded = false;
+    const logoAdjustY = headerRowY - 10; // Move logo slightly higher
+    const logoAdjustX = logoX + 20; // Move logo slightly to the right
+    
     if (logoBuffer) {
       try {
         console.log('Attempting to embed logo in PDF...');
         console.log('Logo buffer size:', logoBuffer.length, 'bytes');
-        doc.image(logoBuffer, logoX, headerRowY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
+        doc.image(logoBuffer, logoAdjustX, logoAdjustY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
         console.log('✓ Logo successfully embedded in PDF');
         logoEmbedded = true;
       } catch (err) {
@@ -106,21 +109,21 @@ export class PayslipPDFService {
       doc.save();
       doc.strokeColor('#D1D5DB')
         .lineWidth(1.5)
-        .roundedRect(logoX, headerRowY, logoSize, logoSize, 3)
+        .roundedRect(logoAdjustX, logoAdjustY, logoSize, logoSize, 3)
         .stroke();
       
       // Add placeholder text
       doc.fillColor('#9CA3AF')
         .fontSize(7)
         .font('Helvetica-Bold')
-        .text('LOGO', logoX + 14, headerRowY + 20, {
+        .text('LOGO', logoAdjustX + 14, logoAdjustY + 20, {
           width: 22,
           align: 'center'
         });
       doc.restore();
     }
 
-    currentY = headerRowY + logoSize + 12; // Move past the logo and add spacing
+    currentY = logoAdjustY + logoSize + 12; // Move past the logo and add spacing
 
     // ========== EMPLOYEE DETAILS (3 ROWS × 2 COLUMNS) ==========
     const col1X = leftMargin;
