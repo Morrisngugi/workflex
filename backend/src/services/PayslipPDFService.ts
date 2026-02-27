@@ -31,11 +31,14 @@ export class PayslipPDFService {
 
     // ========== LOGO & HEADER ==========
     let logoEmbedded = false;
+    const logoSize = 50;
+    const logoX = pageWidth - rightMargin - logoSize; // Position on the right
+    
     if (logoBuffer) {
       try {
         console.log('Attempting to embed logo in PDF...');
         console.log('Logo buffer size:', logoBuffer.length, 'bytes');
-        doc.image(logoBuffer, leftMargin, currentY, { width: 50, height: 50, fit: [50, 50] });
+        doc.image(logoBuffer, logoX, currentY, { width: logoSize, height: logoSize, fit: [logoSize, logoSize] });
         console.log('✓ Logo successfully embedded in PDF');
         logoEmbedded = true;
       } catch (err) {
@@ -48,25 +51,25 @@ export class PayslipPDFService {
 
     // Draw placeholder if logo not embedded
     if (!logoEmbedded) {
-      // Draw bordered box as placeholder
+      // Draw bordered box as placeholder on the right
       doc.save();
       doc.strokeColor('#D1D5DB')
         .lineWidth(1.5)
-        .roundedRect(leftMargin, currentY, 50, 50, 3)
+        .roundedRect(logoX, currentY, logoSize, logoSize, 3)
         .stroke();
       
       // Add placeholder text
       doc.fillColor('#9CA3AF')
         .fontSize(7)
         .font('Helvetica-Bold')
-        .text('LOGO', leftMargin + 14, currentY + 20, {
+        .text('LOGO', logoX + 14, currentY + 20, {
           width: 22,
           align: 'center'
         });
       doc.restore();
     }
 
-    // Title (positioned to the right of logo)
+    // Title (positioned on the left)
     // Extract month and year from payPeriodStart date
     const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
                        'July', 'August', 'September', 'October', 'November', 'December'];
@@ -84,9 +87,9 @@ export class PayslipPDFService {
     }
     
     doc.fontSize(16).font('Helvetica-Bold').fillColor('#111827')
-      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin + 60, currentY + 5);
+      .text(`Pay slip for ${payslipMonth} ${payslipYear}`, leftMargin, currentY + 5);
     doc.fontSize(11).font('Helvetica-Bold').fillColor('#374151')
-      .text('Employee Pay Summary', leftMargin + 60, currentY + 25);
+      .text('Employee Pay Summary', leftMargin, currentY + 25);
 
     currentY += 70;
 
