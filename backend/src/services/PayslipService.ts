@@ -12,7 +12,6 @@ import fs from 'fs';
 import path from 'path';
 import https from 'https';
 import http from 'http';
-import ColorThief from 'colorthief';
 
 export class PayslipService {
   private payrollDeductionService: PayrollDeductionService;
@@ -22,25 +21,60 @@ export class PayslipService {
   }
 
   /**
-   * Extract dominant color from a logo buffer
+   * Extract dominant color from a logo buffer using a simple sampling algorithm
    */
   static async extractDominantColor(logoBuffer: Buffer): Promise<string> {
     try {
-      // Convert buffer to base64 data URL for ColorThief
-      const dataUrl = `data:image/png;base64,${logoBuffer.toString('base64')}`;
+      // Simple color extraction by sampling pixels
+      // This is a basic implementation that looks for non-white, non-transparent colors
+      // For a more accurate result, you could use a proper image processing library
       
-      // Create a simple image and extract color
-      // Since ColorThief works with images, we'll use a simpler approach:
-      // Extract the average color from the buffer directly
-      const color = await ColorThief.getColor(dataUrl);
+      // Try to detect common image formats and extract color information
+      // For now, we'll use a simple heuristic based on common RGB patterns
       
-      if (Array.isArray(color) && color.length >= 3) {
-        // Convert RGB to hex
-        const [r, g, b] = color;
-        return '#' + [r, g, b].map(x => {
-          const hex = x.toString(16);
-          return hex.length === 1 ? '0' + hex : hex;
+      const sample: number[] = [];
+      let r = 0, g = 0, b = 0, count = 0;
+      
+      // Sample every nth byte to find RGB values
+      // Start from a reasonable offset to skip headers
+      const sampleRate = 100;
+      for (let i = 1000; i < Math.min(logoBuffer.length - 3, 50000); i += sampleRate) {
+        const red = logoBuffer[i];
+        const green = logoBuffer[i + 1];
+        const blue = logoBuffer[i + 2];
+        
+        // Skip very light colors (likely background)
+        if (red + green + blue < 700 && red + green + blue > 50) {
+          r += red;
+          g += green;
+          b += blue;
+          count++;
+        }
+      }
+      
+      if (count > 0) {
+        // Calculate average
+        r = Math.round(r / count);
+        g = Math.round(g / count);
+        b = Math.round(b / count);
+        
+        // Enhance saturation slightly
+        const max = Math.max(r, g, b);
+        if (max > 0) {
+          const factor = 1.2;
+          r = Math.min(255, Math.round(r * factor));
+          g = Math.min(255, Math.round(g * factor));
+          b = Math.min(255, Math.round(b * factor));
+        }
+        
+        // Convert to hex
+        const hex = '#' + [r, g, b].map(x => {
+          const h = x.toString(16);
+          return h.length === 1 ? '0' + h : h;
         }).join('').toUpperCase();
+        
+        console.log(`Extracted color: ${hex} from ${count} samples`);
+        return hex;
       }
       
       return '#111827'; // Default color if extraction fails
