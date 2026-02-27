@@ -237,12 +237,10 @@ export class PayrollApprovalService {
     await PayrollRunService.lockPayrollRun(payrollRunId);
 
     // Generate CSV file for bank payment processing after Finance approval
-
     try {
-      await CSVExportService.generateBankPaymentCSV(payrollRunId);
-
+      await CSVExportService.generateBankPaymentProcessingCSV(payrollRunId);
     } catch (error) {
-      console.error(`âœ— Failed to generate CSV for run ${payrollRunId}:`, error);
+      console.error(`✗ Failed to generate CSV for run ${payrollRunId}:`, error);
       if (error instanceof Error) {
         console.error(`  Error message: ${error.message}`);
         console.error(`  Stack trace: ${error.stack}`);
