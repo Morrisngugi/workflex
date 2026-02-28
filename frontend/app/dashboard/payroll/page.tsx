@@ -100,14 +100,24 @@ export default function PayrollPage() {
         setEmployees(employeesData);
         
         // Calculate total payroll and active employee count
-        // Include all employees with salaries (CEO, CFO, managers, employees, etc.)
-        const employeeUsers = employeesData.filter((emp: any) => emp.grossSalary && emp.grossSalary > 0);
-        setActiveEmployeeCount(employeeUsers.length);
+        // Include all employees (excluding system_admin role)
+        const activeEmployees = employeesData.filter((emp: any) => 
+          emp.role !== 'system_admin' && 
+          (emp.grossSalary || emp.salaryStructure?.grossSalary)
+        );
         
-        const total = employeeUsers.reduce((sum: number, emp: any) => sum + (parseFloat(emp.grossSalary) || 0), 0);
+        setActiveEmployeeCount(activeEmployees.length);
+        
+        // Calculate total by checking both top-level and nested salary structures
+        const total = activeEmployees.reduce((sum: number, emp: any) => {
+          const salary = emp.grossSalary || emp.salaryStructure?.grossSalary || 0;
+          return sum + (Number(salary) || 0);
+        }, 0);
+        
         setTotalPayroll(total);
       } catch (err: any) {
         // Employees load failed, continuing
+        console.error("Error loading employees for payroll:", err);
       }
       
     } catch (error: any) {
@@ -380,7 +390,7 @@ export default function PayrollPage() {
                 <span className="text-2xl">💰</span>
               </div>
               <p className="text-3xl font-bold text-blue-700">
-                {settings?.currency || 'KES'} {totalPayroll.toLocaleString()}
+                {settings?.currency || 'KES'} {typeof totalPayroll === 'number' && !isNaN(totalPayroll) ? totalPayroll.toLocaleString() : '0'}
               </p>
               <p className="text-xs text-blue-600 mt-1">Current month gross salaries</p>
             </div>
