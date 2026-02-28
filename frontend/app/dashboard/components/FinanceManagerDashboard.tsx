@@ -36,23 +36,38 @@ export default function FinanceManagerDashboard() {
         apiClient.getProfile().catch(() => null),
       ]);
 
-      setPayrollRuns(Array.isArray(payrollData) ? payrollData : []);
-      setEmployees(Array.isArray(employeesData) ? employeesData : []);
+      const payrollArray = Array.isArray(payrollData) ? payrollData : [];
+      const employeesArray = Array.isArray(employeesData) ? employeesData : [];
+
+      setPayrollRuns(payrollArray);
+      setEmployees(employeesArray);
       setMe(profile as any);
 
-      // Calculate financial summary
-      const totalPayroll = (Array.isArray(payrollData) ? payrollData : [])
-        .reduce((sum: number, p: any) => sum + (p.totalAmount || 0), 0);
+      // Calculate financial summary - ensure values are numbers
+      let totalPayroll = 0;
+      let monthlyBudget = 0;
 
-      // Calculate total employee salaries (gross)
-      const monthlyBudget = (Array.isArray(employeesData) ? employeesData : [])
-        .reduce((sum: number, e: any) => sum + (e.grossSalary || 0), 0);
+      // Sum payroll amounts
+      for (const p of payrollArray) {
+        const amount = Number(p.totalAmount) || 0;
+        if (!isNaN(amount)) {
+          totalPayroll += amount;
+        }
+      }
+
+      // Sum employee gross salaries
+      for (const e of employeesArray) {
+        const salary = Number(e.grossSalary) || 0;
+        if (!isNaN(salary)) {
+          monthlyBudget += salary;
+        }
+      }
 
       setSummary({
-        totalPayroll,
+        totalPayroll: totalPayroll,
         totalDeductions: 0, // Would need detailed payslip data
         totalAllowances: 0, // Would need detailed payslip data
-        monthlyBudget,
+        monthlyBudget: monthlyBudget,
       });
     } catch (error) {
       console.error("Error loading finance dashboard:", error);
@@ -69,9 +84,15 @@ export default function FinanceManagerDashboard() {
     );
   }
 
-  const pendingPayrolls = payrollRuns.filter((p) => p.status === "pending");
-  const processedPayrolls = payrollRuns.filter((p) => p.status === "processed");
-  const pendingApprovalPayrolls = payrollRuns.filter((p) => p.status === "pending_approval");
+  const pendingPayrolls = payrollRuns.filter(
+    (p) => p.status === "DRAFT" || p.status === "PENDING_HR_REVIEW"
+  );
+  const processedPayrolls = payrollRuns.filter(
+    (p) => p.status === "APPROVED" || p.status === "PROCESSING_PAYMENT" || p.status === "PAID"
+  );
+  const pendingApprovalPayrolls = payrollRuns.filter(
+    (p) => p.status === "PENDING_CEO_APPROVAL" || p.status === "PENDING_FINANCE_APPROVAL"
+  );
 
   return (
     <div>
@@ -130,15 +151,26 @@ export default function FinanceManagerDashboard() {
           <div className="space-y-4">
             {/* Pending Processing */}
             <div className="border-l-4 border-yellow-500 pl-4">
-              <h3 className="font-semibold text-gray-900 mb-2">To Process ({pendingPayrolls.length})</h3>
+              <h3 className="font-semibold text-gray-900 mb-2">
+                To Process ({pendingPayrolls.length})
+              </h3>
               {pendingPayrolls.length === 0 ? (
                 <p className="text-sm text-gray-600">No pending payrolls</p>
               ) : (
                 <div className="space-y-2">
                   {pendingPayrolls.slice(0, 3).map((payroll: any) => (
                     <div key={payroll.id} className="flex justify-between items-center p-2 bg-yellow-50 rounded">
-                      <span className="text-sm text-gray-900 font-medium">{payroll.payperiod}</span>
-                      <span className="text-sm text-yellow-700">KES {(payroll.totalAmount || 0).toLocaleString()}</span>
+                      <div className="flex-1">
+                        <span className="text-sm text-gray-900 font-medium block">
+                          {payroll.payperiod || `${payroll.month}/${payroll.year}`}
+                        </span>
+                        <span className="text-xs text-gray-600">
+                          {payroll.employeeCount || 0} employees
+                        </span>
+                      </div>
+                      <span className="text-sm text-yellow-700 font-semibold">
+                        KES {(Number(payroll.totalAmount) || 0).toLocaleString()}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -147,15 +179,26 @@ export default function FinanceManagerDashboard() {
 
             {/* Awaiting Approval */}
             <div className="border-l-4 border-orange-500 pl-4">
-              <h3 className="font-semibold text-gray-900 mb-2">Awaiting Executive Approval ({pendingApprovalPayrolls.length})</h3>
+              <h3 className="font-semibold text-gray-900 mb-2">
+                Awaiting Approval ({pendingApprovalPayrolls.length})
+              </h3>
               {pendingApprovalPayrolls.length === 0 ? (
                 <p className="text-sm text-gray-600">No payrolls awaiting approval</p>
               ) : (
                 <div className="space-y-2">
                   {pendingApprovalPayrolls.slice(0, 3).map((payroll: any) => (
                     <div key={payroll.id} className="flex justify-between items-center p-2 bg-orange-50 rounded">
-                      <span className="text-sm text-gray-900 font-medium">{payroll.payperiod}</span>
-                      <span className="text-sm text-orange-700">KES {(payroll.totalAmount || 0).toLocaleString()}</span>
+                      <div className="flex-1">
+                        <span className="text-sm text-gray-900 font-medium block">
+                          {payroll.payperiod || `${payroll.month}/${payroll.year}`}
+                        </span>
+                        <span className="text-xs text-gray-600">
+                          {payroll.status?.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                      <span className="text-sm text-orange-700 font-semibold">
+                        KES {(Number(payroll.totalAmount) || 0).toLocaleString()}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -164,15 +207,26 @@ export default function FinanceManagerDashboard() {
 
             {/* Processed */}
             <div className="border-l-4 border-green-500 pl-4">
-              <h3 className="font-semibold text-gray-900 mb-2">Processed ({processedPayrolls.length})</h3>
+              <h3 className="font-semibold text-gray-900 mb-2">
+                Processed ({processedPayrolls.length})
+              </h3>
               {processedPayrolls.length === 0 ? (
                 <p className="text-sm text-gray-600">No processed payrolls yet</p>
               ) : (
                 <div className="space-y-2">
                   {processedPayrolls.slice(0, 3).map((payroll: any) => (
                     <div key={payroll.id} className="flex justify-between items-center p-2 bg-green-50 rounded">
-                      <span className="text-sm text-gray-900 font-medium">{payroll.payperiod}</span>
-                      <span className="text-sm text-green-700">KES {(payroll.totalAmount || 0).toLocaleString()}</span>
+                      <div className="flex-1">
+                        <span className="text-sm text-gray-900 font-medium block">
+                          {payroll.payperiod || `${payroll.month}/${payroll.year}`}
+                        </span>
+                        <span className="text-xs text-gray-600">
+                          {payroll.status?.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                      <span className="text-sm text-green-700 font-semibold">
+                        KES {(Number(payroll.totalAmount) || 0).toLocaleString()}
+                      </span>
                     </div>
                   ))}
                 </div>
