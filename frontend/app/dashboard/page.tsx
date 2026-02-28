@@ -91,3 +91,4 @@ export default function DashboardPage() {
       <p className="text-gray-500 text-sm mt-2">Role: {me?.role?.replace(/_/g, " ")}</p>
     </div>
   );
+}
