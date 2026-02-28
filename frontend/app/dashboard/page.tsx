@@ -88,7 +88,7 @@ export default function DashboardPage() {
     <div className="text-center py-12">
       <h1 className="text-3xl font-bold text-gray-900 mb-4">Dashboard</h1>
       <p className="text-gray-600">Welcome, {me?.name}</p>
-      <p className="text-gray-500 text-sm mt-2">Role: {me?.role?.replace(/_/g, " ")}</p>
+      <p className="text-gray-500 text-sm mt-2">Role: {me?.role ? String(me.role).replace(/_/g, " ") : "Unknown"}</p>
     </div>
   );
 }
