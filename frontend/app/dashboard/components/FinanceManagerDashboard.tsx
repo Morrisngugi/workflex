@@ -10,18 +10,28 @@ interface FinancialSummary {
   totalDeductions: number;
   totalAllowances: number;
   monthlyBudget: number;
+  payeTotal: number;
+  nssfEmployeeTotal: number;
+  nhifTotal: number;
+  otherDeductionsTotal: number;
 }
 
 export default function FinanceManagerDashboard() {
   const [payrollRuns, setPayrollRuns] = useState<any[]>([]);
   const [employees, setEmployees] = useState<User[]>([]);
+  const [payslips, setPayslips] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState<User | null>(null);
+  const [companyId, setCompanyId] = useState<number | null>(null);
   const [summary, setSummary] = useState<FinancialSummary>({
     totalPayroll: 0,
     totalDeductions: 0,
     totalAllowances: 0,
     monthlyBudget: 0,
+    payeTotal: 0,
+    nssfEmployeeTotal: 0,
+    nhifTotal: 0,
+    otherDeductionsTotal: 0,
   });
 
   useEffect(() => {
@@ -43,32 +53,113 @@ export default function FinanceManagerDashboard() {
       setEmployees(employeesArray);
       setMe(profile as any);
 
-      // Calculate financial summary - ensure values are numbers
-      let totalPayroll = 0;
-      let monthlyBudget = 0;
+      // Get company ID for fetching payslips
+      try {
+        const company = await apiClient.getCompany();
+        setCompanyId(company.id);
 
-      // Sum payroll amounts
-      for (const p of payrollArray) {
-        const amount = Number(p.totalAmount) || 0;
-        if (!isNaN(amount)) {
-          totalPayroll += amount;
+        // Fetch payslips for current month
+        const now = new Date();
+        const startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+        const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        
+        const payslipsData = await apiClient.getPayslips(company.id, {
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
+        }).catch(() => ({ payslips: [], count: 0 }));
+
+        const payslipsArray = Array.isArray(payslipsData?.payslips) ? payslipsData.payslips : [];
+        setPayslips(payslipsArray);
+
+        // Calculate deductions from payslips
+        let totalDeductions = 0;
+        let payeTotal = 0;
+        let nssfEmployeeTotal = 0;
+        let nhifTotal = 0;
+        let otherDeductionsTotal = 0;
+
+        for (const payslip of payslipsArray) {
+          const deductions = (payslip as any).deductionBreakdown || (payslip as any).deductions || [];
+          if (Array.isArray(deductions)) {
+            for (const deduction of deductions) {
+              const amount = Number(deduction.employeeDeduction) || 0;
+              totalDeductions += amount;
+
+              if (deduction.deductionType === "PAYE" || deduction.name?.toUpperCase().includes("PAYE")) {
+                payeTotal += amount;
+              } else if (deduction.deductionType === "NSSF" || deduction.name?.toUpperCase().includes("NSSF")) {
+                nssfEmployeeTotal += amount;
+              } else if (deduction.deductionType === "NHIF" || deduction.name?.toUpperCase().includes("NHIF")) {
+                nhifTotal += amount;
+              } else {
+                otherDeductionsTotal += amount;
+              }
+            }
+          }
         }
-      }
 
-      // Sum employee gross salaries
-      for (const e of employeesArray) {
-        const salary = Number(e.grossSalary) || 0;
-        if (!isNaN(salary)) {
-          monthlyBudget += salary;
+        // Calculate financial summary
+        let totalPayroll = 0;
+        let monthlyBudget = 0;
+
+        // Sum payroll amounts
+        for (const p of payrollArray) {
+          const amount = Number(p.totalAmount) || 0;
+          if (!isNaN(amount)) {
+            totalPayroll += amount;
+          }
         }
-      }
 
-      setSummary({
-        totalPayroll: totalPayroll,
-        totalDeductions: 0, // Would need detailed payslip data
-        totalAllowances: 0, // Would need detailed payslip data
-        monthlyBudget: monthlyBudget,
-      });
+        // Sum employee gross salaries
+        for (const e of employeesArray) {
+          const salary = Number(e.grossSalary) || 0;
+          if (!isNaN(salary)) {
+            monthlyBudget += salary;
+          }
+        }
+
+        setSummary({
+          totalPayroll: totalPayroll,
+          totalDeductions: totalDeductions,
+          totalAllowances: 0,
+          monthlyBudget: monthlyBudget,
+          payeTotal,
+          nssfEmployeeTotal,
+          nhifTotal,
+          otherDeductionsTotal,
+        });
+      } catch (error) {
+        console.error("Error fetching company or payslips:", error);
+        
+        // Fallback calculation without payslips
+        let totalPayroll = 0;
+        let monthlyBudget = 0;
+
+        for (const p of payrollArray) {
+          const amount = Number(p.totalAmount) || 0;
+          if (!isNaN(amount)) {
+            totalPayroll += amount;
+          }
+        }
+
+        for (const e of employeesArray) {
+          const salary = Number(e.grossSalary) || 0;
+          if (!isNaN(salary)) {
+            monthlyBudget += salary;
+          }
+        }
+
+        setSummary({
+          totalPayroll: totalPayroll,
+          totalDeductions: 0,
+          totalAllowances: 0,
+          monthlyBudget: monthlyBudget,
+          payeTotal: 0,
+          nssfEmployeeTotal: 0,
+          nhifTotal: 0,
+          otherDeductionsTotal: 0,
+        });
+      }
     } catch (error) {
       console.error("Error loading finance dashboard:", error);
     } finally {
@@ -288,13 +379,13 @@ export default function FinanceManagerDashboard() {
         <div className="bg-white rounded-lg shadow p-6">
           <h2 className="text-xl font-semibold text-gray-900 mb-4">Monthly Deductions Summary</h2>
           <div className="space-y-3">
-            <DeductionRow label="PAYE Tax" amount={0} />
-            <DeductionRow label="NSSF Employee" amount={0} />
-            <DeductionRow label="NHIF" amount={0} />
-            <DeductionRow label="Other Deductions" amount={0} />
+            <DeductionRow label="PAYE Tax" amount={summary.payeTotal} />
+            <DeductionRow label="NSSF Employee" amount={summary.nssfEmployeeTotal} />
+            <DeductionRow label="NHIF" amount={summary.nhifTotal} />
+            <DeductionRow label="Other Deductions" amount={summary.otherDeductionsTotal} />
             <div className="border-t pt-3 flex justify-between">
               <span className="font-bold text-gray-900">Total Deductions</span>
-              <span className="font-bold text-gray-900">KES {(0).toLocaleString()}</span>
+              <span className="font-bold text-gray-900">KES {(summary.totalDeductions).toLocaleString()}</span>
             </div>
           </div>
         </div>
