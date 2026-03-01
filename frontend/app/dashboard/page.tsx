@@ -7,6 +7,7 @@ import CEODashboard from "./components/CEODashboard";
 import FinanceManagerDashboard from "./components/FinanceManagerDashboard";
 import HRManagerDashboard from "./components/HRManagerDashboard";
 import DepartmentHeadDashboard from "./components/DepartmentHeadDashboard";
+import EmployeeDashboard from "./components/EmployeeDashboard";
 import Link from "next/link";
 
 export default function DashboardPage() {
@@ -37,26 +38,16 @@ export default function DashboardPage() {
   }
 
   // Route to appropriate dashboard based on role
-  if (me?.role === "employee") {
-    return (
-      <div className="text-center py-12">
-        <h1 className="text-3xl font-bold text-gray-900 mb-4">Employee Dashboard</h1>
-        <p className="text-gray-600 mb-6">Please use the Employee section to view your personal dashboard.</p>
-        <Link
-          href="/employee"
-          className="inline-block px-6 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg hover:shadow-lg transition-shadow font-medium"
-        >
-          Go to Employee Dashboard
-        </Link>
-      </div>
-    );
-  }
-
   if (me?.role === "ceo" || me?.role === "managing_director") {
     return <CEODashboard />;
   }
 
-  if (me?.role === "cfo" || me?.role === "finance_manager" || me?.role === "accountant" || me?.role === "payroll_officer") {
+  if (
+    me?.role === "cfo" ||
+    me?.role === "finance_manager" ||
+    me?.role === "accountant" ||
+    me?.role === "payroll_officer"
+  ) {
     return <FinanceManagerDashboard />;
   }
 
@@ -68,16 +59,20 @@ export default function DashboardPage() {
     return <DepartmentHeadDashboard />;
   }
 
+  if (me?.role === "employee") {
+    return <EmployeeDashboard />;
+  }
+
   if (me?.role === "system_admin") {
     return (
       <div className="text-center py-12">
         <h1 className="text-3xl font-bold text-gray-900 mb-4">System Administrator</h1>
         <p className="text-gray-600 mb-6">Access admin features from the navigation menu.</p>
         <Link
-          href="/dashboard/employees"
+          href="/dashboard/companies"
           className="inline-block px-6 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg hover:shadow-lg transition-shadow font-medium"
         >
-          Manage System
+          Manage Companies
         </Link>
       </div>
     );
