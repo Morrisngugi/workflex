@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getRepository } from 'typeorm';
 import { authenticateJWT } from '../middleware/auth';
-import { requirePermission, Permission } from '../middleware/permissions';
+import { requirePermission, Permission, hasPermission } from '../middleware/permissions';
 import { User } from '../entity/User';
 import { Company } from '../entity/Company';
 import { PayrollDeductionConfig, DeductionType, DeductionCalculationType, AppliedTo } from '../entity/PayrollDeductionConfig';
@@ -223,6 +223,11 @@ router.patch('/deductions/:companyId/:deductionId/toggle', authenticateJWT, asyn
     const user = await getRepository(User).findOne({ where: { id: userId } });
     if (!user) {
       return res.status(401).json({ message: 'User not found' });
+    }
+
+    // Only HR Manager and CEO can toggle deductions
+    if (!hasPermission(user.role as any, Permission.MANAGE_DEDUCTIONS)) {
+      return res.status(403).json({ message: 'Access denied. Only HR Manager and CEO can manage deductions.' });
     }
 
     if (user.role === 'hr_manager' && Number(user.companyId) !== Number(companyId)) {

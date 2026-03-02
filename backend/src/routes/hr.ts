@@ -1280,10 +1280,6 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
     
-    if (!hasPermission(requestUser.role, Permission.APPROVE_LEAVE)) {
-      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
-    }
-    
     if (!requestUser.companyId) {
       return res.status(400).json({ message: 'User not associated with any company' });
     }
@@ -1304,6 +1300,22 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     
     if (leaveRequest.employee.companyId !== requestUser.companyId) {
       return res.status(403).json({ message: 'Access denied to this leave request' });
+    }
+    
+    // Check permissions based on user role
+    const canApprove = hasPermission(requestUser.role, Permission.APPROVE_LEAVE);
+    const canApproveDeptLeave = hasPermission(requestUser.role, Permission.APPROVE_DEPARTMENT_LEAVE);
+    
+    if (!canApprove && !canApproveDeptLeave) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions to approve leave.' });
+    }
+    
+    // If department head, verify they can approve this employee's leave
+    if (canApproveDeptLeave && !canApprove) {
+      // Department head can only approve leaves from their own department
+      if (leaveRequest.employee.departmentId !== requestUser.departmentId) {
+        return res.status(403).json({ message: 'Access denied. You can only approve leave requests from your department.' });
+      }
     }
     
     leaveRequest.status = status as 'Approved' | 'Rejected';
