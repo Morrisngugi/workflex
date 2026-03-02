@@ -18,7 +18,6 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee directory" },
     { name: "Payroll Overview", href: "/dashboard/payroll", icon: "💰", description: "Payroll status" },
     { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️", description: "Leave approvals" },
-    { name: "Reports", href: "/dashboard/reports", icon: "📈", description: "Analytics & reports" },
     { name: "Settings", href: "/dashboard/settings", icon: "⚙️", description: "Company settings" },
   ],
 
@@ -27,14 +26,12 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee directory" },
     { name: "Payroll Overview", href: "/dashboard/payroll", icon: "💰", description: "Payroll status" },
     { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️", description: "Leave approvals" },
-    { name: "Reports", href: "/dashboard/reports", icon: "📈", description: "Analytics & reports" },
     { name: "Settings", href: "/dashboard/settings", icon: "⚙️", description: "Company settings" },
   ],
 
   cfo: [
     { name: "Financial Dashboard", href: "/dashboard", icon: "💼", description: "Financial summary" },
     { name: "Payroll Processing", href: "/dashboard/payroll", icon: "💰", description: "Payroll pipeline" },
-    { name: "Financial Reports", href: "/dashboard/reports", icon: "📊", description: "Financial analytics" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee directory" },
     { name: "Settings", href: "/dashboard/settings", icon: "⚙️", description: "Settings" },
   ],
@@ -43,7 +40,6 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
     { name: "Finance Dashboard", href: "/dashboard", icon: "💼", description: "Finance overview" },
     { name: "Payroll Processing", href: "/dashboard/payroll", icon: "💰", description: "Payroll pipeline" },
     { name: "Deductions", href: "/dashboard/employees", icon: "📋", description: "Deduction management" },
-    { name: "Financial Reports", href: "/dashboard/reports", icon: "📊", description: "Financial reports" },
     { name: "Settings", href: "/dashboard/settings", icon: "⚙️", description: "Settings" },
   ],
 
@@ -70,13 +66,11 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
     { name: "Payroll Dashboard", href: "/dashboard", icon: "💰", description: "Payroll overview" },
     { name: "Payroll Processing", href: "/dashboard/payroll", icon: "⚙️", description: "Process payroll" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee info" },
-    { name: "Reports", href: "/dashboard/reports", icon: "📊", description: "Payroll reports" },
   ],
 
   accountant: [
     { name: "Finance Dashboard", href: "/dashboard", icon: "📊", description: "Finance overview" },
     { name: "Payroll Reports", href: "/dashboard/payroll", icon: "💰", description: "Payroll reports" },
-    { name: "Financial Reports", href: "/dashboard/reports", icon: "📈", description: "Financial analysis" },
   ],
 
   department_head: [
@@ -84,7 +78,6 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
     { name: "Team Members", href: "/dashboard/employees", icon: "👥", description: "Team members" },
     { name: "Attendance", href: "/dashboard/attendance", icon: "📅", description: "Team attendance" },
     { name: "Leave Approvals", href: "/dashboard/leave", icon: "🏖️", description: "Leave approvals" },
-    { name: "Reports", href: "/dashboard/reports", icon: "📈", description: "Team performance" },
   ],
 
   employee: [
