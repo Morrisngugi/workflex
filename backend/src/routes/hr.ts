@@ -2130,8 +2130,10 @@ router.get('/leave-policies', authenticateJWT, async (req, res) => {
   try {
     const user = (req as any).user;
     
-    if (user.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    // Allow HR managers and all executives to view/manage leave policies
+    const allowedRoles = ['hr_manager', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
+    if (!allowedRoles.includes(user.role)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     const policyRepository = getRepository(LeavePolicy);
@@ -2154,8 +2156,10 @@ router.get('/leave-policies/:id', authenticateJWT, async (req, res) => {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
     
-    if (user.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    // Allow HR managers and all executives to view/manage leave policies
+    const allowedRoles = ['hr_manager', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
+    if (!allowedRoles.includes(user.role)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     const policyRepository = getRepository(LeavePolicy);
@@ -2183,8 +2187,10 @@ router.post('/leave-policies', authenticateJWT, async (req, res) => {
     const user = (req as any).user;
     const { leaveType, daysPerYear, description, accrualPeriod, isCarryoverAllowed, maxCarryoverDays, requiresApproval, canRequestPartial } = req.body;
     
-    if (user.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    // Allow HR managers and all executives to create leave policies
+    const allowedRoles = ['hr_manager', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
+    if (!allowedRoles.includes(user.role)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!leaveType || daysPerYear === undefined) {
@@ -2229,8 +2235,9 @@ router.put('/leave-policies/:id', authenticateJWT, async (req, res) => {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
     
-    if (user.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    const allowedRoles = ['hr_manager', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
+    if (!allowedRoles.includes(user.role)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     const { leaveType, daysPerYear, description, accrualPeriod, isCarryoverAllowed, maxCarryoverDays, requiresApproval, canRequestPartial, isActive } = req.body;
@@ -2282,8 +2289,9 @@ router.delete('/leave-policies/:id', authenticateJWT, async (req, res) => {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
     
-    if (user.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+    const allowedRoles = ['hr_manager', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
+    if (!allowedRoles.includes(user.role)) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     const policyRepository = getRepository(LeavePolicy);
