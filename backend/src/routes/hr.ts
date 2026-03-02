@@ -221,7 +221,7 @@ const upload = multer({
   }
 });
 
-// Get company information (HR Manager and Employee read-only)
+// Get company information (HR Manager, Employee, and Executives read-only)
 router.get('/company', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -229,8 +229,9 @@ router.get('/company', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
     
-    // Allow HR managers, HR officers, and employees to read company info
-    if (!['hr_manager', 'hr_officer', 'employee'].includes(requestUser.role)) {
+    // Allow HR managers, HR officers, employees, and all executives to read company info
+    const allowedRoles = ['hr_manager', 'hr_officer', 'employee', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'accountant', 'payroll_officer', 'department_head'];
+    if (!allowedRoles.includes(requestUser.role)) {
       return res.status(403).json({ message: 'Access denied.' });
     }
     
