@@ -311,7 +311,11 @@ fun EmployeeDashboardMain(
     if (showNotificationsDialog) {
         EmployeeNotificationsScreen(
             viewModel = viewModel,
-            onBack = { showNotificationsDialog = false }
+            onBack = { showNotificationsDialog = false },
+            onNavigateToPayslips = {
+                showNotificationsDialog = false
+                selectedTab = EmployeeTab.Payslips
+            }
         )
     } else {
         Scaffold(
