@@ -39,7 +39,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
   finance_manager: [
     { name: "Finance Dashboard", href: "/dashboard", icon: "💼", description: "Finance overview" },
     { name: "Payroll Processing", href: "/dashboard/payroll", icon: "💰", description: "Payroll pipeline" },
-    { name: "Deductions", href: "/dashboard/employees", icon: "📋", description: "Deduction management" },
+    { name: "Deductions", href: "/dashboard/payroll?tab=deductions", icon: "📋", description: "Deduction management" },
     { name: "Settings", href: "/dashboard/settings", icon: "⚙️", description: "Settings" },
   ],
 
