@@ -19,6 +19,7 @@ export default function CEODashboard() {
   const [pendingLeaves, setPendingLeaves] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState<User | null>(null);
+  const [company, setCompany] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -26,22 +27,28 @@ export default function CEODashboard() {
 
   const loadData = async () => {
     try {
-      const [employeesData, statsData, profile, payrollData, leavesData] = await Promise.all([
+      const [employeesData, statsData, profile, payrollData, leavesData, companyData] = await Promise.all([
         apiClient.getEmployees().catch(() => []),
         apiClient.getTodayAttendanceStats().catch(() => null),
         apiClient.getProfile().catch(() => null),
         apiClient.getPayrollRuns().catch(() => []),
         apiClient.getLeaveRequests().catch(() => ({ leaveRequests: [] })),
+        apiClient.getCompany().catch(() => null),
       ]);
 
-      setEmployees(Array.isArray(employeesData) ? employeesData : []);
-      setAttendanceStats(statsData);
       setMe(profile as any);
+      setCompany(companyData);
+
+      // Filter employees to company (though typically all employees in system belong to the logged-in company)
+      const employeesArray = Array.isArray(employeesData) ? employeesData : [];
+      const companyEmployees = employeesArray.filter(e => !e.role?.includes('system_admin'));
+      setEmployees(companyEmployees);
+      
+      setAttendanceStats(statsData);
 
       // Filter pending payrolls
-      const pending = Array.isArray(payrollData)
-        ? payrollData.filter((p: any) => p.status === "pending")
-        : [];
+      const payrollArray = Array.isArray(payrollData) ? payrollData : [];
+      const pending = payrollArray.filter((p: any) => p.status === "pending" || p.status === "pending_ceo_approval" || p.status === "pending_finance_approval");
       setPendingPayrolls(pending);
 
       // Filter pending leaves
@@ -74,6 +81,26 @@ export default function CEODashboard() {
         <h1 className="text-3xl font-bold text-gray-900">Executive Dashboard</h1>
         <p className="text-gray-600 mt-2">Welcome, {me?.name}</p>
       </div>
+
+      {/* Company Information Banner */}
+      {company && (
+        <div className="mb-8 bg-gradient-to-r from-blue-50 to-blue-100 border border-blue-200 rounded-lg p-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Company</p>
+              <p className="text-lg font-bold text-gray-900">{company?.name}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Registration Number</p>
+              <p className="text-lg font-bold text-gray-900">{company?.registrationNumber || "N/A"}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Industry</p>
+              <p className="text-lg font-bold text-gray-900">{company?.industry || "N/A"}</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Key Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">

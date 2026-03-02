@@ -11,6 +11,7 @@ export default function DepartmentHeadDashboard() {
   const [attendanceStats, setAttendanceStats] = useState<AttendanceStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState<User | null>(null);
+  const [departmentInfo, setDepartmentInfo] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -18,29 +19,46 @@ export default function DepartmentHeadDashboard() {
 
   const loadData = async () => {
     try {
-      const [profile, leavesData, statsData] = await Promise.all([
-        apiClient.getProfile().catch(() => null),
-        apiClient.getLeaveRequests().catch(() => ({ leaveRequests: [] })),
-        apiClient.getTodayAttendanceStats().catch(() => null),
-      ]);
-
+      const profile = await apiClient.getProfile().catch(() => null);
       setMe(profile as any);
 
-      // Get only team members (same department as current user)
-      // This would need an API endpoint or we filter from all employees
-      const allEmployees = await apiClient.getEmployees().catch(() => []);
-      const filtered = Array.isArray(allEmployees)
-        ? allEmployees.filter((e: any) => e.id !== (profile as any)?.id)
-        : [];
-      setTeamMembers(filtered);
+      // Get only team members in the same department
+      if (profile?.department) {
+        const allEmployees = await apiClient.getEmployees().catch(() => []);
+        const departmentTeam = Array.isArray(allEmployees)
+          ? allEmployees.filter((e: any) => 
+              e.department?.toLowerCase() === profile.department?.toLowerCase() && 
+              e.id !== profile.id
+            )
+          : [];
+        setTeamMembers(departmentTeam);
+      }
 
+      // Get leave requests and filter to department members
+      const leavesData = await apiClient.getLeaveRequests().catch(() => ({ leaveRequests: [] }));
       const leaves = (leavesData as any)?.leaveRequests || [];
-      const pending = Array.isArray(leaves)
-        ? leaves.filter((l: any) => l.status?.toLowerCase() === "pending")
+      
+      // Filter to only leaves from department members (including self)
+      const departmentMemberIds = [profile?.id, ...teamMembers.map(m => m.id)];
+      const departmentLeaves = Array.isArray(leaves)
+        ? leaves.filter((l: any) => departmentMemberIds.includes(l.userId))
         : [];
+      
+      const pending = departmentLeaves.filter((l: any) => l.status?.toLowerCase() === "pending");
       setPendingLeaves(pending);
 
+      // Get attendance stats
+      const statsData = await apiClient.getTodayAttendanceStats().catch(() => null);
       setAttendanceStats(statsData);
+
+      // Optionally fetch department details if API supports it
+      if (profile?.department) {
+        const departments = await apiClient.getDepartments().catch(() => []);
+        const dept = Array.isArray(departments)
+          ? departments.find(d => d.name?.toLowerCase() === profile.department?.toLowerCase())
+          : null;
+        setDepartmentInfo(dept);
+      }
     } catch (error) {
       console.error("Error loading department head dashboard:", error);
     } finally {
@@ -64,6 +82,35 @@ export default function DepartmentHeadDashboard() {
         <h1 className="text-3xl font-bold text-gray-900">Team Dashboard</h1>
         <p className="text-gray-600 mt-2">Department Head - {me?.name}</p>
       </div>
+
+      {/* Department Information Banner */}
+      {me?.department && (
+        <div className="mb-8 bg-gradient-to-r from-indigo-50 to-indigo-100 border border-indigo-200 rounded-lg p-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Department</p>
+              <p className="text-lg font-bold text-gray-900">{me.department}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Team Size</p>
+              <p className="text-lg font-bold text-gray-900">{teamMembers.length}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Budget</p>
+              <p className="text-lg font-bold text-gray-900">
+                {departmentInfo?.budget ? `KES ${departmentInfo.budget.toLocaleString()}` : "N/A"}
+              </p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Manager</p>
+              <p className="text-lg font-bold text-gray-900">{departmentInfo?.manager || me.name}</p>
+            </div>
+          </div>
+          {departmentInfo?.description && (
+            <p className="text-sm text-gray-700 mt-4">{departmentInfo.description}</p>
+          )}
+        </div>
+      )}
 
       {/* Team Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
