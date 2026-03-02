@@ -59,6 +59,10 @@ export enum Permission {
   // Departments
   MANAGE_DEPARTMENTS = 'MANAGE_DEPARTMENTS',
   VIEW_DEPARTMENTS = 'VIEW_DEPARTMENTS',
+  
+  // Deduction Management
+  MANAGE_DEDUCTIONS = 'MANAGE_DEDUCTIONS',
+  VIEW_DEDUCTIONS = 'VIEW_DEDUCTIONS',
 }
 
 // Role-Permission mapping
@@ -86,6 +90,8 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     Permission.APPROVE_LEAVE,
     Permission.VIEW_COMPANY_INFO,
     Permission.VIEW_DEPARTMENTS,
+    Permission.MANAGE_DEDUCTIONS,
+    Permission.VIEW_DEDUCTIONS,
   ],
   
   managing_director: [
@@ -101,6 +107,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     Permission.APPROVE_LEAVE,
     Permission.VIEW_COMPANY_INFO,
     Permission.VIEW_DEPARTMENTS,
+    Permission.VIEW_DEDUCTIONS,
   ],
   
   cfo: [
@@ -114,6 +121,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     Permission.VIEW_LEAVE_REQUESTS,
     Permission.VIEW_COMPANY_INFO,
     Permission.VIEW_DEPARTMENTS,
+    Permission.VIEW_DEDUCTIONS,
   ],
   
   finance_manager: [
@@ -127,6 +135,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     Permission.VIEW_FINANCIAL_REPORTS,
     Permission.VIEW_COMPANY_INFO,
     Permission.VIEW_DEPARTMENTS,
+    Permission.VIEW_DEDUCTIONS,
   ],
   
   hr_manager: [
@@ -148,6 +157,8 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     Permission.VIEW_DEPARTMENTS,
     Permission.VIEW_COMPANY_INFO,
     Permission.MANAGE_COMPANY,
+    Permission.MANAGE_DEDUCTIONS,
+    Permission.VIEW_DEDUCTIONS,
   ],
   
   hr_officer: [
@@ -184,6 +195,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     Permission.VIEW_FINANCIAL_REPORTS,
     Permission.VIEW_DEPARTMENTS,
     Permission.VIEW_COMPANY_INFO,
+    Permission.VIEW_DEDUCTIONS,
   ],
   
   department_head: [
