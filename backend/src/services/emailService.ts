@@ -587,6 +587,7 @@ export const sendPayslipNotificationEmail = async (
   employeeEmail: string,
   payPeriod: string,
   netSalary: string,
+  pdfPassword: string,
   dashboardUrl: string = process.env.FRONTEND_URL || 'http://localhost:3000'
 ) => {
   console.log(`[PAYSLIP_EMAIL] Sending payslip notification to ${employeeName} (${employeeEmail}) - ${payPeriod}`);
@@ -606,6 +607,14 @@ export const sendPayslipNotificationEmail = async (
           <td style="padding: 10px; border: 1px solid #ddd; color: #4caf50; font-weight: bold;">${netSalary}</td>
         </tr>
       </table>
+      <div style="background-color: #fff3cd; padding: 15px; border-left: 4px solid #ffc107; margin: 20px 0; border-radius: 4px;">
+        <p style="margin: 0 0 10px 0;"><strong>🔐 PDF Password Protection</strong></p>
+        <p style="margin: 0 0 5px 0;">Your payslip PDF is password-protected for security. Use this password to open the downloaded file:</p>
+        <div style="background-color: #fff; padding: 12px; margin: 10px 0; border: 2px dashed #ffc107; border-radius: 4px; text-align: center;">
+          <code style="font-size: 18px; font-weight: bold; color: #d32f2f; letter-spacing: 2px;">${pdfPassword}</code>
+        </div>
+        <p style="margin: 10px 0 0 0; font-size: 12px; color: #856404;">⚠️ Keep this password secure and do not share it with anyone.</p>
+      </div>
       <p style="background-color: #e8f5e9; padding: 15px; border-left: 4px solid #4caf50; margin: 20px 0;">
         <strong>📄 View Your Payslip:</strong><br/>
         Click the button below to view and download your detailed payslip.

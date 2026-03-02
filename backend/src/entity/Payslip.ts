@@ -91,6 +91,9 @@ export class Payslip {
   pdfPath?: string; // Path to the generated PDF file
 
   @Column({ nullable: true })
+  pdfPassword?: string; // Password to open the PDF file
+
+  @Column({ nullable: true })
   notes?: string;
 
   @ManyToOne(() => User)

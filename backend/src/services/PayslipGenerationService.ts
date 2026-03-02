@@ -2,6 +2,8 @@
 import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
+import { PDFDocument as PDFLibDocument } from 'pdf-lib';
+import { encrypt } from 'node-qpdf';
 import { getRepository } from 'typeorm';
 import { PayrollRun } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
@@ -9,6 +11,53 @@ import { Payslip } from '../entity/Payslip';
 import { Company } from '../entity/Company';
 
 export class PayslipGenerationService {
+  /**
+   * Generate a secure password for payslip PDF
+   * Format: WFPS-[EmployeeID]-[MonthYear] (e.g., WFPS-12345-0125)
+   */
+  private static generatePayslipPassword(employeeId: number, month: number, year: number): string {
+    const monthStr = month.toString().padStart(2, '0');
+    const yearStr = year.toString().slice(-2);
+    return `WFPS-${employeeId}-${monthStr}${yearStr}`;
+  }
+
+  /**
+   * Encrypt a PDF file with a password using node-qpdf
+   */
+  private static async encryptPDF(filePath: string, password: string): Promise<void> {
+    try {
+      const tempPath = filePath + '.temp';
+      
+      // Encrypt the PDF with password
+      await encrypt(filePath, {
+        password: password,
+        outputFile: tempPath,
+        restrictions: {
+          print: 'full',
+          modify: 'none',
+          extract: 'n',
+          annotate: 'n',
+          fillin: 'n',
+          modifyOther: 'n',
+          useAes: 'y',
+        },
+      });
+      
+      // Replace original with encrypted version
+      fs.unlinkSync(filePath);
+      fs.renameSync(tempPath, filePath);
+      console.log(`✓ PDF encrypted successfully: ${filePath}`);
+    } catch (error) {
+      console.error(`✗ Error encrypting PDF ${filePath}:`, error);
+      // Clean up temp file if it exists
+      const tempPath = filePath + '.temp';
+      if (fs.existsSync(tempPath)) {
+        fs.unlinkSync(tempPath);
+      }
+      throw error;
+    }
+  }
+
   /**
    * Generate PDF payslips for all employees in a payroll run
    * Called after CEO approval
@@ -132,6 +181,18 @@ export class PayslipGenerationService {
         const pdfPath = await this.generatePayslipPDF(payrollRun, item, company, payslipsDir);
         generatedPaths.push(pdfPath);
 
+        // Generate password for the PDF
+        const pdfPassword = this.generatePayslipPassword(
+          item.employeeId,
+          payrollRun.payrollMonth,
+          payrollRun.payrollYear
+        );
+        console.log(`🔐 Generated password for employee ${item.employeeId}: ${pdfPassword}`);
+
+        // Encrypt the PDF with the password
+        const fullPdfPath = path.join(__dirname, '../../', pdfPath);
+        await this.encryptPDF(fullPdfPath, pdfPassword);
+
 
         // Create or update Payslip record
         // Calculate pay period dates
@@ -164,6 +225,7 @@ export class PayslipGenerationService {
         payslip.totalDeductions = item.totalDeductions;
         payslip.netSalary = item.netSalary;
         payslip.pdfPath = pdfPath;
+        payslip.pdfPassword = pdfPassword; // Store the password
         payslip.allowances = item.allowanceBreakdown;
         
         // Map deduction breakdown to the format expected by Payslip entity

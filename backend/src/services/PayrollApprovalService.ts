@@ -159,7 +159,7 @@ export class PayrollApprovalService {
       // Send email and create notification for each employee
       for (const payslip of payslips) {
         try {
-          // Send email notification
+          // Send email notification with PDF password
           const netSalary = new Intl.NumberFormat('en-KE', { 
             style: 'currency', 
             currency: 'KES' 
@@ -170,10 +170,11 @@ export class PayrollApprovalService {
             payslip.employee.email,
             payPeriod,
             netSalary,
+            payslip.pdfPassword || 'N/A', // Include the PDF password
             frontendUrl
           );
           
-          console.log(`  ✅ Email sent to ${payslip.employee.email}`);
+          console.log(`  ✅ Email sent to ${payslip.employee.email} with password: ${payslip.pdfPassword}`);
         } catch (emailError) {
           console.error(`  ❌ Failed to send email to ${payslip.employee.email}:`, emailError);
           // Continue with other notifications even if one fails
