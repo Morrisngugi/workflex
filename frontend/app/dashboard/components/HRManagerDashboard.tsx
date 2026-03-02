@@ -18,6 +18,7 @@ export default function HRManagerDashboard() {
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState<User | null>(null);
+  const [company, setCompany] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -25,20 +26,24 @@ export default function HRManagerDashboard() {
 
   const loadData = async () => {
     try {
-      const [employeesData, profile, leavesData, departmentsData] = await Promise.all([
+      const [employeesData, profile, leavesData, departmentsData, companyData] = await Promise.all([
         apiClient.getEmployees().catch(() => []),
         apiClient.getProfile().catch(() => null),
         apiClient.getLeaveRequests().catch(() => ({ leaveRequests: [] })),
         apiClient.getDepartments?.().catch(() => []),
+        apiClient.getCompany().catch(() => null),
       ]);
 
-      setEmployees(Array.isArray(employeesData) ? employeesData : []);
+      const employeesArray = Array.isArray(employeesData) ? employeesData : [];
+      setEmployees(employeesArray);
       setMe(profile as any);
+      setCompany(companyData);
 
       const leaves = (leavesData as any)?.leaveRequests || [];
       setLeaveRequests(Array.isArray(leaves) ? leaves : []);
 
-      setDepartments(Array.isArray(departmentsData) ? departmentsData : []);
+      const depts = Array.isArray(departmentsData) ? departmentsData : [];
+      setDepartments(depts);
     } catch (error) {
       console.error("Error loading HR dashboard:", error);
     } finally {
@@ -67,6 +72,30 @@ export default function HRManagerDashboard() {
         <h1 className="text-3xl font-bold text-gray-900">HR Dashboard</h1>
         <p className="text-gray-600 mt-2">Human Resources - {me?.name}</p>
       </div>
+
+      {/* Company Information Banner */}
+      {company && (
+        <div className="mb-8 bg-gradient-to-r from-emerald-50 to-emerald-100 border border-emerald-200 rounded-lg p-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Company</p>
+              <p className="text-lg font-bold text-gray-900">{company?.name}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Departments</p>
+              <p className="text-lg font-bold text-gray-900">{departments.length}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Total Employees</p>
+              <p className="text-lg font-bold text-gray-900">{employees.length}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Location</p>
+              <p className="text-lg font-bold text-gray-900">{company?.city || company?.address?.split(',')[0] || "N/A"}</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Key Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">

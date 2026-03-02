@@ -85,6 +85,30 @@ export default function EmployeeDashboard() {
         <p className="text-gray-600 mt-2">Welcome, {profile?.name}</p>
       </div>
 
+      {/* Employee Information Banner */}
+      {profile && (
+        <div className="mb-8 bg-gradient-to-r from-sky-50 to-sky-100 border border-sky-200 rounded-lg p-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Employee ID</p>
+              <p className="text-lg font-bold text-gray-900">{profile.employeeNumber || "N/A"}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Department</p>
+              <p className="text-lg font-bold text-gray-900">{profile.department || "N/A"}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Designation</p>
+              <p className="text-lg font-bold text-gray-900">{profile.designation || profile.position || "N/A"}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-1">Email</p>
+              <p className="text-lg font-bold text-gray-900 truncate">{profile.email}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Key Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         <MetricCard
