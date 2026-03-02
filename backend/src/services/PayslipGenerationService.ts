@@ -2,7 +2,6 @@
 import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
-import { PDFDocument as PDFLibDocument } from 'pdf-lib';
 import { encrypt } from 'node-qpdf';
 import { getRepository } from 'typeorm';
 import { PayrollRun } from '../entity/PayrollRun';
