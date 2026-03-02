@@ -151,6 +151,11 @@ export class PayrollApprovalService {
       
       const payPeriod = `${new Date(payrollRun.payPeriodStart).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} - ${new Date(payrollRun.payPeriodEnd).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`;
       
+      // Determine correct frontend URL based on environment
+      const frontendUrl = process.env.NODE_ENV === 'production' 
+        ? 'https://workflexfrontend-production.up.railway.app'
+        : 'https://workflexfrontend-development.up.railway.app';
+      
       // Send email and create notification for each employee
       for (const payslip of payslips) {
         try {
@@ -164,7 +169,8 @@ export class PayrollApprovalService {
             payslip.employee.name,
             payslip.employee.email,
             payPeriod,
-            netSalary
+            netSalary,
+            frontendUrl
           );
           
           console.log(`  ✅ Email sent to ${payslip.employee.email}`);
@@ -174,11 +180,11 @@ export class PayrollApprovalService {
         }
         
         try {
-          // Create in-app notification
+          // Create in-app notification with deep link for Android app
           const notification = notificationRepo.create({
             userId: payslip.employee.id,
             title: 'Payslip Available',
-            message: `Your payslip for ${payPeriod} is now available. Net Pay: ${new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' }).format(Number(payslip.netSalary))}`,
+            message: `Your payslip for ${payPeriod} is now available. Net Pay: ${new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' }).format(Number(payslip.netSalary))}. Tap to view.`,
             type: 'success',
             isRead: false,
             relatedId: payslip.id,
