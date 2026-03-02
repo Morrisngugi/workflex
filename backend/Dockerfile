@@ -27,9 +27,9 @@ RUN npm ci --omit=dev --no-audit
 RUN mkdir -p /app/uploads/profiles /app/uploads/payslips /app/uploads/logos /app/uploads/exports && \
     chmod -R 777 /app/uploads
 
-# ============= QPDF STAGE (Alpine for build only) =============
-FROM alpine:3.19 AS qpdf-stage
-RUN apk add --no-cache qpdf
+# ============= QPDF STAGE (Debian for glibc compatibility) =============
+FROM debian:12-slim AS qpdf-stage
+RUN apt-get update && apt-get install -y --no-install-recommends qpdf && rm -rf /var/lib/apt/lists/*
 
 # ============= RUNTIME IMAGE =============
 # Use Chainguard image for minimal attack surface and zero CVEs
@@ -37,12 +37,14 @@ FROM cgr.dev/chainguard/node:latest AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 
-# Copy QPDF binary and dependencies from Alpine build stage
+# Copy QPDF binary and dependencies from Debian build stage (glibc compatible)
 COPY --from=qpdf-stage /usr/bin/qpdf /usr/bin/qpdf
-COPY --from=qpdf-stage /usr/lib/libqpdf*.so* /usr/lib/
-COPY --from=qpdf-stage /usr/lib/libjpeg.so* /usr/lib/
-COPY --from=qpdf-stage /lib/libz.so* /lib/
-COPY --from=qpdf-stage /lib/ld-musl-x86_64.so* /lib/
+COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libqpdf*.so* /usr/lib/x86_64-linux-gnu/
+COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libjpeg.so* /usr/lib/x86_64-linux-gnu/
+COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libz.so* /lib/x86_64-linux-gnu/
+COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libgnutls.so* /lib/x86_64-linux-gnu/
+COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libstdc++.so* /lib/x86_64-linux-gnu/
+COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libgcc_s.so* /lib/x86_64-linux-gnu/
 
 # Copy production dependencies
 COPY --from=prod-deps --chown=nonroot:nonroot /app/node_modules ./node_modules
