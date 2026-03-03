@@ -324,6 +324,7 @@ private fun StatCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PayrollOverviewCard(pendingCount: Int) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -445,6 +446,7 @@ private fun QuickActionCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LeaveRequestCard(
     leaveRequest: LeaveRequest,
