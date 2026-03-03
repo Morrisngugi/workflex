@@ -69,4 +69,5 @@ COPY --from=prod-deps --chown=nonroot:nonroot /app/uploads ./uploads
 
 EXPOSE 4000
 
-CMD ["dist/index.js"]
+# Distroless has node as ENTRYPOINT, so we just specify the JS file
+CMD ["node", "dist/index.js"]
