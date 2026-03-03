@@ -376,6 +376,7 @@ private fun AttendanceStatColumn(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LeaveRequestCard(
     leaveRequest: LeaveRequest,
