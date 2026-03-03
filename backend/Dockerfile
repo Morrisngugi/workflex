@@ -40,7 +40,7 @@ FROM gcr.io/distroless/nodejs20-debian12:nonroot AS runner
 
 ENV NODE_ENV=production
 # Force cache invalidation - change this value to force rebuild
-ENV CACHEBUST=2026-03-03-v3
+ENV CACHEBUST=2026-03-03-v4
 WORKDIR /app
 
 # Copy QPDF binary from Debian stage
@@ -71,5 +71,5 @@ COPY --from=prod-deps --chown=nonroot:nonroot /app/uploads ./uploads
 
 EXPOSE 4000
 
-# Distroless has node as ENTRYPOINT, so we just specify the JS file
-CMD ["node", "dist/index.js"]
+# Distroless nodejs images have ENTRYPOINT ["node"], so we only specify the script path
+CMD ["dist/index.js"]
