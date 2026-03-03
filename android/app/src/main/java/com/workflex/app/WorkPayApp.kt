@@ -10,8 +10,11 @@ import androidx.navigation.compose.rememberNavController
 import com.workflex.app.data.local.PreferencesManager
 import com.workflex.app.ui.admin.AdminDashboardScreen
 import com.workflex.app.ui.auth.LoginScreen
+import com.workflex.app.ui.ceo.CEODashboardScreen
 import com.workflex.app.ui.employee.EmployeeDashboardMain
+import com.workflex.app.ui.finance.FinanceDashboardScreen
 import com.workflex.app.ui.hr.HRDashboardMain
+import com.workflex.app.ui.management.ManagementDashboardScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -20,7 +23,10 @@ import javax.inject.Inject
 sealed class Screen(val route: String) {
     object Login : Screen("login")
     object AdminDashboard : Screen("admin_dashboard")
+    object CEODashboard : Screen("ceo_dashboard")
     object HRDashboard : Screen("hr_dashboard")
+    object FinanceDashboard : Screen("finance_dashboard")
+    object ManagementDashboard : Screen("management_dashboard")
     object EmployeeDashboard : Screen("employee_dashboard")
 }
 
@@ -69,7 +75,10 @@ fun WorkFlexApp() {
         is AuthCheckViewModel.AuthState.Authenticated -> {
             when (state.role) {
                 "system_admin" -> Screen.AdminDashboard.route
+                "ceo", "managing_director" -> Screen.CEODashboard.route
                 "hr_manager" -> Screen.HRDashboard.route
+                "cfo", "finance_manager", "accountant", "payroll_officer" -> Screen.FinanceDashboard.route
+                "hr_officer", "department_head" -> Screen.ManagementDashboard.route
                 "employee" -> Screen.EmployeeDashboard.route
                 else -> Screen.Login.route
             }
@@ -89,8 +98,23 @@ fun WorkFlexApp() {
                         "system_admin" -> navController.navigate(Screen.AdminDashboard.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
                         }
+                        "ceo", "managing_director" -> {
+                            navController.navigate(Screen.CEODashboard.route) {
+                                popUpTo(Screen.Login.route) { inclusive = true }
+                            }
+                        }
                         "hr_manager" -> navController.navigate(Screen.HRDashboard.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
+                        }
+                        "cfo", "finance_manager", "accountant", "payroll_officer" -> {
+                            navController.navigate(Screen.FinanceDashboard.route) {
+ popUpTo(Screen.Login.route) { inclusive = true }
+                            }
+                        }
+                        "hr_officer", "department_head" -> {
+                            navController.navigate(Screen.ManagementDashboard.route) {
+                                popUpTo(Screen.Login.route) { inclusive = true }
+                            }
                         }
                         "employee" -> navController.navigate(Screen.EmployeeDashboard.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
@@ -110,8 +134,38 @@ fun WorkFlexApp() {
             )
         }
         
+        composable(Screen.CEODashboard.route) {
+            CEODashboardScreen(
+                onLogout = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            )
+        }
+        
         composable(Screen.HRDashboard.route) {
             HRDashboardMain(
+                onLogout = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            )
+        }
+        
+        composable(Screen.FinanceDashboard.route) {
+            FinanceDashboardScreen(
+                onLogout = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            )
+        }
+        
+        composable(Screen.ManagementDashboard.route) {
+            ManagementDashboardScreen(
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }

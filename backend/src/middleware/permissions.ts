@@ -78,18 +78,45 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
   ],
   
   ceo: [
+    // Employee Management - Full Access
+    Permission.CREATE_EMPLOYEE,
+    Permission.EDIT_EMPLOYEE,
     Permission.VIEW_ALL_EMPLOYEES,
     Permission.VIEW_EMPLOYEE,
+    Permission.DEACTIVATE_EMPLOYEE,
+    
+    // Salary Management - Full Access
+    Permission.MANAGE_SALARY,
     Permission.VIEW_SALARY,
+    
+    // Payroll Processing - Full Access
+    Permission.INITIATE_PAYROLL,
     Permission.APPROVE_PAYROLL_EXECUTIVE,
+    Permission.APPROVE_PAYROLL_FINANCE,
     Permission.VIEW_PAYROLL,
+    Permission.PROCESS_BANK_PAYMENT,
+    
+    // Payslip Management - Full Access
     Permission.VIEW_ALL_PAYSLIPS,
+    Permission.GENERATE_PAYSLIPS,
+    
+    // Leave Management - Full Access
+    Permission.APPROVE_LEAVE,
+    Permission.VIEW_LEAVE_REQUESTS,
+    
+    // Company Management - Full Access
+    Permission.MANAGE_COMPANY,
+    Permission.VIEW_COMPANY_INFO,
+    
+    // Reports & Analytics - Full Access
     Permission.VIEW_FINANCIAL_REPORTS,
     Permission.VIEW_HR_REPORTS,
-    Permission.VIEW_LEAVE_REQUESTS,
-    Permission.APPROVE_LEAVE,
-    Permission.VIEW_COMPANY_INFO,
+    
+    // Departments - Full Access
+    Permission.MANAGE_DEPARTMENTS,
     Permission.VIEW_DEPARTMENTS,
+    
+    // Deduction Management - Full Access
     Permission.MANAGE_DEDUCTIONS,
     Permission.VIEW_DEDUCTIONS,
   ],
