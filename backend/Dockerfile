@@ -2,7 +2,7 @@
 # Backend API Dockerfile
 # Build from backend directory context
 
-FROM cgr.dev/chainguard/node:latest-dev AS builder
+FROM node:20-slim AS builder
 WORKDIR /app
 
 # Install backend dependencies
@@ -16,7 +16,7 @@ COPY ormconfig.json ./
 RUN npm run build
 
 # ============= PRODUCTION DEPENDENCIES =============
-FROM cgr.dev/chainguard/node:latest-dev AS prod-deps
+FROM node:20-slim AS prod-deps
 WORKDIR /app
 
 # Copy dependencies  
@@ -27,25 +27,16 @@ RUN npm ci --omit=dev --no-audit
 RUN mkdir -p /app/uploads/profiles /app/uploads/payslips /app/uploads/logos /app/uploads/exports && \
     chmod -R 777 /app/uploads
 
-# ============= QPDF STAGE (Debian for glibc compatibility) =============
-FROM debian:12-slim AS qpdf-stage
-RUN apt-get update && apt-get install -y --no-install-recommends qpdf && rm -rf /var/lib/apt/lists/*
-# Show qpdf binary dependencies for debugging
-RUN ldd /usr/bin/qpdf
-
 # ============= RUNTIME IMAGE =============
-#Use Chainguard image for minimal attack surface and zero CVEs
-FROM cgr.dev/chainguard/node:latest AS runner
-ENV NODE_ENV=production
-# Add library path for QPDF dependencies  
-ENV LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
-WORKDIR /app
+FROM node:20-slim AS runner
 
-# Copy QPDF binary and ALL dependencies (entire lib directories for compatibility)
-COPY --from=qpdf-stage /usr/bin/qpdf /usr/bin/qpdf
-COPY --from=qpdf-stage /lib64/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu
-COPY --from=qpdf-stage /lib/x86_64-linux-gnu /lib/x86_64-linux-gnu
+# Install QPDF for PDF encryption
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends qpdf && \
+    rm -rf /var/lib/apt/lists/*
+
+ENV NODE_ENV=production
+WORKDIR /app
 
 # Copy production dependencies
 COPY --from=prod-deps --chown=nonroot:nonroot /app/node_modules ./node_modules

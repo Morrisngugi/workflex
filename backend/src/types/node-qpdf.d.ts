@@ -1,7 +1,7 @@
 declare module 'node-qpdf' {
   export interface EncryptOptions {
     password: string;
-    outputFile?: string;
+    outputFile: string;
     restrictions?: {
       print?: 'full' | 'low' | 'none';
       modify?: 'all' | 'annotate' | 'form' | 'assembly' | 'none';
