@@ -38,10 +38,9 @@ RUN mkdir -p /app/uploads/profiles /app/uploads/payslips /app/uploads/logos /app
 # Use distroless with Debian for glibc compatibility (same as frontend)
 FROM gcr.io/distroless/nodejs20-debian12:nonroot AS runner
 
-# Force rebuild: 2026-03-03-v2
-ARG CACHEBUST=1
-
 ENV NODE_ENV=production
+# Force cache invalidation - change this value to force rebuild
+ENV CACHEBUST=2026-03-03-v3
 WORKDIR /app
 
 # Copy QPDF binary from Debian stage
