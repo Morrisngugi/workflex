@@ -3,10 +3,10 @@ import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
 import { promisify } from 'util';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { getRepository } from 'typeorm';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 import { PayrollRun } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
 import { Payslip } from '../entity/Payslip';
@@ -35,11 +35,19 @@ export class PayslipGenerationService {
       const ownerPassword = password + '-OWNER';
       
       // Modern QPDF syntax: qpdf --encrypt user-pass owner-pass key-length [options] -- input output
-      // 256-bit AES encryption with restrictions: print allowed, modify/copy/annotate disabled
-      const command = `qpdf --encrypt "${password}" "${ownerPassword}" 256 --print=full --modify=none --extract=n -- "${filePath}" "${tempPath}"`;
+      // Call qpdf binary directly (distroless has no shell, so use execFile instead of exec)
+      const args = [
+        '--encrypt', password, ownerPassword, '256',
+        '--print=full',
+        '--modify=none',
+        '--extract=n',
+        '--',
+        filePath,
+        tempPath
+      ];
       
-      console.log(`🔧 Running QPDF command: ${command}`);
-      const result = await execAsync(command);
+      console.log(`🔧 Running QPDF: /usr/bin/qpdf ${args.join(' ')}`);
+      const result = await execFileAsync('/usr/bin/qpdf', args);
       
       if (result.stdout) console.log(`QPDF stdout: ${result.stdout}`);
       if (result.stderr) console.log(`QPDF stderr: ${result.stderr}`);
