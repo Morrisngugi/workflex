@@ -7,6 +7,7 @@ dockerfilePath = "Dockerfile"
 watchPaths = ["backend/**"]
 
 [deploy]
-startCommand = "npm start"
+# Use CMD from Dockerfile instead of overriding
+# startCommand = "npm start"
 restartPolicyMaxRetries = 5
 restartPolicyWindowSeconds = 600
