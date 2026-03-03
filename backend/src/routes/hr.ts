@@ -1625,7 +1625,31 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
           const checkIn = parseEATTimestampString(record.timestamp_in as any);
           const checkOut = parseEATTimestampString(record.timestamp_out as any);
           const diffMs = checkOut.getTime() - checkIn.getTime();
-          totalMinutes += diffMs / (1000 * 60);
+          let recordMinutes = diffMs / (1000 * 60);
+          
+          // Cap hours worked based on company's configured working hours for the day
+          if (company?.workingHours) {
+            const dayOfWeek = checkIn.getDay(); // 0 = Sunday, 1 = Monday, etc.
+            const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+            const dayKey = dayNames[dayOfWeek];
+            const dayConfig = (company.workingHours as any)[dayKey];
+            
+            if (dayConfig && dayConfig.enabled && dayConfig.start && dayConfig.end) {
+              // Calculate maximum allowed hours from start and end time
+              const [startHour, startMin] = dayConfig.start.split(':').map(Number);
+              const [endHour, endMin] = dayConfig.end.split(':').map(Number);
+              const startMinutes = startHour * 60 + startMin;
+              const endMinutes = endHour * 60 + endMin;
+              const maxMinutes = endMinutes - startMinutes;
+              
+              // Cap minutes worked to maximum allowed minutes
+              if (recordMinutes > maxMinutes) {
+                recordMinutes = maxMinutes;
+              }
+            }
+          }
+          
+          totalMinutes += recordMinutes;
         }
       });
       
