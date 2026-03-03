@@ -609,7 +609,7 @@ export const sendPayslipNotificationEmail = async (
       </table>
       <div style="background-color: #fff3cd; padding: 15px; border-left: 4px solid #ffc107; margin: 20px 0; border-radius: 4px;">
         <p style="margin: 0 0 10px 0;"><strong>🔐 PDF Password Protection</strong></p>
-        <p style="margin: 0 0 5px 0;">Your payslip PDF is password-protected for security. Use this password to open the downloaded file:</p>
+        <p style="margin: 0 0 5px 0;">Your payslip PDF is password-protected for security. The password is the <strong>last 5 digits of your bank account number</strong>:</p>
         <div style="background-color: #fff; padding: 12px; margin: 10px 0; border: 2px dashed #ffc107; border-radius: 4px; text-align: center;">
           <code style="font-size: 18px; font-weight: bold; color: #d32f2f; letter-spacing: 2px;">${pdfPassword}</code>
         </div>
