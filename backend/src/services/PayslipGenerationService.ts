@@ -2,8 +2,11 @@
 import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
-import { encrypt } from 'node-qpdf';
+import { promisify } from 'util';
+import { exec } from 'child_process';
 import { getRepository } from 'typeorm';
+
+const execAsync = promisify(exec);
 import { PayrollRun } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
 import { Payslip } from '../entity/Payslip';
@@ -21,39 +24,31 @@ export class PayslipGenerationService {
   }
 
   /**
-   * Encrypt a PDF file with a password using node-qpdf
+   * Encrypt a PDF file with a password using QPDF CLI (modern syntax)
    */
   private static async encryptPDF(filePath: string, password: string): Promise<void> {
     try {
       const tempPath = filePath + '.temp';
+      const ownerPassword = password + '-OWNER';
       
-      // Encrypt the PDF with password
-      await encrypt(filePath, {
-        password: password,
-        outputFile: tempPath,
-        restrictions: {
-          print: 'full',
-          modify: 'none',
-          extract: 'n',
-          annotate: 'n',
-          fillin: 'n',
-          modifyOther: 'n',
-          useAes: 'y',
-        },
-      });
+      // Modern QPDF syntax: qpdf --encrypt user-pass owner-pass key-length [options] -- input output
+      // 256-bit AES encryption with restrictions: print allowed, modify/copy/annotate disabled
+      const command = `qpdf --encrypt "${password}" "${ownerPassword}" 256 --print=full --modify=none --extract=n -- "${filePath}" "${tempPath}"`;
+      
+      await execAsync(command);
       
       // Replace original with encrypted version
       fs.unlinkSync(filePath);
       fs.renameSync(tempPath, filePath);
       console.log(`✓ PDF encrypted successfully: ${filePath}`);
-    } catch (error) {
+    } catch (error: any) {
       console.error(`✗ Error encrypting PDF ${filePath}:`, error);
       // Clean up temp file if it exists
       const tempPath = filePath + '.temp';
       if (fs.existsSync(tempPath)) {
         fs.unlinkSync(tempPath);
       }
-      throw error;
+      throw new Error(error.stderr || error.message);
     }
   }
 
