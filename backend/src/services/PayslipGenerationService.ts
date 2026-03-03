@@ -27,77 +27,36 @@ export class PayslipGenerationService {
   }
 
   /**
-   * Encrypt a PDF file with a password using QPDF CLI (modern syntax)
+   * Encrypt a PDF file with a password using QPDF CLI
    */
   private static async encryptPDF(filePath: string, password: string): Promise<void> {
     try {
-      console.log(`\n🔐 [ENCRYPT] Starting PDF encryption for: ${filePath}`);
-      console.log(`🔐 [ENCRYPT] Password length: ${password.length} characters`);
-      
-      // Verify input file exists
       if (!fs.existsSync(filePath)) {
         throw new Error(`Input PDF file does not exist: ${filePath}`);
       }
-      console.log(`🔐 [ENCRYPT] Input file exists, size: ${fs.statSync(filePath).size} bytes`);
       
       const tempPath = filePath + '.temp';
-      // Use a completely different owner password to avoid any password conflicts
       const ownerPassword = 'WORKFLEX-ADMIN-' + Date.now() + '-' + Math.random().toString(36);
       
-      // Modern QPDF syntax: qpdf --encrypt user-pass owner-pass key-length [options] -- input output
-      // Call qpdf binary directly (distroless has no shell, so use execFile instead of exec)
-      // NOTE: User password is required to OPEN the PDF, owner password for modifications
-      // IMPORTANT: 256-bit encryption always uses AES (no flag needed)
-      // Set all permissions restrictive to force password prompt
       const args = [
         '--encrypt', password, ownerPassword, '256',
-        '--accessibility=n',  // No accessibility without password
-        '--extract=n',        // No content extraction  
-        '--print=none',       // No printing without password
-        '--modify=none',      // No modifications
+        '--accessibility=n',
+        '--extract=n',
+        '--print=none',
+        '--modify=none',
         '--',
         filePath,
         tempPath
       ];
       
-      console.log(`🔧 [ENCRYPT] User password: ${password} (${password.length} chars)`);
-      console.log(`🔧 [ENCRYPT] Running QPDF: /usr/bin/qpdf ${args.map(a => a.includes('WORKFLEX-ADMIN') ? '<owner-pass>' : a === password ? '<user-pass>' : a).join(' ')}`);
-      const result = await execFileAsync('/usr/bin/qpdf', args);
+      await execFileAsync('/usr/bin/qpdf', args);
       
-      if (result.stdout) console.log(`🔧 [ENCRYPT] QPDF stdout: ${result.stdout}`);
-      if (result.stderr) console.log(`🔧 [ENCRYPT] QPDF stderr: ${result.stderr}`);
-      
-      // Verify temp file was created
       if (!fs.existsSync(tempPath)) {
         throw new Error(`QPDF did not create output file: ${tempPath}`);
       }
-      console.log(`🔐 [ENCRYPT] Encrypted file created, size: ${fs.statSync(tempPath).size} bytes`);
       
-      // Verify the encrypted PDF actually requires a password
-      console.log(`🔍 [ENCRYPT] Verifying encryption by checking PDF info...`);
-      try {
-        // Try to get PDF info without password - this should fail if encrypted
-        const verifyResult = await execFileAsync('/usr/bin/qpdf', [
-          '--check',
-          tempPath
-        ]);
-        
-        // If we get here without error, check what it says
-        if (verifyResult.stdout) console.log(`🔍 [ENCRYPT] PDF check output: ${verifyResult.stdout}`);
-        if (verifyResult.stderr) console.log(`🔍 [ENCRYPT] PDF check stderr: ${verifyResult.stderr}`);
-      } catch (verifyError: any) {
-        // If qpdf --check fails, it might be because it's encrypted (good!)
-        console.log(`🔍 [ENCRYPT] PDF check failed (might indicate encryption): ${verifyError.message}`);
-        if (verifyError.stderr) console.log(`🔍 [ENCRYPT] Error details: ${verifyError.stderr}`);
-      }
-      
-      // Replace original with encrypted version
       fs.unlinkSync(filePath);
       fs.renameSync(tempPath, filePath);
-      
-      // Double-check the final file
-      console.log(`🔍 [ENCRYPT] Final file size: ${fs.statSync(filePath).size} bytes`);
-      console.log(`✅ [ENCRYPT] PDF encrypted successfully: ${filePath}\n`);
     } catch (error: any) {
       console.error(`❌ [ENCRYPT] Error encrypting PDF ${filePath}:`, error.message);
       if (error.stdout) console.error(`❌ [ENCRYPT] Error stdout: ${error.stdout}`);
@@ -239,7 +198,6 @@ export class PayslipGenerationService {
           item.bankAccountNumber,
           item.employeeId
         );
-        console.log(`🔐 Password for employee ${item.employeeId} (last 5 of bank account): ${pdfPassword}`);
 
         // Encrypt the PDF with the password
         const fullPdfPath = path.join(__dirname, '../../', pdfPath);

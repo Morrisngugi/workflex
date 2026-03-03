@@ -21,126 +21,6 @@ import { startAttendanceScheduler } from './services/attendanceNotificationServi
 
 // Load environment variables based on NODE_ENV
 import fs from 'fs';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
-const execFileAsync = promisify(execFile);
-
-// Verify QPDF binary exists and works
-async function verifyQPDF() {
-  try {
-    console.log('[QPDF] Verifying QPDF binary...');
-    const { stdout, stderr } = await execFileAsync('/usr/bin/qpdf', ['--version']);
-    console.log(`[QPDF] ✓ QPDF is available: ${stdout.trim()}`);
-    
-    // Test encryption with a dummy PDF
-    console.log('[QPDF] Testing encryption capability...');
-    const testDir = 'uploads/test';
-    if (!fs.existsSync(testDir)) {
-      fs.mkdirSync(testDir, { recursive: true });
-    }
-    
-    // Create a minimal PDF file for testing
-    const testPdf = `${testDir}/test.pdf`;
-    const minimalPDF = `%PDF-1.4
-1 0 obj
-<<
-/Type /Catalog
-/Pages 2 0 R
->>
-endobj
-2 0 obj
-<<
-/Type /Pages
-/Kids [3 0 R]
-/Count 1
->>
-endobj
-3 0 obj
-<<
-/Type /Page
-/Parent 2 0 R
-/MediaBox [0 0 612 792]
-/Contents 4 0 R
-/Resources <<
-/Font <<
-/F1 <<
-/Type /Font
-/Subtype /Type1
-/BaseFont /Helvetica
->>
->>
->>
->>
-endobj
-4 0 obj
-<<
-/Length 44
->>
-stream
-BT
-/F1 12 Tf
-100 700 Td
-(Test PDF) Tj
-ET
-endstream
-endobj
-xref
-0 5
-0000000000 65535 f 
-0000000009 00000 n 
-0000000058 00000 n 
-0000000115 00000 n 
-0000000317 00000 n 
-trailer
-<<
-/Size 5
-/Root 1 0 R
->>
-startxref
-410
-%%EOF`;
-    
-    fs.writeFileSync(testPdf, minimalPDF);
-    
-    // Try to encrypt it
-    const tempPdf = `${testDir}/test-encrypted.pdf`;
-    const testPassword = 'test123';
-    
-    try {
-      await execFileAsync('/usr/bin/qpdf', [
-        '--encrypt', testPassword, testPassword + '-OWNER', '256',
-        '--print=full', '--modify=none', '--extract=n',
-        '--', testPdf, tempPdf
-      ]);
-      
-      if (fs.existsSync(tempPdf)) {
-        const originalSize = fs.statSync(testPdf).size;
-        const encryptedSize = fs.statSync(tempPdf).size;
-        console.log(`[QPDF] ✓ Encryption test passed! Original: ${originalSize} bytes, Encrypted: ${encryptedSize} bytes`);
-        
-        // Clean up test files
-        fs.unlinkSync(testPdf);
-        fs.unlinkSync(tempPdf);
-        fs.rmdirSync(testDir);
-      } else {
-        console.error('[QPDF] ✗ Encryption test failed: encrypted file not created');
-        return false;
-      }
-    } catch (encError: any) {
-      console.error('[QPDF] ✗ Encryption test failed:', encError.message);
-      if (encError.stderr) console.error('[QPDF] Error:', encError.stderr);
-      return false;
-    }
-    
-    return true;
-  } catch (error: any) {
-    console.error('[QPDF] ✗ QPDF binary not found or not working:', error.message);
-    if (error.code === 'ENOENT') {
-      console.error('[QPDF] Binary does not exist at /usr/bin/qpdf');
-    }
-    return false;
-  }
-}
 
 // Ensure uploads directory exists
 const uploadsDir = 'uploads';
@@ -307,9 +187,6 @@ createConnection(connectionOptions).then(async () => {
   await seedMissingLeavePolicies().catch((error) => {
     console.error('[INIT] Error in seedMissingLeavePolicies:', error);
   });
-  
-  // Verify QPDF binary for PDF encryption
-  await verifyQPDF();
   
   // Initialize email service (non-blocking - won't delay startup)
   initializeEmailService().catch((error) => {
