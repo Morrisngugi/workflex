@@ -1,8 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import { getRepository } from 'typeorm';
-import { PayrollRun } from '../entity/PayrollRun';
+import { PayrollRun, PayrollRunStatus } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
+import { Payslip, PayslipStatus } from '../entity/Payslip';
+import { User } from '../entity/User';
 
 export class CSVExportService {
   /**
@@ -76,20 +78,21 @@ export class CSVExportService {
 
     // Data rows
     for (const item of itemsWithBankDetails) {
+      const netSalaryNum = Number(item.netSalary); // Convert decimal string to number
       const row = [
         this.escapeCSV(item.employeeName),
         this.escapeCSV(item.employeeNumber || ''),
         this.escapeCSV(item.bankName || ''),
         this.escapeCSV(item.bankAccountNumber || ''),
         this.escapeCSV(item.bankAccountName || item.employeeName),
-        item.netSalary.toFixed(2),
+        netSalaryNum.toFixed(2),
         'KES'
       ];
       csvLines.push(row.join(','));
     }
 
     // Add summary row
-    const totalNet = itemsWithBankDetails.reduce((sum, item) => sum + item.netSalary, 0);
+    const totalNet = itemsWithBankDetails.reduce((sum, item) => sum + Number(item.netSalary), 0);
     csvLines.push('');
     csvLines.push(`TOTAL,,,,,${totalNet.toFixed(2)},KES`);
     csvLines.push(`Total Employees: ${itemsWithBankDetails.length}`);
@@ -120,6 +123,110 @@ export class CSVExportService {
     }
     
     return value;
+  }
+
+  /**
+   * Generate bank payment CSV for finance processing
+   * Format: Beneficiary Name, Account Number, Bank/Branch Code, Amount, Narrative, Value Date
+   * Called after Finance approval
+   */
+  static async generateBankPaymentProcessingCSV(payrollRunId: number): Promise<string> {
+    const payrollRunRepo = getRepository(PayrollRun);
+    const payslipRepo = getRepository(Payslip);
+    const userRepo = getRepository(User);
+
+    // Get payroll run
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    if (!payrollRun) {
+      throw new Error(`Payroll run ${payrollRunId} not found`);
+    }
+
+    // Get all payslips for this payroll run
+    const payslips = await payslipRepo.find({
+      where: { 
+        payrollRunId,
+        status: PayslipStatus.PROCESSED // Only processed payslips
+      },
+      relations: ['employee'],
+      order: { employee: { name: 'ASC' } }
+    });
+
+    if (payslips.length === 0) {
+      throw new Error(`No processed payslips found for payroll run ${payrollRunId}`);
+    }
+
+    // Filter employees with valid bank details and positive net salary
+    const validPayslips = payslips.filter(p => 
+      p.employee.bankAccountNumber && 
+      p.employee.bankAccountNumber.trim() !== '' &&
+      p.netSalary > 0
+    );
+
+    if (validPayslips.length === 0) {
+      throw new Error(`No employees with valid bank details found for payroll run ${payrollRunId}`);
+    }
+
+    // Create exports directory if it doesn't exist
+    const exportsDir = path.join(__dirname, '../../uploads/exports');
+    if (!fs.existsSync(exportsDir)) {
+      fs.mkdirSync(exportsDir, { recursive: true });
+    }
+
+    // Generate filename
+    const monthName = new Date(payrollRun.payrollYear, payrollRun.payrollMonth - 1).toLocaleString('default', { month: 'short' }).toUpperCase();
+    const fileName = `bank-payment-${monthName}-${payrollRun.payrollYear}-${Date.now()}.csv`;
+    const filePath = path.join(exportsDir, fileName);
+    const relativePath = `/uploads/exports/${fileName}`;
+
+    // Generate CSV content
+    const csvLines: string[] = [];
+    
+    // Header row: Beneficiary Name | Account Number | Bank/Branch Code | Amount | Narrative | Value Date
+    csvLines.push('Beneficiary Name,Account Number,Bank/Branch Code,Amount,Narrative,Value Date');
+
+    // Get the last day of the pay period for value date
+    const valueDate = new Date(payslips[0].payPeriodEnd);
+    const valueDateFormatted = valueDate.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    }).replace(/\//g, ''); // Format: DDMMYYYY (e.g., 31032025)
+
+    // Narrative format: "MAR 2025 SALARY"
+    const narrative = `${monthName} ${payrollRun.payrollYear} SALARY`;
+
+    // Data rows
+    let totalAmount = 0;
+    for (const payslip of validPayslips) {
+      const emp = payslip.employee;
+      const netSalaryNum = Number(payslip.netSalary); // Convert decimal string to number
+      const row = [
+        this.escapeCSV(emp.name || ''),
+        this.escapeCSV(emp.bankAccountNumber || ''),
+        this.escapeCSV(emp.bankBranchCode || ''), // Bank/Branch Code
+        netSalaryNum.toFixed(2),
+        this.escapeCSV(narrative),
+        valueDateFormatted
+      ];
+      csvLines.push(row.join(','));
+      totalAmount += netSalaryNum;
+    }
+
+    // Add summary rows
+    csvLines.push(''); // Blank row
+    csvLines.push(`TOTAL PAYMENT,,,${totalAmount.toFixed(2)},${narrative},${valueDateFormatted}`);
+    csvLines.push(`Total Employees: ${validPayslips.length}`);
+    csvLines.push(`Generated: ${new Date().toISOString()}`);
+
+    // Write to file
+    const csvContent = csvLines.join('\n');
+    fs.writeFileSync(filePath, csvContent, 'utf-8');
+
+    // Store CSV path in payroll run
+    payrollRun.csvFilePath = relativePath;
+    await payrollRunRepo.save(payrollRun);
+
+    return relativePath;
   }
 
   /**

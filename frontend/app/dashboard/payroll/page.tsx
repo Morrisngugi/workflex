@@ -36,6 +36,8 @@ export default function PayrollPage() {
   const [showInitializeDialog, setShowInitializeDialog] = useState(false);
   const [initializing, setInitializing] = useState(false);
   const [togglingDeduction, setTogglingDeduction] = useState<number | null>(null);
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [canManageDeductions, setCanManageDeductions] = useState(false);
 
   const getCurrentMonthRange = () => {
     const now = new Date();
@@ -59,6 +61,14 @@ export default function PayrollPage() {
   const loadCompanyAndPayrollData = async () => {
     try {
       setLoading(true);
+      
+      // Get current user profile
+      const userProfile = await apiClient.getProfile().catch(() => null);
+      setCurrentUser(userProfile);
+      
+      // Determine if user can manage deductions (only HR Manager and CEO)
+      const canManage = userProfile && (userProfile.role === 'hr_manager' || userProfile.role === 'ceo');
+      setCanManageDeductions(canManage || false);
       
       // Get company first
       const company = await apiClient.getCompany();
@@ -100,14 +110,24 @@ export default function PayrollPage() {
         setEmployees(employeesData);
         
         // Calculate total payroll and active employee count
-        // Include all employees with salaries (CEO, CFO, managers, employees, etc.)
-        const employeeUsers = employeesData.filter((emp: any) => emp.grossSalary && emp.grossSalary > 0);
-        setActiveEmployeeCount(employeeUsers.length);
+        // Include all employees (excluding system_admin role)
+        const activeEmployees = employeesData.filter((emp: any) => 
+          emp.role !== 'system_admin' && 
+          (emp.grossSalary || emp.salaryStructure?.grossSalary)
+        );
         
-        const total = employeeUsers.reduce((sum: number, emp: any) => sum + (parseFloat(emp.grossSalary) || 0), 0);
+        setActiveEmployeeCount(activeEmployees.length);
+        
+        // Calculate total by checking both top-level and nested salary structures
+        const total = activeEmployees.reduce((sum: number, emp: any) => {
+          const salary = emp.grossSalary || emp.salaryStructure?.grossSalary || 0;
+          return sum + (Number(salary) || 0);
+        }, 0);
+        
         setTotalPayroll(total);
       } catch (err: any) {
         // Employees load failed, continuing
+        console.error("Error loading employees for payroll:", err);
       }
       
     } catch (error: any) {
@@ -380,7 +400,7 @@ export default function PayrollPage() {
                 <span className="text-2xl">💰</span>
               </div>
               <p className="text-3xl font-bold text-blue-700">
-                {settings?.currency || 'KES'} {totalPayroll.toLocaleString()}
+                {settings?.currency || 'KES'} {typeof totalPayroll === 'number' && !isNaN(totalPayroll) ? totalPayroll.toLocaleString() : '0'}
               </p>
               <p className="text-xs text-blue-600 mt-1">Current month gross salaries</p>
             </div>
@@ -612,22 +632,33 @@ export default function PayrollPage() {
                       )}
                     </div>
                     
-                    {/* Toggle Switch */}
-                    <div className="ml-6 flex flex-col items-center gap-2">
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={deduction.isActive}
-                          onChange={() => handleToggleDeduction(deduction.id)}
-                          disabled={togglingDeduction === deduction.id}
-                          className="sr-only peer"
-                        />
-                        <div className="w-14 h-7 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-yellow-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-gradient-to-r peer-checked:from-[#9d6a0d] peer-checked:to-[#e6b42b]"></div>
-                      </label>
-                      <span className="text-xs text-gray-600 font-medium">
-                        {togglingDeduction === deduction.id ? 'Updating...' : (deduction.isActive ? 'Enabled' : 'Disabled')}
-                      </span>
-                    </div>
+                    {/* Toggle Switch - Only for HR Manager and CEO */}
+                    {canManageDeductions && (
+                      <div className="ml-6 flex flex-col items-center gap-2">
+                        <label className="relative inline-flex items-center cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={deduction.isActive}
+                            onChange={() => handleToggleDeduction(deduction.id)}
+                            disabled={togglingDeduction === deduction.id}
+                            className="sr-only peer"
+                          />
+                          <div className="w-14 h-7 bg-gray-300 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-yellow-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-gradient-to-r peer-checked:from-[#9d6a0d] peer-checked:to-[#e6b42b]"></div>
+                        </label>
+                        <span className="text-xs text-gray-600 font-medium">
+                          {togglingDeduction === deduction.id ? 'Updating...' : (deduction.isActive ? 'Enabled' : 'Disabled')}
+                        </span>
+                      </div>
+                    )}
+                    {!canManageDeductions && (
+                      <div className="ml-6 flex flex-col items-center gap-2">
+                        <div className="w-14 h-7 bg-gray-200 rounded-full cursor-not-allowed"></div>
+                        <span className="text-xs text-gray-500 font-medium">
+                          {deduction.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                        <span className="text-xs text-gray-400">Read-only</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -640,35 +671,39 @@ export default function PayrollPage() {
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-2xl font-bold text-gray-900">Payroll Settings</h2>
-            {!editingSettings ? (
-              <button
-                onClick={handleEditSettings}
-                disabled={!settings}
-                className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Edit Settings
-              </button>
-            ) : (
-              <div className="flex gap-3">
-                <button
-                  onClick={handleCancelEdit}
-                  disabled={savingSettings}
-                  className="px-5 py-2.5 bg-gray-500 text-white font-semibold rounded-lg shadow-md hover:bg-gray-600 transition disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveSettings}
-                  disabled={savingSettings}
-                  className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition disabled:opacity-50"
-                >
-                  {savingSettings ? "Saving..." : "Save Changes"}
-                </button>
-              </div>
+            {canManageDeductions && (
+              <>
+                {!editingSettings ? (
+                  <button
+                    onClick={handleEditSettings}
+                    disabled={!settings}
+                    className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Edit Settings
+                  </button>
+                ) : (
+                  <div className="flex gap-3">
+                    <button
+                      onClick={handleCancelEdit}
+                      disabled={savingSettings}
+                      className="px-5 py-2.5 bg-gray-500 text-white font-semibold rounded-lg shadow-md hover:bg-gray-600 transition disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={handleSaveSettings}
+                      disabled={savingSettings}
+                      className="px-5 py-2.5 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition disabled:opacity-50"
+                    >
+                      {savingSettings ? "Saving..." : "Save Changes"}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
           
-          {settings ? (
+          {settings && canManageDeductions ? (
             <div className="space-y-8">
               {/* Pay Period Settings */}
               <div>
@@ -979,6 +1014,11 @@ export default function PayrollPage() {
                   )}
                 </p>
               </div>
+            </div>
+          ) : settings ? (
+            <div className="text-center py-12 bg-gray-50 rounded-lg border border-gray-200 p-6">
+              <p className="text-gray-600 font-semibold mb-2">Read-Only Access</p>
+              <p className="text-gray-500">You have read-only access to payroll settings. Only HR Manager and CEO can edit these settings.</p>
             </div>
           ) : (
             <div className="text-center py-12">

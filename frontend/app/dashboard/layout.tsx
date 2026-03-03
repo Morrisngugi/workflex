@@ -3,29 +3,9 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { apiClient, getLogoUrl, getImageBaseUrl, getCompanyLogoFromUser } from "@/lib/api";
+import { apiClient, getLogoUrl, getProfileImageUrl, getCompanyLogoFromUser } from "@/lib/api";
 import { User } from "@/lib/types";
-
-interface MenuItem {
-  name: string;
-  href: string;
-  icon: string;
-}
-
-const hrMenuItems: MenuItem[] = [
-  { name: "Dashboard", href: "/dashboard", icon: "📊" },
-  { name: "Users", href: "/dashboard/employees", icon: "👥" },
-  { name: "Attendance", href: "/dashboard/attendance", icon: "📅" },
-  { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️" },
-  { name: "Payroll", href: "/dashboard/payroll", icon: "💰" },
-  { name: "Documents", href: "/dashboard/documents", icon: "📄" },
-  { name: "Settings", href: "/dashboard/settings", icon: "⚙️" },
-];
-
-const systemAdminMenuItems: MenuItem[] = [
-  { name: "Companies", href: "/dashboard/companies", icon: "🏢" },
-  { name: "Settings", href: "/dashboard/settings", icon: "⚙️" },
-];
+import { getMenuForRole, getDashboardTitleForRole, MenuItem } from "@/lib/navigationConfig";
 
 export default function DashboardLayout({
   children,
@@ -40,7 +20,7 @@ export default function DashboardLayout({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const menuItems = user?.role === "system_admin" ? systemAdminMenuItems : hrMenuItems;
+  const menuItems = getMenuForRole(user?.role);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -149,7 +129,7 @@ export default function DashboardLayout({
             </div>
             <div>
               <p className="text-sm font-medium text-gray-900">
-                {user?.role === "system_admin" ? "Admin Dashboard" : "HR Dashboard"}
+                {getDashboardTitleForRole(user?.role)}
               </p>
             </div>
           </div>
@@ -192,7 +172,7 @@ export default function DashboardLayout({
                 </div>
                 <div>
                   <p className="text-sm font-medium text-gray-900">
-                    {user?.role === "system_admin" ? "Admin Dashboard" : "HR Dashboard"}
+                    {getDashboardTitleForRole(user?.role)}
                   </p>
                 </div>
               </div>
@@ -249,7 +229,7 @@ export default function DashboardLayout({
               >
                 {user?.profileImageUrl ? (
                   <img
-                    src={user.profileImageUrl.startsWith('http') ? user.profileImageUrl : `${getImageBaseUrl()}${user.profileImageUrl}`}
+                    src={getProfileImageUrl(user.profileImageUrl) || ""}
                     alt="Profile"
                     className="w-9 h-9 rounded-full object-cover shadow-md ring-2 ring-white"
                     onError={(e) => { (e.target as HTMLImageElement).src = ""; }}

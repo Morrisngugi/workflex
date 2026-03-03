@@ -674,15 +674,92 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
     const checkOutTimeObj = parseEATTimestampString(checkOutTimestampString);
     
     const diffMs = checkOutTimeObj.getTime() - checkInTime.getTime();
-    const hoursWorked = diffMs / (1000 * 60 * 60); // Convert to hours
+    let hoursWorked = diffMs / (1000 * 60 * 60); // Convert to hours
+    
+    // Cap hours worked based on company's configured working hours for the day
+    if (requestUser.company?.workingHours) {
+      const dayOfWeek = checkInTime.getDay(); // 0 = Sunday, 1 = Monday, etc.
+      const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+      const dayKey = dayNames[dayOfWeek];
+      const dayConfig = (requestUser.company.workingHours as any)[dayKey];
+      
+      if (dayConfig && dayConfig.enabled && dayConfig.start && dayConfig.end) {
+        // Calculate maximum allowed hours from start and end time
+        const [startHour, startMin] = dayConfig.start.split(':').map(Number);
+        const [endHour, endMin] = dayConfig.end.split(':').map(Number);
+        const startMinutes = startHour * 60 + startMin;
+        const endMinutes = endHour * 60 + endMin;
+        const maxHours = (endMinutes - startMinutes) / 60;
+        
+        // Cap hours worked to maximum allowed hours
+        if (hoursWorked > maxHours) {
+          hoursWorked = maxHours;
+        }
+      }
+    }
+    
     attendanceRecord.hoursWorked = hoursWorked;
     
     await getRepository(AttendanceRecord).save(attendanceRecord);
     
+    // Calculate when clock-in will be available again
+    const now = getCurrentTimeInEAT();
+    const currentDayName = now.toLocaleDateString('en-US', { weekday: 'long' });
+    const currentDayLower = currentDayName.toLowerCase();
+    
+    let nextClockInInfo = null;
+    
+    // Find the next working day
+    let nextWorkingDate = new Date(now);
+    let daysChecked = 0;
+    let foundNextDay = false;
+    
+    const company = requestUser.company;
+    const workingDays = company?.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const workingHours = company?.workingHours;
+    const defaultClockInTime = company?.clockInTime || '08:00';
+    
+    while (daysChecked < 7 && !foundNextDay) {
+      nextWorkingDate.setDate(nextWorkingDate.getDate() + 1);
+      const nextDayName = nextWorkingDate.toLocaleDateString('en-US', { weekday: 'long' });
+      const nextDayLower = nextDayName.toLowerCase();
+      
+      const isNextDayWorking = workingDays.includes(nextDayName) || 
+        (workingHours && (workingHours as any)[nextDayLower] && (workingHours as any)[nextDayLower].enabled);
+      
+      if (isNextDayWorking) {
+        // Get clock-in time for next working day
+        let nextDayClockInTime = defaultClockInTime;
+        if (workingHours && (workingHours as any)[nextDayLower] && (workingHours as any)[nextDayLower].enabled) {
+          nextDayClockInTime = (workingHours as any)[nextDayLower].start || defaultClockInTime;
+        }
+        
+        // Calculate 2 hours before clock-in time
+        const [startHour, startMin] = nextDayClockInTime.split(':').map(Number);
+        const clockInStartMinutes = (startHour * 60 + startMin) - 120;
+        const availableHour = Math.floor(clockInStartMinutes / 60);
+        const availableMin = clockInStartMinutes % 60;
+        const availableTime = `${String(availableHour).padStart(2, '0')}:${String(availableMin).padStart(2, '0')}`;
+        
+        nextClockInInfo = {
+          dayName: nextDayName,
+          date: nextWorkingDate.toISOString().split('T')[0],
+          workStartTime: nextDayClockInTime,
+          availableFromTime: availableTime,
+          message: `Clock-in opens on ${nextDayName} at ${availableTime}`
+        };
+        
+        foundNextDay = true;
+      }
+      
+      daysChecked++;
+    }
+    
     res.json({ 
       message: 'Checked out successfully', 
       timestamp: checkOutTimestampString,
-      hoursWorked: hoursWorked
+      hoursWorked: hoursWorked,
+      nextClockIn: nextClockInInfo
     });
   } catch (error) {
     console.error('Error checking out:', error);
@@ -843,7 +920,30 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       // Calculate duration if checked out
       if (record.timestamp_out) {
         const checkOutParsed = parseEATTimestampString(record.timestamp_out as any);
-        const duration = (checkOutParsed.getTime() - checkInDateParsed.getTime()) / (1000 * 60);
+        let duration = (checkOutParsed.getTime() - checkInDateParsed.getTime()) / (1000 * 60);
+        
+        // Cap duration based on company's configured working hours for the day
+        if (company?.workingHours) {
+          const dayOfWeek = checkInDateParsed.getDay(); // 0 = Sunday, 1 = Monday, etc.
+          const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+          const dayKey = dayNames[dayOfWeek];
+          const dayConfig = (company.workingHours as any)[dayKey];
+          
+          if (dayConfig && dayConfig.enabled && dayConfig.start && dayConfig.end) {
+            // Calculate maximum allowed minutes from start and end time
+            const [startHour, startMin] = dayConfig.start.split(':').map(Number);
+            const [endHour, endMin] = dayConfig.end.split(':').map(Number);
+            const startMinutes = startHour * 60 + startMin;
+            const endMinutes = endHour * 60 + endMin;
+            const maxMinutes = endMinutes - startMinutes;
+            
+            // Cap duration to maximum allowed minutes
+            if (duration > maxMinutes) {
+              duration = maxMinutes;
+            }
+          }
+        }
+        
         dayData.totalMinutes += duration;
         
         // Update last checkout if this is later

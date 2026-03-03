@@ -619,6 +619,13 @@ class ApiClient {
     return this.fetch<any>(`/hr/departments/${id}`);
   }
 
+  // Get employees by department
+  async getEmployeesByDepartment(departmentName: string): Promise<User[]> {
+    const response = await this.fetch<{ employees: User[] }>("/hr/employees");
+    const employees = response.employees || [];
+    return employees.filter(e => e.department?.toLowerCase() === departmentName?.toLowerCase());
+  }
+
   async createDepartment(data: {
     name: string;
     description?: string;

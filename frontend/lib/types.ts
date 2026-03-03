@@ -20,6 +20,10 @@ export interface User {
   salaryType?: 'GROSS' | 'NET';
   role: "system_admin" | "ceo" | "managing_director" | "cfo" | "finance_manager" | "hr_manager" | "hr_officer" | "accountant" | "payroll_officer" | "department_head" | "employee";
   companyId?: number;
+  departmentId?: number;
+  department?: string;
+  designation?: string;
+  position?: string;
   annualLeaveBalance: number;
   sickLeaveBalance: number;
   annualLeaveTaken: number;

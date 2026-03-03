@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiClient, getImageBaseUrl } from "@/lib/api";
+import { apiClient, getProfileImageUrl } from "@/lib/api";
 
 export default function EmployeeProfilePage() {
   const [profile, setProfile] = useState<any>(null);
@@ -22,7 +22,7 @@ export default function EmployeeProfilePage() {
         setEmail(p.email || "");
         setPhone(p.phone || "");
         if (p.profileImageUrl) {
-          setPreviewImage(`${getImageBaseUrl()}${p.profileImageUrl}`);
+          setPreviewImage(getProfileImageUrl(p.profileImageUrl));
         }
       } catch (e: any) {
       }
@@ -66,7 +66,7 @@ export default function EmployeeProfilePage() {
       setProfile(res.user);
       setProfileImage(null);
       if (res.user.profileImageUrl) {
-        setPreviewImage(`${getImageBaseUrl()}${res.user.profileImageUrl}`);
+        setPreviewImage(getProfileImageUrl(res.user.profileImageUrl));
       }
       alert("Profile updated successfully");
     } catch (e: any) {

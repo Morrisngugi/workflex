@@ -2,13 +2,74 @@
 import fs from 'fs';
 import path from 'path';
 import axios from 'axios';
+import { promisify } from 'util';
+import { execFile } from 'child_process';
 import { getRepository } from 'typeorm';
+
+const execFileAsync = promisify(execFile);
 import { PayrollRun } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
 import { Payslip } from '../entity/Payslip';
 import { Company } from '../entity/Company';
 
 export class PayslipGenerationService {
+  /**
+   * Generate a secure password for payslip PDF
+   * Uses last 5 digits of employee's bank account number
+   */
+  private static generatePayslipPassword(bankAccountNumber: string | null | undefined, employeeId: number): string {
+    if (!bankAccountNumber || bankAccountNumber.length < 5) {
+      // Fallback if no bank account: use employee ID padded to 5 digits
+      return employeeId.toString().padStart(5, '0');
+    }
+    // Extract last 5 digits of bank account number
+    return bankAccountNumber.slice(-5);
+  }
+
+  /**
+   * Encrypt a PDF file with a password using QPDF CLI
+   */
+  private static async encryptPDF(filePath: string, password: string): Promise<void> {
+    try {
+      if (!fs.existsSync(filePath)) {
+        throw new Error(`Input PDF file does not exist: ${filePath}`);
+      }
+      
+      const tempPath = filePath + '.temp';
+      const ownerPassword = 'WORKFLEX-ADMIN-' + Date.now() + '-' + Math.random().toString(36);
+      
+      const args = [
+        '--encrypt', password, ownerPassword, '256',
+        '--accessibility=n',
+        '--extract=n',
+        '--print=none',
+        '--modify=none',
+        '--',
+        filePath,
+        tempPath
+      ];
+      
+      await execFileAsync('/usr/bin/qpdf', args);
+      
+      if (!fs.existsSync(tempPath)) {
+        throw new Error(`QPDF did not create output file: ${tempPath}`);
+      }
+      
+      fs.unlinkSync(filePath);
+      fs.renameSync(tempPath, filePath);
+    } catch (error: any) {
+      console.error(`❌ [ENCRYPT] Error encrypting PDF ${filePath}:`, error.message);
+      if (error.stdout) console.error(`❌ [ENCRYPT] Error stdout: ${error.stdout}`);
+      if (error.stderr) console.error(`❌ [ENCRYPT] Error stderr: ${error.stderr}`);
+      // Clean up temp file if it exists
+      const tempPath = filePath + '.temp';
+      if (fs.existsSync(tempPath)) {
+        fs.unlinkSync(tempPath);
+      }
+      throw new Error(error.stderr || error.message);
+    }
+  }
+
   /**
    * Generate PDF payslips for all employees in a payroll run
    * Called after CEO approval
@@ -132,6 +193,16 @@ export class PayslipGenerationService {
         const pdfPath = await this.generatePayslipPDF(payrollRun, item, company, payslipsDir);
         generatedPaths.push(pdfPath);
 
+        // Generate password for the PDF (last 5 digits of bank account)
+        const pdfPassword = this.generatePayslipPassword(
+          item.bankAccountNumber,
+          item.employeeId
+        );
+
+        // Encrypt the PDF with the password
+        const fullPdfPath = path.join(__dirname, '../../', pdfPath);
+        await this.encryptPDF(fullPdfPath, pdfPassword);
+
 
         // Create or update Payslip record
         // Calculate pay period dates
@@ -164,6 +235,7 @@ export class PayslipGenerationService {
         payslip.totalDeductions = item.totalDeductions;
         payslip.netSalary = item.netSalary;
         payslip.pdfPath = pdfPath;
+        payslip.pdfPassword = pdfPassword; // Store the password
         payslip.allowances = item.allowanceBreakdown;
         
         // Map deduction breakdown to the format expected by Payslip entity

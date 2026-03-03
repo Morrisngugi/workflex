@@ -3,9 +3,12 @@ import { PayrollRun, PayrollRunStatus } from '../entity/PayrollRun';
 import { PayrollApproval, PayrollApprovalLevel, PayrollApprovalAction } from '../entity/PayrollApproval';
 import { PayrollItem, PayrollItemStatus } from '../entity/PayrollItem';
 import { User } from '../entity/User';
+import { Payslip } from '../entity/Payslip';
+import { Notification } from '../entity/Notification';
 import { PayrollRunService } from './PayrollRunService';
 import { PayslipGenerationService } from './PayslipGenerationService';
 import { CSVExportService } from './CSVExportService';
+import { sendPayslipNotificationEmail } from './emailService';
 
 export interface ApprovalContext {
   ipAddress?: string;
@@ -132,6 +135,73 @@ export class PayrollApprovalService {
     try {
       await PayslipGenerationService.generatePayslipsForRun(payrollRunId);
 
+      // After successful payslip generation, send email and in-app notifications to all employees
+      console.log(`✅ Payslips generated successfully for run ${payrollRunId}, sending notifications...`);
+      
+      const payslipRepo = getRepository(Payslip);
+      const notificationRepo = getRepository(Notification);
+      
+      // Get all payslips for this run with employee details
+      const payslips = await payslipRepo.find({
+        where: { payrollRunId },
+        relations: ['employee']
+      });
+      
+      console.log(`📧 Sending ${payslips.length} payslip notifications...`);
+      
+      const payPeriod = `${new Date(payrollRun.payPeriodStart).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} - ${new Date(payrollRun.payPeriodEnd).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`;
+      
+      // Determine correct frontend URL based on environment
+      const frontendUrl = process.env.NODE_ENV === 'production' 
+        ? 'https://workflexfrontend-production.up.railway.app'
+        : 'https://workflexfrontend-development.up.railway.app';
+      
+      // Send email and create notification for each employee
+      for (const payslip of payslips) {
+        try {
+          // Send email notification with PDF password
+          const netSalary = new Intl.NumberFormat('en-KE', { 
+            style: 'currency', 
+            currency: 'KES' 
+          }).format(Number(payslip.netSalary));
+          
+          await sendPayslipNotificationEmail(
+            payslip.employee.name,
+            payslip.employee.email,
+            payPeriod,
+            netSalary,
+            payslip.pdfPassword || 'N/A', // Include the PDF password
+            frontendUrl
+          );
+          
+          console.log(`  ✅ Email sent to ${payslip.employee.email} with password: ${payslip.pdfPassword}`);
+        } catch (emailError) {
+          console.error(`  ❌ Failed to send email to ${payslip.employee.email}:`, emailError);
+          // Continue with other notifications even if one fails
+        }
+        
+        try {
+          // Create in-app notification with deep link for Android app
+          const notification = notificationRepo.create({
+            userId: payslip.employee.id,
+            title: 'Payslip Available',
+            message: `Your payslip for ${payPeriod} is now available. Net Pay: ${new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' }).format(Number(payslip.netSalary))}. Tap to view.`,
+            type: 'success',
+            isRead: false,
+            relatedId: payslip.id,
+            relatedType: 'payslip'
+          });
+          
+          await notificationRepo.save(notification);
+          console.log(`  ✅ In-app notification created for ${payslip.employee.name}`);
+        } catch (notifError) {
+          console.error(`  ❌ Failed to create notification for ${payslip.employee.name}:`, notifError);
+          // Continue with other notifications even if one fails
+        }
+      }
+      
+      console.log(`✅ All payslip notifications sent successfully!`);
+
     } catch (error) {
       console.error(`âœ— Failed to generate payslips for run ${payrollRunId}:`, error);
       if (error instanceof Error) {
@@ -237,12 +307,10 @@ export class PayrollApprovalService {
     await PayrollRunService.lockPayrollRun(payrollRunId);
 
     // Generate CSV file for bank payment processing after Finance approval
-
     try {
-      await CSVExportService.generateBankPaymentCSV(payrollRunId);
-
+      await CSVExportService.generateBankPaymentProcessingCSV(payrollRunId);
     } catch (error) {
-      console.error(`âœ— Failed to generate CSV for run ${payrollRunId}:`, error);
+      console.error(`✗ Failed to generate CSV for run ${payrollRunId}:`, error);
       if (error instanceof Error) {
         console.error(`  Error message: ${error.message}`);
         console.error(`  Stack trace: ${error.stack}`);

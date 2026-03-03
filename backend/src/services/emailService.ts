@@ -578,3 +578,53 @@ export const sendLeavePendingReminderEmail = async (
 
   return sendEmail(employeeEmail, subject, html);
 };
+
+/**
+ * Send payslip processed notification to employee
+ */
+export const sendPayslipNotificationEmail = async (
+  employeeName: string,
+  employeeEmail: string,
+  payPeriod: string,
+  netSalary: string,
+  pdfPassword: string,
+  dashboardUrl: string = process.env.FRONTEND_URL || 'http://localhost:3000'
+) => {
+  console.log(`[PAYSLIP_EMAIL] Sending payslip notification to ${employeeName} (${employeeEmail}) - ${payPeriod}`);
+  const subject = `💰 Your Payslip for ${payPeriod} is Ready`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2 style="color: #4caf50;">Payslip Available</h2>
+      <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>Your payslip for <strong>${payPeriod}</strong> has been processed and is now available to view.</p>
+      <table style="width: 100%; margin: 20px 0; border-collapse: collapse;">
+        <tr style="background-color: #f5f5f5;">
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>Pay Period:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${payPeriod}</td>
+        </tr>
+        <tr>
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>Net Salary:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd; color: #4caf50; font-weight: bold;">${netSalary}</td>
+        </tr>
+      </table>
+      <div style="background-color: #fff3cd; padding: 15px; border-left: 4px solid #ffc107; margin: 20px 0; border-radius: 4px;">
+        <p style="margin: 0 0 10px 0;"><strong>🔐 PDF Password Protection</strong></p>
+        <p style="margin: 0 0 5px 0;">Your payslip PDF is password-protected for security.</p>
+        <p style="margin: 0 0 5px 0;"><strong>To open the PDF, use the last 5 digits of your bank account number as the password.</strong></p>
+        <p style="margin: 10px 0 0 0; font-size: 12px; color: #856404;">⚠️ If you have trouble opening the PDF, please contact HR.</p>
+      </div>
+      <p style="background-color: #e8f5e9; padding: 15px; border-left: 4px solid #4caf50; margin: 20px 0;">
+        <strong>📄 View Your Payslip:</strong><br/>
+        Click the button below to view and download your detailed payslip.
+      </p>
+      <p style="text-align: center; margin: 30px 0;">
+        <a href="${dashboardUrl}/employee/payslips" style="color: #fff; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 24px; background-color: #4caf50; border-radius: 4px; font-size: 16px;">📥 View Payslip</a>
+      </p>
+      <p style="color: #666; font-size: 12px; margin-top: 20px;">
+        This is an automated notification from WorkFlex. If you have any questions about your payslip, please contact your HR department.
+      </p>
+    </div>
+  `;
+
+  return sendEmail(employeeEmail, subject, html);
+};

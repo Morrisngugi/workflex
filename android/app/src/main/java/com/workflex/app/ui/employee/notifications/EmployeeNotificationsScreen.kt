@@ -30,7 +30,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun EmployeeNotificationsScreen(
     viewModel: EmployeeViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateToPayslips: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedNotification by remember { mutableStateOf<Notification?>(null) }
@@ -124,6 +125,10 @@ fun EmployeeNotificationsScreen(
                 if (!selectedNotification!!.isRead) {
                     viewModel.markNotificationAsRead(selectedNotification!!.id)
                 }
+            },
+            onNavigateToPayslips = {
+                selectedNotification = null
+                onNavigateToPayslips()
             }
         )
     }
@@ -242,7 +247,8 @@ fun NotificationCard(
 fun NotificationDetailDialog(
     notification: Notification,
     onDismiss: () -> Unit,
-    onMarkAsRead: () -> Unit
+    onMarkAsRead: () -> Unit,
+    onNavigateToPayslips: () -> Unit = {}
 ) {
     // Auto-mark as read when dialog opens
     LaunchedEffect(notification.id) {
@@ -397,23 +403,43 @@ fun NotificationDetailDialog(
                     }
                 }
                 
-                // Close button
-                Button(
-                    onClick = onDismiss,
+                // Action buttons
+                Row(
                     modifier = Modifier
-                        .align(Alignment.End)
+                        .fillMaxWidth()
                         .padding(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    )
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)
                 ) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Close",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Close")
+                    // Show "View Payslip" button if notification is payslip-related
+                    if (notification.relatedType?.lowercase() == "payslip") {
+                        Button(
+                            onClick = onNavigateToPayslips,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary
+                            )
+                        ) {
+                            Icon(
+                                Icons.Default.Receipt,
+                                contentDescription = "View Payslip",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("View Payslip")
+                        }
+                    }
+                    
+                    // Close button
+                    OutlinedButton(
+                        onClick = onDismiss
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Close",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Close")
+                    }
                 }
             }
         }

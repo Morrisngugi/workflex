@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { apiClient, getLogoUrl, getImageBaseUrl, getCompanyLogoFromUser } from "@/lib/api";
+import { apiClient, getLogoUrl, getProfileImageUrl, getCompanyLogoFromUser } from "@/lib/api";
 
 interface MenuItem {
   name: string;
@@ -136,7 +136,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
                 >
                   {user?.profileImageUrl ? (
                     <img
-                      src={user.profileImageUrl.startsWith('http') ? user.profileImageUrl : `${getImageBaseUrl()}${user.profileImageUrl}`}
+                      src={getProfileImageUrl(user.profileImageUrl) || ""}
                       alt="Profile"
                       className="w-9 h-9 rounded-full object-cover shadow-md ring-2 ring-white"
                       onError={(e) => { (e.target as HTMLImageElement).src = ""; }}

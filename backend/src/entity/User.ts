@@ -52,6 +52,9 @@ export class User {
   bankName!: string;
 
   @Column({ nullable: true })
+  bankBranchCode!: string; // Bank branch/sort code for payment processing
+
+  @Column({ nullable: true })
   position!: string;
 
   @Column({ nullable: true })
