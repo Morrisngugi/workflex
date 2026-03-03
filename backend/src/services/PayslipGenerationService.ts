@@ -71,9 +71,30 @@ export class PayslipGenerationService {
       }
       console.log(`🔐 [ENCRYPT] Encrypted file created, size: ${fs.statSync(tempPath).size} bytes`);
       
+      // Verify the encrypted PDF actually requires a password
+      console.log(`🔍 [ENCRYPT] Verifying encryption by checking PDF info...`);
+      try {
+        // Try to get PDF info without password - this should fail if encrypted
+        const verifyResult = await execFileAsync('/usr/bin/qpdf', [
+          '--check',
+          tempPath
+        ]);
+        
+        // If we get here without error, check what it says
+        if (verifyResult.stdout) console.log(`🔍 [ENCRYPT] PDF check output: ${verifyResult.stdout}`);
+        if (verifyResult.stderr) console.log(`🔍 [ENCRYPT] PDF check stderr: ${verifyResult.stderr}`);
+      } catch (verifyError: any) {
+        // If qpdf --check fails, it might be because it's encrypted (good!)
+        console.log(`🔍 [ENCRYPT] PDF check failed (might indicate encryption): ${verifyError.message}`);
+        if (verifyError.stderr) console.log(`🔍 [ENCRYPT] Error details: ${verifyError.stderr}`);
+      }
+      
       // Replace original with encrypted version
       fs.unlinkSync(filePath);
       fs.renameSync(tempPath, filePath);
+      
+      // Double-check the final file
+      console.log(`🔍 [ENCRYPT] Final file size: ${fs.statSync(filePath).size} bytes`);
       console.log(`✅ [ENCRYPT] PDF encrypted successfully: ${filePath}\n`);
     } catch (error: any) {
       console.error(`❌ [ENCRYPT] Error encrypting PDF ${filePath}:`, error.message);

@@ -17,8 +17,93 @@ import { PayrollApprovalService } from '../services/PayrollApprovalService';
 import { CSVExportService } from '../services/CSVExportService';
 import path from 'path';
 import fs from 'fs';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+
+const execFileAsync = promisify(execFile);
 
 const router = Router();
+
+// TEST ROUTE: Check if a payslip PDF is encrypted
+router.get('/test-encryption/:payslipId', authenticateJWT, async (req, res) => {
+  try {
+    const { payslipId } = req.params;
+    const userId = (req as any).user.id;
+
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) {
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    const payslip = await getRepository(Payslip).findOne({
+      where: { id: Number(payslipId) }
+    });
+
+    if (!payslip || !payslip.pdfPath) {
+      return res.status(404).json({ message: 'Payslip or PDF not found' });
+    }
+
+    const filePath = path.join(process.cwd(), payslip.pdfPath);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ message: 'PDF file does not exist' });
+    }
+
+    // Test 1: Get file stats
+    const fileStats = fs.statSync(filePath);
+    
+    // Test 2: Try to check PDF with qpdf
+    let encryptionStatus = 'unknown';
+    let qpdfOutput = '';
+    let qpdfError = '';
+    
+    try {
+      const result = await execFileAsync('/usr/bin/qpdf', [
+        '--check',
+        filePath
+      ]);
+      qpdfOutput = result.stdout || '';
+      qpdfError = result.stderr || '';
+      encryptionStatus = 'check_passed';
+    } catch (error: any) {
+      qpdfError = error.stderr || error.message;
+      qpdfOutput = error.stdout || '';
+      
+      // If qpdf --check fails with password error, it's encrypted
+      if (error.message?.includes('password') || error.message?.includes('encrypted')) {
+        encryptionStatus = 'encrypted';
+      } else {
+        encryptionStatus = 'check_failed';
+      }
+    }
+
+    // Test 3: Try to get PDF info without password
+    let pdfInfo = '';
+    try {
+      const infoResult = await execFileAsync('/usr/bin/qpdf', [
+        '--show-encryption',
+        filePath
+      ]);
+      pdfInfo = infoResult.stdout || '';
+    } catch (infoError: any) {
+      pdfInfo = infoError.message || 'Failed to get PDF info';
+    }
+
+    return res.json({
+      payslipId: payslip.id,
+      pdfPath: payslip.pdfPath,
+      pdfPassword: payslip.pdfPassword,
+      fileSize: fileStats.size,
+      fileExists: true,
+      encryptionStatus,
+      qpdfCheckOutput: qpdfOutput,
+      qpdfCheckError: qpdfError,
+      pdfEncryptionInfo: pdfInfo
+    });
+  } catch (error: any) {
+    console.error('Test encryption error:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
 
 // Get payroll settings for a company (HR Manager or System Admin)
 router.get('/settings/:companyId', authenticateJWT, async (req, res) => {
