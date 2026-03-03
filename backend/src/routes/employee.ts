@@ -702,10 +702,64 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
     
     await getRepository(AttendanceRecord).save(attendanceRecord);
     
+    // Calculate when clock-in will be available again
+    const now = getCurrentTimeInEAT();
+    const currentDayName = now.toLocaleDateString('en-US', { weekday: 'long' });
+    const currentDayLower = currentDayName.toLowerCase();
+    
+    let nextClockInInfo = null;
+    
+    // Find the next working day
+    let nextWorkingDate = new Date(now);
+    let daysChecked = 0;
+    let foundNextDay = false;
+    
+    const company = requestUser.company;
+    const workingDays = company?.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const workingHours = company?.workingHours;
+    const defaultClockInTime = company?.clockInTime || '08:00';
+    
+    while (daysChecked < 7 && !foundNextDay) {
+      nextWorkingDate.setDate(nextWorkingDate.getDate() + 1);
+      const nextDayName = nextWorkingDate.toLocaleDateString('en-US', { weekday: 'long' });
+      const nextDayLower = nextDayName.toLowerCase();
+      
+      const isNextDayWorking = workingDays.includes(nextDayName) || 
+        (workingHours && (workingHours as any)[nextDayLower] && (workingHours as any)[nextDayLower].enabled);
+      
+      if (isNextDayWorking) {
+        // Get clock-in time for next working day
+        let nextDayClockInTime = defaultClockInTime;
+        if (workingHours && (workingHours as any)[nextDayLower] && (workingHours as any)[nextDayLower].enabled) {
+          nextDayClockInTime = (workingHours as any)[nextDayLower].start || defaultClockInTime;
+        }
+        
+        // Calculate 2 hours before clock-in time
+        const [startHour, startMin] = nextDayClockInTime.split(':').map(Number);
+        const clockInStartMinutes = (startHour * 60 + startMin) - 120;
+        const availableHour = Math.floor(clockInStartMinutes / 60);
+        const availableMin = clockInStartMinutes % 60;
+        const availableTime = `${String(availableHour).padStart(2, '0')}:${String(availableMin).padStart(2, '0')}`;
+        
+        nextClockInInfo = {
+          dayName: nextDayName,
+          date: nextWorkingDate.toISOString().split('T')[0],
+          workStartTime: nextDayClockInTime,
+          availableFromTime: availableTime,
+          message: `Clock-in opens on ${nextDayName} at ${availableTime}`
+        };
+        
+        foundNextDay = true;
+      }
+      
+      daysChecked++;
+    }
+    
     res.json({ 
       message: 'Checked out successfully', 
       timestamp: checkOutTimestampString,
-      hoursWorked: hoursWorked
+      hoursWorked: hoursWorked,
+      nextClockIn: nextClockInInfo
     });
   } catch (error) {
     console.error('Error checking out:', error);
