@@ -15,12 +15,15 @@ import { Company } from '../entity/Company';
 export class PayslipGenerationService {
   /**
    * Generate a secure password for payslip PDF
-   * Format: WFPS-[EmployeeID]-[MonthYear] (e.g., WFPS-12345-0125)
+   * Uses last 5 digits of employee's bank account number
    */
-  private static generatePayslipPassword(employeeId: number, month: number, year: number): string {
-    const monthStr = month.toString().padStart(2, '0');
-    const yearStr = year.toString().slice(-2);
-    return `WFPS-${employeeId}-${monthStr}${yearStr}`;
+  private static generatePayslipPassword(bankAccountNumber: string | null | undefined, employeeId: number): string {
+    if (!bankAccountNumber || bankAccountNumber.length < 5) {
+      // Fallback if no bank account: use employee ID padded to 5 digits
+      return employeeId.toString().padStart(5, '0');
+    }
+    // Extract last 5 digits of bank account number
+    return bankAccountNumber.slice(-5);
   }
 
   /**
@@ -35,7 +38,16 @@ export class PayslipGenerationService {
       // 256-bit AES encryption with restrictions: print allowed, modify/copy/annotate disabled
       const command = `qpdf --encrypt "${password}" "${ownerPassword}" 256 --print=full --modify=none --extract=n -- "${filePath}" "${tempPath}"`;
       
-      await execAsync(command);
+      console.log(`🔧 Running QPDF command: ${command}`);
+      const result = await execAsync(command);
+      
+      if (result.stdout) console.log(`QPDF stdout: ${result.stdout}`);
+      if (result.stderr) console.log(`QPDF stderr: ${result.stderr}`);
+      
+      // Verify temp file was created
+      if (!fs.existsSync(tempPath)) {
+        throw new Error(`QPDF did not create output file: ${tempPath}`);
+      }
       
       // Replace original with encrypted version
       fs.unlinkSync(filePath);
@@ -43,6 +55,8 @@ export class PayslipGenerationService {
       console.log(`✓ PDF encrypted successfully: ${filePath}`);
     } catch (error: any) {
       console.error(`✗ Error encrypting PDF ${filePath}:`, error);
+      if (error.stdout) console.error(`Error stdout: ${error.stdout}`);
+      if (error.stderr) console.error(`Error stderr: ${error.stderr}`);
       // Clean up temp file if it exists
       const tempPath = filePath + '.temp';
       if (fs.existsSync(tempPath)) {
@@ -175,13 +189,12 @@ export class PayslipGenerationService {
         const pdfPath = await this.generatePayslipPDF(payrollRun, item, company, payslipsDir);
         generatedPaths.push(pdfPath);
 
-        // Generate password for the PDF
+        // Generate password for the PDF (last 5 digits of bank account)
         const pdfPassword = this.generatePayslipPassword(
-          item.employeeId,
-          payrollRun.payrollMonth,
-          payrollRun.payrollYear
+          item.bankAccountNumber,
+          item.employeeId
         );
-        console.log(`🔐 Generated password for employee ${item.employeeId}: ${pdfPassword}`);
+        console.log(`🔐 Password for employee ${item.employeeId} (last 5 of bank account): ${pdfPassword}`);
 
         // Encrypt the PDF with the password
         const fullPdfPath = path.join(__dirname, '../../', pdfPath);
