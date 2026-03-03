@@ -31,6 +31,15 @@ export class PayslipGenerationService {
    */
   private static async encryptPDF(filePath: string, password: string): Promise<void> {
     try {
+      console.log(`\n🔐 [ENCRYPT] Starting PDF encryption for: ${filePath}`);
+      console.log(`🔐 [ENCRYPT] Password length: ${password.length} characters`);
+      
+      // Verify input file exists
+      if (!fs.existsSync(filePath)) {
+        throw new Error(`Input PDF file does not exist: ${filePath}`);
+      }
+      console.log(`🔐 [ENCRYPT] Input file exists, size: ${fs.statSync(filePath).size} bytes`);
+      
       const tempPath = filePath + '.temp';
       const ownerPassword = password + '-OWNER';
       
@@ -46,25 +55,26 @@ export class PayslipGenerationService {
         tempPath
       ];
       
-      console.log(`🔧 Running QPDF: /usr/bin/qpdf ${args.join(' ')}`);
+      console.log(`🔧 [ENCRYPT] Running QPDF: /usr/bin/qpdf ${args.map(a => a.includes('OWNER') ? '<owner-pass>' : a.includes(password) ? '<user-pass>' : a).join(' ')}`);
       const result = await execFileAsync('/usr/bin/qpdf', args);
       
-      if (result.stdout) console.log(`QPDF stdout: ${result.stdout}`);
-      if (result.stderr) console.log(`QPDF stderr: ${result.stderr}`);
+      if (result.stdout) console.log(`🔧 [ENCRYPT] QPDF stdout: ${result.stdout}`);
+      if (result.stderr) console.log(`🔧 [ENCRYPT] QPDF stderr: ${result.stderr}`);
       
       // Verify temp file was created
       if (!fs.existsSync(tempPath)) {
         throw new Error(`QPDF did not create output file: ${tempPath}`);
       }
+      console.log(`🔐 [ENCRYPT] Encrypted file created, size: ${fs.statSync(tempPath).size} bytes`);
       
       // Replace original with encrypted version
       fs.unlinkSync(filePath);
       fs.renameSync(tempPath, filePath);
-      console.log(`✓ PDF encrypted successfully: ${filePath}`);
+      console.log(`✅ [ENCRYPT] PDF encrypted successfully: ${filePath}\n`);
     } catch (error: any) {
-      console.error(`✗ Error encrypting PDF ${filePath}:`, error);
-      if (error.stdout) console.error(`Error stdout: ${error.stdout}`);
-      if (error.stderr) console.error(`Error stderr: ${error.stderr}`);
+      console.error(`❌ [ENCRYPT] Error encrypting PDF ${filePath}:`, error.message);
+      if (error.stdout) console.error(`❌ [ENCRYPT] Error stdout: ${error.stdout}`);
+      if (error.stderr) console.error(`❌ [ENCRYPT] Error stderr: ${error.stderr}`);
       // Clean up temp file if it exists
       const tempPath = filePath + '.temp';
       if (fs.existsSync(tempPath)) {

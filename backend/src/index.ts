@@ -21,6 +21,25 @@ import { startAttendanceScheduler } from './services/attendanceNotificationServi
 
 // Load environment variables based on NODE_ENV
 import fs from 'fs';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+const execFileAsync = promisify(execFile);
+
+// Verify QPDF binary exists and works
+async function verifyQPDF() {
+  try {
+    console.log('[QPDF] Verifying QPDF binary...');
+    const { stdout, stderr } = await execFileAsync('/usr/bin/qpdf', ['--version']);
+    console.log(`[QPDF] ✓ QPDF is available: ${stdout.trim()}`);
+    return true;
+  } catch (error: any) {
+    console.error('[QPDF] ✗ QPDF binary not found or not working:', error.message);
+    if (error.code === 'ENOENT') {
+      console.error('[QPDF] Binary does not exist at /usr/bin/qpdf');
+    }
+    return false;
+  }
+}
 
 // Ensure uploads directory exists
 const uploadsDir = 'uploads';
@@ -187,6 +206,9 @@ createConnection(connectionOptions).then(async () => {
   await seedMissingLeavePolicies().catch((error) => {
     console.error('[INIT] Error in seedMissingLeavePolicies:', error);
   });
+  
+  // Verify QPDF binary for PDF encryption
+  await verifyQPDF();
   
   // Initialize email service (non-blocking - won't delay startup)
   initializeEmailService().catch((error) => {
