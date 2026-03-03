@@ -47,11 +47,12 @@ export class PayslipGenerationService {
       // Modern QPDF syntax: qpdf --encrypt user-pass owner-pass key-length [options] -- input output
       // Call qpdf binary directly (distroless has no shell, so use execFile instead of exec)
       // NOTE: User password is required to OPEN the PDF, owner password for modifications
+      // IMPORTANT: Use 128-bit encryption for better compatibility and set all permissions restrictive
       const args = [
-        '--encrypt', password, ownerPassword, '256',
-        '--accessibility=y',  // Allow accessibility
-        '--extract=n',        // No content extraction
-        '--print=full',       // Allow printing once opened
+        '--encrypt', password, ownerPassword, '128',
+        '--accessibility=n',  // No accessibility without password
+        '--extract=n',        // No content extraction  
+        '--print=none',       // No printing without password
         '--modify=none',      // No modifications
         '--',
         filePath,
