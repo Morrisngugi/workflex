@@ -41,26 +41,11 @@ ENV NODE_ENV=production
 ENV LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
 WORKDIR /app
 
-# Copy QPDF binary
+# Copy QPDF binary and ALL dependencies (entire lib directories for compatibility)
 COPY --from=qpdf-stage /usr/bin/qpdf /usr/bin/qpdf
-
-# Copy required shared libraries from Debian (selective copy to minimize image size)
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libqpdf*.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libjpeg.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libgnutls.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libp11-kit.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libidn2.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libunistring.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libtasn1.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libnettle.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libhogweed.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libgmp.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libffi.so* /usr/lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libz.so* /lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libstdc++.so* /lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libm.so* /lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libgcc_s.so* /lib/x86_64-linux-gnu/
-COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libc.so* /lib/x86_64-linux-gnu/
+COPY --from=qpdf-stage /lib64/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2
+COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu
+COPY --from=qpdf-stage /lib/x86_64-linux-gnu /lib/x86_64-linux-gnu
 
 # Copy production dependencies
 COPY --from=prod-deps --chown=nonroot:nonroot /app/node_modules ./node_modules
