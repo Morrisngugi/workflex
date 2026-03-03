@@ -41,21 +41,25 @@ export class PayslipGenerationService {
       console.log(`🔐 [ENCRYPT] Input file exists, size: ${fs.statSync(filePath).size} bytes`);
       
       const tempPath = filePath + '.temp';
-      const ownerPassword = password + '-OWNER';
+      // Use a completely different owner password to avoid any password conflicts
+      const ownerPassword = 'WORKFLEX-ADMIN-' + Date.now() + '-' + Math.random().toString(36);
       
       // Modern QPDF syntax: qpdf --encrypt user-pass owner-pass key-length [options] -- input output
       // Call qpdf binary directly (distroless has no shell, so use execFile instead of exec)
+      // NOTE: User password is required to OPEN the PDF, owner password for modifications
       const args = [
         '--encrypt', password, ownerPassword, '256',
-        '--print=full',
-        '--modify=none',
-        '--extract=n',
+        '--accessibility=y',  // Allow accessibility
+        '--extract=n',        // No content extraction
+        '--print=full',       // Allow printing once opened
+        '--modify=none',      // No modifications
         '--',
         filePath,
         tempPath
       ];
       
-      console.log(`🔧 [ENCRYPT] Running QPDF: /usr/bin/qpdf ${args.map(a => a.includes('OWNER') ? '<owner-pass>' : a.includes(password) ? '<user-pass>' : a).join(' ')}`);
+      console.log(`🔧 [ENCRYPT] User password: ${password} (${password.length} chars)`);
+      console.log(`🔧 [ENCRYPT] Running QPDF: /usr/bin/qpdf ${args.map(a => a.includes('WORKFLEX-ADMIN') ? '<owner-pass>' : a === password ? '<user-pass>' : a).join(' ')}`);
       const result = await execFileAsync('/usr/bin/qpdf', args);
       
       if (result.stdout) console.log(`🔧 [ENCRYPT] QPDF stdout: ${result.stdout}`);
