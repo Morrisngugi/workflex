@@ -1101,7 +1101,7 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
   }
 });
 
-// Deactivate employee (soft delete) - HR Manager only
+// Deactivate employee (soft delete) - HR Manager and CEO
 router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
@@ -1114,7 +1114,7 @@ router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
     }
     
     if (!hasPermission(requestUser.role, Permission.DEACTIVATE_EMPLOYEE)) {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!requestUser.companyId) {
@@ -1143,7 +1143,7 @@ router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
   }
 });
 
-// Reactivate employee - HR Manager only
+// Reactivate employee - HR Manager and CEO
 router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
@@ -1156,7 +1156,7 @@ router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
     }
     
     if (!hasPermission(requestUser.role, Permission.DEACTIVATE_EMPLOYEE)) {
-      return res.status(403).json({ message: 'Access denied. HR Manager only.' });
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
     if (!requestUser.companyId) {
