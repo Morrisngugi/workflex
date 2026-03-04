@@ -163,9 +163,12 @@ export default function HRManagerDashboard() {
                       {new Date(leave.endDate).toLocaleDateString()}
                     </p>
                   </div>
-                  <button className="px-3 py-1 bg-green-500 text-white text-xs font-medium rounded hover:bg-green-600 transition-colors">
-                    Approve
-                  </button>
+                  <Link 
+                    href={`/dashboard/leave/${leave.id}`}
+                    className="px-3 py-1 bg-blue-500 text-white text-xs font-medium rounded hover:bg-blue-600 transition-colors"
+                  >
+                    View
+                  </Link>
                 </div>
               ))}
             </div>
