@@ -23,6 +23,9 @@ gradle-wrapper.jar
 # Local configuration file (sdk path, etc)
 local.properties
 
+# Keystore credentials
+keystore.properties
+
 # Android Studio
 .idea/
 *.iml
