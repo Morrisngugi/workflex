@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -27,6 +28,7 @@ import com.workflex.app.utils.UrlBuilder
 @Composable
 fun HRDashboardScreen(
     onLogout: () -> Unit,
+    onNavigateBack: (() -> Unit)? = null,
     viewModel: HRViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -41,17 +43,27 @@ fun HRDashboardScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    val companyLogo = uiState.company?.logo
-                    if (companyLogo != null) {
-                        AsyncImage(
-                            model = UrlBuilder.getLogoUrl(companyLogo),
-                            contentDescription = "Company Logo",
-                            modifier = Modifier
-                                .size(40.dp)
-                                .padding(8.dp)
-                                .clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
+                    if (onNavigateBack != null) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(
+                                Icons.Default.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    } else {
+                        val companyLogo = uiState.company?.logo
+                        if (companyLogo != null) {
+                            AsyncImage(
+                                model = UrlBuilder.getLogoUrl(companyLogo),
+                                contentDescription = "Company Logo",
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .padding(8.dp)
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     }
                 },
                 title = {
