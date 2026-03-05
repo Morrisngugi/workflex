@@ -594,7 +594,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName,
       position, department, grossSalary,
-      role
+      role, dateOfJoining
     } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -647,7 +647,8 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       role: role || 'employee', // Use role from request or default to 'employee'
       companyId: requestUser.companyId,
       isTemporaryPassword: true,
-      requirePasswordChange: true
+      requirePasswordChange: true,
+      dateOfJoining: dateOfJoining ? new Date(dateOfJoining) : new Date()
     });
     await userRepo.save(employee);
 
@@ -890,7 +891,7 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
       bankAccountNumber, bankAccountName, bankName,
       position, department,
       grossSalary,
-      role
+      role, dateOfJoining
     } = req.body;
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -957,6 +958,9 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     // Update position and department
     if (position !== undefined) employee.position = position;
     if (department !== undefined) employee.department = department;
+    
+    // Update date of joining
+    if (dateOfJoining !== undefined) employee.dateOfJoining = new Date(dateOfJoining);
     
     // Update salary and calculate salary structure if grossSalary provided
     if (grossSalary !== undefined) {

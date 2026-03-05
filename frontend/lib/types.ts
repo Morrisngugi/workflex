@@ -30,6 +30,7 @@ export interface User {
   sickLeaveTaken: number;
   createdAt: string;
   updatedAt: string;
+  dateOfJoining?: string; // Date when employee joined the company
   temporaryPassword?: string; // Only in API response for newly created users
   companyLogo?: string;
   profileImageUrl?: string;
@@ -279,12 +280,14 @@ export interface CreateEmployeeRequest {
   role?: "system_admin" | "ceo" | "managing_director" | "cfo" | "finance_manager" | "hr_manager" | "hr_officer" | "accountant" | "payroll_officer" | "department_head" | "employee";
   annualLeaveBalance?: number;
   sickLeaveBalance?: number;
+  dateOfJoining?: string; // ISO date string (YYYY-MM-DD)
 }
 
 export interface UpdateEmployeeRequest {
   name?: string;
-  employeeNumber?: string;
+  email?: string;
   phone?: string;
+  employeeNumber?: string;
   nationalId?: string;
   kraPin?: string;
   nssfNumber?: string;
@@ -293,8 +296,10 @@ export interface UpdateEmployeeRequest {
   bankAccountName?: string;
   bankName?: string;
   grossSalary?: number;
+  role?: "system_admin" | "ceo" | "managing_director" | "cfo" | "finance_manager" | "hr_manager" | "hr_officer" | "accountant" | "payroll_officer" | "department_head" | "employee";
   annualLeaveBalance?: number;
   sickLeaveBalance?: number;
+  dateOfJoining?: string; // ISO date string (YYYY-MM-DD)
 }
 
 export interface AttendanceStats {

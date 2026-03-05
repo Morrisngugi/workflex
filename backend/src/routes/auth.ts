@@ -118,7 +118,7 @@ router.get('/profile', authenticateJWT, async (req, res) => {
       password: _pw,
       ...safe
     } = user as any;
-    return res.json({ user: safe });
+    return res.json(safe);
   } catch (err) {
     return res.status(500).json({ message: 'Failed to load profile' });
   }
