@@ -18,6 +18,11 @@ interface ApiService {
         @Body request: ChangePasswordRequest
     ): Response<ApiResponse>
     
+    @GET("auth/company-status")
+    suspend fun getCompanyStatus(
+        @Header("Authorization") token: String
+    ): Response<CompanyStatusResponse>
+    
     // Admin endpoints
     @POST("admin/companies")
     suspend fun createCompany(

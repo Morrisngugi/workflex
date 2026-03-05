@@ -41,6 +41,12 @@ data class LoginResponse(
     val user: User
 )
 
+data class CompanyStatusResponse(
+    val isActive: Boolean,
+    val companyId: Int? = null,
+    val companyName: String? = null
+)
+
 data class ChangePasswordRequest(
     val email: String,
     val oldPassword: String,
