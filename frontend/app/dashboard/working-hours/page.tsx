@@ -26,7 +26,7 @@ interface Company {
 }
 
 const daysOfWeek = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-const defaultHours: DayWorkingHours = { start: '09:00', end: '17:00', enabled: true };
+const defaultHours: DayWorkingHours = { start: '08:00', end: '17:00', enabled: true };
 
 export default function WorkingHoursPage() {
   const [company, setCompany] = useState<Company | null>(null);
@@ -40,7 +40,7 @@ export default function WorkingHoursPage() {
     thursday: defaultHours,
     friday: defaultHours,
     saturday: { start: '09:00', end: '13:00', enabled: false },
-    sunday: { start: '09:00', end: '17:00', enabled: false },
+    //sunday: { start: '08:00', end: '17:00', enabled: false },
   });
 
   useEffect(() => {
