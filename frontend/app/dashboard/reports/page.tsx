@@ -31,44 +31,60 @@ export default function ReportsPage() {
       setError("");
 
       // Fetch various statistics
-      const [employeesRes, leavesRes, attendanceRes] = await Promise.all([
-        apiClient.getEmployees().catch(() => ({ data: [] })),
-        apiClient.getLeaveRequests().catch(() => ({ data: [] })),
-        apiClient.getAttendanceRecords().catch(() => ({ data: [] })),
+      const [employeesRes, leavesRes, attendanceRes, payrollRes] = await Promise.all([
+        apiClient.getEmployees().catch(() => ({ employees: [] })),
+        apiClient.getLeaveRequests().catch(() => ({ leaveRequests: [] })),
+        apiClient.getAttendanceRecords().catch(() => ({ attendance: [] })),
+        apiClient.getPayrollRuns().catch(() => []),
       ]);
 
-      const employees = Array.isArray(employeesRes) ? employeesRes : [];
-      const leaves = Array.isArray(leavesRes) ? leavesRes : [];
-      const attendance = Array.isArray(attendanceRes) ? attendanceRes : [];
+      // Extract data from API responses
+      const employees = Array.isArray(employeesRes) ? employeesRes : (Array.isArray(employeesRes?.employees) ? employeesRes.employees : []);
+      const leaves = Array.isArray(leavesRes?.leaveRequests) ? leavesRes.leaveRequests : [];
+      const attendance = Array.isArray(attendanceRes?.attendance) ? attendanceRes.attendance : [];
+      const payrolls = Array.isArray(payrollRes) ? payrollRes : [];
 
       const today = new Date().toISOString().split("T")[0];
+      
+      // Filter attendance for today
       const todayAttendance = attendance.filter((a: any) => 
-        a.checkInTime?.startsWith(today)
+        a.firstCheckIn && new Date(a.firstCheckIn).toISOString().split("T")[0] === today
+      );
+
+      // Calculate total payroll for current month
+      const currentMonth = new Date().getMonth() + 1;
+      const currentYear = new Date().getFullYear();
+      const thisMonthPayrolls = payrolls.filter((p: any) => 
+        p.month === currentMonth && p.year === currentYear
+      );
+      const totalPayroll = thisMonthPayrolls.reduce((sum: number, p: any) => 
+        sum + (p.totalAmount || 0), 0
       );
 
       const reportStats: ReportStats = {
         totalEmployees: employees.length,
-        activeEmployees: employees.filter((e: any) => e.status === "active").length,
+        activeEmployees: employees.filter((e: any) => e.isActive !== false).length,
         onLeaveToday: leaves.filter((l: any) => 
-          l.status === "approved" && 
+          l.status?.toLowerCase() === "approved" && 
           today >= l.startDate && 
           today <= l.endDate
         ).length,
-        pendingLeaveRequests: leaves.filter((l: any) => l.status === "pending").length,
-        presentToday: todayAttendance.filter((a: any) => a.status === "present").length,
-        absentToday: todayAttendance.filter((a: any) => a.status === "absent").length,
-        lateToday: todayAttendance.filter((a: any) => a.status === "late").length,
-        avgAttendanceRate: todayAttendance.length > 0 
-          ? Math.round((todayAttendance.filter((a: any) => a.status === "present").length / todayAttendance.length) * 100)
+        pendingLeaveRequests: leaves.filter((l: any) => l.status?.toLowerCase() === "pending").length,
+        presentToday: todayAttendance.length,
+        absentToday: Math.max(0, employees.length - todayAttendance.length),
+        lateToday: todayAttendance.filter((a: any) => a.isLate === true).length,
+        avgAttendanceRate: employees.length > 0 
+          ? Math.round((todayAttendance.length / employees.length) * 100)
           : 0,
-        totalPayrollThisMonth: 0, // Would need payroll data
+        totalPayrollThisMonth: totalPayroll,
         avgSalary: employees.length > 0 
-          ? Math.round(employees.reduce((sum: number, e: any) => sum + (e.salary || 0), 0) / employees.length)
+          ? Math.round(employees.reduce((sum: number, e: any) => sum + (e.netSalary || e.salary || 0), 0) / employees.length)
           : 0,
       };
 
       setStats(reportStats);
     } catch (err: any) {
+      console.error("Error loading reports:", err);
       setError(err.message || "Failed to load reports");
     } finally {
       setLoading(false);
