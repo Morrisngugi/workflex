@@ -37,7 +37,7 @@ import androidx.compose.ui.layout.ContentScale
 @Composable
 fun EmployeesScreen(viewModel: HRViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showCreateDialog by remember { mutableStateOf(false) }
+    var showWebOnlyDialog by remember { mutableStateOf(false) }
     var showEmployeeDetail by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var employeeToEdit by remember { mutableStateOf<User?>(null) }
@@ -54,7 +54,7 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                 StatsCard(
                     totalEmployees = uiState.employees.size,
                     onRefresh = { viewModel.loadEmployees() },
-                    onAddEmployee = { showCreateDialog = true }
+                    onAddEmployee = { showWebOnlyDialog = true }
                 )
             }
             
@@ -71,7 +71,7 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                 }
             } else if (uiState.employees.isEmpty()) {
                 item {
-                    EmptyStateCard(onAddEmployee = { showCreateDialog = true })
+                    EmptyStateCard(onAddEmployee = { showWebOnlyDialog = true })
                 }
             } else {
                 items(uiState.employees) { employee ->
@@ -123,29 +123,15 @@ fun EmployeesScreen(viewModel: HRViewModel) {
         }
     }
     
-    if (showCreateDialog) {
-        CreateEmployeeDialog(
-            viewModel = viewModel,
-            onDismiss = { showCreateDialog = false },
-            onCreate = { name, email, password, employeeNumber, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName, position, department, grossSalary ->
-                viewModel.createEmployee(
-                    name = name,
-                    email = email,
-                    password = password,
-                    employeeNumber = employeeNumber,
-                    phone = phone,
-                    nationalId = nationalId,
-                    kraPin = kraPin,
-                    nssfNumber = nssfNumber,
-                    nhifNumber = nhifNumber,
-                    bankAccountNumber = bankAccountNumber,
-                    bankAccountName = bankAccountName,
-                    bankName = bankName,
-                    position = position,
-                    department = department,
-                    grossSalary = grossSalary
-                )
-                showCreateDialog = false
+    if (showWebOnlyDialog) {
+        AlertDialog(
+            onDismissRequest = { showWebOnlyDialog = false },
+            title = { Text("Web Only Feature") },
+            text = { Text("Employee creation is only available on the web application. Please use the web app to add new employees.") },
+            confirmButton = {
+                TextButton(onClick = { showWebOnlyDialog = false }) {
+                    Text("OK")
+                }
             }
         )
     }

@@ -123,11 +123,6 @@ class WorkFlexRepository @Inject constructor(
             Result.Error(e.message ?: "Network error")
         }
     }
-            }
-        } catch (e: Exception) {
-            Result.Error(e.message ?: "Network error")
-        }
-    }
     
     suspend fun createCompany(
         companyName: String,

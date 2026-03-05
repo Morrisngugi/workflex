@@ -21,7 +21,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.workflex.app.BuildConfig
-import com.workflex.app.ui.hr.employees.CreateEmployeeDialog
 import com.workflex.app.utils.UrlBuilder
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -32,7 +31,7 @@ fun HRDashboardScreen(
     viewModel: HRViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showCreateDialog by remember { mutableStateOf(false) }
+    var showWebOnlyDialog by remember { mutableStateOf(false) }
     
     // Load company info for logo
     LaunchedEffect(Unit) {
@@ -80,7 +79,7 @@ fun HRDashboardScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showCreateDialog = true }) {
+            FloatingActionButton(onClick = { showWebOnlyDialog = true }) {
                 Icon(Icons.Default.Add, "Add Employee")
             }
         }
@@ -118,29 +117,15 @@ fun HRDashboardScreen(
         }
     }
     
-    if (showCreateDialog) {
-        CreateEmployeeDialog(
-            viewModel = viewModel,
-            onDismiss = { showCreateDialog = false },
-            onCreate = { name, email, password, employeeNumber, phone, nationalId, kraPin, nssfNumber, nhifNumber, bankAccountNumber, bankAccountName, bankName, position, department, grossSalary ->
-                viewModel.createEmployee(
-                    name = name,
-                    email = email,
-                    password = password,
-                    employeeNumber = employeeNumber,
-                    phone = phone,
-                    nationalId = nationalId,
-                    kraPin = kraPin,
-                    nssfNumber = nssfNumber,
-                    nhifNumber = nhifNumber,
-                    bankAccountNumber = bankAccountNumber,
-                    bankAccountName = bankAccountName,
-                    bankName = bankName,
-                    position = position,
-                    department = department,
-                    grossSalary = grossSalary
-                )
-                showCreateDialog = false
+    if (showWebOnlyDialog) {
+        AlertDialog(
+            onDismissRequest = { showWebOnlyDialog = false },
+            title = { Text("Web Only Feature") },
+            text = { Text("Employee creation is only available on the web application. Please use the web app to add new employees.") },
+            confirmButton = {
+                TextButton(onClick = { showWebOnlyDialog = false }) {
+                    Text("OK")
+                }
             }
         )
     }

@@ -189,7 +189,6 @@ fun ProfileScreen(
         var editableName by remember { mutableStateOf(uiState.userName) }
         var editableEmail by remember { mutableStateOf(uiState.userEmail) }
         var editablePhone by remember { mutableStateOf(uiState.userPhone) }
-        var isEditingName by remember { mutableStateOf(false) }
         var isEditingEmail by remember { mutableStateOf(false) }
         var isEditingPhone by remember { mutableStateOf(false) }
         
@@ -209,25 +208,38 @@ fun ProfileScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Name
+                    // Name (read-only for employees)
                     OutlinedTextField(
                         value = editableName,
-                        onValueChange = { editableName = it },
+                        onValueChange = {},
                         label = { Text("Full Name") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        readOnly = !isEditingName,
+                        readOnly = true,
+                        enabled = false,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
                         trailingIcon = {
-                            IconButton(onClick = { isEditingName = !isEditingName }) {
-                                Icon(
-                                    if (isEditingName) Icons.Default.Check else Icons.Default.Edit,
-                                    contentDescription = if (isEditingName) "Done" else "Edit"
-                                )
-                            }
+                            Icon(
+                                Icons.Default.Lock,
+                                contentDescription = "Locked - Contact HR to update",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        supportingText = {
+                            Text(
+                                text = "Contact HR to update your name",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
                         }
                     )
                     
-                    // Email
+                    // Email (editable)
                     OutlinedTextField(
                         value = editableEmail,
                         onValueChange = { editableEmail = it },
@@ -245,7 +257,7 @@ fun ProfileScreen(
                         }
                     )
                     
-                    // Phone
+                    // Phone (editable)
                     OutlinedTextField(
                         value = editablePhone,
                         onValueChange = { editablePhone = it },
@@ -431,7 +443,8 @@ fun ProfileScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.updateProfile(editableName, editableEmail, editablePhone)
+                        // Use original name since it's read-only, only update email and phone
+                        viewModel.updateProfile(uiState.userName, editableEmail, editablePhone)
                     },
                     enabled = !uiState.isLoading
                 ) {
