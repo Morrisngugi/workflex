@@ -440,6 +440,55 @@ fun CheckInOutCard(
             
             Spacer(modifier = Modifier.height(20.dp))
             
+            // Show late/early status if checked in
+            if (isCheckedIn) {
+                viewModel.uiState.value.lateEarlyStatus?.let { status ->
+                    val statusColor = when (status.type) {
+                        "late" -> Color(0xFFD32F2F) // Red for late
+                        "early" -> Color(0xFF00897B) // Teal for early
+                        "ontime" -> Color(0xFF00897B) // Teal for on time
+                        else -> MaterialTheme.colorScheme.onPrimaryContainer
+                    }
+                    
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = statusColor.copy(alpha = 0.1f)
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = when (status.type) {
+                                    "late" -> Icons.Default.Warning
+                                    "early" -> Icons.Default.CheckCircle
+                                    "ontime" -> Icons.Default.CheckCircle
+                                    else -> Icons.Default.Info
+                                },
+                                contentDescription = null,
+                                tint = statusColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = status.display,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = statusColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+            
             // Show only one button based on check-in status
             if (isCheckedIn) {
                 // Show Check Out button - Yellow with X icon
