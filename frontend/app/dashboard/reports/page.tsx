@@ -61,9 +61,28 @@ export default function ReportsPage() {
         sum + (p.totalAmount || 0), 0
       );
 
+      // Filter for active employees only (not deactivated)
+      const activeEmployees = employees.filter((e: any) => e.isActive !== false);
+      
+      // Calculate average salary from active employees with salary data
+      let totalSalary = 0;
+      let employeesWithSalary = 0;
+      
+      activeEmployees.forEach((e: any) => {
+        const salary = e.netSalary || e.grossSalary || e.salary || 0;
+        if (salary > 0) {
+          totalSalary += salary;
+          employeesWithSalary += 1;
+        }
+      });
+      
+      const avgSalary = employeesWithSalary > 0 
+        ? Math.round(totalSalary / employeesWithSalary)
+        : 0;
+
       const reportStats: ReportStats = {
         totalEmployees: employees.length,
-        activeEmployees: employees.filter((e: any) => e.isActive !== false).length,
+        activeEmployees: activeEmployees.length,
         onLeaveToday: leaves.filter((l: any) => 
           l.status?.toLowerCase() === "approved" && 
           today >= l.startDate && 
@@ -71,15 +90,13 @@ export default function ReportsPage() {
         ).length,
         pendingLeaveRequests: leaves.filter((l: any) => l.status?.toLowerCase() === "pending").length,
         presentToday: todayAttendance.length,
-        absentToday: Math.max(0, employees.length - todayAttendance.length),
+        absentToday: Math.max(0, activeEmployees.length - todayAttendance.length),
         lateToday: todayAttendance.filter((a: any) => a.isLate === true).length,
-        avgAttendanceRate: employees.length > 0 
-          ? Math.round((todayAttendance.length / employees.length) * 100)
+        avgAttendanceRate: activeEmployees.length > 0 
+          ? Math.round((todayAttendance.length / activeEmployees.length) * 100)
           : 0,
         totalPayrollThisMonth: totalPayroll,
-        avgSalary: employees.length > 0 
-          ? Math.round(employees.reduce((sum: number, e: any) => sum + (e.netSalary || e.salary || 0), 0) / employees.length)
-          : 0,
+        avgSalary: avgSalary,
       };
 
       setStats(reportStats);
@@ -171,13 +188,22 @@ export default function ReportsPage() {
             <div className="text-3xl font-bold text-gray-900">
               KSh {(stats?.avgSalary || 0).toLocaleString()}
             </div>
+            <div className="text-xs text-gray-500 mt-1">
+              Based on {stats?.activeEmployees || 0} active employees
+            </div>
           </div>
           <div className="bg-white rounded-lg shadow p-6 border-l-4 border-indigo-500">
             <div className="text-sm text-gray-600 mb-1">Total Monthly Payroll</div>
             <div className="text-3xl font-bold text-gray-900">
-              KSh {((stats?.activeEmployees || 0) * (stats?.avgSalary || 0)).toLocaleString()}
+              KSh {((stats?.totalPayrollThisMonth ?? 0) > 0 
+                ? (stats?.totalPayrollThisMonth ?? 0)
+                : (stats?.activeEmployees || 0) * (stats?.avgSalary || 0)).toLocaleString()}
             </div>
-            <div className="text-xs text-gray-500 mt-1">Estimated based on active employees</div>
+            <div className="text-xs text-gray-500 mt-1">
+              {(stats?.totalPayrollThisMonth ?? 0) > 0 
+                ? `Actual payroll for ${new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`
+                : "Estimated based on active employees & avg salary"}
+            </div>
           </div>
         </div>
       </div>
