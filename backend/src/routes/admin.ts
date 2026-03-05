@@ -114,7 +114,7 @@ router.post('/companies', authenticateJWT, async (req, res) => {
       }
     }
     
-    // Create company
+    // Create company with default working hours (Mon-Fri, 8am-5pm, active)
     const company = companyRepo.create({ 
       name: actualCompanyName,
       kraPin,
@@ -122,7 +122,16 @@ router.post('/companies', authenticateJWT, async (req, res) => {
       phone,
       address,
       city,
-      postalCode
+      postalCode,
+      workingHours: {
+        monday: { start: '08:00', end: '17:00', enabled: true },
+        tuesday: { start: '08:00', end: '17:00', enabled: true },
+        wednesday: { start: '08:00', end: '17:00', enabled: true },
+        thursday: { start: '08:00', end: '17:00', enabled: true },
+        friday: { start: '08:00', end: '17:00', enabled: true },
+        saturday: { start: '08:00', end: '17:00', enabled: false },
+        sunday: { start: '08:00', end: '17:00', enabled: false }
+      }
     });
     await companyRepo.save(company);
     
