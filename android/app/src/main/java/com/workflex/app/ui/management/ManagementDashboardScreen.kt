@@ -25,6 +25,7 @@ import java.util.*
 @Composable
 fun ManagementDashboardScreen(
     onLogout: () -> Unit,
+    onNavigateBack: (() -> Unit)? = null,
     viewModel: ManagementViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -39,17 +40,27 @@ fun ManagementDashboardScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    val companyLogo = uiState.company?.logo
-                    if (companyLogo != null) {
-                        AsyncImage(
-                            model = UrlBuilder.getLogoUrl(companyLogo),
-                            contentDescription = "Company Logo",
-                            modifier = Modifier
-                                .size(40.dp)
-                                .padding(8.dp)
-                                .clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
+                    if (onNavigateBack != null) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(
+                                Icons.Default.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    } else {
+                        val companyLogo = uiState.company?.logo
+                        if (companyLogo != null) {
+                            AsyncImage(
+                                model = UrlBuilder.getLogoUrl(companyLogo),
+                                contentDescription = "Company Logo",
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .padding(8.dp)
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     }
                 },
                 title = {

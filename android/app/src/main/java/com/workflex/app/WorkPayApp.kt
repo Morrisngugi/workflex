@@ -140,6 +140,9 @@ fun WorkFlexApp() {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
                     }
+                },
+                onNavigateToManagement = {
+                    navController.navigate(Screen.ManagementDashboard.route)
                 }
             )
         }
@@ -170,7 +173,10 @@ fun WorkFlexApp() {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
                     }
-                }
+                },
+                onNavigateBack = if (navController.previousBackStackEntry != null) {
+                    { navController.popBackStack() }
+                } else null
             )
         }
         
