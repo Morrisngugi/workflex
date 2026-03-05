@@ -104,6 +104,31 @@ class WorkFlexRepository @Inject constructor(
         }
     }
     
+    suspend fun checkCompanyStatus(): Result<CompanyStatusResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getCompanyStatus("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Company status check error: ${e.message}", e)
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     suspend fun createCompany(
         companyName: String,
         hrName: String,

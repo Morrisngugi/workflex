@@ -106,8 +106,6 @@ router.post('/change-password', async (req, res) => {
   res.json({ message: 'Password changed successfully' });
 });
 
-export default router;
- 
 // Authenticated profile endpoint
 router.get('/profile', authenticateJWT, async (req, res) => {
   try {
@@ -120,8 +118,45 @@ router.get('/profile', authenticateJWT, async (req, res) => {
       password: _pw,
       ...safe
     } = user as any;
-    return res.json(safe);
+    return res.json({ user: safe });
   } catch (err) {
     return res.status(500).json({ message: 'Failed to load profile' });
   }
 });
+
+// Check company status endpoint
+router.get('/company-status', authenticateJWT, async (req, res) => {
+  try {
+    const claims = (req as any).user as { id: number; role: string; companyId?: number };
+    if (!claims?.id) return res.status(401).json({ message: 'Unauthorized' });
+    
+    // System admins don't have companies, their accounts are always active
+    if (claims.role === 'system_admin') {
+      return res.json({ isActive: true });
+    }
+    
+    const userRepo = getRepository(User);
+    const user = await userRepo.findOne({ 
+      where: { id: claims.id }, 
+      relations: ['company'] 
+    });
+    
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    
+    if (!user.company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+    
+    // Return company active status
+    return res.json({ 
+      isActive: user.company.isActive,
+      companyId: user.company.id,
+      companyName: user.company.name
+    });
+  } catch (err) {
+    console.error('Error checking company status:', err);
+    return res.status(500).json({ message: 'Failed to check company status' });
+  }
+});
+
+export default router;
