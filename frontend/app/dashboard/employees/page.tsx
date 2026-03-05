@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { apiClient, getProfileImageUrl } from "@/lib/api";
-import { User, CreateEmployeeRequest, AllowanceType } from "@/lib/types";
+import { User, CreateEmployeeRequest, UpdateEmployeeRequest, AllowanceType } from "@/lib/types";
 import AllowanceManager from "../components/AllowanceManager";
 import SalaryCalculator from "../components/SalaryCalculator";
 import { 

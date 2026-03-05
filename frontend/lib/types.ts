@@ -285,8 +285,9 @@ export interface CreateEmployeeRequest {
 
 export interface UpdateEmployeeRequest {
   name?: string;
-  employeeNumber?: string;
+  email?: string;
   phone?: string;
+  employeeNumber?: string;
   nationalId?: string;
   kraPin?: string;
   nssfNumber?: string;
@@ -295,6 +296,7 @@ export interface UpdateEmployeeRequest {
   bankAccountName?: string;
   bankName?: string;
   grossSalary?: number;
+  role?: "system_admin" | "ceo" | "managing_director" | "cfo" | "finance_manager" | "hr_manager" | "hr_officer" | "accountant" | "payroll_officer" | "department_head" | "employee";
   annualLeaveBalance?: number;
   sickLeaveBalance?: number;
   dateOfJoining?: string; // ISO date string (YYYY-MM-DD)
