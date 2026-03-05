@@ -60,17 +60,24 @@ class WorkFlexRepository @Inject constructor(
     
     suspend fun login(email: String, password: String): Result<LoginResponse> {
         return try {
+            Log.d(TAG, "Starting login request for email: $email")
             val response = apiService.login(LoginRequest(email, password))
+            Log.d(TAG, "Login response received. Success: ${response.isSuccessful}, Code: ${response.code()}")
             if (response.isSuccessful && response.body() != null) {
                 val loginResponse = response.body()!!
+                Log.d(TAG, "Login successful. Token received, saving user data")
                 // Save token and user
                 preferencesManager.saveToken(loginResponse.token)
                 preferencesManager.saveUser(loginResponse.user)
                 Result.Success(loginResponse)
             } else {
-                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+                val errorMsg = parseErrorMessage(response.errorBody()?.string())
+                Log.e(TAG, "Login failed: $errorMsg")
+                Result.Error(errorMsg)
             }
         } catch (e: Exception) {
+            Log.e(TAG, "Login exception: ${e.javaClass.simpleName} - ${e.message}", e)
+            e.printStackTrace()
             Result.Error(e.message ?: "Network error")
         }
     }
@@ -91,6 +98,31 @@ class WorkFlexRepository @Inject constructor(
                 Result.Success(response.body()!!)
             } else {
                 Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
+    suspend fun checkCompanyStatus(): Result<CompanyStatusResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.getCompanyStatus("Bearer $token")
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Company status check error: ${e.message}", e)
+            Result.Error(e.message ?: "Network error")
+        }
+    }
             }
         } catch (e: Exception) {
             Result.Error(e.message ?: "Network error")

@@ -1,5 +1,6 @@
 package com.workflex.app.ui.auth
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.workflex.app.data.model.User
@@ -12,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
+
+private const val TAG = "LoginViewModel"
 
 data class LoginUiState(
     val isLoading: Boolean = false,
@@ -30,34 +33,48 @@ class LoginViewModel @Inject constructor(
     
     fun login(email: String, password: String) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
-            when (val result = repository.login(email, password)) {
-                is Result.Success -> {
-                    // After login, fetch latest user profile from backend
-                    when (val profileResult = repository.fetchAndSaveCurrentUserProfile()) {
-                        is Result.Success -> {
-                            _uiState.value = LoginUiState(
-                                isLoading = false,
-                                user = profileResult.data,
-                                isSuccess = true
-                            )
+            try {
+                Log.d(TAG, "Login initiated for: $email")
+                _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+                when (val result = repository.login(email, password)) {
+                    is Result.Success -> {
+                        Log.d(TAG, "Login successful, fetching user profile")
+                        // After login, fetch latest user profile from backend
+                        when (val profileResult = repository.fetchAndSaveCurrentUserProfile()) {
+                            is Result.Success -> {
+                                Log.d(TAG, "Profile fetched successfully")
+                                _uiState.value = LoginUiState(
+                                    isLoading = false,
+                                    user = profileResult.data,
+                                    isSuccess = true
+                                )
+                            }
+                            is Result.Error -> {
+                                Log.e(TAG, "Profile fetch error: ${profileResult.message}")
+                                _uiState.value = LoginUiState(
+                                    isLoading = false,
+                                    error = profileResult.message
+                                )
+                            }
+                            else -> {}
                         }
-                        is Result.Error -> {
-                            _uiState.value = LoginUiState(
-                                isLoading = false,
-                                error = profileResult.message
-                            )
-                        }
-                        else -> {}
                     }
+                    is Result.Error -> {
+                        Log.e(TAG, "Login error: ${result.message}")
+                        _uiState.value = LoginUiState(
+                            isLoading = false,
+                            error = result.message
+                        )
+                    }
+                    else -> {}
                 }
-                is Result.Error -> {
-                    _uiState.value = LoginUiState(
-                        isLoading = false,
-                        error = result.message
-                    )
-                }
-                else -> {}
+            } catch (e: Exception) {
+                Log.e(TAG, "Unexpected error in login: ${e.javaClass.simpleName} - ${e.message}", e)
+                e.printStackTrace()
+                _uiState.value = LoginUiState(
+                    isLoading = false,
+                    error = "Unexpected error: ${e.message}"
+                )
             }
         }
     }

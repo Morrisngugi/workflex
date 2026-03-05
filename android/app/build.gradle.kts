@@ -31,8 +31,8 @@ android {
         applicationId = "com.workflex.employee.com"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -53,11 +53,11 @@ android {
     productFlavors {
         create("production") {
             dimension = "environment"
-            buildConfigField("String", "BASE_URL", "\"https://workflexbackend-production.up.railway.app/api/\"")
+            buildConfigField("String", "BASE_URL", "\"https://workflex-backend-production.up.railway.app/api/\"")
         }
         create("development") {
             dimension = "environment"
-            buildConfigField("String", "BASE_URL", "\"https://workflexbackend-development.up.railway.app/api/\"")
+            buildConfigField("String", "BASE_URL", "\"https://workflex-backend-development.up.railway.app/api/\"")
         }
         create("local") {
             dimension = "environment"

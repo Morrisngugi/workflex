@@ -1,17 +1,22 @@
 package com.workflex.app.ui.ceo
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,13 +26,47 @@ import com.workflex.app.utils.UrlBuilder
 import java.text.SimpleDateFormat
 import java.util.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+sealed class CEOTab(
+    val title: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val route: String
+) {
+    object Overview : CEOTab(
+        "Overview",
+        Icons.Filled.Dashboard,
+        Icons.Outlined.Dashboard,
+        "overview"
+    )
+    object HR : CEOTab(
+        "HR",
+        Icons.Filled.People,
+        Icons.Outlined.People,
+        "hr"
+    )
+    object Finance : CEOTab(
+        "Finance",
+        Icons.Filled.AttachMoney,
+        Icons.Outlined.AttachMoney,
+        "finance"
+    )
+    object Management : CEOTab(
+        "Management",
+        Icons.Filled.Settings,
+        Icons.Outlined.Settings,
+        "management"
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
 fun CEODashboardScreen(
     onLogout: () -> Unit,
+    onNavigateToManagement: () -> Unit = {},
     viewModel: CEOViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var selectedTab by remember { mutableStateOf<CEOTab>(CEOTab.Overview) }
     
     LaunchedEffect(Unit) {
         viewModel.loadDashboardData()
@@ -51,7 +90,7 @@ fun CEODashboardScreen(
                     }
                 },
                 title = {
-                    Text("Executive Dashboard")
+                    Text(selectedTab.title)
                 },
                 actions = {
                     IconButton(onClick = { viewModel.loadDashboardData() }) {
@@ -61,6 +100,12 @@ fun CEODashboardScreen(
                         Icon(Icons.Default.Logout, "Logout")
                     }
                 }
+            )
+        },
+        bottomBar = {
+            CEOBottomNavigation(
+                selectedTab = selectedTab,
+                onTabSelected = { selectedTab = it }
             )
         }
     ) { padding ->
@@ -74,13 +119,48 @@ fun CEODashboardScreen(
                 CircularProgressIndicator()
             }
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(300)) with
+                            fadeOut(animationSpec = tween(300))
+                },
+                label = "ceo_tab_transition"
+            ) { tab ->
+                when (tab) {
+                    CEOTab.Overview -> CEOOverviewContent(
+                        padding = padding,
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        onNavigateToManagement = onNavigateToManagement
+                    )
+                    CEOTab.HR -> CEOHRContent(padding = padding)
+                    CEOTab.Finance -> CEOFinanceContent(padding = padding)
+                    CEOTab.Management -> CEOManagementContent(
+                        padding = padding,
+                        onNavigateToManagement = onNavigateToManagement
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CEOOverviewContent(
+    padding: PaddingValues,
+    uiState: CEOUiState,
+    viewModel: CEOViewModel,
+    onNavigateToManagement: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
                 // Welcome Header
                 item {
                     Text(
@@ -188,11 +268,11 @@ fun CEODashboardScreen(
                 }
                 
                 item {
-                    QuickActionsGrid()
+                    QuickActionsGrid(
+                        onNavigateToManagement = onNavigateToManagement
+                    )
                 }
             }
-        }
-    }
 }
 
 @Composable
@@ -370,7 +450,9 @@ private fun PayrollOverviewCard(pendingCount: Int) {
 }
 
 @Composable
-private fun QuickActionsGrid() {
+private fun QuickActionsGrid(
+    onNavigateToManagement: () -> Unit = {}
+) {
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -382,13 +464,15 @@ private fun QuickActionsGrid() {
                 title = "Employees",
                 icon = Icons.Default.People,
                 description = "Manage team",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onClick = onNavigateToManagement
             )
             QuickActionCard(
                 title = "Attendance",
                 icon = Icons.Default.EventAvailable,
                 description = "View records",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onClick = onNavigateToManagement
             )
         }
         
@@ -400,26 +484,33 @@ private fun QuickActionsGrid() {
                 title = "Payroll",
                 icon = Icons.Default.Payment,
                 description = "Process payroll",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onClick = onNavigateToManagement
             )
             QuickActionCard(
                 title = "Reports",
                 icon = Icons.Default.Assessment,
                 description = "View analytics",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onClick = onNavigateToManagement
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickActionCard(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {}
 ) {
-    Card(modifier = modifier) {
+    Card(
+        modifier = modifier,
+        onClick = onClick
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -584,3 +675,176 @@ private fun formatDate(dateString: String): String {
         dateString
     }
 }
+
+@Composable
+private fun CEOHRContent(padding: PaddingValues) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Icon(
+                    Icons.Default.People,
+                    contentDescription = null,
+                    modifier = Modifier.size(64.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "HR Management",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "View employee records, manage leaves, track attendance, and handle HR operations.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Access detailed HR features through the Management tab",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CEOFinanceContent(padding: PaddingValues) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Icon(
+                    Icons.Default.AttachMoney,
+                    contentDescription = null,
+                    modifier = Modifier.size(64.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Finance Overview",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Monitor financial performance, review payroll, manage budgets, and track expenses.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Access detailed financial features through the Management tab",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CEOManagementContent(
+    padding: PaddingValues,
+    onNavigateToManagement: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Icon(
+                    Icons.Default.Settings,
+                    contentDescription = null,
+                    modifier = Modifier.size(64.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Full Management Access",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Access complete company management tools including employee management, payroll processing, leave approvals, and company settings.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onNavigateToManagement,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.ArrowForward, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Open Management Dashboard")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CEOBottomNavigation(
+    selectedTab: CEOTab,
+    onTabSelected: (CEOTab) -> Unit
+) {
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 8.dp
+    ) {
+        listOf(
+            CEOTab.Overview,
+            CEOTab.HR,
+            CEOTab.Finance,
+            CEOTab.Management
+        ).forEach { tab ->
+            NavigationBarItem(
+                selected = selectedTab == tab,
+                onClick = { onTabSelected(tab) },
+                icon = {
+                    Icon(
+                        imageVector = if (selectedTab == tab) tab.selectedIcon else tab.unselectedIcon,
+                        contentDescription = tab.title
+                    )
+                },
+                label = {
+                    Text(
+                        text = tab.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Normal
+                    )
+                },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+        }
+    }
+}
+
