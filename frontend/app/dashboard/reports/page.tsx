@@ -44,9 +44,6 @@ export default function ReportsPage() {
       const attendance = Array.isArray(attendanceRes?.attendance) ? attendanceRes.attendance : [];
       const payrolls = Array.isArray(payrollRes) ? payrollRes : [];
 
-      console.log("Employees data:", employees); // Debug: see full employee structure
-      console.log("Sample employee:", employees[0]); // Debug: see first employee
-
       const today = new Date().toISOString().split("T")[0];
       
       // Filter attendance for today
@@ -68,28 +65,29 @@ export default function ReportsPage() {
       const activeEmployees = employees.filter((e: any) => e.isActive !== false);
       
       // Calculate average salary from active employees with salary data
+      // Check both top-level and nested salaryStructure (same as payroll page)
       let totalSalary = 0;
       let employeesWithSalary = 0;
       
       activeEmployees.forEach((e: any) => {
-        // Try multiple possible salary field names
+        // Try multiple possible salary field names, including nested salaryStructure
         const salary = e.netSalary 
           || e.grossSalary 
           || e.salary 
           || e.net_salary 
-          || e.gross_salary 
-          || (e.baseSalary || 0);
-        
-        console.log(`Employee ${e.name || e.email}: salary fields - netSalary:${e.netSalary}, grossSalary:${e.grossSalary}, salary:${e.salary}, calculated:${salary}`);
+          || e.gross_salary
+          || e.baseSalary
+          || e.salaryStructure?.grossSalary
+          || e.salaryStructure?.netSalary
+          || e.salaryStructure?.salary
+          || 0;
         
         if (salary > 0) {
-          totalSalary += salary;
+          totalSalary += Number(salary) || 0;
           employeesWithSalary += 1;
         }
       });
       
-      console.log("Total Salary:", totalSalary, "Employees with salary:", employeesWithSalary);
-
       const avgSalary = employeesWithSalary > 0 
         ? Math.round(totalSalary / employeesWithSalary)
         : 0;
