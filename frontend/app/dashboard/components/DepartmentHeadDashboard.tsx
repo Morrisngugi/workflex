@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
 import { User, LeaveRequest, AttendanceStats } from "@/lib/types";
 import Link from "next/link";
+import DashboardMetricCard from "./DashboardMetricCard";
 
 export default function DepartmentHeadDashboard() {
   const [teamMembers, setTeamMembers] = useState<User[]>([]);
