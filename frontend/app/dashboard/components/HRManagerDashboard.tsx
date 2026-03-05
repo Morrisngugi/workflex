@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
 import { User, LeaveRequest } from "@/lib/types";
 import Link from "next/link";
+import DashboardMetricCard from "./DashboardMetricCard";
 
 interface DepartmentStats {
   name: string;
@@ -67,250 +68,334 @@ export default function HRManagerDashboard() {
   );
 
   return (
-    <div>
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900">HR Dashboard</h1>
-        <p className="text-gray-600 mt-2">Human Resources - {me?.name}</p>
+        <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
+          HR Dashboard
+        </h1>
+        <p className="text-sm md:text-base text-gray-600 mt-1">
+          {company?.name || "Human Resources"}
+          {me && ` • Welcome, ${me.name?.split(" ")[0]}`}
+        </p>
       </div>
 
-      {/* Company Information Banner */}
-      {company && (
-        <div className="mb-8 bg-gradient-to-r from-emerald-50 to-emerald-100 border border-emerald-200 rounded-lg p-6">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div>
-              <p className="text-sm text-gray-600 mb-1">Company</p>
-              <p className="text-lg font-bold text-gray-900">{company?.name}</p>
-            </div>
-            <div>
-              <p className="text-sm text-gray-600 mb-1">Departments</p>
-              <p className="text-lg font-bold text-gray-900">{departments.length}</p>
-            </div>
-            <div>
-              <p className="text-sm text-gray-600 mb-1">Total Employees</p>
-              <p className="text-lg font-bold text-gray-900">{employees.length}</p>
-            </div>
-            <div>
-              <p className="text-sm text-gray-600 mb-1">Location</p>
-              <p className="text-lg font-bold text-gray-900">{company?.city || company?.address?.split(',')[0] || "N/A"}</p>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Key Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <HRMetricCard
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <DashboardMetricCard
           title="Total Employees"
           value={activeEmployees.length}
           icon="👥"
-          color="bg-gradient-to-br from-blue-500 to-blue-600"
+          accentColor="blue"
           subtitle={`${newHires.length} new this month`}
         />
-        <HRMetricCard
-          title="Pending Leave Approvals"
+        <DashboardMetricCard
+          title="Pending Leaves"
           value={pendingLeaves.length}
           icon="⏳"
-          color="bg-gradient-to-br from-yellow-500 to-yellow-600"
-          highlight={pendingLeaves.length > 0}
+          accentColor="gold"
           subtitle="Awaiting approval"
+          trend={
+            pendingLeaves.length > 0
+              ? { direction: "up", percentage: pendingLeaves.length }
+              : undefined
+          }
         />
-        <HRMetricCard
+        <DashboardMetricCard
           title="On Leave Today"
-          value={leaveRequests.filter(
-            (l) =>
-              l.status?.toLowerCase() === "approved" &&
-              new Date(l.startDate) <= new Date() &&
-              new Date(l.endDate) >= new Date()
-          ).length}
+          value={
+            leaveRequests.filter(
+              (l) =>
+                l.status?.toLowerCase() === "approved" &&
+                new Date(l.startDate) <= new Date() &&
+                new Date(l.endDate) >= new Date()
+            ).length
+          }
           icon="🏖️"
-          color="bg-gradient-to-br from-green-500 to-green-600"
-          subtitle="Active leave approvals"
+          accentColor="green"
+          subtitle="Active approvals"
         />
-        <HRMetricCard
+        <DashboardMetricCard
           title="Departments"
           value={departments.length}
           icon="🏢"
-          color="bg-gradient-to-br from-purple-500 to-purple-600"
+          accentColor="purple"
           subtitle="Across organization"
         />
       </div>
 
-      {/* Main Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Pending Leave Requests */}
-        <div className="lg:col-span-2 bg-white rounded-lg shadow p-6">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-xl font-semibold text-gray-900">
-              Pending Leave Requests ({pendingLeaves.length})
-            </h2>
-            <Link href="/dashboard/leave" className="text-blue-600 hover:text-blue-800 text-sm font-medium">
-              View All
-            </Link>
+      {/* Quick Actions */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <Link
+          href="/dashboard/leave"
+          className="group bg-white border border-amber-200 rounded-lg p-6 hover:shadow-md hover:border-amber-300 transition-all"
+        >
+          <div className="flex items-start justify-between mb-2">
+            <div>
+              <p className="text-xs font-medium text-gray-600 uppercase tracking-wide">
+                Leave Requests
+              </p>
+              <p className="text-sm text-gray-700 mt-1 font-medium">Manage approvals</p>
+            </div>
+            <span className="text-2xl">🏖️</span>
+          </div>
+          <p className="text-amber-600 text-sm font-semibold">
+            {pendingLeaves.length > 0 ? `${pendingLeaves.length} pending →` : "View all →"}
+          </p>
+        </Link>
+
+        <Link
+          href="/dashboard/employees"
+          className="group bg-white border border-blue-200 rounded-lg p-6 hover:shadow-md hover:border-blue-300 transition-all"
+        >
+          <div className="flex items-start justify-between mb-2">
+            <div>
+              <p className="text-xs font-medium text-gray-600 uppercase tracking-wide">
+                Employees
+              </p>
+              <p className="text-sm text-gray-700 mt-1 font-medium">Employee records</p>
+            </div>
+            <span className="text-2xl">👥</span>
+          </div>
+          <p className="text-blue-600 text-sm font-semibold">Manage →</p>
+        </Link>
+
+        <Link
+          href="/dashboard/departments"
+          className="group bg-white border border-purple-200 rounded-lg p-6 hover:shadow-md hover:border-purple-300 transition-all"
+        >
+          <div className="flex items-start justify-between mb-2">
+            <div>
+              <p className="text-xs font-medium text-gray-600 uppercase tracking-wide">
+                Departments
+              </p>
+              <p className="text-sm text-gray-700 mt-1 font-medium">Organization</p>
+            </div>
+            <span className="text-2xl">🏢</span>
+          </div>
+          <p className="text-purple-600 text-sm font-semibold">View →</p>
+        </Link>
+      </div>
+
+      {/* Main Content Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        {/* Pending Leaves - Wide */}
+        <div className="lg:col-span-2 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">
+                Pending Leave Requests
+              </h2>
+              <p className="text-xs text-gray-600 mt-1">
+                {pendingLeaves.length} awaiting approval
+              </p>
+            </div>
+            {pendingLeaves.length > 0 && (
+              <Link
+                href="/dashboard/leave"
+                className="text-amber-600 hover:text-amber-700 text-sm font-semibold"
+              >
+                View All →
+              </Link>
+            )}
           </div>
 
           {pendingLeaves.length === 0 ? (
-            <p className="text-gray-600">No pending leave requests</p>
+            <div className="text-center py-8">
+              <p className="text-gray-600">No pending leave requests</p>
+              <p className="text-xs text-gray-500 mt-1">All requests are approved</p>
+            </div>
           ) : (
-            <div className="space-y-3 max-h-96 overflow-y-auto">
-              {pendingLeaves.slice(0, 8).map((leave: any) => (
-                <div key={leave.id} className="flex justify-between items-center p-3 bg-yellow-50 rounded-lg border border-yellow-200">
-                  <div>
-                    <p className="font-medium text-gray-900">
+            <div className="space-y-2">
+              {pendingLeaves.slice(0, 5).map((leave: any) => (
+                <Link
+                  key={leave.id}
+                  href={`/dashboard/leave/${leave.id}`}
+                  className="flex items-center justify-between p-4 bg-gradient-to-r from-amber-50 to-orange-50 rounded-lg border border-amber-200 hover:shadow-sm transition-all group"
+                >
+                  <div className="flex-1">
+                    <p className="font-semibold text-gray-900">
                       {leave.employeeName || leave.user?.name}
                     </p>
-                    <p className="text-sm text-gray-600">
-                      {leave.leaveType} • {new Date(leave.startDate).toLocaleDateString()} to{" "}
+                    <p className="text-xs text-gray-600 mt-1">
+                      {leave.leaveType} •{" "}
+                      {new Date(leave.startDate).toLocaleDateString()} to{" "}
                       {new Date(leave.endDate).toLocaleDateString()}
                     </p>
                   </div>
-                  <Link 
-                    href={`/dashboard/leave/${leave.id}`}
-                    className="px-3 py-1 bg-blue-500 text-white text-xs font-medium rounded hover:bg-blue-600 transition-colors"
-                  >
-                    View
-                  </Link>
-                </div>
+                  <span className="inline-block px-3 py-1 bg-amber-100 text-amber-700 text-xs font-medium rounded">
+                    Review
+                  </span>
+                </Link>
               ))}
             </div>
           )}
         </div>
 
-        {/* Quick Actions */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">HR Actions</h2>
-          <div className="space-y-2">
-            <Link
-              href="/dashboard/leave"
-              className="block w-full px-4 py-2 bg-gradient-to-r from-yellow-500 to-yellow-600 text-white rounded-lg hover:shadow-lg transition-shadow text-center font-medium"
-            >
-              Manage Leaves
-            </Link>
-            <Link
-              href="/dashboard/employees"
-              className="block w-full px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg hover:shadow-lg transition-shadow text-center font-medium"
-            >
-              Employee Records
-            </Link>
-            <Link
-              href="/dashboard/departments"
-              className="block w-full px-4 py-2 bg-gradient-to-r from-purple-500 to-purple-600 text-white rounded-lg hover:shadow-lg transition-shadow text-center font-medium"
-            >
-              Departments
-            </Link>
-            <Link
-              href="/dashboard/attendance"
-              className="block w-full px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors text-center font-medium"
-            >
-              Attendance Reports
-            </Link>
+        {/* Leave Statistics */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <h2 className="text-lg font-bold text-gray-900 mb-6">
+            Leave Statistics
+          </h2>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between p-3 bg-amber-50 rounded border border-amber-200">
+              <span className="text-sm font-medium text-gray-700">Pending</span>
+              <span className="text-2xl font-bold text-amber-600">
+                {pendingLeaves.length}
+              </span>
+            </div>
+            <div className="flex items-center justify-between p-3 bg-emerald-50 rounded border border-emerald-200">
+              <span className="text-sm font-medium text-gray-700">Approved</span>
+              <span className="text-2xl font-bold text-emerald-600">
+                {approvedLeaves.length}
+              </span>
+            </div>
+            <div className="flex items-center justify-between p-3 bg-blue-50 rounded border border-blue-200">
+              <span className="text-sm font-medium text-gray-700">Total</span>
+              <span className="text-2xl font-bold text-blue-600">
+                {leaveRequests.length}
+              </span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Department Breakdown */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Employees by Department</h2>
-          <div className="space-y-3">
-            {departments.length === 0 ? (
+      {/* Department Overview */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        {/* By Department */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">
+                Employees by Department
+              </h2>
+              <p className="text-xs text-gray-600 mt-1">Current headcount</p>
+            </div>
+            <Link
+              href="/dashboard/departments"
+              className="text-blue-600 hover:text-blue-700 text-sm font-semibold"
+            >
+              Manage →
+            </Link>
+          </div>
+
+          {departments.length === 0 ? (
+            <div className="text-center py-8">
               <p className="text-gray-600">No departments configured</p>
-            ) : (
-              departments.slice(0, 6).map((dept: any) => {
-                const deptEmployees = employees.filter((e) => e.companyId === dept.id);
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {departments.slice(0, 6).map((dept: any) => {
+                const deptEmployees = employees.filter(
+                  (e) => e.department === dept.name
+                );
                 return (
-                  <div key={dept.id} className="flex justify-between items-center py-2 border-b border-gray-200">
-                    <span className="text-gray-700 font-medium">{dept.name || "N/A"}</span>
-                    <span className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">
+                  <div
+                    key={dept.id}
+                    className="flex items-center justify-between p-3 bg-gradient-to-r from-gray-50 to-blue-50 rounded-lg border border-blue-100 hover:border-blue-300 transition-all"
+                  >
+                    <span className="text-sm font-medium text-gray-900">
+                      {dept.name || "N/A"}
+                    </span>
+                    <span className="inline-block px-3 py-1 bg-blue-100 text-blue-700 text-sm font-semibold rounded-full">
                       {deptEmployees.length}
                     </span>
                   </div>
                 );
-              })
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Recent Hires */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">Recent Hires</h2>
+              <p className="text-xs text-gray-600 mt-1">Last 30 days</p>
+            </div>
+            {newHires.length > 0 && (
+              <Link
+                href="/dashboard/employees"
+                className="text-green-600 hover:text-green-700 text-sm font-semibold"
+              >
+                View All →
+              </Link>
             )}
           </div>
-        </div>
 
-        {/* Leave & Attendance Stats */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Leave Statistics</h2>
-          <div className="space-y-4">
-            <div className="flex justify-between items-center py-2 border-b border-gray-200">
-              <span className="text-gray-700">Pending Approvals</span>
-              <span className="text-xl font-bold text-yellow-600">{pendingLeaves.length}</span>
+          {newHires.length === 0 ? (
+            <div className="text-center py-8">
+              <p className="text-gray-600">No recent hires</p>
             </div>
-            <div className="flex justify-between items-center py-2 border-b border-gray-200">
-              <span className="text-gray-700">Approved</span>
-              <span className="text-xl font-bold text-green-600">{approvedLeaves.length}</span>
+          ) : (
+            <div className="space-y-2">
+              {newHires.slice(0, 5).map((hire: any) => (
+                <Link
+                  key={hire.id}
+                  href={`/dashboard/employees/${hire.id}`}
+                  className="p-3 bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg border border-green-200 hover:shadow-sm transition-all group"
+                >
+                  <p className="font-semibold text-gray-900 truncate">
+                    {hire.name}
+                  </p>
+                  <p className="text-xs text-gray-600 mt-1 truncate">
+                    {hire.email}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Joined{" "}
+                    {new Date(hire.createdAt).toLocaleDateString()}
+                  </p>
+                </Link>
+              ))}
             </div>
-            <div className="flex justify-between items-center py-2 border-b border-gray-200">
-              <span className="text-gray-700">Total Requests</span>
-              <span className="text-xl font-bold text-blue-600">{leaveRequests.length}</span>
-            </div>
-            <button className="w-full mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors font-medium">
-              Detailed Leave Report
-            </button>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Recent Hires */}
-      <div className="bg-white rounded-lg shadow p-6 mt-6">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-semibold text-gray-900">Recent Hires (Last 30 Days)</h2>
-          <Link href="/dashboard/employees" className="text-blue-600 hover:text-blue-800 text-sm font-medium">
-            View All
-          </Link>
-        </div>
-
-        {newHires.length === 0 ? (
-          <p className="text-gray-600">No recent hires</p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {newHires.slice(0, 6).map((hire: any) => (
-              <div key={hire.id} className="p-4 bg-gradient-to-br from-green-50 to-blue-50 rounded-lg border border-green-200">
-                <p className="font-medium text-gray-900">{hire.name}</p>
-                <p className="text-sm text-gray-600">{hire.email}</p>
-                <p className="text-xs text-gray-500 mt-1">
-                  Joined: {new Date(hire.createdAt).toLocaleDateString()}
-                </p>
-                <p className="text-xs text-gray-600 mt-2 capitalize">
-                  <strong>Role:</strong> {hire.role?.replace(/_/g, " ")}
-                </p>
-              </div>
-            ))}
+      {/* Company Overview */}
+      {company && (
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <h2 className="text-lg font-bold text-gray-900 mb-4">
+            Organization Overview
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <InfoItem label="Company" value={company.name} />
+            <InfoItem
+              label="Departments"
+              value={departments.length.toString()}
+            />
+            <InfoItem
+              label="Total Employees"
+              value={activeEmployees.length.toString()}
+            />
+            <InfoItem
+              label="Location"
+              value={
+                company.city ||
+                company.address?.split(",")[0] ||
+                "N/A"
+              }
+            />
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function HRMetricCard({
-  title,
-  value,
-  icon,
-  color,
-  subtitle,
-  highlight,
-}: {
-  title: string;
-  value: number;
-  icon: string;
-  color: string;
-  subtitle?: string;
-  highlight?: boolean;
-}) {
+interface InfoItemProps {
+  label: string;
+  value?: string;
+}
+
+function InfoItem({ label, value }: InfoItemProps) {
   return (
-    <div className={`bg-white rounded-lg shadow p-6 ${highlight ? "ring-2 ring-yellow-500" : ""}`}>
-      <div className="flex items-center justify-between mb-2">
-        <div className={`w-12 h-12 ${color} rounded-lg flex items-center justify-center text-2xl`}>
-          {icon}
-        </div>
-        {highlight && <span className="text-yellow-500 text-xs font-bold">REVIEW</span>}
-      </div>
-      <h3 className="text-gray-600 text-sm font-medium mb-1">{title}</h3>
-      <p className="text-3xl font-bold text-gray-900">{value}</p>
-      {subtitle && <p className="text-xs text-gray-600 mt-1">{subtitle}</p>}
+    <div>
+      <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-1">
+        {label}
+      </p>
+      <p className="font-semibold text-gray-900 truncate">{value || "N/A"}</p>
     </div>
   );
 }
