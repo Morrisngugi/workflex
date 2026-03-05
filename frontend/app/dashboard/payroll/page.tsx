@@ -518,23 +518,9 @@ export default function PayrollPage() {
                   <div className="text-xs text-blue-600 mt-1 font-medium">✨ Generate → CEO Approval → Finance Approval</div>
                 </button>
 
-                <button
-                  onClick={openProcessModal}
-                  className="p-4 bg-gradient-to-br from-[#ffe55c] to-[#e6b42b] border border-yellow-300 rounded-lg hover:shadow-md transition text-left text-yellow-900"
-                >
-                  <div className="text-2xl mb-2">🧾</div>
-                  <div className="font-semibold">Process Payroll (All)</div>
-                  <div className="text-sm mt-1">Generate payslips for current period</div>
-                </button>
 
-                <button
-                  onClick={openProcessSingleModal}
-                  className="p-4 bg-gradient-to-br from-[#ffd8d8] to-[#ff9b9b] border border-red-200 rounded-lg hover:shadow-md transition text-left text-red-900"
-                >
-                  <div className="text-2xl mb-2">🧑‍💼</div>
-                  <div className="font-semibold">Process Payroll (Single)</div>
-                  <div className="text-sm mt-1">Run for a specific employee</div>
-                </button>
+
+
               </div>
             </div>
           </div>
