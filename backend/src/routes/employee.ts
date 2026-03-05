@@ -969,28 +969,34 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         const dayOfWeek = checkInTime.getDay();
         
         // Calculate lateness if not already calculated
-        if (hoursLateOrEarly === null && company?.workingHours) {
+        if (hoursLateOrEarly === null) {
           try {
             // Get day name from day of week (0 = Sunday, 1 = Monday, etc)
             const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-            const dayName = dayNames[dayOfWeek] as keyof typeof company.workingHours;
+            const dayName = dayNames[dayOfWeek];
             
-            const dayHours = company.workingHours[dayName];
+            let startHour = 9, startMin = 0; // Default: 9:00 AM
             
-            if (dayHours && dayHours.enabled && dayHours.start) {
-              const [startHour, startMin] = dayHours.start.split(':').map(Number);
-              
-              // Create a start time for the check-in date
-              const startOfDay = new Date(checkInTime);
-              startOfDay.setHours(startHour, startMin, 0, 0);
-              
-              // Calculate actual lateness from start time (not grace period)
-              const diffMinutes = (checkInTime.getTime() - startOfDay.getTime()) / (1000 * 60);
-              hoursLateOrEarly = diffMinutes / 60; // Convert to hours
+            // Try to use company-configured working hours if available
+            if (company?.workingHours) {
+              const dayHours = (company.workingHours as any)[dayName];
+              if (dayHours && dayHours.enabled && dayHours.start) {
+                const [confHour, confMin] = dayHours.start.split(':').map(Number);
+                startHour = confHour;
+                startMin = confMin;
+              }
             }
+            
+            // Create a start time for the check-in date
+            const startOfDay = new Date(checkInTime);
+            startOfDay.setHours(startHour, startMin, 0, 0);
+            
+            // Calculate actual lateness from start time (not grace period)
+            const diffMinutes = (checkInTime.getTime() - startOfDay.getTime()) / (1000 * 60);
+            hoursLateOrEarly = diffMinutes / 60; // Convert to hours
           } catch (error) {
             console.error('Error calculating lateness:', error);
-            hoursLateOrEarly = null;
+            hoursLateOrEarly = 0; // Default to on-time if calculation fails
           }
         }
         
