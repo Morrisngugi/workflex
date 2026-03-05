@@ -916,13 +916,12 @@ function EmployeeDetailModal({
   const [calculatedSalary, setCalculatedSalary] = useState<{ basicSalary: number; grossSalary: number; netSalary: number; salaryType: 'BASIC' | 'GROSS' | 'NET' } | null>(null);
   const employeeName = employee.name || 'N/A';
   
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const { register, handleSubmit, formState: { errors } } = useForm<UpdateEmployeeRequest>({
     defaultValues: {
       name: employee.name || '',
       email: employee.email || '',
       phone: employee.phone || '',
       employeeNumber: employee.employeeNumber || '',
-      role: employee.role || 'employee',
       nationalId: employee.nationalId || '',
       kraPin: employee.kraPin || '',
       nssfNumber: employee.nssfNumber || '',
@@ -931,6 +930,7 @@ function EmployeeDetailModal({
       bankName: employee.bankName || '',
       bankAccountNumber: employee.bankAccountNumber || '',
       bankAccountName: employee.bankAccountName || '',
+      dateOfJoining: employee.dateOfJoining || '',
     },
   });
 

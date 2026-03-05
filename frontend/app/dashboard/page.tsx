@@ -20,10 +20,15 @@ export default function DashboardPage() {
 
   const loadProfile = async () => {
     try {
-      const profile = await apiClient.getProfile().catch(() => null);
-      setMe(profile as any);
+      const profile = await apiClient.getProfile();
+      if (profile) {
+        setMe(profile as any);
+      } else {
+        console.error("No profile data returned");
+      }
     } catch (error) {
       console.error("Error loading profile:", error);
+      // Continue with null - show fallback dashboard
     } finally {
       setLoading(false);
     }
