@@ -51,6 +51,7 @@ export default function CompaniesPage() {
   const [hrManagerData, setHRManagerData] = useState<{ name: string; email: string; temporaryPassword: string } | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showHRPassword, setShowHRPassword] = useState(false);
 
   useEffect(() => {
     const userStr = typeof window !== "undefined" ? localStorage.getItem("user") : null;

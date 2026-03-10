@@ -54,6 +54,7 @@ export default function EmployeesPage() {
   const [editMode, setEditMode] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
   const [currentUserRole, setCurrentUserRole] = useState<UserRole | undefined>();
+  const [showNewEmployeePassword, setShowNewEmployeePassword] = useState(false);
 
   useEffect(() => {
     // Get current user role from localStorage
