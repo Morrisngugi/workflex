@@ -582,6 +582,87 @@ export const sendLeavePendingReminderEmail = async (
 /**
  * Send payslip processed notification to employee
  */
+/**
+ * Send login credentials to newly created employee or after password reset
+ */
+export const sendLoginCredentialsEmail = async (
+  employeeName: string,
+  employeeEmail: string,
+  temporaryPassword: string,
+  isPasswordReset: boolean = false
+) => {
+  console.log(`[CREDENTIALS_EMAIL] Sending login credentials to ${employeeName} (${employeeEmail})${isPasswordReset ? ' - Password Reset' : ' - New Account'}`);
+  
+  const subject = isPasswordReset 
+    ? `🔐 Your WorkFlex Password Has Been Reset`
+    : `👋 Welcome to WorkFlex - Your Login Credentials`;
+  
+  const appUrl = 'https://play.google.com/store/apps/details?id=com.workflex.employee.com';
+  const actionText = isPasswordReset ? 'Log In with New Password' : 'Get Started';
+  
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <div style="background-color: #1976d2; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
+        <h1 style="color: white; margin: 0; font-size: 24px;">WorkFlex</h1>
+      </div>
+      
+      <div style="background-color: #f5f5f5; padding: 20px; border-radius: 0 0 8px 8px;">
+        ${isPasswordReset 
+          ? `<h2 style="color: #1976d2; margin-top: 0;">Password Reset Confirmation</h2>
+             <p>Hi <strong>${employeeName}</strong>,</p>
+             <p>Your WorkFlex password has been reset by your HR administrator. You can now log in with your new credentials below.</p>`
+          : `<h2 style="color: #1976d2; margin-top: 0;">Welcome to WorkFlex!</h2>
+             <p>Hi <strong>${employeeName}</strong>,</p>
+             <p>Your account has been created successfully. Here are your login credentials to get started:</p>`
+        }
+        
+        <div style="background-color: white; padding: 15px; border-radius: 4px; border: 1px solid #ddd; margin: 20px 0;">
+          <table style="width: 100%; border-collapse: collapse;">
+            <tr style="background-color: #f9f9f9;">
+              <td style="padding: 10px; border: 1px solid #eee; font-weight: bold; width: 40%;">Email/Username:</td>
+              <td style="padding: 10px; border: 1px solid #eee; font-family: monospace; color: #1976d2;"><strong>${employeeEmail}</strong></td>
+            </tr>
+            <tr>
+              <td style="padding: 10px; border: 1px solid #eee; font-weight: bold;">Temporary Password:</td>
+              <td style="padding: 10px; border: 1px solid #eee; font-family: monospace; color: #d9534f;"><strong>${temporaryPassword}</strong></td>
+            </tr>
+          </table>
+        </div>
+        
+        <p style="background-color: #e3f2fd; padding: 12px; border-left: 4px solid #1976d2; border-radius: 4px; margin: 15px 0;">
+          <strong>⚠️ Important:</strong> Please change your temporary password on your first login. You will be prompted to do so.
+        </p>
+        
+        <div style="text-align: center; margin: 20px 0;">
+          <a href="${appUrl}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 30px; background-color: #1976d2; border: 2px solid #1976d2; border-radius: 4px; font-size: 16px;">
+            👉 ${actionText}
+          </a>
+        </div>
+        
+        <div style="background-color: #fff3e0; padding: 12px; border-radius: 4px; margin-top: 20px; border-left: 4px solid #ff9800;">
+          <p style="margin: 0; color: #333;"><strong>Next Steps:</strong></p>
+          <ul style="margin: 5px 0 0 20px; padding: 0;">
+            <li>Log in with your email and temporary password</li>
+            <li>Change your password to something secure</li>
+            <li>Complete your profile information if needed</li>
+            <li>Start using WorkFlex!</li>
+          </ul>
+        </div>
+        
+        <p style="color: #666; font-size: 12px; margin-top: 20px; border-top: 1px solid #ddd; padding-top: 10px;">
+          If you did not request this account or have any questions, please contact your HR department immediately.
+        </p>
+        
+        <p style="color: #999; font-size: 11px; margin-top: 10px;">
+          This is an automated notification from WorkFlex. Please do not reply to this email.
+        </p>
+      </div>
+    </div>
+  `;
+
+  return sendEmail(employeeEmail, subject, html);
+};
+
 export const sendPayslipNotificationEmail = async (
   employeeName: string,
   employeeEmail: string,
