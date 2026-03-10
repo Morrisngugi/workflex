@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { apiClient } from "@/lib/api";
+import { formatCurrency } from "@/lib/currencyUtils";
 
 interface ReportStats {
   totalEmployees: number;
@@ -198,7 +199,7 @@ export default function ReportsPage() {
           <div className="bg-white rounded-lg shadow p-6 border-l-4 border-purple-500">
             <div className="text-sm text-gray-600 mb-1">Average Salary</div>
             <div className="text-3xl font-bold text-gray-900">
-              KSh {(stats?.avgSalary || 0).toLocaleString()}
+              {formatCurrency(stats?.avgSalary || 0)}
             </div>
             <div className="text-xs text-gray-500 mt-1">
               Based on {stats?.activeEmployees || 0} active employees
@@ -207,9 +208,9 @@ export default function ReportsPage() {
           <div className="bg-white rounded-lg shadow p-6 border-l-4 border-indigo-500">
             <div className="text-sm text-gray-600 mb-1">Total Monthly Payroll</div>
             <div className="text-3xl font-bold text-gray-900">
-              KSh {((stats?.totalPayrollThisMonth ?? 0) > 0 
+              {formatCurrency((stats?.totalPayrollThisMonth ?? 0) > 0 
                 ? (stats?.totalPayrollThisMonth ?? 0)
-                : (stats?.activeEmployees || 0) * (stats?.avgSalary || 0)).toLocaleString()}
+                : (stats?.activeEmployees || 0) * (stats?.avgSalary || 0))}
             </div>
             <div className="text-xs text-gray-500 mt-1">
               {(stats?.totalPayrollThisMonth ?? 0) > 0 

@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.workflex.app.utils.CurrencyFormatter
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import com.workflex.app.data.model.User
@@ -822,7 +823,7 @@ private fun FinancialCard(employee: User, onEdit: () -> Unit) {
                 DetailRow(
                     icon = Icons.Default.AttachMoney,
                     label = "Gross Salary",
-                    value = employee.grossSalary?.let { "KES ${String.format("%,.2f", it)}" } ?: ""
+                    value = employee.grossSalary?.let { CurrencyFormatter.formatCurrency(it) } ?: ""
                 )
                 
                 // NSSF

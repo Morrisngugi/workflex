@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { apiClient, getImageBaseUrl } from "@/lib/api";
 import { PayrollDeductionConfig, PayrollSetting } from "@/lib/types";
+import { formatNumberWithCommas } from "@/lib/currencyUtils";
 
 export default function PayrollPage() {
   const [settings, setSettings] = useState<PayrollSetting | null>(null);
@@ -400,7 +401,7 @@ export default function PayrollPage() {
                 <span className="text-2xl">💰</span>
               </div>
               <p className="text-3xl font-bold text-blue-700">
-                {settings?.currency || 'KES'} {typeof totalPayroll === 'number' && !isNaN(totalPayroll) ? totalPayroll.toLocaleString() : '0'}
+                {settings?.currency || 'KES'} {typeof totalPayroll === 'number' && !isNaN(totalPayroll) ? formatNumberWithCommas(totalPayroll) : '0'}
               </p>
               <p className="text-xs text-blue-600 mt-1">Current month gross salaries</p>
             </div>
@@ -608,7 +609,7 @@ export default function PayrollPage() {
                               <div key={tier.id} className="flex items-center justify-between bg-white rounded p-2 text-sm">
                                 <span className="font-medium text-gray-700">{tier.tierName}</span>
                                 <span className="text-gray-600">
-                                  {tier.minAmount.toLocaleString()} - {tier.maxAmount ? tier.maxAmount.toLocaleString() : 'Above'}
+                                  {formatNumberWithCommas(tier.minAmount)} - {tier.maxAmount ? formatNumberWithCommas(tier.maxAmount) : 'Above'}
                                 </span>
                                 <span className="font-semibold text-[#9d6a0d]">{tier.rate}%</span>
                               </div>
@@ -760,7 +761,7 @@ export default function PayrollPage() {
                         />
                       </div>
                     ) : (
-                      <p className="text-lg font-bold text-blue-900">KES {settings.payePersonalRelief.toLocaleString()}</p>
+                      <p className="text-lg font-bold text-blue-900">KES {formatNumberWithCommas(settings.payePersonalRelief)}</p>
                     )}
                   </div>
                   <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
@@ -801,7 +802,7 @@ export default function PayrollPage() {
                         />
                       </div>
                     ) : (
-                      <p className="text-lg font-bold text-blue-900">KES {settings.payeInsuranceReliefCap.toLocaleString()}</p>
+                      <p className="text-lg font-bold text-blue-900">KES {formatNumberWithCommas(settings.payeInsuranceReliefCap)}</p>
                     )}
                   </div>
                 </div>
@@ -829,7 +830,7 @@ export default function PayrollPage() {
                           />
                         </div>
                       ) : (
-                        <p className="text-lg font-bold text-green-900">KES {settings.nssfLowerEarningsLimit.toLocaleString()}</p>
+                        <p className="text-lg font-bold text-green-900">KES {formatNumberWithCommas(settings.nssfLowerEarningsLimit)}</p>
                       )}
                     </div>
                     <div className="bg-green-50 p-4 rounded-lg border border-green-200">
@@ -849,7 +850,7 @@ export default function PayrollPage() {
                           />
                         </div>
                       ) : (
-                        <p className="text-lg font-bold text-green-900">KES {settings.nssfUpperEarningsLimit.toLocaleString()}</p>
+                        <p className="text-lg font-bold text-green-900">KES {formatNumberWithCommas(settings.nssfUpperEarningsLimit)}</p>
                       )}
                     </div>
                   </div>
@@ -913,7 +914,7 @@ export default function PayrollPage() {
                         </div>
                       ) : (
                         <p className="text-lg font-bold text-green-900">
-                          KES {settings.nssfMaxEmployeeDeduction.toLocaleString()} / {settings.nssfMaxEmployerDeduction.toLocaleString()}
+                          KES {formatNumberWithCommas(settings.nssfMaxEmployeeDeduction)} / {formatNumberWithCommas(settings.nssfMaxEmployerDeduction)}
                         </p>
                       )}
                     </div>
@@ -1119,8 +1120,8 @@ export default function PayrollPage() {
                       <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-700">
                         {new Date(ps.payPeriodStart).toLocaleDateString()} — {new Date(ps.payPeriodEnd).toLocaleDateString()}
                       </td>
-                      <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-700">{(settings?.currency || 'KES')} {Number(ps.grossSalary).toLocaleString()}</td>
-                      <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-700">{(settings?.currency || 'KES')} {Number(ps.netSalary).toLocaleString()}</td>
+                      <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-700">{(settings?.currency || 'KES')} {formatNumberWithCommas(Number(ps.grossSalary))}</td>
+                      <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-700">{(settings?.currency || 'KES')} {formatNumberWithCommas(Number(ps.netSalary))}</td>
                       <td className="px-2 md:px-4 py-2 md:py-3 text-xs md:text-sm">
                         <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
                           ps.status === 'PAID' ? 'bg-green-100 text-green-800' :
@@ -1227,7 +1228,7 @@ export default function PayrollPage() {
                     {(() => {
                       const emp = employees.find((e:any) => e.id === selectedEmployeeId);
                       const salary = emp?.grossSalary ? Number(emp.grossSalary) : 0;
-                      return salary ? (settings?.currency || 'KES') + ' ' + salary.toLocaleString() : 'Not set';
+                      return salary ? (settings?.currency || 'KES') + ' ' + formatNumberWithCommas(salary) : 'Not set';
                     })()}
                   </div>
                 </div>
