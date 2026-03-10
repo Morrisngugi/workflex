@@ -734,7 +734,11 @@ router.post('/employees', authenticateJWT, async (req, res) => {
         id: employee.id,
         email: employee.email,
         name: employee.name,
-        phone: employee.phone
+        phone: employee.phone,
+        employeeNumber: employee.employeeNumber,
+        dateOfJoining: employee.dateOfJoining,
+        role: employee.role,
+        grossSalary: employee.grossSalary
       }
     });
   } catch (error) {
@@ -1032,6 +1036,8 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         email: employee.email,
         name: employee.name,
         phone: employee.phone,
+        employeeNumber: employee.employeeNumber,
+        dateOfJoining: employee.dateOfJoining,
         nationalId: employee.nationalId,
         kraPin: employee.kraPin,
         nssfNumber: employee.nssfNumber,
@@ -1044,7 +1050,8 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         bankAccountName: employee.bankAccountName,
         bankName: employee.bankName,
         position: employee.position,
-        department: employee.department
+        department: employee.department,
+        role: employee.role
       }
     });
   } catch (error) {
