@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import android.content.Context
 import android.os.Environment
+import com.workflex.app.utils.CurrencyFormatter
 import androidx.core.content.FileProvider
 import android.content.Intent
 import android.widget.Toast
@@ -319,7 +320,7 @@ fun PayslipListItem(
                     
                     // Net salary
                     Text(
-                        text = "KES ${String.format("%.2f", payslip.netSalary)}",
+                        text = CurrencyFormatter.formatCurrency(payslip.netSalary),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -480,7 +481,7 @@ fun PayslipCard(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "KES ${String.format("%.2f", payslip.grossSalary)}",
+                            text = CurrencyFormatter.formatCurrency(payslip.grossSalary),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -530,7 +531,7 @@ fun PayslipCard(
                                         )
                                     }
                                     Text(
-                                        text = "- KES ${String.format("%.2f", deduction.amount)}",
+                                        text = "- ${CurrencyFormatter.formatCurrency(deduction.amount)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.Bold
@@ -554,7 +555,7 @@ fun PayslipCard(
                                 color = MaterialTheme.colorScheme.error
                             )
                             Text(
-                                text = "KES ${String.format("%.2f", payslip.totalDeductions)}",
+                                text = CurrencyFormatter.formatCurrency(payslip.totalDeductions),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.error
@@ -585,7 +586,7 @@ fun PayslipCard(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "KES ${String.format("%.2f", payslip.netSalary)}",
+                            text = CurrencyFormatter.formatCurrency(payslip.netSalary),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary

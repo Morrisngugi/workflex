@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { formatCurrency } from "@/lib/currencyUtils";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
 
@@ -200,14 +201,6 @@ export default function PayrollRunDetailPage() {
     setActionType(type);
     setActionComments("");
     setShowActionModal(true);
-  };
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-KE", {
-      style: "currency",
-      currency: "KES",
-      minimumFractionDigits: 0,
-    }).format(amount);
   };
 
   const formatMonthYear = (month: number, year: number) => {
@@ -454,12 +447,12 @@ export default function PayrollRunDetailPage() {
           <div className="space-y-1">
             {run.approvedByCEOAt && (
               <p className="text-sm text-green-700">
-                ✓ CEO Approved on {new Date(run.approvedByCEOAt).toLocaleString()} by {run.approvedByCEO?.name}
+                ✓ CEO Approved on {new Date(run.approvedByCEOAt).toLocaleDateString()} by {run.approvedByCEO?.name}
               </p>
             )}
             {run.approvedByFinanceAt && (
               <p className="text-sm text-green-700">
-                ✓ Finance Approved on {new Date(run.approvedByFinanceAt).toLocaleString()} by {run.approvedByFinance?.name}
+                ✓ Finance Approved on {new Date(run.approvedByFinanceAt).toLocaleDateString()} by {run.approvedByFinance?.name}
               </p>
             )}
           </div>
@@ -574,7 +567,7 @@ export default function PayrollRunDetailPage() {
                         </p>
                       </div>
                       <p className="text-sm text-gray-500">
-                        {new Date(record.createdAt).toLocaleString()}
+                        {new Date(record.createdAt).toLocaleDateString()}
                       </p>
                     </div>
                     {record.comments && (

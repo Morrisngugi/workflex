@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
 import { User, AttendanceStats, LeaveRequest } from "@/lib/types";
 import Link from "next/link";
+import DashboardMetricCard from "./DashboardMetricCard";
 
 interface PayrollSummary {
   totalAmount: number;
@@ -76,100 +77,181 @@ export default function CEODashboard() {
   const totalPayroll = pendingPayrolls.reduce((sum: number, p: any) => sum + (p.totalAmount || 0), 0);
 
   return (
-    <div>
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900">Executive Dashboard</h1>
-        <p className="text-gray-600 mt-2">Welcome, {me?.name}</p>
+        <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
+          Executive Dashboard
+        </h1>
+        <p className="text-sm md:text-base text-gray-600 mt-1">
+          {company?.name || "Your Company"}
+          {me && ` • Welcome, ${me.name?.split(" ")[0]}`}
+        </p>
       </div>
 
-      {/* Company Information Banner */}
-      {company && (
-        <div className="mb-8 bg-gradient-to-r from-blue-50 to-blue-100 border border-blue-200 rounded-lg p-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <p className="text-sm text-gray-600 mb-1">Company</p>
-              <p className="text-lg font-bold text-gray-900">{company?.name}</p>
-            </div>
-            <div>
-              <p className="text-sm text-gray-600 mb-1">Registration Number</p>
-              <p className="text-lg font-bold text-gray-900">{company?.registrationNumber || "N/A"}</p>
-            </div>
-            <div>
-              <p className="text-sm text-gray-600 mb-1">Industry</p>
-              <p className="text-lg font-bold text-gray-900">{company?.industry || "N/A"}</p>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Key Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <StatCard
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <DashboardMetricCard
           title="Total Employees"
           value={employees.length}
           icon="👥"
-          color="bg-gradient-to-br from-blue-500 to-blue-600"
+          accentColor="blue"
+          subtitle="Active staff"
         />
-        <StatCard
-          title="Attendance Rate Today"
+        <DashboardMetricCard
+          title="Present Today"
           value={attendanceStats?.present || 0}
           icon="✅"
-          color="bg-gradient-to-br from-green-500 to-green-600"
-          subtitle={`${attendancePercentage}%`}
+          accentColor="green"
+          subtitle={`${attendancePercentage}% rate`}
         />
-        <StatCard
-          title="Pending Payroll Approvals"
+        <DashboardMetricCard
+          title="Pending Payroll"
           value={pendingPayrolls.length}
           icon="💰"
-          color="bg-gradient-to-br from-yellow-500 to-yellow-600"
-          highlight={pendingPayrolls.length > 0}
+          accentColor="gold"
+          subtitle={`KES ${(totalPayroll / 1000000).toFixed(1)}M`}
+          trend={
+            pendingPayrolls.length > 0
+              ? { direction: "up", percentage: pendingPayrolls.length }
+              : undefined
+          }
         />
-        <StatCard
-          title="Pending Leave Requests"
+        <DashboardMetricCard
+          title="Pending Leaves"
           value={pendingLeaves.length}
           icon="🏖️"
-          color="bg-gradient-to-br from-purple-500 to-purple-600"
-          highlight={pendingLeaves.length > 0}
+          accentColor="purple"
+          subtitle="Awaiting approval"
+          trend={
+            pendingLeaves.length > 0
+              ? { direction: "up", percentage: pendingLeaves.length }
+              : undefined
+          }
         />
       </div>
 
+      {/* Quick Actions */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <Link
+          href="/dashboard/payroll"
+          className="group bg-white border border-amber-200 rounded-lg p-6 hover:shadow-md hover:border-amber-300 transition-all"
+        >
+          <div className="flex items-start justify-between mb-2">
+            <div>
+              <p className="text-xs font-medium text-gray-600 uppercase tracking-wide">
+                Payroll
+              </p>
+              <p className="text-sm text-gray-700 mt-1 font-medium">Approve runs</p>
+            </div>
+            <span className="text-2xl">💰</span>
+          </div>
+          <p className="text-amber-600 text-sm font-semibold">
+            {pendingPayrolls.length > 0 ? `${pendingPayrolls.length} pending →` : "View all →"}
+          </p>
+        </Link>
+
+        <Link
+          href="/dashboard/leave"
+          className="group bg-white border border-purple-200 rounded-lg p-6 hover:shadow-md hover:border-purple-300 transition-all"
+        >
+          <div className="flex items-start justify-between mb-2">
+            <div>
+              <p className="text-xs font-medium text-gray-600 uppercase tracking-wide">
+                Leave
+              </p>
+              <p className="text-sm text-gray-700 mt-1 font-medium">Review requests</p>
+            </div>
+            <span className="text-2xl">🏖️</span>
+          </div>
+          <p className="text-purple-600 text-sm font-semibold">
+            {pendingLeaves.length > 0 ? `${pendingLeaves.length} pending →` : "View all →"}
+          </p>
+        </Link>
+
+        <Link
+          href="/dashboard/employees"
+          className="group bg-white border border-blue-200 rounded-lg p-6 hover:shadow-md hover:border-blue-300 transition-all"
+        >
+          <div className="flex items-start justify-between mb-2">
+            <div>
+              <p className="text-xs font-medium text-gray-600 uppercase tracking-wide">
+                Staff
+              </p>
+              <p className="text-sm text-gray-700 mt-1 font-medium">Manage team</p>
+            </div>
+            <span className="text-2xl">👥</span>
+          </div>
+          <p className="text-blue-600 text-sm font-semibold">View all →</p>
+        </Link>
+
+        <Link
+          href="/dashboard/attendance"
+          className="group bg-white border border-green-200 rounded-lg p-6 hover:shadow-md hover:border-green-300 transition-all"
+        >
+          <div className="flex items-start justify-between mb-2">
+            <div>
+              <p className="text-xs font-medium text-gray-600 uppercase tracking-wide">
+                Attendance
+              </p>
+              <p className="text-sm text-gray-700 mt-1 font-medium">Daily records</p>
+            </div>
+            <span className="text-2xl">📊</span>
+          </div>
+          <p className="text-green-600 text-sm font-semibold">View →</p>
+        </Link>
+      </div>
+
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Pending Payroll Approvals - Wide */}
-        <div className="lg:col-span-2 bg-white rounded-lg shadow p-6">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-xl font-semibold text-gray-900">
-              Pending Payroll Approvals
-            </h2>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        {/* Pending Payrolls - Wide */}
+        <div className="lg:col-span-2 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">
+                Pending Payroll Approvals
+              </h2>
+              <p className="text-xs text-gray-600 mt-1">
+                Requires your approval
+              </p>
+            </div>
             {pendingPayrolls.length > 0 && (
-              <Link href="/dashboard/payroll" className="text-blue-600 hover:text-blue-800 text-sm font-medium">
-                View All
+              <Link
+                href="/dashboard/payroll"
+                className="text-amber-600 hover:text-amber-700 text-sm font-semibold"
+              >
+                View All →
               </Link>
             )}
           </div>
+
           {pendingPayrolls.length === 0 ? (
-            <p className="text-gray-600">No pending payroll runs</p>
+            <div className="text-center py-8">
+              <p className="text-gray-600">No pending payroll runs</p>
+              <p className="text-xs text-gray-500 mt-1">All payrolls are up to date</p>
+            </div>
           ) : (
-            <div className="space-y-3 max-h-96 overflow-y-auto">
+            <div className="space-y-2">
               {pendingPayrolls.slice(0, 5).map((payroll: any) => (
                 <div
                   key={payroll.id}
-                  className="flex justify-between items-center p-3 bg-gradient-to-r from-yellow-50 to-orange-50 rounded-lg border border-yellow-200"
+                  className="flex items-center justify-between p-4 bg-gradient-to-r from-amber-50 to-orange-50 rounded-lg border border-amber-200 hover:shadow-sm transition-all group"
                 >
-                  <div>
-                    <p className="font-medium text-gray-900">
-                      {payroll.payperiod || "Payroll Run"}
+                  <div className="flex-1">
+                    <p className="font-semibold text-gray-900">
+                      {payroll.payperiod || payroll.name || "Payroll Run"}
                     </p>
-                    <p className="text-sm text-gray-600">
-                      {payroll.employeeCount || 0} employees • {new Date(payroll.createdAt).toLocaleDateString()}
+                    <p className="text-xs text-gray-600 mt-1">
+                      {payroll.employeeCount || 0} employees •{" "}
+                      {new Date(payroll.createdAt).toLocaleDateString()}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-bold text-orange-600">
+                    <p className="font-bold text-amber-600">
                       KES {(payroll.totalAmount || 0).toLocaleString()}
                     </p>
-                    <span className="inline-block mt-1 px-2 py-1 bg-yellow-200 text-yellow-800 text-xs font-medium rounded">
-                      Pending Approval
+                    <span className="inline-block mt-1 px-2 py-1 bg-amber-100 text-amber-700 text-xs font-medium rounded">
+                      Pending
                     </span>
                   </div>
                 </div>
@@ -178,95 +260,92 @@ export default function CEODashboard() {
           )}
         </div>
 
-        {/* Quick Access */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Quick Actions</h2>
-          <div className="space-y-2">
-            <Link
-              href="/dashboard/payroll"
-              className="block w-full px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-lg hover:shadow-lg transition-shadow text-center font-medium"
-            >
-              Approve Payroll
-            </Link>
-            <Link
-              href="/dashboard/leave"
-              className="block w-full px-4 py-2 bg-gradient-to-r from-purple-500 to-purple-600 text-white rounded-lg hover:shadow-lg transition-shadow text-center font-medium"
-            >
-              Review Leaves
-            </Link>
-            <Link
-              href="/dashboard/employees"
-              className="block w-full px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg hover:shadow-lg transition-shadow text-center font-medium"
-            >
-              View All Staff
-            </Link>
-            <Link
-              href="/dashboard/company-info"
-              className="block w-full px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors text-center font-medium"
-            >
-              Company Settings
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      {/* Secondary Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-        {/* Pending Leave Requests */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-xl font-semibold text-gray-900">
-              Pending Leave Requests
-            </h2>
-            {pendingLeaves.length > 0 && (
-              <Link href="/dashboard/leave" className="text-blue-600 hover:text-blue-800 text-sm font-medium">
-                View All
-              </Link>
-            )}
-          </div>
-          {pendingLeaves.length === 0 ? (
-            <p className="text-gray-600">No pending leave requests</p>
-          ) : (
-            <div className="space-y-3 max-h-64 overflow-y-auto">
-              {pendingLeaves.slice(0, 5).map((leave: any) => (
-                <div key={leave.id} className="p-3 bg-purple-50 rounded-lg border border-purple-200">
-                  <p className="font-medium text-gray-900">
-                    {leave.employeeName || leave.user?.name}
-                  </p>
-                  <p className="text-sm text-gray-600 mt-1">
-                    {leave.leaveType} • {new Date(leave.startDate).toLocaleDateString()} to{" "}
-                    {new Date(leave.endDate).toLocaleDateString()}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
         {/* Attendance Overview */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">Today's Attendance</h2>
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <h2 className="text-lg font-bold text-gray-900 mb-6">
+            Today's Attendance
+          </h2>
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <span className="text-gray-600">Present:</span>
-              <span className="text-2xl font-bold text-green-600">{attendanceStats?.present || 0}</span>
+            <div className="flex items-center justify-between p-3 bg-emerald-50 rounded border border-emerald-200">
+              <span className="text-sm font-medium text-gray-700">Present</span>
+              <span className="text-2xl font-bold text-emerald-600">
+                {attendanceStats?.present || 0}
+              </span>
             </div>
-            <div className="flex justify-between items-center">
-              <span className="text-gray-600">Absent:</span>
-              <span className="text-2xl font-bold text-red-600">{attendanceStats?.absent || 0}</span>
+            <div className="flex items-center justify-between p-3 bg-red-50 rounded border border-red-200">
+              <span className="text-sm font-medium text-gray-700">Absent</span>
+              <span className="text-2xl font-bold text-red-600">
+                {attendanceStats?.absent || 0}
+              </span>
             </div>
-            <div className="flex justify-between items-center">
-              <span className="text-gray-600">On Leave:</span>
-              <span className="text-2xl font-bold text-yellow-600">{attendanceStats?.onLeave || 0}</span>
+            <div className="flex items-center justify-between p-3 bg-amber-50 rounded border border-amber-200">
+              <span className="text-sm font-medium text-gray-700">On Leave</span>
+              <span className="text-2xl font-bold text-amber-600">
+                {attendanceStats?.onLeave || 0}
+              </span>
             </div>
             <div className="pt-4 border-t border-gray-200">
-              <div className="flex justify-between items-center">
-                <span className="text-gray-700 font-medium">Attendance Rate:</span>
-                <span className="text-2xl font-bold text-blue-600">{attendancePercentage}%</span>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-gray-700">
+                  Attendance Rate
+                </span>
+                <span className="text-2xl font-bold text-blue-600">
+                  {attendancePercentage}%
+                </span>
               </div>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Pending Leaves */}
+      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h2 className="text-lg font-bold text-gray-900">
+              Pending Leave Requests
+            </h2>
+            <p className="text-xs text-gray-600 mt-1">
+              {pendingLeaves.length > 0 ? `${pendingLeaves.length} awaiting approval` : "No pending requests"}
+            </p>
+          </div>
+          {pendingLeaves.length > 0 && (
+            <Link
+              href="/dashboard/leave"
+              className="text-purple-600 hover:text-purple-700 text-sm font-semibold"
+            >
+              Approve All →
+            </Link>
+          )}
+        </div>
+
+        {pendingLeaves.length === 0 ? (
+          <div className="text-center py-8">
+            <p className="text-gray-600">No pending leave requests</p>
+            <p className="text-xs text-gray-500 mt-1">All leave requests are approved</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {pendingLeaves.slice(0, 6).map((leave: any) => (
+              <Link
+                key={leave.id}
+                href={`/dashboard/leave/${leave.id}`}
+                className="p-4 bg-gradient-to-br from-purple-50 to-violet-50 rounded-lg border border-purple-200 hover:shadow-md hover:border-purple-300 transition-all group"
+              >
+                <p className="font-semibold text-gray-900 truncate">
+                  {leave.employeeName || leave.user?.name}
+                </p>
+                <p className="text-xs text-gray-600 mt-1">
+                  {leave.leaveType}
+                </p>
+                <p className="text-xs text-gray-600 mt-2">
+                  {new Date(leave.startDate).toLocaleDateString()} to{" "}
+                  {new Date(leave.endDate).toLocaleDateString()}
+                </p>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

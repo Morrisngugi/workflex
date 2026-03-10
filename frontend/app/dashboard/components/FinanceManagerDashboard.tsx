@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
 import { User } from "@/lib/types";
 import Link from "next/link";
+import DashboardMetricCard from "./DashboardMetricCard";
 
 interface FinancialSummary {
   totalPayroll: number;

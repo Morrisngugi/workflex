@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
 import Link from "next/link";
+import { formatCurrency } from "@/lib/currencyUtils";
 
 interface PayrollRun {
   id: number;
@@ -122,14 +123,6 @@ export default function PayrollRunsPage() {
         {config.label}
       </span>
     );
-  };
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-KE", {
-      style: "currency",
-      currency: "KES",
-      minimumFractionDigits: 0,
-    }).format(amount);
   };
 
   const formatMonthYear = (month: number, year: number) => {
