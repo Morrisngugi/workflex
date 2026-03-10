@@ -18,6 +18,7 @@ interface PayrollItem {
   bankName?: string;
   bankAccountNumber?: string;
   bankAccountName?: string;
+  dateOfJoining?: string;
   basicSalary: number;
   grossSalary: number;
   netSalary: number;
@@ -258,6 +259,7 @@ export default function PayrollRunDetailPage() {
         totalAllowances: editedEmployee.totalAllowances,
         totalDeductions: editedEmployee.totalDeductions,
         netSalary: editedEmployee.netSalary,
+        dateOfJoining: editedEmployee.dateOfJoining,
       });
       
       alert("Employee payroll updated successfully");
@@ -656,24 +658,65 @@ export default function PayrollRunDetailPage() {
 
             <div className="p-6 space-y-6">
               {/* Summary Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div className="bg-blue-50 rounded-lg p-4">
-                  <p className="text-xs text-blue-600 font-medium">Basic Salary</p>
-                  <p className="text-lg font-bold text-blue-900">{formatCurrency(editedEmployee.basicSalary)}</p>
+              {isEditing ? (
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <div className="bg-blue-50 rounded-lg p-4">
+                    <label className="block text-xs text-blue-600 font-medium mb-2">Basic Salary</label>
+                    <input
+                      type="number"
+                      value={editedEmployee.basicSalary}
+                      onChange={(e) => setEditedEmployee({...editedEmployee, basicSalary: parseFloat(e.target.value) || 0})}
+                      className="w-full px-2 py-1 border border-blue-300 rounded text-blue-900 font-bold"
+                    />
+                  </div>
+                  <div className="bg-green-50 rounded-lg p-4">
+                    <label className="block text-xs text-green-600 font-medium mb-2">Gross Salary</label>
+                    <input
+                      type="number"
+                      value={editedEmployee.grossSalary}
+                      onChange={(e) => setEditedEmployee({...editedEmployee, grossSalary: parseFloat(e.target.value) || 0})}
+                      className="w-full px-2 py-1 border border-green-300 rounded text-green-900 font-bold"
+                    />
+                  </div>
+                  <div className="bg-red-50 rounded-lg p-4">
+                    <label className="block text-xs text-red-600 font-medium mb-2">Total Deductions</label>
+                    <input
+                      type="number"
+                      value={editedEmployee.totalDeductions}
+                      onChange={(e) => setEditedEmployee({...editedEmployee, totalDeductions: parseFloat(e.target.value) || 0})}
+                      className="w-full px-2 py-1 border border-red-300 rounded text-red-900 font-bold"
+                    />
+                  </div>
+                  <div className="bg-purple-50 rounded-lg p-4">
+                    <label className="block text-xs text-purple-600 font-medium mb-2">Net Salary</label>
+                    <input
+                      type="number"
+                      value={editedEmployee.netSalary}
+                      onChange={(e) => setEditedEmployee({...editedEmployee, netSalary: parseFloat(e.target.value) || 0})}
+                      className="w-full px-2 py-1 border border-purple-300 rounded text-purple-900 font-bold"
+                    />
+                  </div>
                 </div>
-                <div className="bg-green-50 rounded-lg p-4">
-                  <p className="text-xs text-green-600 font-medium">Gross Salary</p>
-                  <p className="text-lg font-bold text-green-900">{formatCurrency(editedEmployee.grossSalary)}</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <div className="bg-blue-50 rounded-lg p-4">
+                    <p className="text-xs text-blue-600 font-medium">Basic Salary</p>
+                    <p className="text-lg font-bold text-blue-900">{formatCurrency(editedEmployee.basicSalary)}</p>
+                  </div>
+                  <div className="bg-green-50 rounded-lg p-4">
+                    <p className="text-xs text-green-600 font-medium">Gross Salary</p>
+                    <p className="text-lg font-bold text-green-900">{formatCurrency(editedEmployee.grossSalary)}</p>
+                  </div>
+                  <div className="bg-red-50 rounded-lg p-4">
+                    <p className="text-xs text-red-600 font-medium">Total Deductions</p>
+                    <p className="text-lg font-bold text-red-900">{formatCurrency(editedEmployee.totalDeductions)}</p>
+                  </div>
+                  <div className="bg-purple-50 rounded-lg p-4">
+                    <p className="text-xs text-purple-600 font-medium">Net Salary</p>
+                    <p className="text-lg font-bold text-purple-900">{formatCurrency(editedEmployee.netSalary)}</p>
+                  </div>
                 </div>
-                <div className="bg-red-50 rounded-lg p-4">
-                  <p className="text-xs text-red-600 font-medium">Total Deductions</p>
-                  <p className="text-lg font-bold text-red-900">{formatCurrency(editedEmployee.totalDeductions)}</p>
-                </div>
-                <div className="bg-purple-50 rounded-lg p-4">
-                  <p className="text-xs text-purple-600 font-medium">Net Salary</p>
-                  <p className="text-lg font-bold text-purple-900">{formatCurrency(editedEmployee.netSalary)}</p>
-                </div>
-              </div>
+              )}
 
               {/* Bank Details */}
               <div className="bg-gray-50 rounded-lg p-4">
@@ -692,6 +735,21 @@ export default function PayrollRunDetailPage() {
                     <p className="font-medium text-gray-900">{editedEmployee.bankAccountName || "—"}</p>
                   </div>
                 </div>
+              </div>
+
+              {/* Total Allowances - Editable */}
+              <div className="bg-yellow-50 rounded-lg p-4">
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">Total Allowances</h3>
+                {isEditing ? (
+                  <input
+                    type="number"
+                    value={editedEmployee.totalAllowances}
+                    onChange={(e) => setEditedEmployee({...editedEmployee, totalAllowances: parseFloat(e.target.value) || 0})}
+                    className="w-full px-3 py-2 border border-yellow-300 rounded text-gray-900 font-bold"
+                  />
+                ) : (
+                  <p className="font-medium text-gray-900">{formatCurrency(editedEmployee.totalAllowances)}</p>
+                )}
               </div>
 
               {/* Attendance Summary */}
@@ -715,6 +773,23 @@ export default function PayrollRunDetailPage() {
                     <p className="font-medium text-red-600">{editedEmployee.unpaidLeaveDays}</p>
                   </div>
                 </div>
+              </div>
+
+              {/* Date Joined */}
+              <div className="bg-blue-50 rounded-lg p-4">
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">Date Joined</h3>
+                {isEditing ? (
+                  <input
+                    type="date"
+                    value={editedEmployee.dateOfJoining ? editedEmployee.dateOfJoining.split('T')[0] : ''}
+                    onChange={(e) => setEditedEmployee({...editedEmployee, dateOfJoining: e.target.value})}
+                    className="w-full px-3 py-2 border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                ) : (
+                  <p className="font-medium text-gray-900">
+                    {editedEmployee.dateOfJoining ? new Date(editedEmployee.dateOfJoining).toLocaleDateString() : "—"}
+                  </p>
+                )}
               </div>
 
               {/* Allowances Breakdown */}
