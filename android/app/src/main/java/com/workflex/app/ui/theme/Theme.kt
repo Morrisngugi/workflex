@@ -77,8 +77,9 @@ fun WorkFlexTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = Color.White.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = true
+            // Use WindowCompat for edge-to-edge compatibility (Android 15+)
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            WindowCompat.getInsetsController(window, view)?.isAppearanceLightStatusBars = true
         }
     }
 
