@@ -8,11 +8,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -160,12 +163,21 @@ fun CreateCompanyDialog(
                     label = { Text("HR Email") },
                     modifier = Modifier.fillMaxWidth()
                 )
+                var showHRPassword by remember { mutableStateOf(false) }
                 OutlinedTextField(
                     value = hrPassword,
                     onValueChange = { hrPassword = it },
                     label = { Text("HR Password") },
                     modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = PasswordVisualTransformation()
+                    visualTransformation = if (showHRPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showHRPassword = !showHRPassword }) {
+                            Icon(
+                                imageVector = if (showHRPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                contentDescription = if (showHRPassword) "Hide password" else "Show password"
+                            )
+                        }
+                    }
                 )
             }
         },
