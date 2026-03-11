@@ -238,6 +238,8 @@ export default function CompaniesPage() {
         <CreateCompanyModal
           onClose={() => setShowCreateModal(false)}
           onCreate={handleCreateCompany}
+          showHRPassword={showHRPassword}
+          setShowHRPassword={setShowHRPassword}
         />
       )}
 
@@ -284,9 +286,13 @@ export default function CompaniesPage() {
 function CreateCompanyModal({
   onClose,
   onCreate,
+  showHRPassword,
+  setShowHRPassword,
 }: {
   onClose: () => void;
   onCreate: (data: CompanyFormData) => Promise<void>;
+  showHRPassword: boolean;
+  setShowHRPassword: (value: boolean) => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

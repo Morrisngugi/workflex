@@ -374,6 +374,8 @@ export default function EmployeesPage() {
         <CreateEmployeeModal
           onClose={() => setShowCreateModal(false)}
           onCreate={handleCreateEmployee}
+          showNewEmployeePassword={showNewEmployeePassword}
+          setShowNewEmployeePassword={setShowNewEmployeePassword}
         />
       )}
 
@@ -396,9 +398,13 @@ export default function EmployeesPage() {
 function CreateEmployeeModal({
   onClose,
   onCreate,
+  showNewEmployeePassword,
+  setShowNewEmployeePassword,
 }: {
   onClose: () => void;
   onCreate: (data: CreateEmployeeRequest) => Promise<void>;
+  showNewEmployeePassword: boolean;
+  setShowNewEmployeePassword: (value: boolean) => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
