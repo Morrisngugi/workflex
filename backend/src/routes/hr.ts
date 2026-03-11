@@ -27,7 +27,8 @@ import {
 } from '../middleware/permissions';
 import {
   sendLeaveApprovedEmail,
-  sendLeaveRejectedEmail
+  sendLeaveRejectedEmail,
+  sendLoginCredentialsEmail
 } from '../services/emailService';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
@@ -728,6 +729,9 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       await userRepo.save(employee);
     }
     
+    // Send login credentials email to employee
+    await sendLoginCredentialsEmail(employee.name, employee.email, password, false);
+    
     res.status(201).json({ 
       message: 'Employee created successfully',
       employee: {
@@ -1101,6 +1105,9 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
     employee.requirePasswordChange = true;
     
     await userRepo.save(employee);
+    
+    // Send password reset credentials email to employee
+    await sendLoginCredentialsEmail(employee.name, employee.email, defaultPassword, true);
     
     res.json({ 
       message: 'Password reset successfully',

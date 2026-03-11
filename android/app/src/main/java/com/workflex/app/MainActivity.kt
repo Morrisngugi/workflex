@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.workflex.app.data.local.PreferencesManager
 import com.workflex.app.data.repository.Result
@@ -26,6 +27,8 @@ class MainActivity : ComponentActivity() {
     lateinit var preferencesManager: PreferencesManager
     
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Configure window for edge-to-edge display (Android 15+ compatible)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         // Switch from splash theme to normal theme
         setTheme(R.style.Theme_WorkFlex)
         super.onCreate(savedInstanceState)
