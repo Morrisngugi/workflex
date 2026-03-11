@@ -811,6 +811,9 @@ private fun CEOBottomNavigation(
     onTabSelected: (CEOTab) -> Unit
 ) {
     NavigationBar(
+        modifier = Modifier
+            .navigationBarsPadding()
+            .imePadding(),
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 8.dp
     ) {
