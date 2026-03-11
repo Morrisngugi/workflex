@@ -49,6 +49,13 @@ router.post('/login', async (req, res) => {
   const valid = await bcrypt.compare(password, user.password);
   if (!valid) return res.status(401).json({ message: 'Invalid credentials' });
 
+  // Check if user account is active
+  if (user.isActive === false) {
+    return res.status(403).json({ 
+      message: 'Your account has been deactivated. Please contact your administrator for assistance.' 
+    });
+  }
+
   // Check if company is active (only for non-system admins)
   if (user.role !== 'system_admin' && user.company && user.company.isActive === false) {
     return res.status(403).json({ 
