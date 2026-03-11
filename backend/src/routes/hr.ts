@@ -1119,7 +1119,9 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
   }
 });
 
-// Deactivate employee (soft delete) - HR Manager and CEO
+// Deactivate employee (soft delete) - CEO Super Admin & HR Manager
+// CEO Super-Admin: Can deactivate anyone including HR managers
+// HR Manager: Can deactivate all employees except CEO
 router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
@@ -1151,6 +1153,15 @@ router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
     
+    // CEO Super-Admin Hierarchy Logic
+    // CEO can deactivate anyone (Super-Admin privilege)
+    const isCEO = requestUser.role === 'ceo';
+    
+    // HR managers cannot deactivate CEO
+    if (!isCEO && employee.role === 'ceo') {
+      return res.status(403).json({ message: 'Cannot deactivate CEO. Only CEO can manage CEO status.' });
+    }
+    
     employee.isActive = false;
     await userRepo.save(employee);
     
@@ -1161,7 +1172,9 @@ router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
   }
 });
 
-// Reactivate employee - HR Manager and CEO
+// Reactivate employee - CEO Super Admin & HR Manager
+// CEO Super-Admin: Can reactivate anyone including HR managers
+// HR Manager: Can reactivate all employees except CEO
 router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
@@ -1191,6 +1204,15 @@ router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
     
     if (!employee) {
       return res.status(404).json({ message: 'User not found' });
+    }
+    
+    // CEO Super-Admin Hierarchy Logic
+    // CEO can reactivate anyone (Super-Admin privilege)
+    const isCEO = requestUser.role === 'ceo';
+    
+    // HR managers cannot reactivate CEO
+    if (!isCEO && employee.role === 'ceo') {
+      return res.status(403).json({ message: 'Cannot reactivate CEO. Only CEO can manage CEO status.' });
     }
     
     employee.isActive = true;
