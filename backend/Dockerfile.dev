@@ -14,6 +14,7 @@ RUN npm ci
 COPY --chown=node:node tsconfig.json ./
 COPY --chown=node:node ormconfig.json ./
 COPY --chown=node:node src ./src
+COPY --chown=node:node migrations ./migrations
 
 # Create uploads directory with proper permissions
 RUN mkdir -p uploads/profiles uploads/payslips uploads/logos

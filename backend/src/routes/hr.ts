@@ -181,11 +181,12 @@ router.post('/change-password', authenticateJWT, async (req, res) => {
     if (!isMatch) {
       return res.status(400).json({ message: 'Old password is incorrect' });
     }
-    // Update password
+    // Update password and clear all password change flags
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     requestUser.password = hashedPassword;
     requestUser.isTemporaryPassword = false;
     requestUser.requirePasswordChange = false;
+    requestUser.forcePasswordChange = false; // Clear forced password change flag
     await userRepo.save(requestUser);
     res.json({ message: 'Password changed successfully' });
   } catch (error) {
@@ -1103,6 +1104,7 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
     employee.password = hashedPassword;
     employee.isTemporaryPassword = true;
     employee.requirePasswordChange = true;
+    employee.forcePasswordChange = true; // Set flag for mandatory password change
     
     await userRepo.save(employee);
     

@@ -20,6 +20,7 @@ import com.workflex.app.R
 @Composable
 fun LoginScreen(
     onLoginSuccess: (String) -> Unit,
+    onChangePasswordRequired: () -> Unit,
     viewModel: LoginViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -30,7 +31,13 @@ fun LoginScreen(
     
     LaunchedEffect(uiState.isSuccess) {
         if (uiState.isSuccess && uiState.user != null) {
-            onLoginSuccess(uiState.user!!.role)
+            if (uiState.requiresPasswordChange) {
+                // Redirect to password change screen
+                onChangePasswordRequired()
+            } else {
+                // Normal login flow
+                onLoginSuccess(uiState.user!!.role)
+            }
         }
     }
     

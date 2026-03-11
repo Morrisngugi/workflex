@@ -85,6 +85,9 @@ export class User {
   @Column({ default: true })
   requirePasswordChange!: boolean;
 
+  @Column({ default: false })
+  forcePasswordChange!: boolean; // Set by HR forced password reset
+
   @Column({ default: 21 })
   annualLeaveBalance!: number;
 
