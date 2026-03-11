@@ -270,6 +270,8 @@ fun ImprovedHRBottomNavigation(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
             .shadow(
                 elevation = 8.dp,
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
