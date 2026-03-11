@@ -464,19 +464,12 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied' });
     }
 
-    // CEO Attendance Exclusion: Exclude CEO from mandatory clock-in
+    // CEO cannot clock in, but everyone else (including Department Heads) must
     if (requestUser.role === 'ceo') {
-      return res.json({
-        allowed: true,
-        reason: 'CEO - Attendance tracking exempt (Super-Admin privilege)',
-        clockInTime: 'N/A',
-        clockOutTime: 'N/A',
-        workingDays: [],
-        isExempt: true
-      });
+      return res.status(403).json({ message: 'CEO cannot perform clock-in/out' });
     }
 
-    if (requestUser.role !== 'employee') {
+    if (requestUser.role !== 'employee' && requestUser.role !== 'department_head') {
       return res.status(403).json({ message: 'Access denied' });
     }
 
@@ -512,10 +505,10 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       relations: ['company']
     });
     
-    // Allow Employee and CEO to check-in
-    // CEO is optional/exempt (doesn't have to), Employee is mandatory
-    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'ceo')) {
-      return res.status(403).json({ message: 'Access denied. Employee or CEO only.' });
+    // Allow Employee and Department Head to check-in (CEO cannot)
+    // CEO cannot perform clock-in, Employee is mandatory, Department Head is optional
+    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'department_head')) {
+      return res.status(403).json({ message: 'Access denied. Employee or Department Head only.' });
     }
 
     // Validate location if company has a clock-in location set
@@ -643,10 +636,10 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       relations: ['company']
     });
     
-    // Allow Employee and CEO to check-out
-    // CEO is optional/exempt (doesn't have to), Employee is mandatory
-    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'ceo')) {
-      return res.status(403).json({ message: 'Access denied. Employee or CEO only.' });
+    // Allow Employee and Department Head to check-out (CEO cannot)
+    // CEO cannot perform clock-out, Employee is mandatory, Department Head is optional
+    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'department_head')) {
+      return res.status(403).json({ message: 'Access denied. Employee or Department Head only.' });
     }
 
     // Validate location if company has a clock-in location set
