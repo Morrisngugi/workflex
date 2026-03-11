@@ -13,6 +13,7 @@ RUN npm ci --no-audit
 COPY tsconfig.json ./
 COPY src ./src
 COPY ormconfig.json ./
+COPY migrations ./migrations
 RUN npm run build
 
 # ============= QPDF STAGE =============
@@ -66,10 +67,13 @@ COPY --chown=nonroot:nonroot ormconfig.json ./
 # Copy built backend
 COPY --from=builder --chown=nonroot:nonroot /app/dist ./dist
 
+# Copy migrations directory
+COPY --from=builder --chown=nonroot:nonroot /app/migrations ./migrations
+
 # Copy uploads directory structure
 COPY --from=prod-deps --chown=nonroot:nonroot /app/uploads ./uploads
 
 EXPOSE 4000
 
-# Distroless nodejs images have ENTRYPOINT ["node"], so we only specify the script path
-CMD ["dist/index.js"]
+# Start with migrations, then the app
+CMD ["node", "dist/startup.js"]

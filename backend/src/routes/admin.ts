@@ -613,10 +613,10 @@ router.post('/change-password', authenticateJWT, async (req, res) => {
   try {
     const { oldPassword, newPassword } = req.body;
     
-    // Verify system admin role
+    // Get the authenticated user from JWT
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'system_admin') {
-      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
     
     // Verify old password
@@ -625,9 +625,12 @@ router.post('/change-password', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'Current password is incorrect' });
     }
     
-    // Hash and update new password
+    // Hash and update new password, clear password change flags
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     requestUser.password = hashedPassword;
+    requestUser.requirePasswordChange = false;
+    requestUser.isTemporaryPassword = false;
+    requestUser.forcePasswordChange = false; // Clear forced password change flag
     
     await getRepository(User).save(requestUser);
     

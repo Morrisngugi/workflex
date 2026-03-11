@@ -89,8 +89,12 @@ export default function LoginPage() {
         }
       }
 
-      // Redirect based on role
-      if (response.user.role === "system_admin") {
+      // Redirect based on role and password change requirement
+      // Check if forcePasswordChange flag is set
+      if (response.forcePasswordChange || response.user.forcePasswordChange) {
+        // Redirect to change password page
+        router.push("/change-password");
+      } else if (response.user.role === "system_admin") {
         router.push("/dashboard/companies");
       } else if (response.user.role === "employee") {
         router.push("/employee");
@@ -239,10 +243,11 @@ export default function LoginPage() {
             {/* Forgot Password Button */}
             <button
               type="button"
-              onClick={() => alert("Password reset functionality coming soon!")}
-              className="w-full text-sm text-[#e6b42b] hover:text-[#ffe55c] font-medium transition text-center py-2 hover:bg-[#ffe55c]/10 rounded-lg"
+              disabled={true}
+              className="w-full text-sm text-red-600 font-medium transition text-center py-3 px-4 rounded-lg bg-red-50 border border-red-200 cursor-not-allowed"
             >
-              Forgot your password?
+              <span className="block font-semibold mb-1">Password Reset Disabled</span>
+              <span className="text-xs text-red-700">Please contact HR to initiate a password reset.</span>
             </button>
 
             {error && (

@@ -64,6 +64,7 @@ router.post('/login', async (req, res) => {
   }
 
   // On first successful login, clear requirePasswordChange and isTemporaryPassword
+  // BUT keep forcePasswordChange set so user is redirected to change password
   let updated = false;
   if (user.requirePasswordChange || user.isTemporaryPassword) {
     user.requirePasswordChange = false;
@@ -83,13 +84,15 @@ router.post('/login', async (req, res) => {
       companyId: user.companyId,
       companyName: user.company?.name,
       companyLogo: user.company?.logo,
-      requirePasswordChange: false,
-      isTemporaryPassword: false,
+      requirePasswordChange: user.requirePasswordChange,
+      isTemporaryPassword: user.isTemporaryPassword,
+      forcePasswordChange: user.forcePasswordChange,
       annualLeaveBalance: user.annualLeaveBalance,
       sickLeaveBalance: user.sickLeaveBalance
     },
-    requirePasswordChange: false,
-    isTemporaryPassword: false,
+    requirePasswordChange: user.requirePasswordChange,
+    isTemporaryPassword: user.isTemporaryPassword,
+    forcePasswordChange: user.forcePasswordChange,
     firstLogin: updated
   });
 });
@@ -108,6 +111,7 @@ router.post('/change-password', async (req, res) => {
   user.password = hashed;
   user.requirePasswordChange = false;
   user.isTemporaryPassword = false;
+  user.forcePasswordChange = false; // Clear the forced password change flag
   
   await userRepo.save(user);
   res.json({ message: 'Password changed successfully' });

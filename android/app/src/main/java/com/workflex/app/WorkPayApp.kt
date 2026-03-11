@@ -10,6 +10,7 @@ import androidx.navigation.compose.rememberNavController
 import com.workflex.app.data.local.PreferencesManager
 import com.workflex.app.ui.admin.AdminDashboardScreen
 import com.workflex.app.ui.auth.LoginScreen
+import com.workflex.app.ui.auth.ChangePasswordScreen
 import com.workflex.app.ui.ceo.CEODashboardScreen
 import com.workflex.app.ui.employee.EmployeeDashboardMain
 import com.workflex.app.ui.finance.FinanceDashboardScreen
@@ -22,6 +23,7 @@ import javax.inject.Inject
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
+    object ChangePassword : Screen("change_password")
     object AdminDashboard : Screen("admin_dashboard")
     object CEODashboard : Screen("ceo_dashboard")
     object HRDashboard : Screen("hr_dashboard")
@@ -119,6 +121,21 @@ fun WorkFlexApp() {
                         "employee" -> navController.navigate(Screen.EmployeeDashboard.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
                         }
+                    }
+                },
+                onChangePasswordRequired = {
+                    navController.navigate(Screen.ChangePassword.route) {
+                        popUpTo(Screen.Login.route) { inclusive = false }
+                    }
+                }
+            )
+        }
+        
+        composable(Screen.ChangePassword.route) {
+            ChangePasswordScreen(
+                onPasswordChanged = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
                     }
                 }
             )
