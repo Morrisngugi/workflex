@@ -187,7 +187,8 @@ router.post('/companies', authenticateJWT, async (req, res) => {
         password: hashedPassword,
         role: 'hr_manager',
         company,
-        requirePasswordChange: false
+        requirePasswordChange: false,
+        grossSalary: req.body.hrSalary ? Number(req.body.hrSalary) : undefined
       });
       await userRepo.save(hrManager);
     }
@@ -223,7 +224,7 @@ router.post('/companies', authenticateJWT, async (req, res) => {
 // Create HR Manager for a company (System Admin only)
 router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
   try {
-    const { name, email, phone } = req.body;
+    const { name, email, phone, grossSalary } = req.body;
     const companyIdParam = req.params.companyId;
     const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
     
@@ -260,7 +261,8 @@ router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
       password: hashedPassword,
       role: 'hr_manager',
       company,
-      requirePasswordChange: true
+      requirePasswordChange: true,
+      grossSalary: grossSalary ? Number(grossSalary) : undefined
     });
     await userRepo.save(hrManager);
     
