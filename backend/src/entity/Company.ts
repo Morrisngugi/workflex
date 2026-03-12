@@ -86,6 +86,15 @@ export class Company {
   @OneToMany(() => LeavePolicy, leavePolicy => leavePolicy.company)
   leavePolicies!: LeavePolicy[];
 
+  @Column({ default: false })
+  isDeleted!: boolean; // Soft delete flag
+
+  @Column({ nullable: true })
+  deletedAt?: Date; // When the company was soft-deleted
+
+  @Column({ nullable: true })
+  deletedBy?: number; // ID of the user who deleted it
+
   @CreateDateColumn()
   createdAt!: Date;
 
