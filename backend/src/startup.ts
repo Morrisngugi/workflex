@@ -1,31 +1,18 @@
 /**
  * Startup script for production
  * Runs migrations then starts the Express server
+ * NOTE: In distroless containers, we directly call runMigrations instead of spawning
  */
 
-import { execSync, spawnSync } from 'child_process';
-import { join } from 'path';
+import { runMigrations } from './scripts/runMigrations';
 
 async function startApp() {
   console.log('[STARTUP] WorkFlex Backend - Initializing...');
   
   try {
-    // Run migrations
+    // Run migrations directly (no spawning needed)
     console.log('[STARTUP] Running database migrations...');
-    
-    // Use spawn to run the migration script
-    const migrateProcess = spawnSync('node', [
-      join(__dirname, 'scripts/runMigrations.js')
-    ], {
-      stdio: 'inherit',
-      cwd: __dirname
-    });
-
-    if (migrateProcess.status !== 0) {
-      console.error('[STARTUP] Migration process exited with code:', migrateProcess.status);
-      throw new Error('Migrations failed');
-    }
-    
+    await runMigrations();
     console.log('[STARTUP] Migrations completed successfully');
   } catch (error) {
     console.error('[STARTUP] Migration error:', error);

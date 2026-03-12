@@ -88,8 +88,13 @@ async function runMigrations() {
   }
 }
 
-// Run migrations
-runMigrations().catch((error) => {
-  console.error('[MIGRATIONS] Migration runner failed:', error);
-  process.exit(1);
-});
+// Export for use in startup.ts
+export { runMigrations };
+
+// Run migrations if called directly
+if (require.main === module) {
+  runMigrations().catch((error) => {
+    console.error('[MIGRATIONS] Migration runner failed:', error);
+    process.exit(1);
+  });
+}
