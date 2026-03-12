@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+import { getRepository, MoreThan } from 'typeorm';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { User } from '../entity/User';
 import { Company } from '../entity/Company';
@@ -107,9 +107,12 @@ export const checkAndSendAttendanceNotifications = async () => {
     const todayName = dayNames[now.getDay()];
     const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
-    // Get all active employees
+    // Get all active employees with salary
     const employees = await getRepository(User).find({
-      where: { role: 'employee' },
+      where: { 
+        isActive: true,
+        grossSalary: MoreThan(0)
+      },
       relations: ['company']
     });
 
