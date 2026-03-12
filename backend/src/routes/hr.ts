@@ -934,18 +934,18 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     
     // Check if email is being changed and if new email already exists
     if (email && email !== employee.email) {
-      const existing = await userRepo.findOne({ where: { email } });
+      const existing = await userRepo.findOne({ where: { email, companyId: requestUser.companyId } });
       if (existing) {
-        return res.status(409).json({ message: 'Email already exists' });
+        return res.status(409).json({ message: 'Email already exists in this company' });
       }
       employee.email = email;
     }
     
     // Check if employee number is being changed and if new employee number already exists
     if (employeeNumber && employeeNumber !== employee.employeeNumber) {
-      const existingEmployeeNumber = await userRepo.findOne({ where: { employeeNumber } });
+      const existingEmployeeNumber = await userRepo.findOne({ where: { employeeNumber, companyId: requestUser.companyId } });
       if (existingEmployeeNumber) {
-        return res.status(409).json({ message: 'Employee number already exists' });
+        return res.status(409).json({ message: 'Employee number already exists in this company' });
       }
       employee.employeeNumber = employeeNumber;
     }
