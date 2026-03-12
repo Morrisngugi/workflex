@@ -8,6 +8,14 @@ import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
 import { PayrollSetting } from '../entity/PayrollSetting';
+import { Holiday } from '../entity/Holiday';
+import { PayrollDeductionConfig } from '../entity/PayrollDeductionConfig';
+import { PayrollItem } from '../entity/PayrollItem';
+import { Payslip } from '../entity/Payslip';
+import { LeavePolicy } from '../entity/LeavePolicy';
+import { PayrollRun } from '../entity/PayrollRun';
+import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
+import { EmployeeAllowance } from '../entity/EmployeeAllowance';
 import { seedDefaultDepartments } from '../services/seedDepartments';
 import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
 import { runAll2025Migrations } from '../services/migration2025Service';
@@ -531,6 +539,14 @@ router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
     const companyRepo = getRepository(Company);
     const userRepo = getRepository(User);
     const payrollSettingRepo = getRepository(PayrollSetting);
+    const holidayRepo = getRepository(Holiday);
+    const payrollDeductionConfigRepo = getRepository(PayrollDeductionConfig);
+    const payrollItemRepo = getRepository(PayrollItem);
+    const payslipRepo = getRepository(Payslip);
+    const leavePolicyRepo = getRepository(LeavePolicy);
+    const payrollRunRepo = getRepository(PayrollRun);
+    const employeeSalaryStructureRepo = getRepository(EmployeeSalaryStructure);
+    const employeeAllowanceRepo = getRepository(EmployeeAllowance);
 
     const company = await companyRepo.findOne({ 
       where: { id: companyId },
@@ -541,7 +557,20 @@ router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
       return res.status(404).json({ message: 'Company not found' });
     }
 
-    // Delete all payroll settings associated with the company
+    // Delete all related entities in the correct order to avoid FK constraints
+    // First delete entities that reference payroll/settings
+    await payslipRepo.delete({ companyId });
+    await payrollItemRepo.delete({ companyId });
+    await payrollRunRepo.delete({ companyId });
+    await payrollDeductionConfigRepo.delete({ companyId });
+    await holidayRepo.delete({ companyId });
+    await leavePolicyRepo.delete({ companyId });
+    
+    // Delete employee-related structures (have CASCADE but explicit is safer)
+    await employeeAllowanceRepo.delete({ companyId });
+    await employeeSalaryStructureRepo.delete({ companyId });
+    
+    // Delete payroll settings
     await payrollSettingRepo.delete({ companyId });
 
     // Delete all users associated with the company
@@ -552,7 +581,7 @@ router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
     // Delete the company (departments remain as they are independent)
     await companyRepo.remove(company);
 
-    res.json({ message: 'Company, payroll settings, and associated users deleted successfully. Departments remain independent.' });
+    res.json({ message: 'Company and all associated data deleted successfully. Departments remain independent.' });
   } catch (error) {
     console.error('Error deleting company:', error);
     let errMsg = '';
