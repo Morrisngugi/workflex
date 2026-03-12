@@ -17,8 +17,10 @@ router.get('/login', (req, res) => {
 router.post('/register', async (req, res) => {
   const { email, password, name, role, companyId } = req.body;
   const userRepo = getRepository(User);
-  const existing = await userRepo.findOne({ where: { email: ILike(email.trim()) } });
-  if (existing) return res.status(409).json({ message: 'Email already exists' });
+  // Note: Auth registration doesn't require company context, but per-company uniqueness is enforced at database level
+  // This allows same email across different companies
+  // const existing = await userRepo.findOne({ where: { email: ILike(email.trim()) } });
+  // if (existing) return res.status(409).json({ message: 'Email already exists' });
   const hashed = await bcrypt.hash(password, 10);
   const user = userRepo.create({ 
     email: email.trim(), 
