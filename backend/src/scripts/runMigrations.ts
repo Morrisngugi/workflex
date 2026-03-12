@@ -6,23 +6,39 @@ import { join, dirname } from 'path';
 const migrationsDir = join(__dirname, '../../migrations');
 
 async function runMigrations() {
-  const connection = await createConnection({
+  // Parse DATABASE_URL if provided (Railway format)
+  let dbConfig: any = {
     type: 'postgres',
-    host: process.env.DB_HOST || 'db',
-    port: parseInt(process.env.DB_PORT || '5432'),
-    username: process.env.DB_USERNAME || 'workflex',
-    password: process.env.DB_PASSWORD || 'workflexpass',
-    database: process.env.DB_NAME || 'workflex',
     synchronize: false,
     logging: true,
     entities: [join(__dirname, '../entity/**/*.{ts,js}')],
     migrations: [join(__dirname, '../../migrations/*.sql')],
     subscribers: [],
-  });
+  };
+
+  // Priority 1: Use DATABASE_URL if provided (Railway deployment)
+  if (process.env.DATABASE_URL) {
+    const url = new URL(process.env.DATABASE_URL);
+    dbConfig.host = url.hostname;
+    dbConfig.port = parseInt(url.port || '5432');
+    dbConfig.username = url.username;
+    dbConfig.password = url.password;
+    dbConfig.database = url.pathname.slice(1); // Remove leading slash
+    console.log(`[MIGRATIONS] Using DATABASE_URL: ${url.hostname}:${url.port}/${url.pathname.slice(1)}`);
+  } else {
+    // Priority 2: Use individual environment variables
+    dbConfig.host = process.env.DB_HOST || 'localhost';
+    dbConfig.port = parseInt(process.env.DB_PORT || '5432');
+    dbConfig.username = process.env.DB_USERNAME || 'workflex';
+    dbConfig.password = process.env.DB_PASSWORD || 'workflexpass';
+    dbConfig.database = process.env.DB_NAME || 'workflex';
+  }
+
+  const connection = await createConnection(dbConfig);
 
   try {
     console.log(`[MIGRATIONS] Starting migration runner...`);
-    console.log(`[MIGRATIONS] Database: ${process.env.DB_HOST || 'db'}:${process.env.DB_PORT || '5432'}`);
+    console.log(`[MIGRATIONS] Database: ${dbConfig.host}:${dbConfig.port}/${dbConfig.database}`);
     
     // Get all SQL migration files, sorted by name
     const files = await readdir(migrationsDir);
