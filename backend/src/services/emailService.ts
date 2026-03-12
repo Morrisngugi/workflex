@@ -597,7 +597,8 @@ export const sendLoginCredentialsEmail = async (
     ? `🔐 Your WorkFlex Password Has Been Reset`
     : `👋 Welcome to WorkFlex - Your Login Credentials`;
   
-  const appUrl = 'https://play.google.com/store/apps/details?id=com.workflex.employee.com';
+  const webUrl = process.env.FRONTEND_URL ? `${process.env.FRONTEND_URL}/login` : 'https://workflex.up.railway.app/login';
+  const androidUrl = 'https://play.google.com/store/apps/details?id=com.workflex.employee.com';
   const actionText = isPasswordReset ? 'Log In with New Password' : 'Get Started';
   
   const html = `
@@ -634,9 +635,15 @@ export const sendLoginCredentialsEmail = async (
         </p>
         
         <div style="text-align: center; margin: 20px 0;">
-          <a href="${appUrl}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 30px; background-color: #1976d2; border: 2px solid #1976d2; border-radius: 4px; font-size: 16px;">
-            👉 ${actionText}
-          </a>
+          <p style="margin-bottom: 10px; font-weight: bold; color: #333;">📲 Choose how to access WorkFlex:</p>
+          <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+            <a href="${webUrl}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 20px; background-color: #1976d2; border: 2px solid #1976d2; border-radius: 4px; font-size: 14px;">
+              💻 Web App
+            </a>
+            <a href="${androidUrl}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 20px; background-color: #388e3c; border: 2px solid #388e3c; border-radius: 4px; font-size: 14px;">
+              📱 Android App
+            </a>
+          </div>
         </div>
         
         <div style="background-color: #fff3e0; padding: 12px; border-radius: 4px; margin-top: 20px; border-left: 4px solid #ff9800;">
