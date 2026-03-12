@@ -37,7 +37,6 @@ RUN mkdir -p /app/uploads/profiles /app/uploads/payslips /app/uploads/logos /app
 
 # ============= RUNTIME IMAGE =============
 # Use Chainguard for zero vulnerabilities and minimal attack surface
-# (Alpine/Node have known CVEs - Chainguard images are CVE-free)
 FROM cgr.dev/chainguard/node:latest
 
 ENV NODE_ENV=production
@@ -45,8 +44,10 @@ ENV NODE_ENV=production
 ENV CACHEBUST=2026-03-03-v4
 WORKDIR /app
 
-# Install only runtime dependencies (qpdf for PDF operations)
-RUN apk add --no-cache qpdf dumb-init
+# Copy qpdf binary and dependencies from the Debian stage if needed for PDF operations
+COPY --from=qpdf-stage /usr/bin/qpdf /usr/local/bin/qpdf
+COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libqpdf.so* /usr/lib/x86_64-linux-gnu/
+COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libjpeg.so* /usr/lib/x86_64-linux-gnu/
 
 # Copy production dependencies from prod-deps stage
 COPY --from=prod-deps /app/node_modules ./node_modules/
@@ -64,6 +65,4 @@ COPY --from=prod-deps /app/uploads ./uploads/
 
 EXPOSE 4000
 
-# Use dumb-init to properly handle signals
-ENTRYPOINT ["/sbin/dumb-init", "--"]
 CMD ["node", "dist/startup.js"]
