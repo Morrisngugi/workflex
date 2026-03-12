@@ -18,6 +18,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
+  const [showForgotPasswordMessage, setShowForgotPasswordMessage] = useState(false);
 
   const {
     register,
@@ -238,17 +239,26 @@ export default function LoginPage() {
                   Remember me
                 </span>
               </label>
+              <button
+                type="button"
+                onClick={() => setShowForgotPasswordMessage(!showForgotPasswordMessage)}
+                className="text-sm font-medium text-[#9d6a0d] hover:text-[#e6b42b] transition"
+              >
+                Forgot Password?
+              </button>
             </div>
 
-            {/* Forgot Password Button */}
-            <button
-              type="button"
-              disabled={true}
-              className="w-full text-sm text-red-600 font-medium transition text-center py-3 px-4 rounded-lg bg-red-50 border border-red-200 cursor-not-allowed"
-            >
-              <span className="block font-semibold mb-1">Password Reset Disabled</span>
-              <span className="text-xs text-red-700">Please contact HR to initiate a password reset.</span>
-            </button>
+            {/* Forgot Password Message - Only shows when user clicks the button */}
+            {showForgotPasswordMessage && (
+              <button
+                type="button"
+                disabled={true}
+                className="w-full text-sm text-red-600 font-medium transition text-center py-3 px-4 rounded-lg bg-red-50 border border-red-200 cursor-not-allowed"
+              >
+                <span className="block font-semibold mb-1">Password Reset Disabled</span>
+                <span className="text-xs text-red-700">Please contact HR to initiate a password reset.</span>
+              </button>
+            )}
 
             {error && (
               <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded">
