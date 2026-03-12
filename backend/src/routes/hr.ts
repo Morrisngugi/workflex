@@ -616,11 +616,11 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'User not associated with any company' });
     }
     
-    // Check if employee email already exists
+    // Check if employee email already exists in this company
     const userRepo = getRepository(User);
-    const existing = await userRepo.findOne({ where: { email } });
+    const existing = await userRepo.findOne({ where: { email, companyId: requestUser.companyId } });
     if (existing) {
-      return res.status(409).json({ message: 'Email already exists' });
+      return res.status(409).json({ message: 'Email already exists in this company' });
     }
     
     // Check if employee number already exists

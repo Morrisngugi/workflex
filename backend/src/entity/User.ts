@@ -1,14 +1,15 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Unique } from 'typeorm';
 import { Company } from './Company';
 import { Department } from './Department';
 
 @Entity()
+@Unique(['email', 'companyId']) // Email unique per company
 export class User {
   @PrimaryGeneratedColumn()
   id!: number;
 
-  @Column({ unique: true })
-  email!: string;
+  @Column()
+  email!: string; // Email unique per company, not globally
 
   @Column()
   password!: string;
