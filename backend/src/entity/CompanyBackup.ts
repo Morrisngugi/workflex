@@ -16,7 +16,7 @@ export class CompanyBackup {
   @Column({ nullable: true })
   companyName?: string; // Snapshot of company name at time of backup
 
-  @Column('longtext', { nullable: true })
+  @Column('text', { nullable: true })
   sqlDump?: string; // The actual SQL dump (compressed if needed)
 
   @Column({ nullable: true })
