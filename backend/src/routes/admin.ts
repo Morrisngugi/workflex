@@ -241,10 +241,10 @@ router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
       return res.status(404).json({ message: 'Company not found' });
     }
     
-    // Check if email already exists
-    const existingUser = await userRepo.findOne({ where: { email } });
+    // Check if email already exists in this company
+    const existingUser = await userRepo.findOne({ where: { email, companyId } });
     if (existingUser) {
-      return res.status(409).json({ message: 'Email already exists' });
+      return res.status(409).json({ message: 'Email already exists in this company' });
     }
     
     // Generate temporary password
