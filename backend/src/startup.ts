@@ -22,7 +22,7 @@ async function startApp() {
   
   // Start the app
   console.log('[STARTUP] Starting Express server...');
-  require('./index');
+  await import('./index');
 }
 
 // Execute startup
