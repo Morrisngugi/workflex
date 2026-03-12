@@ -145,11 +145,14 @@ class ApiClient {
   }
 
   // Auth endpoints
-  async login(credentials: LoginRequest): Promise<LoginResponse> {
+  async login(credentials: LoginRequest): Promise<any> {
     // Use form-encoded POST to avoid CORS preflight (simple request)
     const formData = new URLSearchParams();
     formData.append('email', credentials.email);
     formData.append('password', credentials.password);
+    if (credentials.companyId) {
+      formData.append('companyId', credentials.companyId.toString());
+    }
     
     const response = await fetch(`${this.baseUrl}/auth/login`, {
       method: "POST",
@@ -160,14 +163,22 @@ class ApiClient {
       // No credentials to avoid CORS issues
     });
 
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({
-        message: "An error occurred",
-      }));
-      throw new Error(error.message || `HTTP error ${response.status}`);
+    const data = await response.json();
+
+    // Handle company selector response (multiple companies with same email)
+    if (response.status === 400 && data.companies) {
+      return {
+        statusCode: 400,
+        message: data.message,
+        companies: data.companies
+      };
     }
 
-    return response.json();
+    if (!response.ok) {
+      throw new Error(data.message || `HTTP error ${response.status}`);
+    }
+
+    return data;
   }
 
   async getProfile(): Promise<User> {

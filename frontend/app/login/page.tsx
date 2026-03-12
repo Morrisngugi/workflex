@@ -11,6 +11,13 @@ interface LoginFormData {
   rememberMe: boolean;
 }
 
+interface Company {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState("");
@@ -19,6 +26,12 @@ export default function LoginPage() {
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [showForgotPasswordMessage, setShowForgotPasswordMessage] = useState(false);
+  
+  // Company selection states
+  const [showCompanySelector, setShowCompanySelector] = useState(false);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [selectedEmail, setSelectedEmail] = useState("");
+  const [selectedPassword, setSelectedPassword] = useState("");
 
   const {
     register,
@@ -76,6 +89,18 @@ export default function LoginPage() {
         email: data.email, 
         password: data.password 
       });
+      
+      // Check if we got multiple companies response
+      if (response.statusCode === 400 && response.companies) {
+        // Show company selector
+        setCompanies(response.companies);
+        setSelectedEmail(data.email);
+        setSelectedPassword(data.password);
+        setShowCompanySelector(true);
+        setLoading(false);
+        return;
+      }
+      
       apiClient.setToken(response.token);
       
       // Store user info
@@ -111,6 +136,47 @@ export default function LoginPage() {
       if (!errorMessage.includes('company account is currently inactive')) {
         setFailedAttempts(prev => prev + 1);
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCompanySelect = async (companyId: number) => {
+    setError("");
+    setLoading(true);
+
+    try {
+      const response = await apiClient.login({ 
+        email: selectedEmail, 
+        password: selectedPassword,
+        companyId
+      });
+      
+      apiClient.setToken(response.token);
+      
+      // Store user info
+      if (typeof window !== "undefined") {
+        localStorage.setItem("user", JSON.stringify(response.user));
+      }
+
+      // Reset company selector
+      setShowCompanySelector(false);
+      setCompanies([]);
+
+      // Redirect based on role
+      if (response.forcePasswordChange || response.user.forcePasswordChange) {
+        router.push("/change-password");
+      } else if (response.user.role === "system_admin") {
+        router.push("/dashboard/companies");
+      } else if (response.user.role === "employee") {
+        router.push("/employee");
+      } else {
+        router.push("/dashboard");
+      }
+    } catch (err: any) {
+      const errorMessage = err.message || "Login failed. Please try again.";
+      setError(errorMessage);
+      setFailedAttempts(prev => prev + 1);
     } finally {
       setLoading(false);
     }
@@ -297,6 +363,46 @@ export default function LoginPage() {
               )}
             </button>
           </form>
+
+          {/* Company Selector - Shows when user has email in multiple companies */}
+          {showCompanySelector && companies.length > 0 && (
+            <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+              <h3 className="text-sm font-semibold text-blue-900 mb-4">Select Your Company</h3>
+              <p className="text-xs text-blue-700 mb-4">Your email is registered in multiple companies. Please select which company you want to log into:</p>
+              <div className="space-y-2">
+                {companies.map((company) => (
+                  <button
+                    key={company.id}
+                    onClick={() => handleCompanySelect(company.id)}
+                    disabled={loading}
+                    className="w-full p-3 text-left border border-blue-300 rounded-lg hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-gray-900">{company.name}</p>
+                        <p className="text-xs text-gray-600">{company.role}</p>
+                      </div>
+                      <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                      </svg>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCompanySelector(false);
+                  setCompanies([]);
+                  setSelectedEmail("");
+                  setSelectedPassword("");
+                }}
+                className="w-full mt-3 py-2 text-sm text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              >
+                Back to Login
+              </button>
+            </div>
+          )}
 
           {/* Demo Credentials
           <div className="mt-6 p-4 bg-[#ffe55c]/10 border border-[#e6b42b]/30 rounded-lg">

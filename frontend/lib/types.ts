@@ -259,6 +259,7 @@ export interface Holiday {
 export interface LoginRequest {
   email: string;
   password: string;
+  companyId?: number;
 }
 
 export interface LoginResponse {
