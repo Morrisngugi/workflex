@@ -16,6 +16,9 @@ import {
 } from '../services/emailService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
+import axios from 'axios';
+import { existsSync, readFileSync } from 'fs';
+import PDFDocument from 'pdfkit';
 import path from 'path';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
@@ -1325,7 +1328,7 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
         // Check if logo is a URL (Cloudinary or external)
         if (payslip.company.logo.startsWith('http://') || payslip.company.logo.startsWith('https://')) {
           // Fetch logo from URL
-          const axios = require('axios');
+          // axios already imported at top
           const response = await axios.get(payslip.company.logo, { 
             responseType: 'arraybuffer',
             timeout: 10000,
@@ -1340,8 +1343,8 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
           const logoPath = payslip.company.logo.startsWith('/') 
             ? path.join(process.cwd(), payslip.company.logo.slice(1))
             : path.join(process.cwd(), payslip.company.logo);
-          if (require('fs').existsSync(logoPath)) {
-            logoBuffer = require('fs').readFileSync(logoPath);
+          if (existsSync(logoPath)) {
+            logoBuffer = readFileSync(logoPath);
             console.log('✓ Logo loaded from local file for payslip download');
           }
         }
@@ -1350,7 +1353,7 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       }
     }
 
-    const PDFDocument = require('pdfkit');
+    // PDFDocument already imported at top
     const doc = new PDFDocument({ margin: 0, size: 'A4' });
     let responseStarted = false;
 
