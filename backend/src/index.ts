@@ -130,20 +130,30 @@ app.get('*', (req, res) => {
 const isProd = process.env.NODE_ENV === 'production';
 
 // Parse DATABASE_URL if provided (Railway format)
+// When running compiled code (dist/), only load from dist/ folder
+// When running with ts-node (src/), load from src/
+const isCompiledMode = __filename.includes('dist');
+
 let connectionOptions: any = {
   type: 'postgres' as const,
   synchronize: true,
   logging: !isProd, // Enable logging in development, disable in production
-  entities: [
-    'src/entity/**/*.{ts,js}',
+  entities: isCompiledMode ? [
+    'dist/entity/**/*.js'
+  ] : [
+    'src/entity/**/*.ts',
     'dist/entity/**/*.js'
   ],
-  migrations: [
-    'src/migration/**/*.{ts,js}',
+  migrations: isCompiledMode ? [
+    'dist/migration/**/*.js'
+  ] : [
+    'src/migration/**/*.ts',
     'dist/migration/**/*.js'
   ],
-  subscribers: [
-    'src/subscriber/**/*.{ts,js}',
+  subscribers: isCompiledMode ? [
+    'dist/subscriber/**/*.js'
+  ] : [
+    'src/subscriber/**/*.ts',
     'dist/subscriber/**/*.js'
   ]
 };
