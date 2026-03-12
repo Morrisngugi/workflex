@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
-import { getRepository } from 'typeorm';
+import { getRepository, In } from 'typeorm';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -16,6 +16,7 @@ import { LeavePolicy } from '../entity/LeavePolicy';
 import { PayrollRun } from '../entity/PayrollRun';
 import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
 import { EmployeeAllowance } from '../entity/EmployeeAllowance';
+import { Notification } from '../entity/Notification';
 import { seedDefaultDepartments } from '../services/seedDepartments';
 import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
 import { runAll2025Migrations } from '../services/migration2025Service';
@@ -547,6 +548,7 @@ router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
     const payrollRunRepo = getRepository(PayrollRun);
     const employeeSalaryStructureRepo = getRepository(EmployeeSalaryStructure);
     const employeeAllowanceRepo = getRepository(EmployeeAllowance);
+    const notificationRepo = getRepository(Notification);
 
     const company = await companyRepo.findOne({ 
       where: { id: companyId },
@@ -572,6 +574,12 @@ router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
     
     // Delete payroll settings
     await payrollSettingRepo.delete({ companyId });
+
+    // Delete notifications referencing company users BEFORE deleting users
+    if (company.users && company.users.length > 0) {
+      const userIds = company.users.map(u => u.id);
+      await notificationRepo.delete({ userId: In(userIds) });
+    }
 
     // Delete all users associated with the company
     if (company.users && company.users.length > 0) {
