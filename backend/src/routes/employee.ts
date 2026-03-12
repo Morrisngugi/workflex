@@ -1222,11 +1222,11 @@ router.put('/profile', authenticateJWT, (req, res, next) => {
 
     const userRepo = getRepository(User);
 
-    // Check if email is being changed and if it's already taken by another user
+    // Check if email is being changed and if it's already taken in this company
     if (email && email !== requestUser.email) {
-      const existingUser = await userRepo.findOne({ where: { email } });
+      const existingUser = await userRepo.findOne({ where: { email, companyId: requestUser.companyId } });
       if (existingUser && existingUser.id !== requestUser.id) {
-        return res.status(400).json({ message: 'Email already in use' });
+        return res.status(400).json({ message: 'Email already in use in this company' });
       }
       requestUser.email = email;
     }

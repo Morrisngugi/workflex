@@ -113,12 +113,13 @@ router.post('/companies', authenticateJWT, async (req, res) => {
       }
     }
     
-    // If HR details provided, check HR email
+    // If HR details provided, validate HR email is acceptable
+    // Note: Per-company uniqueness handled by database constraint
     if (hrEmail) {
-      const existingHRUser = await userRepo.findOne({ where: { email: hrEmail } });
-      if (existingHRUser) {
-        return res.status(409).json({ 
-          message: `HR email "${hrEmail}" is already registered`,
+      // Validate email format
+      if (!hrEmail.includes('@')) {
+        return res.status(400).json({ 
+          message: `Invalid HR email format`,
           field: 'hrEmail'
         });
       }

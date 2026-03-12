@@ -143,11 +143,11 @@ router.put('/profile', authenticateJWT, async (req, res) => {
     }
     
     const userRepo = getRepository(User);
-    // Check if email already exists (excluding current user)
+    // Check if email already exists in this company (excluding current user)
     if (email && email !== requestUser.email) {
-      const existingUser = await userRepo.findOne({ where: { email } });
+      const existingUser = await userRepo.findOne({ where: { email, companyId: requestUser.companyId } });
       if (existingUser) {
-        return res.status(409).json({ message: 'Email already in use' });
+        return res.status(409).json({ message: 'Email already in use in this company' });
       }
       requestUser.email = email;
     }
