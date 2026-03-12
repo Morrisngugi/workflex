@@ -8,11 +8,11 @@ const migrationsDir = join(__dirname, '../../migrations');
 async function runMigrations() {
   const connection = await createConnection({
     type: 'postgres',
-    host: process.env.DB_HOST || process.env.DB_HOST || 'db',
+    host: process.env.DB_HOST || 'db',
     port: parseInt(process.env.DB_PORT || '5432'),
-    username: process.env.DB_USER || process.env.DB_USER || 'workflex',
-    password: process.env.DB_PASSWORD || process.env.DB_PASSWORD || 'workflexpass',
-    database: process.env.DB_NAME || process.env.DB_NAME || 'workflex',
+    username: process.env.DB_USERNAME || 'workflex',
+    password: process.env.DB_PASSWORD || 'workflexpass',
+    database: process.env.DB_NAME || 'workflex',
     synchronize: false,
     logging: true,
     entities: [join(__dirname, '../entity/**/*.{ts,js}')],
