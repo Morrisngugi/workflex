@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import { createConnection } from 'typeorm';
 import authRoutes from './routes/auth';
 import adminRoutes from './routes/admin';
+import appRoutes from './routes/app';
 import hrRoutes from './routes/hr';
 import employeeRoutes from './routes/employee';
 import payrollRoutes from './routes/payroll';
@@ -100,6 +101,7 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT) : 4000;
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/app', appRoutes);
 app.use('/api/hr', hrRoutes);
 app.use('/api/employee', employeeRoutes);
 app.use('/api/payroll', payrollRoutes);
