@@ -36,17 +36,46 @@ router.post('/register', async (req, res) => {
 });
 
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, companyId } = req.body;
   
   if (!email || !password) {
     return res.status(400).json({ message: 'Email and password are required' });
   }
   
   const userRepo = getRepository(User);
-  const user = await userRepo.findOne({ 
-    where: { email: ILike(email.trim()) },
-    relations: ['company']
-  });
+  
+  // If companyId is provided, search with both email and companyId
+  let user;
+  if (companyId) {
+    user = await userRepo.findOne({ 
+      where: { email: ILike(email.trim()), companyId: parseInt(companyId) },
+      relations: ['company']
+    });
+  } else {
+    // If no companyId, find all users with this email across all companies
+    const users = await userRepo.find({
+      where: { email: ILike(email.trim()) },
+      relations: ['company']
+    });
+    
+    if (users.length === 0) {
+      return res.status(401).json({ message: 'Invalid credentials' });
+    } else if (users.length > 1) {
+      // Multiple companies have this email - return them so frontend can prompt selection
+      return res.status(400).json({ 
+        message: 'Please select your company',
+        companies: users.map(u => ({
+          id: u.companyId,
+          name: u.company?.name || 'Unknown',
+          email: u.email,
+          role: u.role
+        }))
+      });
+    } else {
+      user = users[0];
+    }
+  }
+  
   if (!user) return res.status(401).json({ message: 'Invalid credentials' });
   const valid = await bcrypt.compare(password, user.password);
   if (!valid) return res.status(401).json({ message: 'Invalid credentials' });
