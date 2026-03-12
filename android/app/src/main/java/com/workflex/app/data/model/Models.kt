@@ -10,6 +10,7 @@ data class User(
     val companyId: Int?,
     val requirePasswordChange: Boolean,
     val isTemporaryPassword: Boolean,
+    val forcePasswordChange: Boolean = false,
     val annualLeaveBalance: Int = 21,
     val sickLeaveBalance: Int = 7,
     val annualLeaveTaken: Int = 0,
@@ -38,7 +39,8 @@ data class LoginRequest(
 
 data class LoginResponse(
     val token: String,
-    val user: User
+    val user: User,
+    val forcePasswordChange: Boolean = false
 )
 
 data class CompanyStatusResponse(

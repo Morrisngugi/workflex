@@ -20,7 +20,8 @@ data class LoginUiState(
     val isLoading: Boolean = false,
     val user: User? = null,
     val error: String? = null,
-    val isSuccess: Boolean = false
+    val isSuccess: Boolean = false,
+    val requiresPasswordChange: Boolean = false
 )
 
 @HiltViewModel
@@ -38,25 +39,37 @@ class LoginViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(isLoading = true, error = null)
                 when (val result = repository.login(email, password)) {
                     is Result.Success -> {
-                        Log.d(TAG, "Login successful, fetching user profile")
-                        // After login, fetch latest user profile from backend
-                        when (val profileResult = repository.fetchAndSaveCurrentUserProfile()) {
-                            is Result.Success -> {
-                                Log.d(TAG, "Profile fetched successfully")
-                                _uiState.value = LoginUiState(
-                                    isLoading = false,
-                                    user = profileResult.data,
-                                    isSuccess = true
-                                )
+                        val loginResponse = result.data
+                        // Check if user needs to change password
+                        if (loginResponse.forcePasswordChange || loginResponse.user.forcePasswordChange) {
+                            Log.d(TAG, "User must change password before proceeding")
+                            _uiState.value = LoginUiState(
+                                isLoading = false,
+                                user = loginResponse.user,
+                                isSuccess = true,
+                                requiresPasswordChange = true
+                            )
+                        } else {
+                            Log.d(TAG, "Login successful, fetching user profile")
+                            // After login, fetch latest user profile from backend
+                            when (val profileResult = repository.fetchAndSaveCurrentUserProfile()) {
+                                is Result.Success -> {
+                                    Log.d(TAG, "Profile fetched successfully")
+                                    _uiState.value = LoginUiState(
+                                        isLoading = false,
+                                        user = profileResult.data,
+                                        isSuccess = true
+                                    )
+                                }
+                                is Result.Error -> {
+                                    Log.e(TAG, "Profile fetch error: ${profileResult.message}")
+                                    _uiState.value = LoginUiState(
+                                        isLoading = false,
+                                        error = profileResult.message
+                                    )
+                                }
+                                else -> {}
                             }
-                            is Result.Error -> {
-                                Log.e(TAG, "Profile fetch error: ${profileResult.message}")
-                                _uiState.value = LoginUiState(
-                                    isLoading = false,
-                                    error = profileResult.message
-                                )
-                            }
-                            else -> {}
                         }
                     }
                     is Result.Error -> {

@@ -16,6 +16,9 @@ import {
 } from '../services/emailService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
+import axios from 'axios';
+import { existsSync, readFileSync } from 'fs';
+import PDFDocument from 'pdfkit';
 import path from 'path';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
@@ -452,6 +455,7 @@ const isClockInAllowed = (
 };
 
 // Check if clock-in is allowed (GET)
+// CEO Attendance Exclusion: CEO is exempt from mandatory clock-in requirements
 router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({
@@ -459,7 +463,16 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       relations: ['company']
     });
 
-    if (!requestUser || requestUser.role !== 'employee' || !requestUser.company) {
+    if (!requestUser || !requestUser.company) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    // CEO cannot clock in, but everyone else (including Department Heads) must
+    if (requestUser.role === 'ceo') {
+      return res.status(403).json({ message: 'CEO cannot perform clock-in/out' });
+    }
+
+    if (requestUser.role !== 'employee' && requestUser.role !== 'department_head') {
       return res.status(403).json({ message: 'Access denied' });
     }
 
@@ -484,7 +497,8 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
   }
 });
 
-// Check in (Employee only)
+// Check in (Employee and CEO Super-Admin)
+// CEO Attendance Exclusion: CEO is exempt from mandatory attendance but can log if desired
 router.post('/check-in', authenticateJWT, async (req, res) => {
   try {
     const { latitude, longitude } = req.body;
@@ -493,8 +507,11 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       where: { id: (req as any).user.id },
       relations: ['company']
     });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    
+    // Allow Employee and Department Head to check-in (CEO cannot)
+    // CEO cannot perform clock-in, Employee is mandatory, Department Head is optional
+    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'department_head')) {
+      return res.status(403).json({ message: 'Access denied. Employee or Department Head only.' });
     }
 
     // Validate location if company has a clock-in location set
@@ -621,8 +638,11 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       where: { id: (req as any).user.id },
       relations: ['company']
     });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    
+    // Allow Employee and Department Head to check-out (CEO cannot)
+    // CEO cannot perform clock-out, Employee is mandatory, Department Head is optional
+    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'department_head')) {
+      return res.status(403).json({ message: 'Access denied. Employee or Department Head only.' });
     }
 
     // Validate location if company has a clock-in location set
@@ -1202,11 +1222,11 @@ router.put('/profile', authenticateJWT, (req, res, next) => {
 
     const userRepo = getRepository(User);
 
-    // Check if email is being changed and if it's already taken by another user
+    // Check if email is being changed and if it's already taken in this company
     if (email && email !== requestUser.email) {
-      const existingUser = await userRepo.findOne({ where: { email } });
+      const existingUser = await userRepo.findOne({ where: { email, companyId: requestUser.companyId } });
       if (existingUser && existingUser.id !== requestUser.id) {
-        return res.status(400).json({ message: 'Email already in use' });
+        return res.status(400).json({ message: 'Email already in use in this company' });
       }
       requestUser.email = email;
     }
@@ -1308,7 +1328,7 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
         // Check if logo is a URL (Cloudinary or external)
         if (payslip.company.logo.startsWith('http://') || payslip.company.logo.startsWith('https://')) {
           // Fetch logo from URL
-          const axios = require('axios');
+          // axios already imported at top
           const response = await axios.get(payslip.company.logo, { 
             responseType: 'arraybuffer',
             timeout: 10000,
@@ -1323,8 +1343,8 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
           const logoPath = payslip.company.logo.startsWith('/') 
             ? path.join(process.cwd(), payslip.company.logo.slice(1))
             : path.join(process.cwd(), payslip.company.logo);
-          if (require('fs').existsSync(logoPath)) {
-            logoBuffer = require('fs').readFileSync(logoPath);
+          if (existsSync(logoPath)) {
+            logoBuffer = readFileSync(logoPath);
             console.log('✓ Logo loaded from local file for payslip download');
           }
         }
@@ -1333,7 +1353,7 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       }
     }
 
-    const PDFDocument = require('pdfkit');
+    // PDFDocument already imported at top
     const doc = new PDFDocument({ margin: 0, size: 'A4' });
     let responseStarted = false;
 

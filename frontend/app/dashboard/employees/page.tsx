@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { apiClient, getProfileImageUrl } from "@/lib/api";
 import { User, CreateEmployeeRequest, UpdateEmployeeRequest, AllowanceType } from "@/lib/types";
@@ -46,6 +47,7 @@ const getRoleBadgeColor = (role: string): string => {
 };
 
 export default function EmployeesPage() {
+  const searchParams = useSearchParams();
   const [employees, setEmployees] = useState<User[]>([]);
   const [inactiveEmployees, setInactiveEmployees] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,7 +70,16 @@ export default function EmployeesPage() {
     }
     
     loadEmployees();
-  }, []);
+
+    // Check for viewId query parameter to auto-open employee details
+    const viewId = searchParams?.get("viewId");
+    if (viewId) {
+      const employeeId = parseInt(viewId, 10);
+      if (!isNaN(employeeId)) {
+        loadEmployeeDetails(employeeId);
+      }
+    }
+  }, [searchParams]);
 
   const loadEmployees = async () => {
     try {
@@ -87,6 +98,17 @@ export default function EmployeesPage() {
       setShowInactive(true);
     } catch (error) {
       alert("Failed to load inactive employees");
+    }
+  };
+
+  const loadEmployeeDetails = async (employeeId: number) => {
+    try {
+      const response = await apiClient.getEmployee(employeeId);
+      const fullEmployee = (response as any).employee || response;
+      setSelectedEmployee(fullEmployee);
+      setEditMode(false);
+    } catch (error: any) {
+      console.error("Failed to load employee details:", error);
     }
   };
 

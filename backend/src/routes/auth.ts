@@ -17,8 +17,10 @@ router.get('/login', (req, res) => {
 router.post('/register', async (req, res) => {
   const { email, password, name, role, companyId } = req.body;
   const userRepo = getRepository(User);
-  const existing = await userRepo.findOne({ where: { email: ILike(email.trim()) } });
-  if (existing) return res.status(409).json({ message: 'Email already exists' });
+  // Note: Auth registration doesn't require company context, but per-company uniqueness is enforced at database level
+  // This allows same email across different companies
+  // const existing = await userRepo.findOne({ where: { email: ILike(email.trim()) } });
+  // if (existing) return res.status(409).json({ message: 'Email already exists' });
   const hashed = await bcrypt.hash(password, 10);
   const user = userRepo.create({ 
     email: email.trim(), 
@@ -34,20 +36,56 @@ router.post('/register', async (req, res) => {
 });
 
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, companyId } = req.body;
   
   if (!email || !password) {
     return res.status(400).json({ message: 'Email and password are required' });
   }
   
   const userRepo = getRepository(User);
-  const user = await userRepo.findOne({ 
-    where: { email: ILike(email.trim()) },
-    relations: ['company']
-  });
+  
+  // If companyId is provided, search with both email and companyId
+  let user;
+  if (companyId) {
+    user = await userRepo.findOne({ 
+      where: { email: ILike(email.trim()), companyId: parseInt(companyId) },
+      relations: ['company']
+    });
+  } else {
+    // If no companyId, find all users with this email across all companies
+    const users = await userRepo.find({
+      where: { email: ILike(email.trim()) },
+      relations: ['company']
+    });
+    
+    if (users.length === 0) {
+      return res.status(401).json({ message: 'Invalid credentials' });
+    } else if (users.length > 1) {
+      // Multiple companies have this email - return them so frontend can prompt selection
+      return res.status(400).json({ 
+        message: 'Please select your company',
+        companies: users.map(u => ({
+          id: u.companyId,
+          name: u.company?.name || 'Unknown',
+          email: u.email,
+          role: u.role
+        }))
+      });
+    } else {
+      user = users[0];
+    }
+  }
+  
   if (!user) return res.status(401).json({ message: 'Invalid credentials' });
   const valid = await bcrypt.compare(password, user.password);
   if (!valid) return res.status(401).json({ message: 'Invalid credentials' });
+
+  // Check if user account is active
+  if (user.isActive === false) {
+    return res.status(403).json({ 
+      message: 'Your account has been deactivated. Please contact your administrator for assistance.' 
+    });
+  }
 
   // Check if company is active (only for non-system admins)
   if (user.role !== 'system_admin' && user.company && user.company.isActive === false) {
@@ -56,11 +94,13 @@ router.post('/login', async (req, res) => {
     });
   }
 
-  // On first successful login, clear requirePasswordChange and isTemporaryPassword
+  // On first successful login, set forcePasswordChange and clear requirePasswordChange/isTemporaryPassword
+  // This forces user to change password before accessing other features
   let updated = false;
   if (user.requirePasswordChange || user.isTemporaryPassword) {
     user.requirePasswordChange = false;
     user.isTemporaryPassword = false;
+    user.forcePasswordChange = true; // Force password change on first login
     await userRepo.save(user);
     updated = true;
   }
@@ -76,13 +116,15 @@ router.post('/login', async (req, res) => {
       companyId: user.companyId,
       companyName: user.company?.name,
       companyLogo: user.company?.logo,
-      requirePasswordChange: false,
-      isTemporaryPassword: false,
+      requirePasswordChange: user.requirePasswordChange,
+      isTemporaryPassword: user.isTemporaryPassword,
+      forcePasswordChange: user.forcePasswordChange,
       annualLeaveBalance: user.annualLeaveBalance,
       sickLeaveBalance: user.sickLeaveBalance
     },
-    requirePasswordChange: false,
-    isTemporaryPassword: false,
+    requirePasswordChange: user.requirePasswordChange,
+    isTemporaryPassword: user.isTemporaryPassword,
+    forcePasswordChange: user.forcePasswordChange,
     firstLogin: updated
   });
 });
@@ -101,6 +143,7 @@ router.post('/change-password', async (req, res) => {
   user.password = hashed;
   user.requirePasswordChange = false;
   user.isTemporaryPassword = false;
+  user.forcePasswordChange = false; // Clear the forced password change flag
   
   await userRepo.save(user);
   res.json({ message: 'Password changed successfully' });

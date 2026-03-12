@@ -34,6 +34,9 @@ export interface User {
   temporaryPassword?: string; // Only in API response for newly created users
   companyLogo?: string;
   profileImageUrl?: string;
+  requirePasswordChange?: boolean;
+  isTemporaryPassword?: boolean;
+  forcePasswordChange?: boolean;
   // Extended properties for employee details
   allowances?: EmployeeAllowance[];
   salaryStructure?: {
@@ -256,11 +259,16 @@ export interface Holiday {
 export interface LoginRequest {
   email: string;
   password: string;
+  companyId?: number;
 }
 
 export interface LoginResponse {
   token: string;
   user: User;
+  requirePasswordChange?: boolean;
+  isTemporaryPassword?: boolean;
+  forcePasswordChange?: boolean;
+  firstLogin?: boolean;
 }
 
 export interface CreateEmployeeRequest {

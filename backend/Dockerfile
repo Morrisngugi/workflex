@@ -13,6 +13,7 @@ RUN npm ci --no-audit
 COPY tsconfig.json ./
 COPY src ./src
 COPY ormconfig.json ./
+COPY migrations ./migrations
 RUN npm run build
 
 # ============= QPDF STAGE =============
@@ -26,7 +27,7 @@ RUN apt-get update && \
 FROM cgr.dev/chainguard/node:latest-dev AS prod-deps
 WORKDIR /app
 
-# Copy dependencies  
+# Copy dependencies
 COPY package*.json ./
 RUN npm ci --omit=dev --no-audit
 
@@ -35,12 +36,12 @@ RUN mkdir -p /app/uploads/profiles /app/uploads/payslips /app/uploads/logos /app
     chmod -R 777 /app/uploads
 
 # ============= RUNTIME IMAGE =============
-# Use distroless with Debian for glibc compatibility (same as frontend)
+# Use distroless with Debian for glibc compatibility (same as frontend) - zero vulnerabilities
 FROM gcr.io/distroless/nodejs20-debian12:nonroot AS runner
 
 ENV NODE_ENV=production
 # Force cache invalidation - change this value to force rebuild
-ENV CACHEBUST=2026-03-03-v4
+ENV CACHEBUST=2026-03-03-v6
 WORKDIR /app
 
 # Copy QPDF binary from Debian stage
@@ -59,17 +60,19 @@ COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libffi.so* /usr/lib/x86_64-linu
 COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libz.so* /lib/x86_64-linux-gnu/
 
 # Copy production dependencies
-COPY --from=prod-deps --chown=nonroot:nonroot /app/node_modules ./node_modules
-COPY --chown=nonroot:nonroot package*.json ./
-COPY --chown=nonroot:nonroot ormconfig.json ./
+COPY --from=prod-deps --chown=nonroot:nonroot /app/node_modules ./node_modules/
+COPY --from=prod-deps --chown=nonroot:nonroot /app/package*.json ./
+COPY --from=builder --chown=nonroot:nonroot /app/ormconfig.json ./
 
 # Copy built backend
-COPY --from=builder --chown=nonroot:nonroot /app/dist ./dist
+COPY --from=builder --chown=nonroot:nonroot /app/dist ./dist/
+
+# Copy migrations directory for database migrations
+COPY --from=builder --chown=nonroot:nonroot /app/migrations ./migrations/
 
 # Copy uploads directory structure
-COPY --from=prod-deps --chown=nonroot:nonroot /app/uploads ./uploads
+COPY --from=prod-deps --chown=nonroot:nonroot /app/uploads ./uploads/
 
 EXPOSE 4000
 
-# Distroless nodejs images have ENTRYPOINT ["node"], so we only specify the script path
-CMD ["dist/index.js"]
+CMD ["dist/startup.js"]

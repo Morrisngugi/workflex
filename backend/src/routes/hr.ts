@@ -33,6 +33,9 @@ import {
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
+import { Payslip } from '../entity/Payslip';
+import axios from 'axios';
+import PDFDocument from 'pdfkit';
 
 // Configure Cloudinary
 cloudinary.config({
@@ -140,11 +143,11 @@ router.put('/profile', authenticateJWT, async (req, res) => {
     }
     
     const userRepo = getRepository(User);
-    // Check if email already exists (excluding current user)
+    // Check if email already exists in this company (excluding current user)
     if (email && email !== requestUser.email) {
-      const existingUser = await userRepo.findOne({ where: { email } });
+      const existingUser = await userRepo.findOne({ where: { email, companyId: requestUser.companyId } });
       if (existingUser) {
-        return res.status(409).json({ message: 'Email already in use' });
+        return res.status(409).json({ message: 'Email already in use in this company' });
       }
       requestUser.email = email;
     }
@@ -181,11 +184,12 @@ router.post('/change-password', authenticateJWT, async (req, res) => {
     if (!isMatch) {
       return res.status(400).json({ message: 'Old password is incorrect' });
     }
-    // Update password
+    // Update password and clear all password change flags
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     requestUser.password = hashedPassword;
     requestUser.isTemporaryPassword = false;
     requestUser.requirePasswordChange = false;
+    requestUser.forcePasswordChange = false; // Clear forced password change flag
     await userRepo.save(requestUser);
     res.json({ message: 'Password changed successfully' });
   } catch (error) {
@@ -612,11 +616,11 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'User not associated with any company' });
     }
     
-    // Check if employee email already exists
+    // Check if employee email already exists in this company
     const userRepo = getRepository(User);
-    const existing = await userRepo.findOne({ where: { email } });
+    const existing = await userRepo.findOne({ where: { email, companyId: requestUser.companyId } });
     if (existing) {
-      return res.status(409).json({ message: 'Email already exists' });
+      return res.status(409).json({ message: 'Email already exists in this company' });
     }
     
     // Check if employee number already exists
@@ -930,18 +934,18 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     
     // Check if email is being changed and if new email already exists
     if (email && email !== employee.email) {
-      const existing = await userRepo.findOne({ where: { email } });
+      const existing = await userRepo.findOne({ where: { email, companyId: requestUser.companyId } });
       if (existing) {
-        return res.status(409).json({ message: 'Email already exists' });
+        return res.status(409).json({ message: 'Email already exists in this company' });
       }
       employee.email = email;
     }
     
     // Check if employee number is being changed and if new employee number already exists
     if (employeeNumber && employeeNumber !== employee.employeeNumber) {
-      const existingEmployeeNumber = await userRepo.findOne({ where: { employeeNumber } });
+      const existingEmployeeNumber = await userRepo.findOne({ where: { employeeNumber, companyId: requestUser.companyId } });
       if (existingEmployeeNumber) {
-        return res.status(409).json({ message: 'Employee number already exists' });
+        return res.status(409).json({ message: 'Employee number already exists in this company' });
       }
       employee.employeeNumber = employeeNumber;
     }
@@ -1103,6 +1107,7 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
     employee.password = hashedPassword;
     employee.isTemporaryPassword = true;
     employee.requirePasswordChange = true;
+    employee.forcePasswordChange = true; // Set flag for mandatory password change
     
     await userRepo.save(employee);
     
@@ -1119,7 +1124,9 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
   }
 });
 
-// Deactivate employee (soft delete) - HR Manager and CEO
+// Deactivate employee (soft delete) - CEO Super Admin & HR Manager
+// CEO Super-Admin: Can deactivate anyone including HR managers
+// HR Manager: Can deactivate all employees except CEO
 router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
@@ -1151,6 +1158,15 @@ router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
     
+    // CEO Super-Admin Hierarchy Logic
+    // CEO can deactivate anyone (Super-Admin privilege)
+    const isCEO = requestUser.role === 'ceo';
+    
+    // HR managers cannot deactivate CEO
+    if (!isCEO && employee.role === 'ceo') {
+      return res.status(403).json({ message: 'Cannot deactivate CEO. Only CEO can manage CEO status.' });
+    }
+    
     employee.isActive = false;
     await userRepo.save(employee);
     
@@ -1161,7 +1177,9 @@ router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
   }
 });
 
-// Reactivate employee - HR Manager and CEO
+// Reactivate employee - CEO Super Admin & HR Manager
+// CEO Super-Admin: Can reactivate anyone including HR managers
+// HR Manager: Can reactivate all employees except CEO
 router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
@@ -1191,6 +1209,15 @@ router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
     
     if (!employee) {
       return res.status(404).json({ message: 'User not found' });
+    }
+    
+    // CEO Super-Admin Hierarchy Logic
+    // CEO can reactivate anyone (Super-Admin privilege)
+    const isCEO = requestUser.role === 'ceo';
+    
+    // HR managers cannot reactivate CEO
+    if (!isCEO && employee.role === 'ceo') {
+      return res.status(403).json({ message: 'Cannot reactivate CEO. Only CEO can manage CEO status.' });
     }
     
     employee.isActive = true;
@@ -1919,7 +1946,6 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
       return res.status(403).json({ message: 'Access denied.' });
     }
 
-    const { Payslip } = require('../entity/Payslip');
     const PayslipRepo = getRepository(Payslip);
     const payslip = await PayslipRepo.createQueryBuilder('payslip')
       .leftJoinAndSelect('payslip.employee', 'employee')
@@ -1946,7 +1972,7 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
         // Check if logo is a URL (Cloudinary or external)
         if (payslip.company.logo.startsWith('http://') || payslip.company.logo.startsWith('https://')) {
           // Fetch logo from URL
-          const axios = require('axios');
+          // axios already imported at top
           const response = await axios.get(payslip.company.logo, { 
             responseType: 'arraybuffer',
             timeout: 10000,
@@ -1971,7 +1997,7 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
       }
     }
 
-    const PDFDocument = require('pdfkit');
+    // PDFDocument already imported at top
     const doc = new PDFDocument({ margin: 0, size: 'A4' });
     let responseStarted = false;
 
