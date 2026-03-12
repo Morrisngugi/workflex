@@ -52,7 +52,9 @@ COPY --from=qpdf-stage /usr/lib/x86_64-linux-gnu/libjpeg.so* /usr/lib/x86_64-lin
 # Copy production dependencies from prod-deps stage
 COPY --from=prod-deps /app/node_modules ./node_modules/
 COPY --from=prod-deps /app/package*.json ./
-COPY --from=prod-deps /app/ormconfig.json ./
+
+# Copy ormconfig from builder stage
+COPY --from=builder /app/ormconfig.json ./
 
 # Copy built backend from builder stage
 COPY --from=builder /app/dist ./dist/
