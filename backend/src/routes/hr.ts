@@ -33,6 +33,9 @@ import {
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
+import { Payslip } from '../entity/Payslip';
+import axios from 'axios';
+import PDFDocument from 'pdfkit';
 
 // Configure Cloudinary
 cloudinary.config({
@@ -1943,7 +1946,6 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
       return res.status(403).json({ message: 'Access denied.' });
     }
 
-    const { Payslip } = require('../entity/Payslip');
     const PayslipRepo = getRepository(Payslip);
     const payslip = await PayslipRepo.createQueryBuilder('payslip')
       .leftJoinAndSelect('payslip.employee', 'employee')
@@ -1970,7 +1972,7 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
         // Check if logo is a URL (Cloudinary or external)
         if (payslip.company.logo.startsWith('http://') || payslip.company.logo.startsWith('https://')) {
           // Fetch logo from URL
-          const axios = require('axios');
+          // axios already imported at top
           const response = await axios.get(payslip.company.logo, { 
             responseType: 'arraybuffer',
             timeout: 10000,
@@ -1995,7 +1997,7 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
       }
     }
 
-    const PDFDocument = require('pdfkit');
+    // PDFDocument already imported at top
     const doc = new PDFDocument({ margin: 0, size: 'A4' });
     let responseStarted = false;
 
