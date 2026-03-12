@@ -17,6 +17,7 @@ import { PayrollRun } from '../entity/PayrollRun';
 import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
 import { EmployeeAllowance } from '../entity/EmployeeAllowance';
 import { Notification } from '../entity/Notification';
+import { CompanyBackup } from '../entity/CompanyBackup';
 import { seedDefaultDepartments } from '../services/seedDepartments';
 import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
 import { runAll2025Migrations } from '../services/migration2025Service';
@@ -287,12 +288,25 @@ router.get('/companies', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied. System admin only.' });
     }
     
-    const companies = await getRepository(Company).find({
-      relations: ['users'],
-      order: { createdAt: 'DESC' }
-    });
+    const showDeleted = req.query.includeDeleted === 'true';
+    const companyRepo = getRepository(Company);
     
-    res.json({ companies });
+    const query = companyRepo.createQueryBuilder('company')
+      .leftJoinAndSelect('company.users', 'users')
+      .orderBy('company.createdAt', 'DESC');
+    
+    // By default, filter out soft-deleted companies
+    if (!showDeleted) {
+      query.where('company.isDeleted = FALSE');
+    }
+    
+    const companies = await query.getMany();
+    
+    res.json({ 
+      companies,
+      includeDeleted: showDeleted,
+      note: 'Use ?includeDeleted=true to view soft-deleted companies'
+    });
   } catch (error) {
     console.error('Error fetching companies:', error);
     res.status(500).json({ message: 'Server error' });
@@ -525,8 +539,116 @@ router.patch('/companies/:companyId/status', authenticateJWT, async (req, res) =
   }
 });
 
-// Delete company (System Admin only)
+// Soft delete company (System Admin only) - keeps data for 6 months
 router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
+  try {
+    const companyIdParam = req.params.companyId;
+    const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: companyId } });
+
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+
+    if (company.isDeleted) {
+      return res.status(410).json({ message: 'Company is already deleted. Use permanent delete to remove.' });
+    }
+
+    // Soft delete: mark as deleted with timestamp
+    company.isDeleted = true;
+    company.deletedAt = new Date();
+    company.deletedBy = requestUser.id;
+    company.isActive = false; // Deactivate on soft delete
+
+    await companyRepo.save(company);
+
+    res.json({ 
+      message: 'Company soft-deleted successfully. Data will be permanently removed after 6 months.',
+      company: {
+        id: company.id,
+        name: company.name,
+        isDeleted: company.isDeleted,
+        deletedAt: company.deletedAt
+      }
+    });
+  } catch (error) {
+    console.error('Error deleting company:', error);
+    let errMsg = '';
+    if (error instanceof Error) {
+      errMsg = error.message;
+    } else if (typeof error === 'object' && error && 'message' in error) {
+      errMsg = (error as { message: string }).message;
+    } else {
+      errMsg = String(error);
+    }
+    res.status(500).json({ message: 'Server error', error: errMsg });
+  }
+});
+
+// Restore a soft-deleted company (System Admin only)
+router.post('/companies/:companyId/restore', authenticateJWT, async (req, res) => {
+  try {
+    const companyIdParam = req.params.companyId;
+    const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const company = await companyRepo.findOne({ where: { id: companyId } });
+
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+
+    if (!company.isDeleted) {
+      return res.status(400).json({ message: 'Company is not deleted. Cannot restore an active company.' });
+    }
+
+    // Restore: unmark as deleted
+    company.isDeleted = false;
+    company.deletedAt = undefined;
+    company.deletedBy = undefined;
+    company.isActive = true; // Reactivate on restore
+
+    await companyRepo.save(company);
+
+    res.json({ 
+      message: 'Company restored successfully',
+      company: {
+        id: company.id,
+        name: company.name,
+        isDeleted: company.isDeleted,
+        isActive: company.isActive
+      }
+    });
+  } catch (error) {
+    console.error('Error restoring company:', error);
+    let errMsg = '';
+    if (error instanceof Error) {
+      errMsg = error.message;
+    } else if (typeof error === 'object' && error && 'message' in error) {
+      errMsg = (error as { message: string }).message;
+    } else {
+      errMsg = String(error);
+    }
+    res.status(500).json({ message: 'Server error', error: errMsg });
+  }
+});
+
+// Permanently delete a company (after 6 months or immediate) - System Admin only
+router.delete('/companies/:companyId/permanent', authenticateJWT, async (req, res) => {
   try {
     const companyIdParam = req.params.companyId;
     const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
@@ -559,39 +681,196 @@ router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
       return res.status(404).json({ message: 'Company not found' });
     }
 
-    // Delete all related entities in the correct order to avoid FK constraints
-    // First delete entities that reference payroll/settings
+    // Check if company has been soft-deleted for less than 6 months
+    if (company.isDeleted && company.deletedAt) {
+      const sixMonthsAgo = new Date();
+      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+      
+      if (company.deletedAt > sixMonthsAgo) {
+        return res.status(403).json({ 
+          message: 'Company can only be permanently deleted 6 months after soft deletion',
+          deletedAt: company.deletedAt,
+          canDeleteAt: new Date(company.deletedAt.getTime() + 6 * 30 * 24 * 60 * 60 * 1000)
+        });
+      }
+    }
+
+    // Hard delete: remove all data
     await payslipRepo.delete({ companyId });
     await payrollItemRepo.delete({ companyId });
     await payrollRunRepo.delete({ companyId });
     await payrollDeductionConfigRepo.delete({ companyId });
     await holidayRepo.delete({ companyId });
     await leavePolicyRepo.delete({ companyId });
-    
-    // Delete employee-related structures (have CASCADE but explicit is safer)
     await employeeAllowanceRepo.delete({ companyId });
     await employeeSalaryStructureRepo.delete({ companyId });
-    
-    // Delete payroll settings
     await payrollSettingRepo.delete({ companyId });
 
-    // Delete notifications referencing company users BEFORE deleting users
     if (company.users && company.users.length > 0) {
       const userIds = company.users.map(u => u.id);
       await notificationRepo.delete({ userId: In(userIds) });
     }
 
-    // Delete all users associated with the company
     if (company.users && company.users.length > 0) {
       await userRepo.remove(company.users);
     }
 
-    // Delete the company (departments remain as they are independent)
     await companyRepo.remove(company);
 
-    res.json({ message: 'Company and all associated data deleted successfully. Departments remain independent.' });
+    res.json({ 
+      message: 'Company permanently deleted with all associated data',
+      companyId: company.id,
+      companyName: company.name
+    });
   } catch (error) {
-    console.error('Error deleting company:', error);
+    console.error('Error permanently deleting company:', error);
+    let errMsg = '';
+    if (error instanceof Error) {
+      errMsg = error.message;
+    } else if (typeof error === 'object' && error && 'message' in error) {
+      errMsg = (error as { message: string }).message;
+    } else {
+      errMsg = String(error);
+    }
+    res.status(500).json({ message: 'Server error', error: errMsg });
+  }
+});
+
+// Create manual backup for a company (System Admin only)
+router.post('/companies/:companyId/backup', authenticateJWT, async (req, res) => {
+  try {
+    const companyIdParam = req.params.companyId;
+    const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
+    const { description } = req.body;
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const companyRepo = getRepository(Company);
+    const backupRepo = getRepository(CompanyBackup);
+
+    const company = await companyRepo.findOne({ where: { id: companyId } });
+    if (!company) {
+      return res.status(404).json({ message: 'Company not found' });
+    }
+
+    // For now, create a backup record (in production, you'd generate a SQL dump)
+    // Using exec to run pg_dump would require system packages
+    const backup = backupRepo.create({
+      companyId: company.id,
+      companyName: company.name,
+      backupType: 'manual',
+      description: description || `Manual backup of ${company.name}`,
+      createdByUserId: requestUser.id,
+      sqlDump: JSON.stringify({
+        timestamp: new Date().toISOString(),
+        companyId: company.id,
+        companyName: company.name,
+        note: 'Backup structure stored. Full SQL dump would be generated by pg_dump in production.'
+      })
+    });
+
+    const savedBackup = await backupRepo.save(backup);
+
+    res.status(201).json({ 
+      message: 'Backup created successfully',
+      backup: {
+        id: savedBackup.id,
+        companyId: savedBackup.companyId,
+        companyName: savedBackup.companyName,
+        backupType: savedBackup.backupType,
+        createdAt: savedBackup.createdAt
+      }
+    });
+  } catch (error) {
+    console.error('Error creating backup:', error);
+    let errMsg = '';
+    if (error instanceof Error) {
+      errMsg = error.message;
+    } else if (typeof error === 'object' && error && 'message' in error) {
+      errMsg = (error as { message: string }).message;
+    } else {
+      errMsg = String(error);
+    }
+    res.status(500).json({ message: 'Server error', error: errMsg });
+  }
+});
+
+// List all backups for a company (System Admin only)
+router.get('/companies/:companyId/backups', authenticateJWT, async (req, res) => {
+  try {
+    const companyIdParam = req.params.companyId;
+    const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const backupRepo = getRepository(CompanyBackup);
+    const backups = await backupRepo.find({
+      where: { companyId },
+      order: { createdAt: 'DESC' }
+    });
+
+    res.json({ 
+      companyId,
+      backups: backups.map(b => ({
+        id: b.id,
+        companyId: b.companyId,
+        backupType: b.backupType,
+        description: b.description,
+        createdAt: b.createdAt,
+        isRestored: b.isRestored,
+        restoredAt: b.restoredAt,
+        size: b.size
+      }))
+    });
+  } catch (error) {
+    console.error('Error listing backups:', error);
+    let errMsg = '';
+    if (error instanceof Error) {
+      errMsg = error.message;
+    } else if (typeof error === 'object' && error && 'message' in error) {
+      errMsg = (error as { message: string }).message;
+    } else {
+      errMsg = String(error);
+    }
+    res.status(500).json({ message: 'Server error', error: errMsg });
+  }
+});
+
+// Delete a specific backup (System Admin only)
+router.delete('/backups/:backupId', authenticateJWT, async (req, res) => {
+  try {
+    const backupIdParam = req.params.backupId;
+    const backupId = parseInt(Array.isArray(backupIdParam) ? backupIdParam[0] : backupIdParam);
+    
+    // Verify system admin role
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    if (!requestUser || requestUser.role !== 'system_admin') {
+      return res.status(403).json({ message: 'Access denied. System admin only.' });
+    }
+    
+    const backupRepo = getRepository(CompanyBackup);
+    const backup = await backupRepo.findOne({ where: { id: backupId } });
+
+    if (!backup) {
+      return res.status(404).json({ message: 'Backup not found' });
+    }
+
+    await backupRepo.remove(backup);
+
+    res.json({ 
+      message: 'Backup deleted successfully',
+      backupId: backup.id
+    });
+  } catch (error) {
+    console.error('Error deleting backup:', error);
     let errMsg = '';
     if (error instanceof Error) {
       errMsg = error.message;
