@@ -94,12 +94,13 @@ router.post('/login', async (req, res) => {
     });
   }
 
-  // On first successful login, clear requirePasswordChange and isTemporaryPassword
-  // BUT keep forcePasswordChange set so user is redirected to change password
+  // On first successful login, set forcePasswordChange and clear requirePasswordChange/isTemporaryPassword
+  // This forces user to change password before accessing other features
   let updated = false;
   if (user.requirePasswordChange || user.isTemporaryPassword) {
     user.requirePasswordChange = false;
     user.isTemporaryPassword = false;
+    user.forcePasswordChange = true; // Force password change on first login
     await userRepo.save(user);
     updated = true;
   }
