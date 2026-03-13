@@ -228,7 +228,6 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
   
   department_head: [
     Permission.VIEW_DEPARTMENT_EMPLOYEES,
-    Permission.VIEW_EMPLOYEE,
     Permission.VIEW_LEAVE_REQUESTS,
     Permission.APPROVE_DEPARTMENT_LEAVE,
     Permission.VIEW_DEPARTMENT_REPORTS,
