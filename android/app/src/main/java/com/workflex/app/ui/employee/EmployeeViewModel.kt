@@ -28,7 +28,7 @@ data class EmployeeUiState(
     val userEmail: String = "",
     val userPhone: String = "",
     val userProfileImageUrl: String? = null,
-    val userRole: String = "Employee",
+    val userRole: String = "employee",
     val company: Company? = null,
     val companyLogo: String? = null,
     val leaveRequests: List<LeaveRequest> = emptyList(),

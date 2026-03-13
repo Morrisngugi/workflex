@@ -147,8 +147,8 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
                     </div>
                   )}
                   <div className="text-left">
-                    <div className="text-sm font-semibold text-gray-900">{user?.email}</div>
-                    <div className="text-xs text-gray-500 font-medium">Employee</div>
+                    <div className="text-sm font-semibold text-gray-900">{user?.name}</div>
+                    <div className="text-xs text-gray-500 font-medium capitalize">{user?.role?.replace('_', ' ')}</div>
                   </div>
                   <svg className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -166,7 +166,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
               <div className="px-5 py-4 bg-gradient-to-r from-[#ffe55c]/10 to-[#e6b42b]/10 border-b border-gray-200">
                 <div className="text-sm font-semibold text-gray-900">{user?.name}</div>
                 <div className="text-xs text-gray-600 mt-1">{user?.email}</div>
-                <div className="mt-2 inline-block px-3 py-1 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white text-xs font-medium rounded-full">Employee</div>
+                <div className="mt-2 inline-block px-3 py-1 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white text-xs font-medium rounded-full capitalize">{user?.role?.replace('_', ' ')}</div>
               </div>
               <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleLogout(); }} type="button" className="w-full text-left px-5 py-3 text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-3 font-medium cursor-pointer">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

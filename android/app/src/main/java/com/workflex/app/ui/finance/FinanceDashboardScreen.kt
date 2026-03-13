@@ -17,6 +17,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.workflex.app.utils.UrlBuilder
+import com.workflex.app.utils.RoleUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -208,7 +209,7 @@ private fun FinanceNoticeCard(userRole: String) {
             )
             Column {
                 Text(
-                    text = getRoleDisplayName(userRole),
+                    text = RoleUtils.getRoleDisplayName(userRole),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -467,15 +468,5 @@ private fun getRoleDashboardTitle(role: String): String {
         "accountant" -> "Accountant Dashboard"
         "payroll_officer" -> "Payroll Officer Dashboard"
         else -> "Finance Dashboard"
-    }
-}
-
-private fun getRoleDisplayName(role: String): String {
-    return when (role) {
-        "cfo" -> "CFO"
-        "finance_manager" -> "Finance Manager"
-        "accountant" -> "Accountant"
-        "payroll_officer" -> "Payroll Officer"
-        else -> role.replace("_", " ").capitalize()
     }
 }
