@@ -11,6 +11,7 @@ import employeeRoutes from './routes/employee';
 import payrollRoutes from './routes/payroll';
 import imagingRoutes from './routes/imaging';
 import { authenticateJWT } from './middleware/auth';
+import { validateJwtSecret } from './middleware/jwtConfig';
 import { seedDefaultAdmin } from './services/seedAdmin';
 import { seedDefaultHolidays } from './services/seedHolidays';
 import { seedDefaultPayrollDeductions } from './services/seedDeductions';
@@ -46,6 +47,9 @@ const envFile = process.env.NODE_ENV === 'production'
   ? '.env'
   : (fs.existsSync('.env.development') ? '.env.development' : '.env');
 dotenv.config({ path: envFile });
+
+// Validate JWT_SECRET on startup
+validateJwtSecret();
 
 const app = express();
 

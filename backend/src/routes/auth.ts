@@ -6,6 +6,7 @@ import { getRepository } from 'typeorm';
 import { ILike } from 'typeorm';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
+import { getJwtSecret } from '../middleware/jwtConfig';
 
 const router = Router();
 
@@ -119,7 +120,8 @@ router.post('/login', async (req, res) => {
   );
   
   res.json({ 
-    accessToken,
+    token: accessToken,  // Use 'token' field for frontend compatibility
+    accessToken,  // Also include accessToken for reference
     refreshToken,
     user: { 
       id: user.id, 
@@ -208,13 +210,15 @@ router.post('/refresh', async (req, res) => {
     }
     
     // Issue a new access token
+    const refreshJwtSecret = getJwtSecret();
     const newAccessToken = jwt.sign(
       { id: user.id, role: user.role, companyId: user.companyId, type: 'access' },
-      process.env.JWT_SECRET!,
+      refreshJwtSecret,
       { expiresIn: '1d' }
     );
     
     res.json({
+      token: newAccessToken,  // Use 'token' field for frontend compatibility
       accessToken: newAccessToken,
       message: 'Token refreshed successfully'
     });
