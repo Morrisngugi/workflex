@@ -247,7 +247,7 @@ export default function DashboardLayout({
                 )}
                 <div className="hidden sm:block text-left">
                   <div className="text-sm font-semibold text-gray-900">
-                    {user?.email}
+                    {user?.name}
                   </div>
                   <div className="text-xs text-gray-500 capitalize font-medium">{user?.role?.replace('_', ' ')}</div>
                 </div>

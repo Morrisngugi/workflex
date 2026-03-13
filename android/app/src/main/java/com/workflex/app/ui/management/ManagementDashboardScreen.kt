@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.workflex.app.data.model.LeaveRequest
 import com.workflex.app.utils.UrlBuilder
+import com.workflex.app.utils.RoleUtils
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -348,7 +349,7 @@ private fun ManagementNoticeCard(userRole: String) {
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Text(
-                    text = "As ${getRoleDisplayName(userRole)}, you have view-only access to most features. Use the web app for administrative actions.",
+                    text = "As ${RoleUtils.getRoleDisplayName(userRole)}, you have view-only access to most features. Use the web app for administrative actions.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
@@ -920,21 +921,6 @@ private fun getRoleDashboardTitle(role: String): String {
         "accountant" -> "Accountant Dashboard"
         "department_head" -> "Department Head Dashboard"
         else -> "Management Dashboard"
-    }
-}
-
-private fun getRoleDisplayName(role: String): String {
-    return when (role) {
-        "ceo" -> "CEO (Super Admin)"
-        "managing_director" -> "Managing Director"
-        "cfo" -> "CFO"
-        "finance_manager" -> "Finance Manager"
-        "hr_manager" -> "HR Manager"
-        "hr_officer" -> "HR Officer"
-        "payroll_officer" -> "Payroll Officer"
-        "accountant" -> "Accountant"
-        "department_head" -> "Department Head"
-        else -> role.replace("_", " ").capitalize()
     }
 }
 

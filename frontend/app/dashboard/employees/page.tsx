@@ -12,26 +12,9 @@ import {
   hasPermission, 
   Permission, 
   UserRole,
-  canManageEmployees 
+  canManageEmployees,
+  getRoleName
 } from "@/lib/permissions";
-
-// Helper function to format role display names
-const formatRoleName = (role: string): string => {
-  const roleMap: Record<string, string> = {
-    'system_admin': 'System Admin',
-    'ceo': 'CEO',
-    'managing_director': 'Managing Director',
-    'cfo': 'CFO',
-    'finance_manager': 'Finance Manager',
-    'hr_manager': 'HR Manager',
-    'hr_officer': 'HR Officer',
-    'accountant': 'Accountant',
-    'payroll_officer': 'Payroll Officer',
-    'department_head': 'Department Head',
-    'employee': 'Employee'
-  };
-  return roleMap[role] || role.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-};
 
 // Helper function to determine role badge color
 const getRoleBadgeColor = (role: string): string => {
@@ -264,7 +247,7 @@ export default function EmployeesPage() {
                   </td>
                   <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                     <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleBadgeColor(employee.role)}`}>
-                      {formatRoleName(employee.role)}
+                      {getRoleName(employee.role as any)}
                     </span>
                   </td>
                   <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
@@ -1282,7 +1265,7 @@ function EmployeeDetailModal({
                 <FancyInfoItem label="Email" value={employee.email} icon="✉️" />
                 <FancyInfoItem 
                   label="Role" 
-                  value={formatRoleName(employee.role)}
+                  value={getRoleName(employee.role as any)}
                   icon="💼"
                 />
               </div>
