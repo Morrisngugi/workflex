@@ -66,8 +66,19 @@ class WorkFlexRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 val loginResponse = response.body()!!
                 Log.d(TAG, "Login successful. Token received, saving user data")
-                // Save token and user
-                preferencesManager.saveToken(loginResponse.token)
+                
+                // Save tokens (handle both old and new response formats)
+                val accessToken = loginResponse.accessToken ?: loginResponse.token
+                val refreshToken = loginResponse.refreshToken
+                
+                if (!refreshToken.isNullOrEmpty()) {
+                    // New format with separate tokens
+                    preferencesManager.saveTokens(accessToken, refreshToken)
+                } else {
+                    // Old format with single token
+                    preferencesManager.saveToken(accessToken)
+                }
+                
                 preferencesManager.saveUser(loginResponse.user)
                 Result.Success(loginResponse)
             } else {

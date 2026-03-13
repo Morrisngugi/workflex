@@ -1267,7 +1267,7 @@ router.get('/employees', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get all leave requests for HR's company
+// Get all leave requests for HR's company (filtered by user's role permissions)
 router.get('/leave-requests', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -1284,10 +1284,17 @@ router.get('/leave-requests', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'User not associated with any company' });
     }
     
-    const leaveRequests = await getRepository(LeaveRequest)
+    let query = getRepository(LeaveRequest)
       .createQueryBuilder('leave')
       .leftJoinAndSelect('leave.employee', 'employee')
-      .where('employee.companyId = :companyId', { companyId: requestUser.companyId })
+      .where('employee.companyId = :companyId', { companyId: requestUser.companyId });
+    
+    // Department heads can only see leave requests from their department employees
+    if (requestUser.role === 'department_head') {
+      query = query.andWhere('employee.departmentId = :departmentId', { departmentId: requestUser.departmentId });
+    }
+    
+    const leaveRequests = await query
       .orderBy('leave.createdAt', 'DESC')
       .getMany();
     
@@ -1347,7 +1354,7 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied to this leave request' });
     }
     
-    // Check permissions based on user role
+    // Check permissions based on user role and employee role
     const canApprove = hasPermission(requestUser.role, Permission.APPROVE_LEAVE);
     const canApproveDeptLeave = hasPermission(requestUser.role, Permission.APPROVE_DEPARTMENT_LEAVE);
     
@@ -1355,12 +1362,31 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions to approve leave.' });
     }
     
-    // If department head, verify they can approve this employee's leave
-    if (canApproveDeptLeave && !canApprove) {
-      // Department head can only approve leaves from their own department
+    // CEO and system admins can approve anyone's leave
+    if (requestUser.role === 'ceo' || requestUser.role === 'system_admin') {
+      // Full approval rights
+    } 
+    // Department heads can only approve leaves from their department employees
+    else if (requestUser.role === 'department_head') {
+      // Ensure employee is in the same department
       if (leaveRequest.employee.departmentId !== requestUser.departmentId) {
-        return res.status(403).json({ message: 'Access denied. You can only approve leave requests from your department.' });
+        return res.status(403).json({ message: 'Access denied. You can only approve leave requests from your department employees.' });
       }
+      // Department heads cannot approve leaves from other managers/HR/dept heads
+      if (['ceo', 'managing_director', 'cfo', 'finance_manager', 'hr_manager', 'hr_officer', 'department_head'].includes(leaveRequest.employee.role)) {
+        return res.status(403).json({ message: 'Access denied. Only CEO can approve leave requests from management.' });
+      }
+    }
+    // HR and other managers can only approve leaves from regular employees
+    else if (['hr_manager', 'hr_officer', 'finance_manager', 'payroll_officer', 'accountant'].includes(requestUser.role)) {
+      // HR/managers cannot approve leaves from management roles (CEO, department heads, other managers)
+      if (['ceo', 'managing_director', 'cfo', 'finance_manager', 'hr_manager', 'hr_officer', 'accountant', 'payroll_officer', 'department_head'].includes(leaveRequest.employee.role)) {
+        return res.status(403).json({ message: 'Access denied. Only CEO can approve leave requests from management staff.' });
+      }
+    }
+    else {
+      // Other roles cannot approve leave
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions to approve leave.' });
     }
     
     leaveRequest.status = status as 'Approved' | 'Rejected';

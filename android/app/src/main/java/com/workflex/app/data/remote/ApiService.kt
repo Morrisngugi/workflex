@@ -12,6 +12,9 @@ interface ApiService {
     @POST("auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
     
+    @POST("auth/refresh")
+    suspend fun refreshToken(@Body request: RefreshTokenRequest): Response<RefreshTokenResponse>
+    
     @POST("auth/change-password")
     suspend fun changePassword(
         @Header("Authorization") token: String,
