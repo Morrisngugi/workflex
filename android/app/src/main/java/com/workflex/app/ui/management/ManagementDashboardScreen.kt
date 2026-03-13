@@ -3,7 +3,10 @@ package com.workflex.app.ui.management
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -31,6 +34,7 @@ fun ManagementDashboardScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val userRole = viewModel.userRole
     var showCompanyEditDialog by remember { mutableStateOf(false) }
+    var showApplyLeaveDialog by remember { mutableStateOf(false) }
     
     LaunchedEffect(Unit) {
         viewModel.loadDashboardData()
@@ -135,6 +139,56 @@ fun ManagementDashboardScreen(
                     }
                 }
                 
+                // My Leaves Section (for department heads and other management to apply for their own leaves)
+                if (userRole in listOf("department_head", "hr_manager", "hr_officer", "managing_director", "cfo")) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "My Leave Requests",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            TextButton(onClick = { showApplyLeaveDialog = true }) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Apply")
+                            }
+                        }
+                    }
+                    
+                    if (uiState.userLeaves.isEmpty()) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(32.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "No leave requests yet",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        items(uiState.userLeaves) { leaveRequest ->
+                            UserLeaveRequestCard(leaveRequest = leaveRequest)
+                        }
+                    }
+                    
+                    item {
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+                
                 // Leave Requests Section
                 if (canApproveLeaves(userRole)) {
                     item {
@@ -229,6 +283,41 @@ fun ManagementDashboardScreen(
                 showCompanyEditDialog = false
             }
         )
+    }
+    
+    // Apply Leave Dialog
+    if (showApplyLeaveDialog) {
+        ApplyLeaveDialog(
+            onDismiss = { showApplyLeaveDialog = false },
+            onApply = { leaveType, startDate, endDate, reason ->
+                viewModel.applyForLeave(leaveType, startDate, endDate, reason)
+                showApplyLeaveDialog = false
+            }
+        )
+    }
+    
+    // Show success/error messages
+    LaunchedEffect(uiState.successMessage, uiState.error) {
+        if (uiState.successMessage != null || uiState.error != null) {
+            kotlinx.coroutines.delay(3000)
+            viewModel.clearMessages()
+        }
+    }
+    
+    if (uiState.successMessage != null) {
+        Snackbar(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Text(uiState.successMessage!!)
+        }
+    }
+    if (uiState.error != null) {
+        Snackbar(
+            modifier = Modifier.padding(16.dp),
+            containerColor = MaterialTheme.colorScheme.error
+        ) {
+            Text(uiState.error!!)
+        }
     }
 }
 
@@ -630,6 +719,168 @@ private fun InfoRow(
             )
         }
     }
+}
+
+@Composable
+private fun UserLeaveRequestCard(leaveRequest: LeaveRequest) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        shape = RoundedCornerShape(12.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = leaveRequest.leaveType,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Surface(
+                    color = when (leaveRequest.status) {
+                        "Pending" -> MaterialTheme.colorScheme.tertiary
+                        "Approved" -> MaterialTheme.colorScheme.primary
+                        "Rejected" -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.surface
+                    },
+                    modifier = Modifier.padding(4.dp)
+                ) {
+                    Text(
+                        text = leaveRequest.status,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            Text(
+                text = "${leaveRequest.startDate} to ${leaveRequest.endDate}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            
+            if (!leaveRequest.reason.isNullOrEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Reason: ${leaveRequest.reason}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApplyLeaveDialog(
+    onDismiss: () -> Unit,
+    onApply: (leaveType: String, startDate: String, endDate: String, reason: String) -> Unit
+) {
+    var selectedLeaveType by remember { mutableStateOf("Annual") }
+    var startDate by remember { mutableStateOf("") }
+    var endDate by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var showLeaveTypeMenu by remember { mutableStateOf(false) }
+    
+    val leaveTypes = listOf("Annual", "Sick", "Casual", "Maternity", "Other")
+    
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Apply for Leave") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Leave Type
+                Text("Leave Type", style = MaterialTheme.typography.labelMedium)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wrapContentSize()
+                ) {
+                    Button(
+                        onClick = { showLeaveTypeMenu = !showLeaveTypeMenu },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(selectedLeaveType)
+                    }
+                    DropdownMenu(
+                        expanded = showLeaveTypeMenu,
+                        onDismissRequest = { showLeaveTypeMenu = false }
+                    ) {
+                        leaveTypes.forEach { type ->
+                            DropdownMenuItem(
+                                text = { Text(type) },
+                                onClick = {
+                                    selectedLeaveType = type
+                                    showLeaveTypeMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+                
+                // Start Date
+                Text("Start Date", style = MaterialTheme.typography.labelMedium)
+                TextField(
+                    value = startDate,
+                    onValueChange = { startDate = it },
+                    placeholder = { Text("YYYY-MM-DD") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                
+                // End Date
+                Text("End Date", style = MaterialTheme.typography.labelMedium)
+                TextField(
+                    value = endDate,
+                    onValueChange = { endDate = it },
+                    placeholder = { Text("YYYY-MM-DD") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                
+                // Reason
+                Text("Reason", style = MaterialTheme.typography.labelMedium)
+                TextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    placeholder = { Text("Optional") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 80.dp),
+                    maxLines = 3
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (startDate.isNotEmpty() && endDate.isNotEmpty()) {
+                        onApply(selectedLeaveType, startDate, endDate, reason)
+                    }
+                }
+            ) {
+                Text("Apply")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 // Permission helper functions

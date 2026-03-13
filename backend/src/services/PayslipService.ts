@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+import { getRepository, MoreThan } from 'typeorm';
 import { User } from '../entity/User';
 import { Payslip, PayslipStatus } from '../entity/Payslip';
 import { Company } from '../entity/Company';
@@ -31,7 +31,11 @@ export class PayslipService {
 
     // Get all active employees in the company
     const employees = await userRepo.find({
-      where: { companyId, role: 'employee' },
+      where: { 
+        companyId, 
+        isActive: true,
+        grossSalary: MoreThan(0)
+      },
     });
 
     const payslips: Payslip[] = [];

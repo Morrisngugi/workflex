@@ -32,6 +32,7 @@ data class EmployeeUiState(
     val company: Company? = null,
     val companyLogo: String? = null,
     val leaveRequests: List<LeaveRequest> = emptyList(),
+    val pendingApprovalsLeaves: List<LeaveRequest> = emptyList(),
     // Annual leave fields
     val annualLeaveTotal: Int = 21,
     val annualLeaveAvailable: Int = 21,
@@ -96,8 +97,13 @@ class EmployeeViewModel @Inject constructor(
                         userName = user?.name ?: "Employee",
                         userEmail = user?.email ?: "",
                         userPhone = user?.phone ?: "",
-                        userProfileImageUrl = user?.profileImageUrl
+                        userProfileImageUrl = user?.profileImageUrl,
+                        userRole = user?.role ?: "employee"
                     )
+                    // Load pending approvals if this is a department head
+                    if (user?.role == "department_head") {
+                        loadPendingApprovalsLeaves()
+                    }
                 }
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
@@ -506,6 +512,74 @@ class EmployeeViewModel @Inject constructor(
             } catch (e: Exception) {
                 callback(true, null)
                 Log.e("WorkFlexCheckout", "Exception checking clock-in", e)
+            }
+        }
+    }
+    
+    // Department head leave approval methods
+    fun loadPendingApprovalsLeaves() {
+        viewModelScope.launch {
+            try {
+                when (val result = repository.getHRLeaveRequests()) {
+                    is Result.Success -> {
+                        val pending = result.data.filter { it.status == "Pending" }
+                        _uiState.value = _uiState.value.copy(
+                            pendingApprovalsLeaves = pending
+                        )
+                    }
+                    is Result.Error -> {
+                        Log.e("WorkFlexCheckout", "Error loading pending approvals: ${result.message}")
+                    }
+                    else -> {}
+                }
+            } catch (e: Exception) {
+                Log.e("WorkFlexCheckout", "Exception loading pending approvals", e)
+            }
+        }
+    }
+    
+    fun approveLeave(leaveId: Int) {
+        viewModelScope.launch {
+            try {
+                when (val result = repository.updateLeaveStatus(leaveId, "Approved", null)) {
+                    is Result.Success -> {
+                        _uiState.value = _uiState.value.copy(
+                            successMessage = "Leave request approved successfully",
+                            pendingApprovalsLeaves = _uiState.value.pendingApprovalsLeaves.filter { it.id != leaveId }
+                        )
+                        kotlinx.coroutines.delay(3000)
+                        _uiState.value = _uiState.value.copy(successMessage = null)
+                    }
+                    is Result.Error -> {
+                        _uiState.value = _uiState.value.copy(error = result.message)
+                    }
+                    else -> {}
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(error = "Failed to approve leave: ${e.message}")
+            }
+        }
+    }
+    
+    fun rejectLeave(leaveId: Int, reason: String) {
+        viewModelScope.launch {
+            try {
+                when (val result = repository.updateLeaveStatus(leaveId, "Rejected", reason)) {
+                    is Result.Success -> {
+                        _uiState.value = _uiState.value.copy(
+                            successMessage = "Leave request rejected",
+                            pendingApprovalsLeaves = _uiState.value.pendingApprovalsLeaves.filter { it.id != leaveId }
+                        )
+                        kotlinx.coroutines.delay(3000)
+                        _uiState.value = _uiState.value.copy(successMessage = null)
+                    }
+                    is Result.Error -> {
+                        _uiState.value = _uiState.value.copy(error = result.message)
+                    }
+                    else -> {}
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(error = "Failed to reject leave: ${e.message}")
             }
         }
     }

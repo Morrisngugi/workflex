@@ -21,6 +21,7 @@ import { CompanyBackup } from '../entity/CompanyBackup';
 import { seedDefaultDepartments } from '../services/seedDepartments';
 import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
 import { runAll2025Migrations } from '../services/migration2025Service';
+import { PayrollDeductionService } from '../services/PayrollDeductionService';
 
 const router = Router();
 
@@ -187,9 +188,51 @@ router.post('/companies', authenticateJWT, async (req, res) => {
         password: hashedPassword,
         role: 'hr_manager',
         company,
-        requirePasswordChange: false
+        requirePasswordChange: false,
+        isTemporaryPassword: false,
+        forcePasswordChange: false,
+        grossSalary: req.body.hrSalary ? Number(req.body.hrSalary) : undefined
       });
       await userRepo.save(hrManager);
+
+      // Create salary structure for unified employee directory
+      // Every salaried leadership (including HR) must be in the Employee directory
+      if (req.body.hrSalary && Number(req.body.hrSalary) > 0) {
+        const deductionResult = await PayrollDeductionService.calculateDeductions(
+          Number(req.body.hrSalary),
+          company.id
+        );
+
+        const salaryStructure = new EmployeeSalaryStructure();
+        salaryStructure.employeeId = hrManager.id;
+        salaryStructure.companyId = company.id;
+        salaryStructure.basicSalary = Number(req.body.hrSalary);
+        salaryStructure.grossSalary = Number(req.body.hrSalary);
+        salaryStructure.netSalary = Number(req.body.hrSalary) - deductionResult.totalEmployeeDeductions;
+        salaryStructure.salaryType = 'GROSS';
+        salaryStructure.totalAllowances = 0;
+        salaryStructure.totalDeductions = deductionResult.totalEmployeeDeductions;
+        salaryStructure.deductionBreakdown = deductionResult.breakdown.map((d) => ({
+          name: d.name,
+          type: d.deductionType,
+          amount: d.totalDeduction,
+          employeeAmount: d.employeeDeduction,
+          employerAmount: d.employerDeduction,
+          appliedTo: d.appliedTo,
+          rate: undefined
+        }));
+        salaryStructure.effectiveFrom = new Date();
+        salaryStructure.isActive = true;
+
+        const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+        await salaryStructureRepo.save(salaryStructure);
+
+        // Update HR Manager with calculated net salary
+        hrManager.basicSalary = Number(req.body.hrSalary);
+        hrManager.netSalary = Number(req.body.hrSalary) - deductionResult.totalEmployeeDeductions;
+        hrManager.salaryType = 'GROSS';
+        await userRepo.save(hrManager);
+      }
     }
     
     res.status(201).json({ 
@@ -223,7 +266,7 @@ router.post('/companies', authenticateJWT, async (req, res) => {
 // Create HR Manager for a company (System Admin only)
 router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
   try {
-    const { name, email, phone } = req.body;
+    const { name, email, phone, grossSalary } = req.body;
     const companyIdParam = req.params.companyId;
     const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
     
@@ -260,9 +303,52 @@ router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
       password: hashedPassword,
       role: 'hr_manager',
       company,
-      requirePasswordChange: true
+      requirePasswordChange: true,
+      isTemporaryPassword: true,
+      forcePasswordChange: true,
+      grossSalary: grossSalary ? Number(grossSalary) : undefined
     });
     await userRepo.save(hrManager);
+
+    // Create salary structure for unified employee directory
+    // Every salaried leadership (including HR) must be in the Employee directory
+    if (grossSalary && Number(grossSalary) > 0) {
+      const deductionResult = await PayrollDeductionService.calculateDeductions(
+        Number(grossSalary),
+        companyId
+      );
+
+      // Create salary structure with basic salary = gross salary (no allowances for now)
+      const salaryStructure = new EmployeeSalaryStructure();
+      salaryStructure.employeeId = hrManager.id;
+      salaryStructure.companyId = companyId;
+      salaryStructure.basicSalary = Number(grossSalary);
+      salaryStructure.grossSalary = Number(grossSalary);
+      salaryStructure.netSalary = Number(grossSalary) - deductionResult.totalEmployeeDeductions;
+      salaryStructure.salaryType = 'GROSS';
+      salaryStructure.totalAllowances = 0;
+      salaryStructure.totalDeductions = deductionResult.totalEmployeeDeductions;
+      salaryStructure.deductionBreakdown = deductionResult.breakdown.map((d) => ({
+        name: d.name,
+        type: d.deductionType,
+        amount: d.totalDeduction,
+        employeeAmount: d.employeeDeduction,
+        employerAmount: d.employerDeduction,
+        appliedTo: d.appliedTo,
+        rate: undefined
+      }));
+      salaryStructure.effectiveFrom = new Date();
+      salaryStructure.isActive = true;
+
+      const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+      await salaryStructureRepo.save(salaryStructure);
+
+      // Update HR Manager with calculated net salary
+      hrManager.basicSalary = Number(grossSalary);
+      hrManager.netSalary = Number(grossSalary) - deductionResult.totalEmployeeDeductions;
+      hrManager.salaryType = 'GROSS';
+      await userRepo.save(hrManager);
+    }
     
     res.status(201).json({ 
       message: 'HR Manager created successfully',

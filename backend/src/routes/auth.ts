@@ -104,9 +104,23 @@ router.post('/login', async (req, res) => {
     await userRepo.save(user);
     updated = true;
   }
-  const token = jwt.sign({ id: user.id, role: user.role, companyId: user.companyId }, process.env.JWT_SECRET!, { expiresIn: '1d' });
+  
+  // Issue access token (short-lived) and refresh token (long-lived)
+  const accessToken = jwt.sign(
+    { id: user.id, role: user.role, companyId: user.companyId, type: 'access' },
+    process.env.JWT_SECRET!,
+    { expiresIn: '1d' }
+  );
+  
+  const refreshToken = jwt.sign(
+    { id: user.id, role: user.role, companyId: user.companyId, type: 'refresh' },
+    process.env.JWT_SECRET!,
+    { expiresIn: '30d' }
+  );
+  
   res.json({ 
-    token, 
+    accessToken,
+    refreshToken,
     user: { 
       id: user.id, 
       email: user.email, 
@@ -147,6 +161,75 @@ router.post('/change-password', async (req, res) => {
   
   await userRepo.save(user);
   res.json({ message: 'Password changed successfully' });
+});
+
+// Refresh token endpoint - Issues a new access token using the refresh token
+router.post('/refresh', async (req, res) => {
+  const { refreshToken } = req.body;
+  
+  if (!refreshToken) {
+    return res.status(401).json({ message: 'Refresh token required' });
+  }
+  
+  try {
+    // Verify the refresh token
+    const decoded = jwt.verify(refreshToken, process.env.JWT_SECRET!) as any;
+    
+    // Ensure it's a refresh token, not an access token
+    if (decoded.type !== 'refresh') {
+      return res.status(403).json({ message: 'Invalid token type' });
+    }
+    
+    // Get the user to check if still active
+    const userRepo = getRepository(User);
+    const user = await userRepo.findOne({
+      where: { id: decoded.id },
+      relations: ['company']
+    });
+    
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    
+    // Check if user is still active
+    if (user.isActive === false) {
+      return res.status(403).json({ 
+        message: 'Your account has been deactivated',
+        code: 'ACCOUNT_DEACTIVATED'
+      });
+    }
+    
+    // Check if company is still active
+    if (user.role !== 'system_admin' && user.company && user.company.isActive === false) {
+      return res.status(403).json({ 
+        message: 'Your company account is currently inactive',
+        code: 'COMPANY_INACTIVE'
+      });
+    }
+    
+    // Issue a new access token
+    const newAccessToken = jwt.sign(
+      { id: user.id, role: user.role, companyId: user.companyId, type: 'access' },
+      process.env.JWT_SECRET!,
+      { expiresIn: '1d' }
+    );
+    
+    res.json({
+      accessToken: newAccessToken,
+      message: 'Token refreshed successfully'
+    });
+  } catch (err: any) {
+    if (err.name === 'TokenExpiredError') {
+      return res.status(401).json({ 
+        message: 'Refresh token has expired. Please log in again.',
+        code: 'REFRESH_TOKEN_EXPIRED'
+      });
+    }
+    return res.status(403).json({ 
+      message: 'Invalid refresh token',
+      code: 'INVALID_REFRESH_TOKEN'
+    });
+  }
 });
 
 // Authenticated profile endpoint

@@ -15,8 +15,10 @@ data class ManagementUiState(
     val company: Company? = null,
     val attendanceSummary: AttendanceSummary? = null,
     val pendingLeaves: List<LeaveRequest> = emptyList(),
+    val userLeaves: List<LeaveRequest> = emptyList(),
     val employeeCount: Int = 0,
-    val error: String? = null
+    val error: String? = null,
+    val successMessage: String? = null
 )
 
 @HiltViewModel
@@ -66,6 +68,9 @@ class ManagementViewModel @Inject constructor(
                 if (canApproveLeaves()) {
                     loadPendingLeaves()
                 }
+                
+                // Load user's own leave requests (for department heads and managers)
+                loadUserLeaves()
                 
                 // Load employee count if user has permission
                 if (canViewEmployeeStats()) {
@@ -129,6 +134,50 @@ class ManagementViewModel @Inject constructor(
             }
         } catch (e: Exception) {
             // Silently fail, not critical
+        }
+    }
+    
+    private suspend fun loadUserLeaves() {
+        try {
+            val response = apiService.getEmployeeLeaveRequests(authToken)
+            if (response.isSuccessful) {
+                val leaves = response.body()?.leaveRequests ?: emptyList()
+                _uiState.update { it.copy(userLeaves = leaves) }
+            }
+        } catch (e: Exception) {
+            // Silently fail, not critical
+        }
+    }
+    
+    fun applyForLeave(
+        leaveType: String,
+        startDate: String,
+        endDate: String,
+        reason: String
+    ) {
+        viewModelScope.launch {
+            try {
+                val request = CreateLeaveRequest(
+                    type = leaveType,
+                    startDate = startDate,
+                    endDate = endDate,
+                    reason = reason
+                )
+                val response = apiService.createLeaveRequest(authToken, request)
+                
+                if (response.isSuccessful) {
+                    _uiState.update { it.copy(successMessage = "Leave request submitted successfully") }
+                    // Reload leaves
+                    loadUserLeaves()
+                    // Clear message after 3 seconds
+                    kotlinx.coroutines.delay(3000)
+                    _uiState.update { it.copy(successMessage = null) }
+                } else {
+                    _uiState.update { it.copy(error = "Failed to submit leave request") }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message ?: "Failed to submit leave request") }
+            }
         }
     }
     
@@ -204,6 +253,10 @@ class ManagementViewModel @Inject constructor(
                 _uiState.update { it.copy(error = "Failed to update company info") }
             }
         }
+    }
+    
+    fun clearMessages() {
+        _uiState.update { it.copy(error = null, successMessage = null) }
     }
     
     // Permission helper functions
