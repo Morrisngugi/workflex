@@ -88,10 +88,13 @@ class TokenInterceptor @Inject constructor(
                 // Refresh failed - clear tokens and redirect to login
                 clearAndRedirectToLogin("Your session has expired. Please log in again.")
             }
-        } else if (response.code == 401 || response.code == 403) {
-            // 401/403 without ability to refresh
+        } else if (response.code == 401) {
+            // 401 without ability to refresh - user must log in again
             Log.w(TAG, "Authentication failed without refresh token available")
             clearAndRedirectToLogin("Authentication failed. Please log in again.")
+        } else if (response.code == 403) {
+            // 403 Forbidden - user is authenticated but lacks permission, don't clear tokens
+            Log.w(TAG, "Access denied. Insufficient permissions.")
         }
 
         return response
