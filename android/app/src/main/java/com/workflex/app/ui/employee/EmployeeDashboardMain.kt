@@ -28,6 +28,7 @@ import com.workflex.app.ui.employee.attendance.EmployeeAttendanceScreen
 import com.workflex.app.ui.employee.attendance.getCurrentLocation
 import com.workflex.app.ui.employee.home.HomeScreen
 import com.workflex.app.ui.employee.leaves.EmployeeLeavesScreen
+import com.workflex.app.ui.employee.leaves.LeaveApprovalsScreen
 import com.workflex.app.ui.employee.payslips.PayslipsScreen
 import com.workflex.app.ui.employee.notifications.EmployeeNotificationsScreen
 import com.workflex.app.ui.employee.profile.ProfileScreen
@@ -62,6 +63,12 @@ sealed class EmployeeTab(
         Icons.Filled.Receipt,
         Icons.Outlined.Receipt,
         "payslips"
+    )
+    object Approvals : EmployeeTab(
+        "Approvals",
+        Icons.Filled.CheckCircle,
+        Icons.Outlined.CheckCircle,
+        "approvals"
     )
     object Profile : EmployeeTab(
         "Profile", 
@@ -214,7 +221,8 @@ fun EmployeeDashboardMain(
         bottomBar = {
             ImprovedBottomNavigation(
                 selectedTab = selectedTab,
-                onTabSelected = { selectedTab = it }
+                onTabSelected = { selectedTab = it },
+                userRole = uiState.userRole
             )
         },
         containerColor = MaterialTheme.colorScheme.background
@@ -241,6 +249,7 @@ fun EmployeeDashboardMain(
                     )
                     EmployeeTab.Attendance -> EmployeeAttendanceScreen(viewModel)
                     EmployeeTab.Leaves -> EmployeeLeavesScreen(viewModel)
+                    EmployeeTab.Approvals -> LeaveApprovalsScreen(viewModel)
                     EmployeeTab.Payslips -> PayslipsScreen(viewModel)
                     EmployeeTab.Profile -> ProfileScreen(
                         viewModel = viewModel,
@@ -402,7 +411,8 @@ fun EmployeeDashboardMain(
             bottomBar = {
                 ImprovedBottomNavigation(
                     selectedTab = selectedTab,
-                    onTabSelected = { selectedTab = it }
+                    onTabSelected = { selectedTab = it },
+                    userRole = uiState.userRole
                 )
             }
         ) { padding ->
@@ -428,6 +438,7 @@ fun EmployeeDashboardMain(
                         )
                         EmployeeTab.Attendance -> EmployeeAttendanceScreen(viewModel)
                         EmployeeTab.Leaves -> EmployeeLeavesScreen(viewModel)
+                        EmployeeTab.Approvals -> LeaveApprovalsScreen(viewModel)
                         EmployeeTab.Payslips -> PayslipsScreen(viewModel)
                         EmployeeTab.Profile -> ProfileScreen(
                             viewModel = viewModel,
@@ -483,15 +494,22 @@ fun EmployeeDashboardMain(
 fun ImprovedBottomNavigation(
     selectedTab: EmployeeTab,
     onTabSelected: (EmployeeTab) -> Unit,
+    userRole: String = "employee",
     modifier: Modifier = Modifier
 ) {
-    val tabs = listOf(
+    val tabs = mutableListOf(
         EmployeeTab.Home,
         EmployeeTab.Attendance,
         EmployeeTab.Leaves,
-        EmployeeTab.Payslips,
-        EmployeeTab.Profile
+        EmployeeTab.Payslips
     )
+    
+    // Add Approvals tab only for department heads
+    if (userRole == "department_head") {
+        tabs.add(3, EmployeeTab.Approvals) // Insert before Payslips
+    }
+    
+    tabs.add(EmployeeTab.Profile)
     
     Surface(
         modifier = modifier

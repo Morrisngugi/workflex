@@ -39,8 +39,19 @@ data class LoginRequest(
 
 data class LoginResponse(
     val token: String,
+    val accessToken: String? = null,
+    val refreshToken: String? = null,
     val user: User,
     val forcePasswordChange: Boolean = false
+)
+
+data class RefreshTokenRequest(
+    val refreshToken: String
+)
+
+data class RefreshTokenResponse(
+    val accessToken: String,
+    val message: String? = null
 )
 
 data class CompanyStatusResponse(

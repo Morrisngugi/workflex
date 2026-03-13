@@ -1,12 +1,15 @@
 package com.workflex.app.di
 
+import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.workflex.app.BuildConfig
+import com.workflex.app.data.local.PreferencesManager
 import com.workflex.app.data.remote.ApiService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -30,12 +33,19 @@ object NetworkModule {
     
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient {
+    fun provideOkHttpClient(
+        @ApplicationContext context: Context,
+        preferencesManager: PreferencesManager,
+        gson: Gson
+    ): OkHttpClient {
         val loggingInterceptor = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.BODY
         }
         
+        val tokenInterceptor = TokenInterceptor(context, preferencesManager, gson)
+        
         return OkHttpClient.Builder()
+            .addInterceptor(tokenInterceptor)  // Add token interceptor FIRST
             .addInterceptor(loggingInterceptor)
             .connectTimeout(60, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)

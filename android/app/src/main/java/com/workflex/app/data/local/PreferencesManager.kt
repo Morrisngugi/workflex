@@ -24,12 +24,22 @@ class PreferencesManager @Inject constructor(
     private val gson = Gson()
     
     companion object {
-        val TOKEN_KEY = stringPreferencesKey("auth_token")
+        val ACCESS_TOKEN_KEY = stringPreferencesKey("access_token")
+        val REFRESH_TOKEN_KEY = stringPreferencesKey("refresh_token")
+        val TOKEN_KEY = stringPreferencesKey("auth_token") // Deprecated, kept for backward compatibility
         val USER_KEY = stringPreferencesKey("user_data")
     }
     
+    val accessToken: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[ACCESS_TOKEN_KEY] ?: preferences[TOKEN_KEY] // Fall back to old token key
+    }
+    
+    val refreshToken: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[REFRESH_TOKEN_KEY]
+    }
+    
     val token: Flow<String?> = context.dataStore.data.map { preferences ->
-        preferences[TOKEN_KEY]
+        preferences[ACCESS_TOKEN_KEY] ?: preferences[TOKEN_KEY] // Fall back to old token key
     }
     
     val user: Flow<User?> = context.dataStore.data.map { preferences ->
@@ -37,8 +47,17 @@ class PreferencesManager @Inject constructor(
         userJson?.let { gson.fromJson(it, User::class.java) }
     }
     
+    suspend fun saveTokens(accessToken: String, refreshToken: String) {
+        context.dataStore.edit { preferences ->
+            preferences[ACCESS_TOKEN_KEY] = accessToken
+            preferences[REFRESH_TOKEN_KEY] = refreshToken
+            preferences[TOKEN_KEY] = accessToken // Keep old key for backward compatibility
+        }
+    }
+    
     suspend fun saveToken(token: String) {
         context.dataStore.edit { preferences ->
+            preferences[ACCESS_TOKEN_KEY] = token
             preferences[TOKEN_KEY] = token
         }
     }
@@ -49,9 +68,17 @@ class PreferencesManager @Inject constructor(
         }
     }
     
+    suspend fun updateAccessToken(accessToken: String) {
+        context.dataStore.edit { preferences ->
+            preferences[ACCESS_TOKEN_KEY] = accessToken
+            preferences[TOKEN_KEY] = accessToken
+        }
+    }
+    
     suspend fun clearAll() {
         context.dataStore.edit { preferences ->
             preferences.clear()
         }
     }
 }
+
