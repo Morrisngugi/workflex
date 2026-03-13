@@ -504,8 +504,8 @@ fun ImprovedBottomNavigation(
         EmployeeTab.Payslips
     )
     
-    // Add Approvals tab only for department heads
-    if (userRole == "department_head") {
+    // Add Approvals tab for department heads and HR
+    if (userRole == "department_head" || userRole == "hr_manager" || userRole == "hr_officer") {
         tabs.add(3, EmployeeTab.Approvals) // Insert before Payslips
     }
     

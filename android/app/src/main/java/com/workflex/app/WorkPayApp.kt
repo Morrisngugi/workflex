@@ -78,9 +78,8 @@ fun WorkFlexApp() {
             when (state.role) {
                 "system_admin" -> Screen.AdminDashboard.route
                 "ceo", "managing_director" -> Screen.CEODashboard.route
-                "hr_manager" -> Screen.HRDashboard.route
                 "cfo", "finance_manager", "accountant", "payroll_officer" -> Screen.FinanceDashboard.route
-                "hr_officer", "department_head" -> Screen.ManagementDashboard.route
+                "hr_manager", "hr_officer", "department_head" -> Screen.EmployeeDashboard.route
                 "employee" -> Screen.EmployeeDashboard.route
                 else -> Screen.Login.route
             }
@@ -113,8 +112,13 @@ fun WorkFlexApp() {
  popUpTo(Screen.Login.route) { inclusive = true }
                             }
                         }
-                        "hr_officer", "department_head" -> {
-                            navController.navigate(Screen.ManagementDashboard.route) {
+                        "hr_manager", "hr_officer" -> {
+                            navController.navigate(Screen.EmployeeDashboard.route) {
+                                popUpTo(Screen.Login.route) { inclusive = true }
+                            }
+                        }
+                        "department_head" -> {
+                            navController.navigate(Screen.EmployeeDashboard.route) {
                                 popUpTo(Screen.Login.route) { inclusive = true }
                             }
                         }
