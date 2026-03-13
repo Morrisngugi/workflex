@@ -199,8 +199,8 @@ router.get('/leave-requests', authenticateJWT, async (req, res) => {
 router.get('/leave-balance', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied.' });
     }
 
     const leaveRequests = await getRepository(LeaveRequest)
@@ -508,10 +508,10 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       relations: ['company']
     });
     
-    // Allow Employee and Department Head to check-in (CEO cannot)
-    // CEO cannot perform clock-in, Employee is mandatory, Department Head is optional
-    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'department_head')) {
-      return res.status(403).json({ message: 'Access denied. Employee or Department Head only.' });
+    // Allow Employee, Department Head, and HR to check-in (CEO cannot)
+    // CEO cannot perform clock-in, Employee is mandatory, Department Head is optional, HR is optional
+    if (!requestUser || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied.' });
     }
 
     // Validate location if company has a clock-in location set
@@ -639,10 +639,10 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       relations: ['company']
     });
     
-    // Allow Employee and Department Head to check-out (CEO cannot)
-    // CEO cannot perform clock-out, Employee is mandatory, Department Head is optional
-    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'department_head')) {
-      return res.status(403).json({ message: 'Access denied. Employee or Department Head only.' });
+    // Allow Employee, Department Head, and HR to check-out (CEO cannot)
+    // CEO cannot perform clock-out, Employee is mandatory, Department Head is optional, HR is optional
+    if (!requestUser || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied.' });
     }
 
     // Validate location if company has a clock-in location set
@@ -787,7 +787,7 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get weekly attendance stats (Employee only)
+// Get weekly attendance stats (Employee, Department Head, and HR)
 router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ 
@@ -795,8 +795,8 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
       relations: ['company']
     });
     
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied.' });
     }
 
     // Get start of current week (Monday) - using EAT timezone
@@ -882,12 +882,12 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get attendance history (Employee only)
+// Get attendance history (Employee, Department Head, and HR)
 router.get('/attendance/history', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied.' });
     }
 
     const { limit = 30 } = req.query;
@@ -1278,8 +1278,8 @@ router.get('/my-payslips', authenticateJWT, async (req, res) => {
     const userId = (req as any).user.id;
 
     const requestUser = await getRepository(User).findOne({ where: { id: userId } });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied.' });
     }
 
     const payslipRepo = getRepository(Payslip);
@@ -1302,8 +1302,8 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
     const userId = (req as any).user.id;
 
     const user = await getRepository(User).findOne({ where: { id: userId } });
-    if (!user || user.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!user || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(user.role)) {
+      return res.status(403).json({ message: 'Access denied.' });
     }
 
     const payslip = await getRepository(Payslip).findOne({
