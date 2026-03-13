@@ -65,11 +65,11 @@ const uploadProfileImage = multer({
 router.post('/leave-requests', authenticateJWT, async (req, res) => {
   try {
     const { type, startDate, endDate, reason } = req.body;
-    console.log(`[LEAVE_REQUEST] New leave request from employee ${(req as any).user.id} - Type: ${type}`);
+    console.log(`[LEAVE_REQUEST] New leave request from user ${(req as any).user.id} - Type: ${type}`);
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'department_head')) {
+      return res.status(403).json({ message: 'Access denied. Employee or department head only.' });
     }
     
     if (!type || !startDate || !endDate || !reason) {
@@ -163,12 +163,12 @@ router.post('/leave-requests', authenticateJWT, async (req, res) => {
   }
 });
 
-// Get employee's own leave requests
+// Get employee's own leave requests (employee and department_head can view their own)
 router.get('/leave-requests', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser || requestUser.role !== 'employee') {
-      return res.status(403).json({ message: 'Access denied. Employee only.' });
+    if (!requestUser || (requestUser.role !== 'employee' && requestUser.role !== 'department_head')) {
+      return res.status(403).json({ message: 'Access denied. Employee or department head only.' });
     }
     
     const leaveRequests = await getRepository(LeaveRequest)
