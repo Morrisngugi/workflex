@@ -25,7 +25,5 @@ yarn-error.log*
 coverage
 .nyc_output
 test-results
-uploads/*.pdf
-uploads/*.jpg
-uploads/*.png
+migrations/*.js
 migrations/*.js
