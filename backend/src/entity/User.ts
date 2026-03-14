@@ -61,7 +61,7 @@ export class User {
   @Column({ nullable: true })
   designation!: string; // Job title/designation for payslips
 
-  @Column({ nullable: true })
+  @Column({ type: 'timestamp', nullable: true })
   dateOfJoining!: Date; // Date the employee joined the company
 
   @Column({ nullable: true })

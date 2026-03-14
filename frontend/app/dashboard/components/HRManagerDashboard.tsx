@@ -337,22 +337,24 @@ export default function HRManagerDashboard() {
                 >
                   <Link
                     href={`/dashboard/employees/${hire.id}`}
-                    className="block group"
+                    className="block group flex items-center justify-between gap-2"
                   >
-                    <p className="font-semibold text-gray-900 group-hover:text-green-700 transition">
-                      {hire.name}
-                    </p>
-                    <p className="text-xs text-gray-600 mt-1 break-all">
-                      {hire.email}
-                    </p>
-                    <div className="flex items-center justify-between mt-2">
-                      <p className="text-xs text-gray-500">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-gray-900 group-hover:text-green-700 transition whitespace-nowrap">
+                        {hire.name}
+                      </p>
+                      <span className="text-gray-400">•</span>
+                      <p className="text-xs text-gray-600 truncate">
+                        {hire.email}
+                      </p>
+                      <span className="text-gray-400">•</span>
+                      <p className="text-xs text-gray-500 whitespace-nowrap">
                         Joined {new Date(hire.createdAt).toLocaleDateString()}
                       </p>
-                      <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded font-medium">
-                        New
-                      </span>
                     </div>
+                    <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded font-medium whitespace-nowrap">
+                      New
+                    </span>
                   </Link>
                 </div>
               ))}

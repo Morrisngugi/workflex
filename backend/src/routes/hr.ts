@@ -633,6 +633,16 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     
     // Create employee
     const hashedPassword = await bcrypt.hash(password, 10);
+    
+    // Handle dateOfJoining - use provided date or default to today
+    let joinDate = new Date();
+    if (dateOfJoining) {
+      const parsedDate = new Date(dateOfJoining);
+      if (!isNaN(parsedDate.getTime())) {
+        joinDate = parsedDate;
+      }
+    }
+    
     const employee = userRepo.create({
       email,
       password: hashedPassword,
@@ -653,7 +663,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       companyId: requestUser.companyId,
       isTemporaryPassword: true,
       requirePasswordChange: true,
-      dateOfJoining: dateOfJoining ? new Date(dateOfJoining) : new Date()
+      dateOfJoining: joinDate
     });
     await userRepo.save(employee);
 
@@ -971,8 +981,13 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     if (position !== undefined) employee.position = position;
     if (department !== undefined) employee.department = department;
     
-    // Update date of joining
-    if (dateOfJoining !== undefined) employee.dateOfJoining = new Date(dateOfJoining);
+    // Update date of joining - handle null, undefined, and empty string
+    if (dateOfJoining !== undefined && dateOfJoining !== null && dateOfJoining !== '') {
+      const parsedDate = new Date(dateOfJoining);
+      if (!isNaN(parsedDate.getTime())) {
+        employee.dateOfJoining = parsedDate;
+      }
+    }
     
     // Update salary and calculate salary structure if grossSalary provided
     if (grossSalary !== undefined) {

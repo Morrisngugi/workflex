@@ -29,6 +29,21 @@ const getRoleBadgeColor = (role: string): string => {
   return 'bg-green-100 text-green-800 border border-green-200';
 };
 
+// Helper function to format date for HTML input (YYYY-MM-DD format)
+const formatDateForInput = (dateString: string | null | undefined): string => {
+  if (!dateString) return '';
+  try {
+    const date = new Date(dateString);
+    if (isNaN(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  } catch {
+    return '';
+  }
+};
+
 export default function EmployeesPage() {
   const searchParams = useSearchParams();
   const [employees, setEmployees] = useState<User[]>([]);
@@ -974,7 +989,7 @@ function EmployeeDetailModal({
       bankName: employee.bankName || '',
       bankAccountNumber: employee.bankAccountNumber || '',
       bankAccountName: employee.bankAccountName || '',
-      dateOfJoining: employee.dateOfJoining || '',
+      dateOfJoining: formatDateForInput(employee.dateOfJoining),
     },
   });
 

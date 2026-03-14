@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 const MapboxPicker = dynamic(() => import("../company-info/MapboxPicker"), { ssr: false });
 import { useForm } from "react-hook-form";
-import { apiClient } from "@/lib/api";
+import { apiClient, getProfileImageUrl } from "@/lib/api";
 import { User, Holiday } from "@/lib/types";
 
 interface PasswordFormData {
@@ -46,6 +46,10 @@ export default function SettingsPage() {
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  
+  // Profile Picture Upload
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [profileImage, setProfileImage] = useState<File | null>(null);
 
   // Profile and Password Management
   const {
@@ -119,6 +123,10 @@ export default function SettingsPage() {
       setUser(userData);
       setValue("email", userData.email);
       setValue("name", userData.name || '');
+      // Load profile image if available
+      if (userData.profileImageUrl) {
+        setPreviewImage(getProfileImageUrl(userData.profileImageUrl));
+      }
     }
   }, [setValue]);
 
@@ -160,6 +168,32 @@ export default function SettingsPage() {
     }
   };
 
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      // Validate file size (5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        setError("Image size must be less than 5MB");
+        return;
+      }
+      
+      // Validate file type
+      if (!file.type.match(/image\/(jpeg|jpg|png|gif)/)) {
+        setError("Only image files are allowed (JPEG, PNG, GIF)");
+        return;
+      }
+
+      setProfileImage(file);
+      setError(""); // Clear any previous errors
+      // Create preview
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setPreviewImage(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const onProfileSubmit = async (data: ProfileFormData) => {
     setLoading(true);
     setError("");
@@ -167,16 +201,48 @@ export default function SettingsPage() {
 
     try {
       if (!user) throw new Error("User not loaded");
-      await apiClient.updateProfile(data, user.role);
-      setSuccess("Profile updated successfully!");
-      if (typeof window !== "undefined") {
-        const userStr = localStorage.getItem("user");
-        if (userStr) {
-          const userData = JSON.parse(userStr);
-          userData.email = data.email;
-          userData.name = data.name;
-          localStorage.setItem("user", JSON.stringify(userData));
-          setUser(userData);
+      
+      // Use the image upload endpoint if an image was selected
+      if (profileImage) {
+        const response = await apiClient.updateEmployeeProfileWithImage({
+          name: data.name,
+          email: data.email,
+          profileImage: profileImage
+        });
+        setSuccess("Profile updated successfully!");
+        const updatedUser = response.user;
+        if (updatedUser && updatedUser.profileImageUrl) {
+          setPreviewImage(getProfileImageUrl(updatedUser.profileImageUrl));
+        }
+        setProfileImage(null); // Clear the selected file
+        
+        // Update localStorage
+        if (typeof window !== "undefined") {
+          const userStr = localStorage.getItem("user");
+          if (userStr) {
+            const userData = JSON.parse(userStr);
+            userData.email = data.email;
+            userData.name = data.name;
+            if (updatedUser.profileImageUrl) {
+              userData.profileImageUrl = updatedUser.profileImageUrl;
+            }
+            localStorage.setItem("user", JSON.stringify(userData));
+            setUser(userData);
+          }
+        }
+      } else {
+        // No image, just update profile data
+        await apiClient.updateProfile(data, user.role);
+        setSuccess("Profile updated successfully!");
+        if (typeof window !== "undefined") {
+          const userStr = localStorage.getItem("user");
+          if (userStr) {
+            const userData = JSON.parse(userStr);
+            userData.email = data.email;
+            userData.name = data.name;
+            localStorage.setItem("user", JSON.stringify(userData));
+            setUser(userData);
+          }
         }
       }
     } catch (err: any) {
@@ -461,6 +527,43 @@ export default function SettingsPage() {
             {/* Profile Tab */}
             {activeTab === "profile" && (
               <form onSubmit={handleProfileSubmit(onProfileSubmit)} className="space-y-6">
+                {/* Profile Image Section */}
+                <div className="flex flex-col items-center mb-8 pb-8 border-b border-gray-200">
+                  <div className="relative">
+                    {previewImage ? (
+                      <img
+                        src={previewImage}
+                        alt="Profile"
+                        className="w-32 h-32 rounded-full object-cover shadow-lg border-4 border-[#e6b42b]"
+                      />
+                    ) : (
+                      <div className="w-32 h-32 rounded-full bg-gradient-to-br from-[#e6b42b] via-[#9d6a0d] to-[#e6b42b] text-white flex items-center justify-center text-4xl font-bold shadow-lg border-4 border-[#e6b42b]">
+                        {user?.name
+                          ?.split(" ")
+                          ?.map((n: string) => n[0])
+                          ?.join("")
+                          ?.slice(0, 2)
+                          ?.toUpperCase() || "U"}
+                      </div>
+                    )}
+                    <label className="absolute bottom-0 right-0 bg-[#e6b42b] hover:bg-[#9d6a0d] text-white rounded-full p-2 cursor-pointer shadow-lg transition-colors">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/gif,image/jpg"
+                        onChange={handleImageChange}
+                        className="hidden"
+                        disabled={loading}
+                      />
+                    </label>
+                  </div>
+                  <p className="text-sm text-gray-600 mt-4 text-center">Click the camera icon to upload a profile photo</p>
+                  {profileImage && <p className="text-sm text-blue-600 mt-2">New image selected: {profileImage.name}</p>}
+                </div>
+
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Full Name *</label>
                   <input
