@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { apiClient, getLogoUrl, getImageBaseUrl } from "@/lib/api";
 import { User, Company, ClockInLocation } from "@/lib/types";
-import ClockInLocationManager from "@/components/ClockInLocationManager";
+
 
 // Company type now imported from @/lib/types
 
@@ -287,27 +287,7 @@ export default function CompanyInfoPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Allowed Clock-In Locations
                   </label>
-                  <ClockInLocationManager
-                    locations={company.clockInLocations || []}
-                    onAdd={loc => {
-                      const newLocs = [...(company.clockInLocations || [])];
-                      newLocs.push({ ...loc, id: Date.now() });
-                      setCompany({ ...company, clockInLocations: newLocs });
-                      onUpdateLocations(newLocs);
-                    }}
-                    onDelete={id => {
-                      const newLocs = (company.clockInLocations || []).filter(l => l.id !== id);
-                      setCompany({ ...company, clockInLocations: newLocs });
-                      onUpdateLocations(newLocs);
-                    }}
-                    onToggle={(id, enabled) => {
-                      const newLocs = (company.clockInLocations || []).map(l => l.id === id ? { ...l, enabled } : l);
-                      setCompany({ ...company, clockInLocations: newLocs });
-                      onUpdateLocations(newLocs);
-                    }}
-                  />
-                </div>
-                {/* Radius input removed; now managed per-location in ClockInLocationManager */}
+                {/* Clock-in location management moved to Settings > Clock-In Location tab */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Company Name *
