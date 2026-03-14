@@ -2254,8 +2254,8 @@ router.get('/leave-policies', authenticateJWT, async (req, res) => {
   try {
     const user = (req as any).user;
     
-    // Allow HR managers and all executives to view/manage leave policies
-    const allowedRoles = ['hr_manager', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
+    // Allow HR managers, HR officers, and all executives to view/manage leave policies
+    const allowedRoles = ['hr_manager', 'hr_officer', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
     if (!allowedRoles.includes(user.role)) {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
@@ -2280,8 +2280,8 @@ router.get('/leave-policies/:id', authenticateJWT, async (req, res) => {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
     
-    // Allow HR managers and all executives to view/manage leave policies
-    const allowedRoles = ['hr_manager', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
+    // Allow HR managers, HR officers, and all executives to view/manage leave policies
+    const allowedRoles = ['hr_manager', 'hr_officer', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
     if (!allowedRoles.includes(user.role)) {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
@@ -2311,8 +2311,8 @@ router.post('/leave-policies', authenticateJWT, async (req, res) => {
     const user = (req as any).user;
     const { leaveType, daysPerYear, description, accrualPeriod, isCarryoverAllowed, maxCarryoverDays, requiresApproval, canRequestPartial } = req.body;
     
-    // Allow HR managers and all executives to create leave policies
-    const allowedRoles = ['hr_manager', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
+    // Allow HR managers, HR officers, and all executives to create leave policies
+    const allowedRoles = ['hr_manager', 'hr_officer', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
     if (!allowedRoles.includes(user.role)) {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
@@ -2359,7 +2359,7 @@ router.put('/leave-policies/:id', authenticateJWT, async (req, res) => {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
     
-    const allowedRoles = ['hr_manager', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
+    const allowedRoles = ['hr_manager', 'hr_officer', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
     if (!allowedRoles.includes(user.role)) {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
@@ -2413,7 +2413,7 @@ router.delete('/leave-policies/:id', authenticateJWT, async (req, res) => {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
     
-    const allowedRoles = ['hr_manager', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
+    const allowedRoles = ['hr_manager', 'hr_officer', 'ceo', 'managing_director', 'cfo', 'finance_manager', 'department_head'];
     if (!allowedRoles.includes(user.role)) {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
