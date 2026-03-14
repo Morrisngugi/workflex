@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { reverseGeocode } from "../utils/reverseGeocode";
 import dynamic from "next/dynamic";
 const MapboxPicker = dynamic(() => import("../app/dashboard/company-info/MapboxPicker"), { ssr: false });
 
@@ -61,7 +62,14 @@ export default function ClockInLocationManager({ locations, onAdd, onDelete, onT
               accessToken="pk.eyJ1IjoibW5ndWdpIiwiYSI6ImNtZDdidWowYTBmbHIya3IwNHY1a2swcTMifQ.R6sixuH45tr9wXQG-Rn3hw"
               latitude={newLoc.latitude}
               longitude={newLoc.longitude}
-              onLocationChange={(lat, lng) => setNewLoc({ ...newLoc, latitude: lat, longitude: lng })}
+              onLocationChange={async (lat, lng) => {
+                setNewLoc(prev => ({ ...prev, latitude: lat, longitude: lng }));
+                // Only auto-fill if name is empty or default
+                if (!newLoc.name || newLoc.name.trim() === "" || newLoc.name.startsWith("Lat:")) {
+                  const place = await reverseGeocode(lat, lng);
+                  if (place) setNewLoc(prev => ({ ...prev, name: place }));
+                }
+              }}
             />
           </div>
           <div>
@@ -129,7 +137,13 @@ export default function ClockInLocationManager({ locations, onAdd, onDelete, onT
                         accessToken="pk.eyJ1IjoibW5ndWdpIiwiYSI6ImNtZDdidWowYTBmbHIya3IwNHY1a2swcTMifQ.R6sixuH45tr9wXQG-Rn3hw"
                         latitude={editLoc?.latitude || 0}
                         longitude={editLoc?.longitude || 0}
-                        onLocationChange={(lat, lng) => setEditLoc({ ...editLoc!, latitude: lat, longitude: lng })}
+                        onLocationChange={async (lat, lng) => {
+                          setEditLoc(prev => prev ? { ...prev, latitude: lat, longitude: lng } : null);
+                          if (editLoc && (!editLoc.name || editLoc.name.trim() === "" || editLoc.name.startsWith("Lat:"))) {
+                            const place = await reverseGeocode(lat, lng);
+                            if (place) setEditLoc(prev => prev ? { ...prev, name: place } : null);
+                          }
+                        }}
                       />
                       <div className="text-xs text-gray-500 mt-1">Lat: {editLoc?.latitude}, Lng: {editLoc?.longitude}</div>
                     </td>
