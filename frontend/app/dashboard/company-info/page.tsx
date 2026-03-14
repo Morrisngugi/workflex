@@ -281,8 +281,9 @@ export default function CompanyInfoPage() {
               </div>
             </div>
 
-            <form className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+            <div>
+              <form className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
                 {/* Clock-in location management moved to Settings > Clock-In Location tab */}
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Company Name *
@@ -505,8 +506,8 @@ export default function CompanyInfoPage() {
                     <p className="text-gray-900 py-2">{company.postalCode || "N/A"}</p>
                   )}
                 </div>
-              </div>
-            </form>
+              </form>
+            </div>
           </div>
         </div>
       </div>
