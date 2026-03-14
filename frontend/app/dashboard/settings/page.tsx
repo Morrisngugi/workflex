@@ -350,11 +350,14 @@ export default function SettingsPage() {
       }
       
       await apiClient.updateCompany({
-        clockInLocation: {
-          latitude: clockInLocation.latitude,
-          longitude: clockInLocation.longitude,
-          radiusMeters: clockInLocation.radiusMeters
-        }
+        clockInLocations: [
+          {
+            latitude: clockInLocation.latitude,
+            longitude: clockInLocation.longitude,
+            radiusMeters: clockInLocation.radiusMeters,
+            enabled: true
+          }
+        ]
       });
       setSuccess("Clock-in location updated successfully!");
       setCilEditing(false);

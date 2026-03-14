@@ -72,13 +72,16 @@ export class Company {
   @Column({ default: '08:00' })
   clockInTime!: string; // Expected clock-in time (HH:mm format, e.g., "08:00")
 
-  // HR-set allowed clock-in geolocation (for clock-in/clock-out)
+  // HR-set allowed clock-in geolocations (for clock-in/clock-out)
   @Column('simple-json', { nullable: true })
-  clockInLocation?: {
+  clockInLocations?: Array<{
+    id?: string | number;
+    name?: string;
     latitude: number;
     longitude: number;
     radiusMeters: number;
-  };
+    enabled: boolean;
+  }>;
 
   @OneToMany(() => User, user => user.company)
   users!: User[];

@@ -1,37 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
-const MapboxPicker = dynamic(() => import("./MapboxPicker"), { ssr: false });
 import { useForm } from "react-hook-form";
 import { apiClient, getLogoUrl, getImageBaseUrl } from "@/lib/api";
-import { User } from "@/lib/types";
+import { User, Company, ClockInLocation } from "@/lib/types";
+import ClockInLocationManager from "@/components/ClockInLocationManager";
 
-interface Company {
-  id: number;
-  name: string;
-  kraPin?: string;
-  email?: string;
-  phone?: string;
-  address?: string;
-  city?: string;
-  postalCode?: string;
-  registrationNumber?: string;
-  industry?: string;
-  website?: string;
-  businessType?: string;
-  incorporationDate?: string;
-  numberOfEmployees?: number;
-  workingDays?: string;
-  workingHours?: string;
-  logo?: string;
-  isActive?: boolean;
-  clockInLocation?: {
-    latitude: number;
-    longitude: number;
-    radiusMeters: number;
-  };
-}
+// Company type now imported from @/lib/types
 
 interface CompanyForm {
   name: string;
@@ -49,9 +24,7 @@ interface CompanyForm {
   numberOfEmployees?: number;
   workingDays?: string;
   workingHours?: string;
-  latitude?: number;
-  longitude?: number;
-  radiusMeters?: number;
+  // Remove single-location fields
 }
 
 export default function CompanyInfoPage() {
@@ -121,40 +94,20 @@ export default function CompanyInfoPage() {
       setValue("numberOfEmployees", data.numberOfEmployees || 0);
       setValue("workingDays", data.workingDays || "");
       setValue("workingHours", data.workingHours || "");
-      setValue("latitude", data.clockInLocation?.latitude || "");
-      setValue("longitude", data.clockInLocation?.longitude || "");
-      setValue("radiusMeters", data.clockInLocation?.radiusMeters || "");
+      // Remove single-location fields
     } catch (error) {
     } finally {
       setLoading(false);
     }
   };
 
-  const onSubmit = async (data: CompanyForm) => {
+  // Multi-location save handler
+  const onUpdateLocations = async (locations: ClockInLocation[]) => {
     if (!company) return;
     try {
       setSaving(true);
       let response;
-      // Prepare clockInLocation object
-      let clockInLocation = null;
-      const lat = Number(data.latitude);
-      const lng = Number(data.longitude);
-      const radius = Number(data.radiusMeters);
-      if (
-        !isNaN(lat) &&
-        !isNaN(lng) &&
-        !isNaN(radius) &&
-        data.latitude !== undefined && data.longitude !== undefined && data.radiusMeters !== undefined
-      ) {
-        clockInLocation = { latitude: lat, longitude: lng, radiusMeters: radius };
-      }
-      // Remove latitude, longitude, radiusMeters from root before sending
-      const { latitude, longitude, radiusMeters, ...rest } = data;
-      const payload = {
-        ...rest,
-        clockInLocation
-      };
-      // Use HR manager endpoint if user is HR manager, else admin endpoint
+      const payload = { clockInLocations: locations };
       if (user && user.role === 'hr_manager') {
         response = await fetch(`${getImageBaseUrl()}/api/hr/company`, {
           method: 'PUT',
@@ -179,10 +132,9 @@ export default function CompanyInfoPage() {
       }
       const updatedCompany = await response.json();
       setCompany(updatedCompany.company || updatedCompany);
-      setIsEditMode(false);
-      alert("Company information updated successfully!");
+      alert("Clock-in locations updated successfully!");
     } catch (error) {
-      alert("Failed to update company. Please try again.");
+      alert("Failed to update locations. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -257,13 +209,7 @@ export default function CompanyInfoPage() {
                 >
                   Cancel
                 </button>
-                <button
-                  onClick={handleSubmit(onSubmit)}
-                  disabled={saving}
-                  className="px-6 py-2.5 bg-gradient-to-r from-[#f4c430] to-[#e6b42b] text-gray-900 font-semibold rounded-lg hover:shadow-lg transition-all disabled:opacity-50"
-                >
-                  {saving ? "Saving..." : "Save Changes"}
-                </button>
+                {/* Save button for company details can be re-added if needed, but location save is now handled by ClockInLocationManager */}
               </>
             ) : (
               <button
@@ -335,44 +281,33 @@ export default function CompanyInfoPage() {
               </div>
             </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <form className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Allowed Clock-In Location
+                    Allowed Clock-In Locations
                   </label>
-                  {isEditMode ? (
-                    <MapboxPicker
-                      accessToken="pk.eyJ1IjoibW5ndWdpIiwiYSI6ImNtZDdidWowYTBmbHIya3IwNHY1a2swcTMifQ.R6sixuH45tr9wXQG-Rn3hw"
-                      latitude={Number(watch("latitude")) || company.clockInLocation?.latitude || null}
-                      longitude={Number(watch("longitude")) || company.clockInLocation?.longitude || null}
-                      onLocationChange={(lat, lng) => {
-                        setValue("latitude", lat, { shouldValidate: true, shouldDirty: true });
-                        setValue("longitude", lng, { shouldValidate: true, shouldDirty: true });
-                      }}
-                    />
-                  ) : (
-                    <>
-                      <p className="text-gray-900 py-2">Latitude: {company.clockInLocation?.latitude ?? "N/A"}</p>
-                      <p className="text-gray-900 py-2">Longitude: {company.clockInLocation?.longitude ?? "N/A"}</p>
-                    </>
-                  )}
+                  <ClockInLocationManager
+                    locations={company.clockInLocations || []}
+                    onAdd={loc => {
+                      const newLocs = [...(company.clockInLocations || [])];
+                      newLocs.push({ ...loc, id: Date.now() });
+                      setCompany({ ...company, clockInLocations: newLocs });
+                      onUpdateLocations(newLocs);
+                    }}
+                    onDelete={id => {
+                      const newLocs = (company.clockInLocations || []).filter(l => l.id !== id);
+                      setCompany({ ...company, clockInLocations: newLocs });
+                      onUpdateLocations(newLocs);
+                    }}
+                    onToggle={(id, enabled) => {
+                      const newLocs = (company.clockInLocations || []).map(l => l.id === id ? { ...l, enabled } : l);
+                      setCompany({ ...company, clockInLocations: newLocs });
+                      onUpdateLocations(newLocs);
+                    }}
+                  />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Allowed Clock-In Radius (meters)
-                  </label>
-                  {isEditMode ? (
-                    <input
-                      type="number"
-                      step="any"
-                      {...register("radiusMeters")}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
-                    />
-                  ) : (
-                    <p className="text-gray-900 py-2">{company.clockInLocation?.radiusMeters ?? "N/A"}</p>
-                  )}
-                </div>
+                {/* Radius input removed; now managed per-location in ClockInLocationManager */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Company Name *
@@ -542,7 +477,15 @@ export default function CompanyInfoPage() {
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
                     />
                   ) : (
-                    <p className="text-gray-900 py-2">{company.workingHours || "N/A"}</p>
+                    <p className="text-gray-900 py-2">
+                      {typeof company.workingHours === 'string' ? company.workingHours :
+                        company.workingHours
+                          ? Object.entries(company.workingHours)
+                              .filter(([day, sched]) => sched && sched.enabled)
+                              .map(([day, sched]) => `${day.charAt(0).toUpperCase() + day.slice(1)}: ${sched.start} - ${sched.end}`)
+                              .join(', ')
+                          : "N/A"}
+                    </p>
                   )}
                 </div>
 
