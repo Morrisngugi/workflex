@@ -7,21 +7,25 @@ dist/
 build/
 
 # Environment variables
-# Local environment files (contain secrets)
+# Local environment files (contain secrets) - NEVER commit these
 .env
 .env.local
 .env.*.local
+.env.development
+.env.production
 .env.development.local
+.env.production.local
+backend/.env
+backend/.env.development
+backend/.env.production
+frontend/.env.development
+frontend/.env.production
 
-# Allow environment templates and Railway deployment configs
+# Allow ONLY environment templates (example files)
 !.env.example
-!.env.development
-!.env.production
 !backend/.env.example
 !backend/.env.development.example
 !frontend/.env.example
-!frontend/.env.development
-!frontend/.env.production
 
 # Logs
 logs/
