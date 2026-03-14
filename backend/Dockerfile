@@ -9,12 +9,16 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit
 
+
 # Build backend TypeScript
 COPY tsconfig.json ./
 COPY src ./src
 COPY ormconfig.json ./
 COPY migrations ./migrations
 RUN npm run build
+
+# Debug: List contents of /app/dist after build (builder stage)
+RUN ls -l /app/dist
 
 # ============= QPDF STAGE =============
 # Use Debian to get QPDF binary
@@ -65,8 +69,6 @@ COPY --from=prod-deps --chown=nonroot:nonroot /app/package*.json ./
 COPY --from=builder --chown=nonroot:nonroot /app/ormconfig.json ./
 
 
-# Debug: List contents of /app/dist after build
-RUN ls -l /app/dist
 
 # Copy built backend
 COPY --from=builder --chown=nonroot:nonroot /app/dist ./dist/
