@@ -329,24 +329,32 @@ export default function HRManagerDashboard() {
               <p className="text-gray-600">No recent hires</p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {newHires.slice(0, 5).map((hire: any) => (
-                <Link
+                <div
                   key={hire.id}
-                  href={`/dashboard/employees/${hire.id}`}
-                  className="p-3 bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg border border-green-200 hover:shadow-sm transition-all group"
+                  className="p-4 bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg border border-green-200 hover:border-green-400 hover:shadow-md transition-all"
                 >
-                  <p className="font-semibold text-gray-900 truncate">
-                    {hire.name}
-                  </p>
-                  <p className="text-xs text-gray-600 mt-1 truncate">
-                    {hire.email}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Joined{" "}
-                    {new Date(hire.createdAt).toLocaleDateString()}
-                  </p>
-                </Link>
+                  <Link
+                    href={`/dashboard/employees/${hire.id}`}
+                    className="block group"
+                  >
+                    <p className="font-semibold text-gray-900 group-hover:text-green-700 transition">
+                      {hire.name}
+                    </p>
+                    <p className="text-xs text-gray-600 mt-1 break-all">
+                      {hire.email}
+                    </p>
+                    <div className="flex items-center justify-between mt-2">
+                      <p className="text-xs text-gray-500">
+                        Joined {new Date(hire.createdAt).toLocaleDateString()}
+                      </p>
+                      <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded font-medium">
+                        New
+                      </span>
+                    </div>
+                  </Link>
+                </div>
               ))}
             </div>
           )}

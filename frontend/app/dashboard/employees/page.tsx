@@ -955,13 +955,16 @@ function EmployeeDetailModal({
   const [resetting, setResetting] = useState(false);
   const [allowances, setAllowances] = useState<Array<{ allowanceType: AllowanceType; amount: number; customAllowanceName?: string; description?: string }>>([]);
   const [calculatedSalary, setCalculatedSalary] = useState<{ basicSalary: number; grossSalary: number; netSalary: number; salaryType: 'BASIC' | 'GROSS' | 'NET' } | null>(null);
+  const [companyPrefix, setCompanyPrefix] = useState<string>('');
+  const [employeeNumberSuffix, setEmployeeNumberSuffix] = useState<string>('');
   const employeeName = employee.name || 'N/A';
   
-  const { register, handleSubmit, formState: { errors } } = useForm<UpdateEmployeeRequest>({
+  const { register, handleSubmit, formState: { errors }, setValue } = useForm<UpdateEmployeeRequest>({
     defaultValues: {
       name: employee.name || '',
       email: employee.email || '',
       phone: employee.phone || '',
+      role: employee.role || 'employee',
       employeeNumber: employee.employeeNumber || '',
       nationalId: employee.nationalId || '',
       kraPin: employee.kraPin || '',
@@ -974,6 +977,80 @@ function EmployeeDetailModal({
       dateOfJoining: employee.dateOfJoining || '',
     },
   });
+
+  // Generate employee number if not provided
+  useEffect(() => {
+    if (!editMode || employee.employeeNumber) return;
+
+    const fetchCompanyAndGenerateEmployeeNumber = async () => {
+      try {
+        const user = JSON.parse(localStorage.getItem("user") || "{}");
+        if (user.companyId) {
+          // Fetch company data
+          let company;
+          if (user.role === 'hr_manager') {
+            const companyResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/hr/company`, {
+              headers: {
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+              }
+            });
+            company = await companyResponse.json();
+          } else {
+            const companyResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api'}/admin/companies/${user.companyId}`, {
+              headers: {
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+              }
+            });
+            company = await companyResponse.json();
+          }
+          
+          const companyData = company.company || company;
+
+          // Generate company initials (e.g., "Cab Yetu Kenya Limited" -> "CYKL")
+          const initials = (companyData.name || "")
+            .split(' ')
+            .filter((word: string) => word.length > 0)
+            .map((word: string) => word[0].toUpperCase())
+            .join('');
+          setCompanyPrefix(initials);
+
+          // Fetch all employees to get the next number
+          const employeesResponse = await apiClient.getEmployees();
+          const employeesWithPrefix = employeesResponse.filter(
+            (emp: any) => emp.employeeNumber && emp.employeeNumber.startsWith(initials)
+          );
+
+          let nextNumber = 1;
+          if (employeesWithPrefix.length > 0) {
+            const numbers = employeesWithPrefix
+              .map((emp: any) => {
+                const numPart = emp.employeeNumber.replace(initials, '');
+                return parseInt(numPart) || 0;
+              })
+              .filter((num: number) => !isNaN(num));
+            if (numbers.length > 0) {
+              nextNumber = Math.max(...numbers) + 1;
+            }
+          }
+
+          const suggestedSuffix = nextNumber.toString().padStart(3, '0');
+          setEmployeeNumberSuffix(suggestedSuffix);
+          setValue('employeeNumber', `${initials}${suggestedSuffix}`);
+        }
+      } catch (error) {
+        console.error('Error generating employee number:', error);
+      }
+    };
+
+    fetchCompanyAndGenerateEmployeeNumber();
+  }, [editMode, employee.employeeNumber]);
+
+  const handleSuffixChange = (value: string) => {
+    // Only allow digits and max 3 characters
+    const filtered = value.replace(/\D/g, '').slice(0, 3);
+    setEmployeeNumberSuffix(filtered);
+    setValue('employeeNumber', `${companyPrefix}${filtered}`);
+  };
 
   const onSubmit = async (data: any) => {
     setLoading(true);
@@ -1088,12 +1165,40 @@ function EmployeeDetailModal({
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Employee Number</label>
-                  <input 
-                    type="text" 
-                    {...register("employeeNumber")} 
-                    placeholder="e.g., EMP001"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
-                  />
+                  {employee.employeeNumber ? (
+                    <input 
+                      type="text" 
+                      {...register("employeeNumber")} 
+                      placeholder="e.g., EMP001"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                    />
+                  ) : companyPrefix ? (
+                    <div>
+                      <div className="flex gap-2">
+                        <div className="flex-1 flex items-center px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-700 font-semibold">
+                          {companyPrefix}
+                        </div>
+                        <input
+                          type="text"
+                          value={employeeNumberSuffix}
+                          onChange={(e) => handleSuffixChange(e.target.value)}
+                          placeholder="001"
+                          maxLength={3}
+                          className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                        />
+                      </div>
+                      <p className="mt-1 text-xs text-gray-500">
+                        Format: {companyPrefix}{employeeNumberSuffix} (prefix locked, edit last 3 digits)
+                      </p>
+                    </div>
+                  ) : (
+                    <input 
+                      type="text" 
+                      {...register("employeeNumber")} 
+                      placeholder="e.g., EMP001"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900" 
+                    />
+                  )}
                   <p className="mt-1 text-xs text-gray-500">Unique identifier for payslips and reports</p>
                 </div>
               </div>

@@ -10,7 +10,7 @@ export class LeavePolicy {
   @JoinColumn({ name: 'companyId' })
   company!: Company;
 
-  @Column()
+  @Column({ type: 'int' })
   companyId!: number;
 
   @Column()
