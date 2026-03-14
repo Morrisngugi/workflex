@@ -283,12 +283,7 @@ export default function CompanyInfoPage() {
 
             <form className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Allowed Clock-In Locations
-                  </label>
                 {/* Clock-in location management moved to Settings > Clock-In Location tab */}
-                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Company Name *
                   </label>
