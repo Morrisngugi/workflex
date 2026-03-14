@@ -61,9 +61,14 @@ const encodeUrlParam = (url: string): string => {
 export const getLogoUrl = (logoPath: string | null | undefined): string => {
   if (!logoPath) return "/logo.png";
   
-  // If it's a Cloudinary URL, proxy through backend
+  // If it's a Cloudinary URL, convert to JPEG for better browser support and proxy through backend
   if (logoPath.includes("res.cloudinary.com")) {
-    return `${getImageBaseUrl()}/api/images/proxy?url=${encodeUrlParam(logoPath)}`;
+    // Add Cloudinary transformation to convert to JPEG with quality 85
+    const transformedUrl = logoPath.replace(
+      '/upload/',
+      '/upload/q_85,f_jpg/'
+    );
+    return `${getImageBaseUrl()}/api/images/proxy?url=${encodeUrlParam(transformedUrl)}`;
   }
   
   // If it's already an absolute URL (but not Cloudinary)
@@ -77,9 +82,14 @@ export const getLogoUrl = (logoPath: string | null | undefined): string => {
 export const getProfileImageUrl = (imagePath: string | null | undefined): string | null => {
   if (!imagePath) return null;
   
-  // If it's a Cloudinary URL, proxy through backend
+  // If it's a Cloudinary URL, convert to JPEG for better browser support and proxy through backend
   if (imagePath.includes("res.cloudinary.com")) {
-    return `${getImageBaseUrl()}/api/images/proxy?url=${encodeUrlParam(imagePath)}`;
+    // Add Cloudinary transformation to convert to JPEG with quality 85
+    const transformedUrl = imagePath.replace(
+      '/upload/',
+      '/upload/q_85,f_jpg/'
+    );
+    return `${getImageBaseUrl()}/api/images/proxy?url=${encodeUrlParam(transformedUrl)}`;
   }
   
   // If it's already an absolute URL (but not Cloudinary)
