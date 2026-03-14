@@ -16,9 +16,10 @@ interface Props {
   onAdd: (loc: Omit<ClockInLocation, "id">) => void;
   onDelete: (id: string | number) => void;
   onToggle: (id: string | number, enabled: boolean) => void;
+  onUpdate: (id: string | number, updated: Omit<ClockInLocation, "id">) => void;
 }
 
-export default function ClockInLocationManager({ locations, onAdd, onDelete, onToggle }: Props) {
+export default function ClockInLocationManager({ locations, onAdd, onDelete, onToggle, onUpdate }: Props) {
   const [adding, setAdding] = useState(false);
   const [newLoc, setNewLoc] = useState<Omit<ClockInLocation, "id">>({
     name: "",
@@ -158,17 +159,9 @@ export default function ClockInLocationManager({ locations, onAdd, onDelete, onT
                             return;
                           }
                           setError(null);
-                          // Update location in place
                           if (typeof loc.id !== 'undefined') {
-                            const updatedLoc = { ...editLoc, id: loc.id };
-                            const updatedLocations = locations.map(l => l.id === loc.id ? updatedLoc : l);
-                            // Use a custom onUpdate handler if provided, otherwise fallback to onDelete+onAdd
-                            if (typeof (window as any).onUpdateClockInLocations === 'function') {
-                              (window as any).onUpdateClockInLocations(updatedLocations);
-                            } else {
-                              onDelete(loc.id!);
-                              onAdd(editLoc);
-                            }
+                            // Call onUpdate for in-place update
+                            onUpdate(loc.id, editLoc);
                           }
                           setEditingId(null);
                           setEditLoc(null);
