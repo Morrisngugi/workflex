@@ -276,7 +276,8 @@ router.put('/company', authenticateJWT, async (req, res) => {
       incorporationDate,
       numberOfEmployees,
       workingDays, 
-      workingHours 
+      workingHours,
+      clockInLocations // <-- Accept plural field from frontend
     } = req.body;
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
@@ -347,7 +348,7 @@ router.put('/company', authenticateJWT, async (req, res) => {
     if (numberOfEmployees !== undefined) company.numberOfEmployees = numberOfEmployees;
     if (workingDays !== undefined) company.workingDays = workingDays;
     if (workingHours !== undefined) company.workingHours = workingHours;
-    if (req.body.clockInLocation !== undefined) company.clockInLocations = req.body.clockInLocation;
+    if (clockInLocations !== undefined) company.clockInLocations = clockInLocations;
     
     await companyRepo.save(company);
     

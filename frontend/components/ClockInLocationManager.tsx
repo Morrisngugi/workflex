@@ -27,6 +27,7 @@ export default function ClockInLocationManager({ locations, onAdd, onDelete, onT
     radiusMeters: 100,
     enabled: true,
   });
+  const [error, setError] = useState<string | null>(null);
 
   return (
     <div className="space-y-6">
@@ -71,9 +72,19 @@ export default function ClockInLocationManager({ locations, onAdd, onDelete, onT
               max={1000}
             />
           </div>
+          {error && <div className="text-red-600 text-sm">{error}</div>}
           <button
             className="mt-2 px-4 py-2 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white rounded-lg font-medium shadow hover:from-[#e6b42b] hover:to-[#ffe55c]"
-            onClick={() => { onAdd(newLoc); setAdding(false); setNewLoc({ name: "", latitude: 0, longitude: 0, radiusMeters: 100, enabled: true }); }}
+            onClick={() => {
+              if (!newLoc.name || newLoc.name.trim() === "") {
+                setError("Location name is required.");
+                return;
+              }
+              setError(null);
+              onAdd(newLoc);
+              setAdding(false);
+              setNewLoc({ name: "", latitude: 0, longitude: 0, radiusMeters: 100, enabled: true });
+            }}
           >
             Save Location
           </button>
