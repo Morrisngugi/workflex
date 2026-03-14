@@ -12,5 +12,5 @@
     "emitDecoratorMetadata": true,
     "types": ["node"]
   },
-  "include": ["src/**/*", "scripts/**/*", "src/startup.ts"]
+  "include": ["src/**/*", "scripts/**/*"]
 }
