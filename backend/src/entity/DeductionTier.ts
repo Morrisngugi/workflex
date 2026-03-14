@@ -16,7 +16,7 @@ export class DeductionTier {
   @JoinColumn()
   deductionConfig!: PayrollDeductionConfig;
 
-  @Column()
+  @Column({ type: 'int' })
   deductionConfigId!: number;
 
   @Column()

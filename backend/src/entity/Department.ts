@@ -14,10 +14,10 @@ export class Department {
   @Column({ nullable: true })
   manager?: string; // Name of department manager
 
-  @Column({ nullable: true })
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
   budget?: number; // Annual budget for department
 
-  @Column()
+  @Column({ type: 'int' })
   companyId!: number; // Reference to company (independent, no FK constraint)
 
   @CreateDateColumn()

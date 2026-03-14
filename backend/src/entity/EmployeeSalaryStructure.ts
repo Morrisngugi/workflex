@@ -33,14 +33,14 @@ export class EmployeeSalaryStructure {
   @JoinColumn()
   employee!: User;
 
-  @Column()
+  @Column({ type: 'int' })
   employeeId!: number;
 
   @ManyToOne(() => Company, { onDelete: 'CASCADE' })
   @JoinColumn()
   company!: Company;
 
-  @Column()
+  @Column({ type: 'int' })
   companyId!: number;
 
   // Salary amounts
