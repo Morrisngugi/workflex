@@ -123,21 +123,14 @@ export default function ClockInLocationManager({ locations, onAdd, onDelete, onT
                         className="w-full px-2 py-1 border border-gray-300 rounded"
                       />
                     </td>
-                    <td className="px-4 py-2">
-                      <input
-                        type="number"
-                        value={editLoc?.latitude || 0}
-                        onChange={e => setEditLoc({ ...editLoc!, latitude: Number(e.target.value) })}
-                        className="w-full px-2 py-1 border border-gray-300 rounded"
+                    <td className="px-4 py-2" colSpan={2}>
+                      <MapboxPicker
+                        accessToken="pk.eyJ1IjoibW5ndWdpIiwiYSI6ImNtZDdidWowYTBmbHIya3IwNHY1a2swcTMifQ.R6sixuH45tr9wXQG-Rn3hw"
+                        latitude={editLoc?.latitude || 0}
+                        longitude={editLoc?.longitude || 0}
+                        onLocationChange={(lat, lng) => setEditLoc({ ...editLoc!, latitude: lat, longitude: lng })}
                       />
-                    </td>
-                    <td className="px-4 py-2">
-                      <input
-                        type="number"
-                        value={editLoc?.longitude || 0}
-                        onChange={e => setEditLoc({ ...editLoc!, longitude: Number(e.target.value) })}
-                        className="w-full px-2 py-1 border border-gray-300 rounded"
-                      />
+                      <div className="text-xs text-gray-500 mt-1">Lat: {editLoc?.latitude}, Lng: {editLoc?.longitude}</div>
                     </td>
                     <td className="px-4 py-2">
                       <input
