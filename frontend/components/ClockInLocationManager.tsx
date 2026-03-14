@@ -28,6 +28,8 @@ export default function ClockInLocationManager({ locations, onAdd, onDelete, onT
     enabled: true,
   });
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | number | null>(null);
+  const [editLoc, setEditLoc] = useState<Omit<ClockInLocation, "id"> | null>(null);
 
   return (
     <div className="space-y-6">
@@ -90,32 +92,135 @@ export default function ClockInLocationManager({ locations, onAdd, onDelete, onT
           </button>
         </div>
       )}
-      <div className="space-y-3">
-        {locations.length === 0 && <div className="text-gray-500 text-sm">No clock-in locations set.</div>}
-        {locations.map((loc) => (
-          <div key={loc.id || `${loc.latitude},${loc.longitude}`}
-            className="flex items-center gap-4 p-4 bg-white border border-gray-200 rounded-xl shadow-sm">
-            <div className="flex-1">
-              <div className="font-semibold text-gray-900">{loc.name || "Unnamed Location"}</div>
-              <div className="text-xs text-gray-500">Lat: {loc.latitude}, Lng: {loc.longitude}, Radius: {loc.radiusMeters}m</div>
-            </div>
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <span className="text-xs text-gray-600">Enabled</span>
-              <input
-                type="checkbox"
-                checked={loc.enabled}
-                onChange={e => onToggle(loc.id!, e.target.checked)}
-                className="form-checkbox h-5 w-5 text-[#e6b42b]"
-              />
-            </label>
-            <button
-              className="ml-2 px-3 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
-              onClick={() => onDelete(loc.id!)}
-            >
-              Delete
-            </button>
-          </div>
-        ))}
+      <div className="overflow-x-auto">
+        <table className="min-w-full bg-white border border-gray-200 rounded-xl">
+          <thead>
+            <tr>
+              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
+              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Latitude</th>
+              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Longitude</th>
+              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Radius (m)</th>
+              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Enabled</th>
+              <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {locations.length === 0 && (
+              <tr>
+                <td colSpan={6} className="text-gray-500 text-sm px-4 py-2 text-center">No clock-in locations set.</td>
+              </tr>
+            )}
+            {locations.map((loc) => (
+              <tr key={loc.id || `${loc.latitude},${loc.longitude}`}
+                className="border-t border-gray-100">
+                {editingId === loc.id ? (
+                  <>
+                    <td className="px-4 py-2">
+                      <input
+                        type="text"
+                        value={editLoc?.name || ""}
+                        onChange={e => setEditLoc({ ...editLoc!, name: e.target.value })}
+                        className="w-full px-2 py-1 border border-gray-300 rounded"
+                      />
+                    </td>
+                    <td className="px-4 py-2">
+                      <input
+                        type="number"
+                        value={editLoc?.latitude || 0}
+                        onChange={e => setEditLoc({ ...editLoc!, latitude: Number(e.target.value) })}
+                        className="w-full px-2 py-1 border border-gray-300 rounded"
+                      />
+                    </td>
+                    <td className="px-4 py-2">
+                      <input
+                        type="number"
+                        value={editLoc?.longitude || 0}
+                        onChange={e => setEditLoc({ ...editLoc!, longitude: Number(e.target.value) })}
+                        className="w-full px-2 py-1 border border-gray-300 rounded"
+                      />
+                    </td>
+                    <td className="px-4 py-2">
+                      <input
+                        type="number"
+                        value={editLoc?.radiusMeters || 100}
+                        onChange={e => setEditLoc({ ...editLoc!, radiusMeters: Number(e.target.value) })}
+                        className="w-full px-2 py-1 border border-gray-300 rounded"
+                        min={10}
+                        max={1000}
+                      />
+                    </td>
+                    <td className="px-4 py-2">
+                      <input
+                        type="checkbox"
+                        checked={editLoc?.enabled || false}
+                        onChange={e => setEditLoc({ ...editLoc!, enabled: e.target.checked })}
+                      />
+                    </td>
+                    <td className="px-4 py-2 space-x-2">
+                      <button
+                        className="px-2 py-1 text-xs bg-green-100 text-green-700 rounded hover:bg-green-200"
+                        onClick={() => {
+                          if (!editLoc?.name || editLoc.name.trim() === "") {
+                            setError("Location name is required.");
+                            return;
+                          }
+                          setError(null);
+                          // Call onDelete and onAdd to simulate update
+                          onDelete(loc.id!);
+                          onAdd(editLoc);
+                          setEditingId(null);
+                          setEditLoc(null);
+                        }}
+                      >Save</button>
+                      <button
+                        className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded hover:bg-gray-200"
+                        onClick={() => {
+                          setEditingId(null);
+                          setEditLoc(null);
+                        }}
+                      >Cancel</button>
+                    </td>
+                  </>
+                ) : (
+                  <>
+                    <td className="px-4 py-2">{loc.name || "Unnamed Location"}</td>
+                    <td className="px-4 py-2">{loc.latitude}</td>
+                    <td className="px-4 py-2">{loc.longitude}</td>
+                    <td className="px-4 py-2">{loc.radiusMeters}</td>
+                    <td className="px-4 py-2">
+                      <input
+                        type="checkbox"
+                        checked={loc.enabled}
+                        onChange={e => onToggle(loc.id!, e.target.checked)}
+                        className="form-checkbox h-5 w-5 text-[#e6b42b]"
+                      />
+                    </td>
+                    <td className="px-4 py-2 space-x-2">
+                      <button
+                        className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
+                        onClick={() => {
+                          setEditingId(loc.id!);
+                          setEditLoc({
+                            name: loc.name || "",
+                            latitude: loc.latitude,
+                            longitude: loc.longitude,
+                            radiusMeters: loc.radiusMeters,
+                            enabled: loc.enabled,
+                          });
+                        }}
+                      >Edit</button>
+                      <button
+                        className="px-2 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
+                        onClick={() => onDelete(loc.id!)}
+                      >Delete</button>
+                    </td>
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {error && <div className="text-red-600 text-sm mt-2">{error}</div>}
       </div>
     </div>
   );
