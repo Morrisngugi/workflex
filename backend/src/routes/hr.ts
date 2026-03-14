@@ -1239,7 +1239,11 @@ router.get('/employees', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
     
-    if (!hasPermission(requestUser.role, Permission.VIEW_ALL_EMPLOYEES)) {
+    // Check permissions - department_head needs VIEW_DEPARTMENT_EMPLOYEES, others need VIEW_ALL_EMPLOYEES
+    const hasDepartmentPermission = requestUser.role === 'department_head' && hasPermission(requestUser.role, Permission.VIEW_DEPARTMENT_EMPLOYEES);
+    const hasAllEmployeesPermission = hasPermission(requestUser.role, Permission.VIEW_ALL_EMPLOYEES);
+    
+    if (!hasDepartmentPermission && !hasAllEmployeesPermission) {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     
@@ -1247,10 +1251,17 @@ router.get('/employees', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'User not associated with any company' });
     }
     
-    const employees = await getRepository(User)
+    let query = getRepository(User)
       .createQueryBuilder('user')
       .where('user.companyId = :companyId', { companyId: requestUser.companyId })
-      .andWhere('user.isActive = :isActive', { isActive: true })
+      .andWhere('user.isActive = :isActive', { isActive: true });
+    
+    // Department heads can only see employees in their department
+    if (requestUser.role === 'department_head') {
+      query = query.andWhere('user.departmentId = :departmentId', { departmentId: requestUser.departmentId });
+    }
+    
+    const employees = await query
       .orderBy('user.createdAt', 'DESC')
       .getMany();
     

@@ -132,6 +132,7 @@ router.post('/login', async (req, res) => {
       companyId: user.companyId,
       companyName: user.company?.name,
       companyLogo: user.company?.logo,
+      profileImageUrl: user.profileImageUrl,
       requirePasswordChange: user.requirePasswordChange,
       isTemporaryPassword: user.isTemporaryPassword,
       forcePasswordChange: user.forcePasswordChange,
