@@ -915,7 +915,13 @@ export default function SettingsPage() {
                       saveClockInLocations(newLocs);
                     }}
                     onUpdate={(id, updated) => {
-                      const newLocs = clockInLocations.map(l => l.id === id ? { ...updated, id } : l);
+                      const newLocs = clockInLocations.map(l => {
+                        if (l.id === id) {
+                          // Only update fields, preserve id
+                          return { ...l, ...updated };
+                        }
+                        return l;
+                      });
                       saveClockInLocations(newLocs);
                     }}
                   />
