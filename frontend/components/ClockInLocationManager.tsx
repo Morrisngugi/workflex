@@ -158,9 +158,18 @@ export default function ClockInLocationManager({ locations, onAdd, onDelete, onT
                             return;
                           }
                           setError(null);
-                          // Call onDelete and onAdd to simulate update
-                          onDelete(loc.id!);
-                          onAdd(editLoc);
+                          // Update location in place
+                          if (typeof loc.id !== 'undefined') {
+                            const updatedLoc = { ...editLoc, id: loc.id };
+                            const updatedLocations = locations.map(l => l.id === loc.id ? updatedLoc : l);
+                            // Use a custom onUpdate handler if provided, otherwise fallback to onDelete+onAdd
+                            if (typeof (window as any).onUpdateClockInLocations === 'function') {
+                              (window as any).onUpdateClockInLocations(updatedLocations);
+                            } else {
+                              onDelete(loc.id!);
+                              onAdd(editLoc);
+                            }
+                          }
                           setEditingId(null);
                           setEditLoc(null);
                         }}
