@@ -75,4 +75,4 @@ COPY --from=prod-deps --chown=nonroot:nonroot /app/uploads ./uploads/
 
 EXPOSE 4000
 
-CMD ["dist/startup.js"]
+CMD ["dist/index.js"]
