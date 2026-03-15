@@ -22,7 +22,10 @@ function getLastNMonths(n: number) {
 }
 
 export async function getCEOOverview(req: AuthRequest, res: Response) {
-  const companyId = req.user?.companyId || 1; // fallback for demo
+  if (!req.user?.companyId) {
+    return res.status(400).json({ error: "No companyId found in user context" });
+  }
+  const companyId = req.user.companyId;
   // Attendance breakdown for today
   const today = new Date();
   today.setHours(0, 0, 0, 0);
