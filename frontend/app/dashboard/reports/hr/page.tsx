@@ -81,29 +81,32 @@ export default function HRReportsPage() {
       </div>
       <div className="bg-white rounded shadow p-4 mb-6">
         <h2 className="font-semibold mb-2">Today's Attendance Breakdown</h2>
-        <ResponsiveContainer width="100%" height={250}>
-          <PieChart>
-            <Pie
-              data={[
-                { name: "Present", value: attendanceToday || 0, color: "#34d399" },
-                { name: "Absent", value: (headcount || 0) - (attendanceToday || 0), color: "#f87171" },
-                // Add Late if you have that data, e.g. { name: "Late", value: lateCount, color: "#fbbf24" }
-              ]}
-              dataKey="value"
-              nameKey="name"
-              cx="50%"
-              cy="50%"
-              outerRadius={80}
-              label
-            >
-              {["#34d399", "#f87171", "#fbbf24"].map((color, idx) => (
-                <Cell key={color} fill={color} />
-              ))}
-            </Pie>
-            <Tooltip />
-            <Legend />
-          </PieChart>
-        </ResponsiveContainer>
+        {(typeof headcount === "number" && typeof attendanceToday === "number" && headcount > 0) ? (
+          <ResponsiveContainer width="100%" height={250}>
+            <PieChart>
+              <Pie
+                data={[
+                  { name: "Present", value: attendanceToday, color: "#34d399" },
+                  { name: "Absent", value: headcount - attendanceToday, color: "#f87171" },
+                ]}
+                dataKey="value"
+                nameKey="name"
+                cx="50%"
+                cy="50%"
+                outerRadius={80}
+                label
+              >
+                {["#34d399", "#f87171"].map((color, idx) => (
+                  <Cell key={color} fill={color} />
+                ))}
+              </Pie>
+              <Tooltip />
+              <Legend />
+            </PieChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="text-gray-500 text-center py-8">No attendance data available for today.</div>
+        )}
       </div>
       <div className="bg-white rounded shadow p-4 mb-6">
         <h2 className="font-semibold mb-2">Absenteeism (Last 30 Days)</h2>
