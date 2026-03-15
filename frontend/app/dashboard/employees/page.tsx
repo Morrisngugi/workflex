@@ -185,7 +185,7 @@ export default function EmployeesPage() {
             User Management
           </h1>
           <p className="text-gray-600 mt-2 text-base sm:text-lg">Manage team members and access levels</p>
-          {hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) && (
+          {(hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) || currentUserRole === 'ceo') && (
             <div className="mt-4 md:hidden">
               <button
                 onClick={() => setShowCreateModal(true)}
@@ -199,7 +199,7 @@ export default function EmployeesPage() {
             </div>
           )}
         </div>
-        {hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) && (
+        {(hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) || currentUserRole === 'ceo') && (
           <div className="hidden md:flex justify-end items-center">
             <button
               onClick={() => setShowCreateModal(true)}
