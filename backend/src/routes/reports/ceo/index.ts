@@ -5,6 +5,6 @@ import { authenticateJWT } from '../../../middleware/auth';
 
 const router = Router();
 
-router.get('/overview', authenticateJWT, getCEOOverview);
+router.get('/overview', getCEOOverview);
 
 export default router;
