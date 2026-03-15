@@ -5,6 +5,10 @@ import { apiClient } from "@/lib/api";
 import { User, AttendanceStats, LeaveRequest } from "@/lib/types";
 import Link from "next/link";
 import DashboardMetricCard from "./DashboardMetricCard";
+import dynamic from "next/dynamic";
+
+// Dynamically import CEOReportsPage to avoid SSR issues
+const CEOReportsPage = dynamic(() => import("../reports/ceo/page"), { ssr: false });
 
 interface PayrollSummary {
   totalAmount: number;
@@ -219,6 +223,7 @@ export default function CEODashboard() {
         </Link>
       </div>
 
+
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         {/* Pending Payrolls - Wide */}
@@ -313,6 +318,11 @@ export default function CEODashboard() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* CEO Analytics/Reports Section */}
+      <div className="mt-8">
+        <CEOReportsPage />
       </div>
 
       {/* Pending Leaves */}
