@@ -288,6 +288,7 @@ export default function EmployeesPage() {
                         <div className="text-sm font-medium text-gray-900">
                           {name}
                         </div>
+                        
                       </div>
                     </div>
                   </td>
