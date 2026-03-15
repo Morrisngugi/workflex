@@ -12,8 +12,10 @@ export default function CEOReportsPage() {
       setLoading(true);
       setError(null);
       const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
+      // TODO: Replace with actual logic to get companyId from user context or settings
+      const companyId = 1; // <-- Replace this with the real companyId
       try {
-        const res = await fetch(`${apiBase}/reports/ceo/overview`, {
+        const res = await fetch(`${apiBase}/reports/ceo/overview?companyId=${companyId}`, {
           credentials: 'include',
         });
         if (!res.ok) {
