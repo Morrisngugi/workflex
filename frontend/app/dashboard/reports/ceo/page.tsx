@@ -12,9 +12,23 @@ export default function CEOReportsPage() {
       setLoading(true);
       setError(null);
       const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
-      // TODO: Replace with actual logic to get companyId from user context or settings
-      const companyId = 1; // <-- Replace this with the real companyId
       try {
+        // Fetch user profile to get companyId
+        const profileRes = await fetch(`${apiBase}/auth/profile`, { credentials: 'include' });
+        if (!profileRes.ok) {
+          const text = await profileRes.text();
+          setError(text || `Failed to load user profile (status ${profileRes.status})`);
+          setLoading(false);
+          return;
+        }
+        const profile = await profileRes.json();
+        const companyId = profile.companyId || (profile.company && profile.company.id);
+        if (!companyId) {
+          setError('No companyId found in user profile.');
+          setLoading(false);
+          return;
+        }
+        // Now fetch CEO reports with the real companyId
         const res = await fetch(`${apiBase}/reports/ceo/overview?companyId=${companyId}`, {
           credentials: 'include',
         });
