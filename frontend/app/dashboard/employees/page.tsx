@@ -440,16 +440,18 @@ function CreateEmployeeModal({
     handleSubmit,
     formState: { errors },
     setValue,
-  } = useForm<CreateEmployeeRequest & { position?: string; department?: string }>({
+    watch,
+  } = useForm<CreateEmployeeRequest & { position?: string; departmentId?: number; department?: string }>({
     defaultValues: {
       email: "",
       password: "",
       name: "",
       position: "",
       department: "",
+      departmentId: undefined,
       annualLeaveBalance: 21,
       sickLeaveBalance: 14,
-      dateOfJoining: new Date().toISOString().split('T')[0], // Set today as default
+      dateOfJoining: new Date().toISOString().split('T')[0],
     },
   });
 
@@ -755,16 +757,23 @@ function CreateEmployeeModal({
                   Department
                 </label>
                 <select
-                  {...register("department")}
+                  {...register("departmentId", {
+                    required: watch("role") === "department_head" ? "Department is required for Department Head" : false,
+                    valueAsNumber: true,
+                  })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                  disabled={departments.length === 0}
                 >
                   <option value="">-- Select a Department --</option>
                   {departments.map((dept) => (
-                    <option key={dept.id} value={dept.name}>
+                    <option key={dept.id} value={dept.id}>
                       {dept.name}
                     </option>
                   ))}
                 </select>
+                {errors.departmentId && (
+                  <p className="mt-1 text-sm text-red-600">{errors.departmentId.message as string}</p>
+                )}
               </div>
 
               <div>
@@ -775,7 +784,6 @@ function CreateEmployeeModal({
                   {...register("role", { required: "Role is required" })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
                 >
-                  <option value="">-- Select Role --</option>
                   <option value="employee">Employee (General Staff)</option>
                   <option value="department_head">Department Head</option>
                   <option value="hr_officer">HR Officer</option>
@@ -974,7 +982,7 @@ function EmployeeDetailModal({
   const [employeeNumberSuffix, setEmployeeNumberSuffix] = useState<string>('');
   const employeeName = employee.name || 'N/A';
   
-  const { register, handleSubmit, formState: { errors }, setValue } = useForm<UpdateEmployeeRequest>({
+  const { register, handleSubmit, formState: { errors }, setValue, watch } = useForm<UpdateEmployeeRequest & { departmentId?: number; department?: string }>({
     defaultValues: {
       name: employee.name || '',
       email: employee.email || '',
@@ -990,6 +998,8 @@ function EmployeeDetailModal({
       bankAccountNumber: employee.bankAccountNumber || '',
       bankAccountName: employee.bankAccountName || '',
       dateOfJoining: formatDateForInput(employee.dateOfJoining),
+      department: employee.department || '',
+      departmentId: employee.departmentId || undefined,
     },
   });
 
