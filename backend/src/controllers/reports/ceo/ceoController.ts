@@ -66,11 +66,23 @@ export async function getCEOOverview(req: AuthRequest, res: Response) {
   // Headcount trend (last 6 months)
   const headcountTrend = [];
   for (let i = 0; i < months.length; i++) {
-    const d = new Date(today.getFullYear(), today.getMonth() - (months.length - 1 - i) + 1, 0, 23, 59, 59, 999);
+    // End of the month
+    const endOfMonth = new Date(today.getFullYear(), today.getMonth() - (months.length - 1 - i) + 1, 0, 23, 59, 59, 999);
+    // Count all users who were created on or before the end of the month and are active
     const count = await getRepository(User).count({
-      where: { companyId, isActive: true, createdAt: MoreThanOrEqual(new Date(d.getFullYear(), d.getMonth(), 1)) },
+      where: {
+        companyId,
+        isActive: true,
+        createdAt: In([null]) // placeholder, will be replaced below
+      },
     });
-    headcountTrend.push({ month: months[i], headcount: count });
+    // TypeORM doesn't support LTE in count's where, so use queryBuilder
+    const qb = getRepository(User).createQueryBuilder('user');
+    qb.where('user.companyId = :companyId', { companyId })
+      .andWhere('user.isActive = :isActive', { isActive: true })
+      .andWhere('user.createdAt <= :endOfMonth', { endOfMonth });
+    const realCount = await qb.getCount();
+    headcountTrend.push({ month: months[i], headcount: realCount });
   }
 
   res.json({
