@@ -60,9 +60,27 @@ export async function getFinanceOverview(req: AuthRequest, res: Response) {
     }
   });
 
+
   // Budget vs. actual
-  // NOTE: PayrollSetting does not have monthlyBudget field. Set to 0 or add if needed.
-  const monthlyBudget = 0;
+  // Set monthlyBudget to a static value (e.g., 45000) until a field is added
+  const monthlyBudget = 45000;
+
+  // Employees by salary range
+  // Fetch all users for this company
+  const employees = await getRepository(User).find({ where: { companyId } });
+  const salaryRanges = {
+    '0-50000': 0,
+    '50001-100000': 0,
+    '100001-250000': 0,
+    '250001+': 0,
+  };
+  employees.forEach(emp => {
+    const salary = Number(emp.grossSalary) || 0;
+    if (salary <= 50000) salaryRanges['0-50000']++;
+    else if (salary <= 100000) salaryRanges['50001-100000']++;
+    else if (salary <= 250000) salaryRanges['100001-250000']++;
+    else salaryRanges['250001+']++;
+  });
 
   // Deductions/benefits summary
   const deductionConfigs = await getRepository(PayrollDeductionConfig).find({ where: { companyId } });
@@ -92,5 +110,7 @@ export async function getFinanceOverview(req: AuthRequest, res: Response) {
     monthlyBudget,
     deductionConfigs,
     auditTrail,
+    employeesBySalaryRange: salaryRanges,
+    employeeCount: employees.length,
   });
 }
