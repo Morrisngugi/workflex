@@ -18,6 +18,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee directory" },
     { name: "Payroll Overview", href: "/dashboard/payroll", icon: "💰", description: "Payroll status" },
     { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️", description: "Leave approvals" },
+    { name: "CEO Reports", href: "/dashboard/reports/ceo", icon: "📈", description: "CEO analytics & trends" },
     { name: "Settings", href: "/dashboard/settings", icon: "⚙️", description: "Company settings" },
   ],
 
