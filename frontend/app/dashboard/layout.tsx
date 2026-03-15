@@ -229,39 +229,46 @@ export default function DashboardLayout({
               </svg>
             </button>
             <div className="flex-1" />
-            {/* Right Section - User Menu */}
-            <div className="relative" ref={menuRef}>
-              <button
-                onClick={() => setShowUserMenu(!showUserMenu)}
-                className="flex items-center gap-2.5 hover:bg-white/80 rounded-lg px-3 py-2 transition-all duration-200 border border-transparent hover:border-gray-200 hover:shadow-md relative z-[91]"
-              >
-                {user?.profileImageUrl ? (
-                  <img
-                    src={getProfileImageUrl(user.profileImageUrl) || ""}
-                    alt="Profile"
-                    className="w-9 h-9 rounded-full object-cover shadow-md ring-2 ring-white"
-                    onError={(e) => { (e.target as HTMLImageElement).src = ""; }}
-                  />
-                ) : (
-                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#e6b42b] via-[#9d6a0d] to-[#e6b42b] text-white flex items-center justify-center font-bold shadow-md ring-2 ring-white text-sm">
-                    {user?.name?.[0]?.toUpperCase() || 'U'}
-                  </div>
-                )}
-                <div className="hidden sm:block text-left">
-                  <div className="text-sm font-semibold text-gray-900">
-                    {user?.name}
-                  </div>
-                  <div className="text-xs text-gray-500 capitalize font-medium">{user?.role?.replace('_', ' ')}</div>
-                </div>
-                <svg
-                  className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
+            {/* Notification Bell and User Menu */}
+            <div className="flex items-center gap-4">
+              {/* Notification Bell */}
+              {user?.role && (
+                <NotificationBell userRole={user.role} />
+              )}
+              {/* User Menu */}
+              <div className="relative" ref={menuRef}>
+                <button
+                  onClick={() => setShowUserMenu(!showUserMenu)}
+                  className="flex items-center gap-2.5 hover:bg-white/80 rounded-lg px-3 py-2 transition-all duration-200 border border-transparent hover:border-gray-200 hover:shadow-md relative z-[91]"
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
+                  {user?.profileImageUrl ? (
+                    <img
+                      src={getProfileImageUrl(user.profileImageUrl) || ""}
+                      alt="Profile"
+                      className="w-9 h-9 rounded-full object-cover shadow-md ring-2 ring-white"
+                      onError={(e) => { (e.target as HTMLImageElement).src = ""; }}
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#e6b42b] via-[#9d6a0d] to-[#e6b42b] text-white flex items-center justify-center font-bold shadow-md ring-2 ring-white text-sm">
+                      {user?.name?.[0]?.toUpperCase() || 'U'}
+                    </div>
+                  )}
+                  <div className="hidden sm:block text-left">
+                    <div className="text-sm font-semibold text-gray-900">
+                      {user?.name}
+                    </div>
+                    <div className="text-xs text-gray-500 capitalize font-medium">{user?.role?.replace('_', ' ')}</div>
+                  </div>
+                  <svg
+                    className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`}
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
         </div>
