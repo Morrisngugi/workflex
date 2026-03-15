@@ -90,7 +90,7 @@ export default function NotificationBell({ userRole }: { userRole: string }) {
         )}
       </button>
       {open && (
-        <div className="absolute left-0 mt-2 w-96 max-w-[90vw] bg-white rounded-xl shadow-2xl border border-gray-200 z-50 overflow-hidden">
+        <div className="absolute right-0 mt-2 w-96 max-w-[90vw] bg-white rounded-xl shadow-2xl border border-gray-200 z-50 overflow-hidden">
           <div className="p-4 border-b border-gray-100 font-semibold text-gray-900 bg-gradient-to-r from-[#ffe55c]/10 to-[#e6b42b]/10">
             Notifications
           </div>
