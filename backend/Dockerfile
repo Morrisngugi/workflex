@@ -9,12 +9,16 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit
 
+
 # Build backend TypeScript
 COPY tsconfig.json ./
 COPY src ./src
 COPY ormconfig.json ./
 COPY migrations ./migrations
 RUN npm run build
+
+# Debug: List contents of /app/dist after build (builder stage)
+RUN ls -l /app/dist
 
 # ============= QPDF STAGE =============
 # Use Debian to get QPDF binary
@@ -41,7 +45,7 @@ FROM gcr.io/distroless/nodejs20-debian12:nonroot AS runner
 
 ENV NODE_ENV=production
 # Force cache invalidation - change this value to force rebuild
-ENV CACHEBUST=2026-03-03-v6
+ENV CACHEBUST=2026-03-14-debug
 WORKDIR /app
 
 # Copy QPDF binary from Debian stage
@@ -63,6 +67,8 @@ COPY --from=qpdf-stage /lib/x86_64-linux-gnu/libz.so* /lib/x86_64-linux-gnu/
 COPY --from=prod-deps --chown=nonroot:nonroot /app/node_modules ./node_modules/
 COPY --from=prod-deps --chown=nonroot:nonroot /app/package*.json ./
 COPY --from=builder --chown=nonroot:nonroot /app/ormconfig.json ./
+
+
 
 # Copy built backend
 COPY --from=builder --chown=nonroot:nonroot /app/dist ./dist/

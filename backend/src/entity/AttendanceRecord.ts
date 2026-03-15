@@ -9,10 +9,10 @@ export class AttendanceRecord {
   @ManyToOne(() => User)
   user!: User;
 
-  @Column()
+  @Column({ type: 'timestamp' })
   timestamp_in!: Date;
 
-  @Column({ nullable: true })
+  @Column({ type: 'timestamp', nullable: true })
   timestamp_out!: Date;
 
   @Column('float', { nullable: true })

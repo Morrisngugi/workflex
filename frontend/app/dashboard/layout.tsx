@@ -6,6 +6,8 @@ import Link from "next/link";
 import { apiClient, getLogoUrl, getProfileImageUrl, getCompanyLogoFromUser } from "@/lib/api";
 import { User } from "@/lib/types";
 import { getMenuForRole, getDashboardTitleForRole, MenuItem } from "@/lib/navigationConfig";
+import dynamic from "next/dynamic";
+const NotificationBell = dynamic(() => import("@/components/NotificationBell"), { ssr: false });
 
 export default function DashboardLayout({
   children,

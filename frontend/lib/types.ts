@@ -119,6 +119,15 @@ export interface SalaryCalculationResponse {
   iterations?: number;
 }
 
+export interface ClockInLocation {
+  id?: string | number;
+  name?: string;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+  enabled: boolean;
+}
+
 export interface Company {
   id: number;
   name: string;
@@ -138,11 +147,7 @@ export interface Company {
   isActive?: boolean;
   workingDays?: string[];
   workingHours?: WorkingHours;
-  clockInLocation?: {
-    latitude: number;
-    longitude: number;
-    radiusMeters: number;
-  };
+  clockInLocations?: ClockInLocation[];
   createdAt: string;
   updatedAt: string;
 }

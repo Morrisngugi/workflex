@@ -10,7 +10,7 @@ export class CompanyBackup {
   @JoinColumn({ name: 'companyId' })
   company!: Company;
 
-  @Column()
+  @Column({ type: 'int' })
   companyId!: number;
 
   @Column({ nullable: true })

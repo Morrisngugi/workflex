@@ -514,29 +514,43 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied.' });
     }
 
-    // Validate location if company has a clock-in location set
-    if (requestUser.company?.clockInLocation) {
+    // Validate location if company has clock-in locations set (multi-location support)
+    if (Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
       if (typeof latitude !== 'number' || typeof longitude !== 'number') {
         return res.status(400).json({ message: 'Location coordinates are required for check-in' });
       }
 
-      // Calculate distance between employee's location and company's clock-in location
-      const { latitude: companyLat, longitude: companyLon, radiusMeters } = requestUser.company.clockInLocation;
+      // Find any enabled location within allowed radius
       const R = 6371000; // Earth's radius in meters
-      const dLat = (latitude - companyLat) * Math.PI / 180;
-      const dLon = (longitude - companyLon) * Math.PI / 180;
-      const a = 
-        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos(companyLat * Math.PI / 180) * Math.cos(latitude * Math.PI / 180) *
-        Math.sin(dLon / 2) * Math.sin(dLon / 2);
-      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      const distance = R * c; // Distance in meters
-
-      if (distance > radiusMeters) {
-        return res.status(403).json({ 
-          message: `You are ${Math.round(distance - radiusMeters)}m outside the allowed clock-in location. Please move closer to the office.`,
-          distance: Math.round(distance),
-          allowedRadius: radiusMeters
+      const locations = requestUser.company.clockInLocations.filter(loc => loc.enabled);
+      let found = false;
+      let closest = null;
+      let minDistance = Infinity;
+      for (const loc of locations) {
+        const dLat = (latitude - loc.latitude) * Math.PI / 180;
+        const dLon = (longitude - loc.longitude) * Math.PI / 180;
+        const a = 
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(loc.latitude * Math.PI / 180) * Math.cos(latitude * Math.PI / 180) *
+          Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        const distance = R * c;
+        if (distance <= loc.radiusMeters) {
+          found = true;
+          break;
+        }
+        if (distance - loc.radiusMeters < minDistance) {
+          minDistance = distance - loc.radiusMeters;
+          closest = loc;
+        }
+      }
+      if (!found) {
+        return res.status(403).json({
+          message: closest
+            ? `You are ${Math.round(minDistance)}m outside the allowed clock-in location (${closest.name || 'Office'}). Please move closer to the office.`
+            : 'You are outside the allowed clock-in locations. Please move closer to the office.',
+          distance: closest ? Math.round(minDistance + closest.radiusMeters) : undefined,
+          allowedRadius: closest ? closest.radiusMeters : undefined
         });
       }
     }
@@ -645,29 +659,43 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied.' });
     }
 
-    // Validate location if company has a clock-in location set
-    if (requestUser.company?.clockInLocation) {
+    // Validate location if company has clock-in locations set (multi-location support)
+    if (Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
       if (typeof latitude !== 'number' || typeof longitude !== 'number') {
         return res.status(400).json({ message: 'Location coordinates are required for check-out' });
       }
 
-      // Calculate distance between employee's location and company's clock-in location
-      const { latitude: companyLat, longitude: companyLon, radiusMeters } = requestUser.company.clockInLocation;
+      // Find any enabled location within allowed radius
       const R = 6371000; // Earth's radius in meters
-      const dLat = (latitude - companyLat) * Math.PI / 180;
-      const dLon = (longitude - companyLon) * Math.PI / 180;
-      const a = 
-        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos(companyLat * Math.PI / 180) * Math.cos(latitude * Math.PI / 180) *
-        Math.sin(dLon / 2) * Math.sin(dLon / 2);
-      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      const distance = R * c; // Distance in meters
-
-      if (distance > radiusMeters) {
-        return res.status(403).json({ 
-          message: `You are ${Math.round(distance - radiusMeters)}m outside the allowed clock-in location. Please move closer to the office.`,
-          distance: Math.round(distance),
-          allowedRadius: radiusMeters
+      const locations = requestUser.company.clockInLocations.filter(loc => loc.enabled);
+      let found = false;
+      let closest = null;
+      let minDistance = Infinity;
+      for (const loc of locations) {
+        const dLat = (latitude - loc.latitude) * Math.PI / 180;
+        const dLon = (longitude - loc.longitude) * Math.PI / 180;
+        const a = 
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(loc.latitude * Math.PI / 180) * Math.cos(latitude * Math.PI / 180) *
+          Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        const distance = R * c;
+        if (distance <= loc.radiusMeters) {
+          found = true;
+          break;
+        }
+        if (distance - loc.radiusMeters < minDistance) {
+          minDistance = distance - loc.radiusMeters;
+          closest = loc;
+        }
+      }
+      if (!found) {
+        return res.status(403).json({
+          message: closest
+            ? `You are ${Math.round(minDistance)}m outside the allowed clock-in location (${closest.name || 'Office'}). Please move closer to the office.`
+            : 'You are outside the allowed clock-in locations. Please move closer to the office.',
+          distance: closest ? Math.round(minDistance + closest.radiusMeters) : undefined,
+          allowedRadius: closest ? closest.radiusMeters : undefined
         });
       }
     }

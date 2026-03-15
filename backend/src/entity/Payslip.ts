@@ -25,27 +25,27 @@ export class Payslip {
   @JoinColumn()
   employee!: User;
 
-  @Column()
+  @Column({ type: 'int' })
   employeeId!: number;
 
   @ManyToOne(() => Company)
   @JoinColumn()
   company!: Company;
 
-  @Column()
+  @Column({ type: 'int' })
   companyId!: number;
 
   @ManyToOne(() => PayrollRun, { nullable: true })
   @JoinColumn()
   payrollRun?: PayrollRun;
 
-  @Column({ nullable: true })
+  @Column({ type: 'int', nullable: true })
   payrollRunId?: number;
 
-  @Column()
+  @Column({ type: 'timestamp' })
   payPeriodStart!: Date;
 
-  @Column()
+  @Column({ type: 'timestamp' })
   payPeriodEnd!: Date;
 
   // Salary breakdown

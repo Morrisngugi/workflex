@@ -329,24 +329,34 @@ export default function HRManagerDashboard() {
               <p className="text-gray-600">No recent hires</p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {newHires.slice(0, 5).map((hire: any) => (
-                <Link
+                <div
                   key={hire.id}
-                  href={`/dashboard/employees/${hire.id}`}
-                  className="p-3 bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg border border-green-200 hover:shadow-sm transition-all group"
+                  className="p-4 bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg border border-green-200 hover:border-green-400 hover:shadow-md transition-all"
                 >
-                  <p className="font-semibold text-gray-900 truncate">
-                    {hire.name}
-                  </p>
-                  <p className="text-xs text-gray-600 mt-1 truncate">
-                    {hire.email}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Joined{" "}
-                    {new Date(hire.createdAt).toLocaleDateString()}
-                  </p>
-                </Link>
+                  <Link
+                    href={`/dashboard/employees/${hire.id}`}
+                    className="block group flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-gray-900 group-hover:text-green-700 transition whitespace-nowrap">
+                        {hire.name}
+                      </p>
+                      <span className="text-gray-400">•</span>
+                      <p className="text-xs text-gray-600 truncate">
+                        {hire.email}
+                      </p>
+                      <span className="text-gray-400">•</span>
+                      <p className="text-xs text-gray-500 whitespace-nowrap">
+                        Joined {new Date(hire.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded font-medium whitespace-nowrap">
+                      New
+                    </span>
+                  </Link>
+                </div>
               ))}
             </div>
           )}

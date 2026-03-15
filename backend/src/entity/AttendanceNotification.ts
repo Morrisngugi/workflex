@@ -13,14 +13,14 @@ export class AttendanceNotification {
   @PrimaryGeneratedColumn()
   id!: number;
 
-  @Column()
+  @Column({ type: 'int' })
   userId!: number;
 
   @ManyToOne(() => User)
   @JoinColumn({ name: 'userId' })
   user!: User;
 
-  @Column({ nullable: true })
+  @Column({ type: 'int', nullable: true })
   attendanceRecordId!: number;
 
   // Type of notification: clock reminders or leave reminders
