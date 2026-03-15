@@ -79,14 +79,27 @@ const allowedOrigins = {
   ]
 };
 
-const corsOptions = isProduction ? {
-  origin: allowedOrigins.production,
-  credentials: true
-} : isDevelopment ? {
-  origin: [...allowedOrigins.development, ...allowedOrigins.local],
-  credentials: true
-} : {
-  origin: allowedOrigins.local,
+
+// Always allow the deployed frontend domain, regardless of NODE_ENV
+const alwaysAllowed = [
+  'https://workflexfrontend-development.up.railway.app',
+  'https://workflexfrontend-production.up.railway.app',
+];
+
+import { CorsOptions } from 'cors';
+
+const corsOptions: CorsOptions = {
+  origin: (origin: string | undefined, callback) => {
+    if (!origin || alwaysAllowed.includes(origin) ||
+      allowedOrigins.production.includes(origin) ||
+      allowedOrigins.development.includes(origin) ||
+      allowedOrigins.local.includes(origin)) {
+      callback(null, true);
+    } else {
+      console.warn('[CORS] Blocked origin:', origin);
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
   credentials: true
 };
 
