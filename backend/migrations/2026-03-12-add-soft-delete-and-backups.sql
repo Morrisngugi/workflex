@@ -1,10 +1,10 @@
 -- Add soft delete columns to company table
-ALTER TABLE "company" ADD COLUMN "isDeleted" boolean DEFAULT false;
-ALTER TABLE "company" ADD COLUMN "deletedAt" TIMESTAMP NULL;
-ALTER TABLE "company" ADD COLUMN "deletedBy" integer NULL;
+ALTER TABLE "company" ADD COLUMN IF NOT EXISTS "isDeleted" boolean DEFAULT false;
+ALTER TABLE "company" ADD COLUMN IF NOT EXISTS "deletedAt" TIMESTAMP NULL;
+ALTER TABLE "company" ADD COLUMN IF NOT EXISTS "deletedBy" integer NULL;
 
 -- Create company_backup table
-CREATE TABLE "company_backup" (
+CREATE TABLE IF NOT EXISTS "company_backup" (
   "id" SERIAL NOT NULL PRIMARY KEY,
   "companyId" integer NOT NULL,
   "companyName" character varying NULL,
