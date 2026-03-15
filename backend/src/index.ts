@@ -7,6 +7,7 @@ import authRoutes from './routes/auth';
 import adminRoutes from './routes/admin';
 import appRoutes from './routes/app';
 import hrRoutes from './routes/hr';
+import reportsRoutes from './routes/reports';
 import employeeRoutes from './routes/employee';
 import payrollRoutes from './routes/payroll';
 import imagingRoutes from './routes/imaging';
@@ -64,6 +65,7 @@ const allowedOrigins = {
     'https://workflex-backend-production.up.railway.app',
     'https://workflexfrontend-production.up.railway.app',
     'https://workflexfrontend-development.up.railway.app', // Allow dev frontend to test production backend
+    'https://workflexbackend-development.up.railway.app', // Allow dev backend
   ],
   development: [
     'https://workflexfrontend-development.up.railway.app',
@@ -78,14 +80,28 @@ const allowedOrigins = {
   ]
 };
 
-const corsOptions = isProduction ? {
-  origin: allowedOrigins.production,
-  credentials: true
-} : isDevelopment ? {
-  origin: [...allowedOrigins.development, ...allowedOrigins.local],
-  credentials: true
-} : {
-  origin: allowedOrigins.local,
+
+// Always allow the deployed frontend domain, regardless of NODE_ENV
+const alwaysAllowed = [
+  'https://workflexfrontend-development.up.railway.app',
+  'https://workflexfrontend-production.up.railway.app',
+  'https://workflexbackend-development.up.railway.app',
+];
+
+import { CorsOptions } from 'cors';
+
+const corsOptions: CorsOptions = {
+  origin: (origin: string | undefined, callback) => {
+    if (!origin || alwaysAllowed.includes(origin) ||
+      allowedOrigins.production.includes(origin) ||
+      allowedOrigins.development.includes(origin) ||
+      allowedOrigins.local.includes(origin)) {
+      callback(null, true);
+    } else {
+      console.warn('[CORS] Blocked origin:', origin);
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
   credentials: true
 };
 
@@ -107,6 +123,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/app', appRoutes);
 app.use('/api/hr', hrRoutes);
+app.use('/api/reports', reportsRoutes);
 app.use('/api/employee', employeeRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/images', imagingRoutes);

@@ -121,6 +121,37 @@ export default function EmployeesPage() {
   };
 
   const handleDeactivateEmployee = async (id: number) => {
+    // Find the employee to deactivate
+    const employee = employees.find(e => e.id === id);
+    const userStr = typeof window !== "undefined" ? localStorage.getItem("user") : null;
+    let currentUserId = null;
+    let currentUserRoleStr = null;
+    if (userStr) {
+      try {
+        const userData = JSON.parse(userStr);
+        currentUserId = userData.id;
+        currentUserRoleStr = userData.role;
+      } catch {}
+    }
+
+    // CEO cannot deactivate self
+    if (employee && employee.role === 'ceo' && employee.id === currentUserId) {
+      alert("You cannot deactivate your own CEO account.");
+      return;
+    }
+    // HR cannot deactivate self or CEO
+    if (currentUserRoleStr === 'hr_manager') {
+      if (employee && (employee.role === 'ceo' || employee.id === currentUserId)) {
+        alert("HR cannot deactivate the CEO or their own account.");
+        return;
+      }
+    }
+    // CEO cannot deactivate another CEO
+    if (currentUserRoleStr === 'ceo' && employee && employee.role === 'ceo') {
+      alert("A CEO cannot deactivate another CEO account.");
+      return;
+    }
+
     if (!confirm("Are you sure you want to deactivate this employee? They can be reactivated later.")) return;
 
     try {
@@ -185,7 +216,7 @@ export default function EmployeesPage() {
             User Management
           </h1>
           <p className="text-gray-600 mt-2 text-base sm:text-lg">Manage team members and access levels</p>
-          {hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) && (
+          {(hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) || currentUserRole === 'ceo') && (
             <div className="mt-4 md:hidden">
               <button
                 onClick={() => setShowCreateModal(true)}
@@ -199,7 +230,7 @@ export default function EmployeesPage() {
             </div>
           )}
         </div>
-        {hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) && (
+        {(hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) || currentUserRole === 'ceo') && (
           <div className="hidden md:flex justify-end items-center">
             <button
               onClick={() => setShowCreateModal(true)}
@@ -230,6 +261,14 @@ export default function EmployeesPage() {
             {employees.map((employee, index) => {
               const name = employee.name || 'N/A';
               const initials = name.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase() || 'NA';
+              // Determine if Deactivate button should be disabled
+              let deactivateDisabled = false;
+              if (currentUserRole === 'ceo' && employee.role === 'ceo') {
+                deactivateDisabled = true;
+              }
+              if (currentUserRole === 'hr_manager' && (employee.role === 'ceo' || employee.role === 'hr_manager')) {
+                deactivateDisabled = true;
+              }
               return (
                 <tr key={employee.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-[#ffe55c]/15 transition duration-200 border-b border-gray-100`}>
                   <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
@@ -249,6 +288,7 @@ export default function EmployeesPage() {
                         <div className="text-sm font-medium text-gray-900">
                           {name}
                         </div>
+                        
                       </div>
                     </div>
                   </td>
@@ -279,7 +319,8 @@ export default function EmployeesPage() {
                     </button>
                     <button
                       onClick={() => handleDeactivateEmployee(employee.id)}
-                      className="text-orange-600 hover:text-orange-800 transition duration-150"
+                      className={`text-orange-600 hover:text-orange-800 transition duration-150 font-medium ${deactivateDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      disabled={deactivateDisabled}
                     >
                       Deactivate
                     </button>
@@ -440,16 +481,18 @@ function CreateEmployeeModal({
     handleSubmit,
     formState: { errors },
     setValue,
-  } = useForm<CreateEmployeeRequest & { position?: string; department?: string }>({
+    watch,
+  } = useForm<CreateEmployeeRequest & { position?: string; departmentId?: number; department?: string }>({
     defaultValues: {
       email: "",
       password: "",
       name: "",
       position: "",
       department: "",
+      departmentId: undefined,
       annualLeaveBalance: 21,
       sickLeaveBalance: 14,
-      dateOfJoining: new Date().toISOString().split('T')[0], // Set today as default
+      dateOfJoining: new Date().toISOString().split('T')[0],
     },
   });
 
@@ -755,16 +798,23 @@ function CreateEmployeeModal({
                   Department
                 </label>
                 <select
-                  {...register("department")}
+                  {...register("departmentId", {
+                    required: watch("role") === "department_head" ? "Department is required for Department Head" : false,
+                    valueAsNumber: true,
+                  })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
+                  disabled={departments.length === 0}
                 >
                   <option value="">-- Select a Department --</option>
                   {departments.map((dept) => (
-                    <option key={dept.id} value={dept.name}>
+                    <option key={dept.id} value={dept.id}>
                       {dept.name}
                     </option>
                   ))}
                 </select>
+                {errors.departmentId && (
+                  <p className="mt-1 text-sm text-red-600">{errors.departmentId.message as string}</p>
+                )}
               </div>
 
               <div>
@@ -775,7 +825,6 @@ function CreateEmployeeModal({
                   {...register("role", { required: "Role is required" })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
                 >
-                  <option value="">-- Select Role --</option>
                   <option value="employee">Employee (General Staff)</option>
                   <option value="department_head">Department Head</option>
                   <option value="hr_officer">HR Officer</option>
@@ -974,7 +1023,7 @@ function EmployeeDetailModal({
   const [employeeNumberSuffix, setEmployeeNumberSuffix] = useState<string>('');
   const employeeName = employee.name || 'N/A';
   
-  const { register, handleSubmit, formState: { errors }, setValue } = useForm<UpdateEmployeeRequest>({
+  const { register, handleSubmit, formState: { errors }, setValue, watch } = useForm<UpdateEmployeeRequest & { departmentId?: number; department?: string }>({
     defaultValues: {
       name: employee.name || '',
       email: employee.email || '',
@@ -990,6 +1039,8 @@ function EmployeeDetailModal({
       bankAccountNumber: employee.bankAccountNumber || '',
       bankAccountName: employee.bankAccountName || '',
       dateOfJoining: formatDateForInput(employee.dateOfJoining),
+      department: employee.department || '',
+      departmentId: employee.departmentId || undefined,
     },
   });
 
