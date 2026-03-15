@@ -121,6 +121,37 @@ export default function EmployeesPage() {
   };
 
   const handleDeactivateEmployee = async (id: number) => {
+    // Find the employee to deactivate
+    const employee = employees.find(e => e.id === id);
+    const userStr = typeof window !== "undefined" ? localStorage.getItem("user") : null;
+    let currentUserId = null;
+    let currentUserRoleStr = null;
+    if (userStr) {
+      try {
+        const userData = JSON.parse(userStr);
+        currentUserId = userData.id;
+        currentUserRoleStr = userData.role;
+      } catch {}
+    }
+
+    // CEO cannot deactivate self
+    if (employee && employee.role === 'ceo' && employee.id === currentUserId) {
+      alert("You cannot deactivate your own CEO account.");
+      return;
+    }
+    // HR cannot deactivate self or CEO
+    if (currentUserRoleStr === 'hr_manager') {
+      if (employee && (employee.role === 'ceo' || employee.id === currentUserId)) {
+        alert("HR cannot deactivate the CEO or their own account.");
+        return;
+      }
+    }
+    // CEO cannot deactivate another CEO
+    if (currentUserRoleStr === 'ceo' && employee && employee.role === 'ceo') {
+      alert("A CEO cannot deactivate another CEO account.");
+      return;
+    }
+
     if (!confirm("Are you sure you want to deactivate this employee? They can be reactivated later.")) return;
 
     try {
