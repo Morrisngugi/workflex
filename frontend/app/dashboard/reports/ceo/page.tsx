@@ -10,7 +10,8 @@ export default function CEOReportsPage() {
     async function fetchData() {
       setLoading(true);
       // Replace with real API endpoints as needed
-      const res = await fetch("/api/reports/ceo/overview");
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
+      const res = await fetch(`${apiBase}/reports/ceo/overview`);
       const data = await res.json();
       setMetrics(data);
       setLoading(false);
