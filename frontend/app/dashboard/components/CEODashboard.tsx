@@ -132,7 +132,7 @@ export default function CEODashboard() {
       </div>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <Link
           href="/dashboard/payroll"
           className="group bg-white border border-amber-200 rounded-lg p-6 hover:shadow-md hover:border-amber-300 transition-all"
@@ -199,6 +199,23 @@ export default function CEODashboard() {
             <span className="text-2xl">📊</span>
           </div>
           <p className="text-green-600 text-sm font-semibold">View →</p>
+        </Link>
+
+        {/* CEO Reports Quick Action */}
+        <Link
+          href="/dashboard/reports/ceo"
+          className="group bg-white border border-indigo-200 rounded-lg p-6 hover:shadow-md hover:border-indigo-300 transition-all"
+        >
+          <div className="flex items-start justify-between mb-2">
+            <div>
+              <p className="text-xs font-medium text-gray-600 uppercase tracking-wide">
+                Reports
+              </p>
+              <p className="text-sm text-gray-700 mt-1 font-medium">View analytics</p>
+            </div>
+            <span className="text-2xl">📈</span>
+          </div>
+          <p className="text-indigo-600 text-sm font-semibold">Go to Reports →</p>
         </Link>
       </div>
 
