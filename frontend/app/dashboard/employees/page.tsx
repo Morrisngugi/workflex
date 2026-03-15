@@ -288,6 +288,14 @@ export default function EmployeesPage() {
             {employees.map((employee, index) => {
               const name = employee.name || 'N/A';
               const initials = name.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase() || 'NA';
+              // Determine if Deactivate button should be disabled
+              let deactivateDisabled = false;
+              if (currentUserRole === 'ceo' && employee.role === 'ceo') {
+                deactivateDisabled = true;
+              }
+              if (currentUserRole === 'hr_manager' && (employee.role === 'ceo' || employee.role === 'hr_manager')) {
+                deactivateDisabled = true;
+              }
               return (
                 <tr key={employee.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-[#ffe55c]/15 transition duration-200 border-b border-gray-100`}>
                   <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
@@ -337,7 +345,8 @@ export default function EmployeesPage() {
                     </button>
                     <button
                       onClick={() => handleDeactivateEmployee(employee.id)}
-                      className="text-orange-600 hover:text-orange-800 transition duration-150"
+                      className={`text-orange-600 hover:text-orange-800 transition duration-150 font-medium ${deactivateDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      disabled={deactivateDisabled}
                     >
                       Deactivate
                     </button>
