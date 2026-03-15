@@ -65,6 +65,7 @@ const allowedOrigins = {
     'https://workflex-backend-production.up.railway.app',
     'https://workflexfrontend-production.up.railway.app',
     'https://workflexfrontend-development.up.railway.app', // Allow dev frontend to test production backend
+    'https://workflexbackend-development.up.railway.app', // Allow dev backend
   ],
   development: [
     'https://workflexfrontend-development.up.railway.app',
@@ -84,6 +85,7 @@ const allowedOrigins = {
 const alwaysAllowed = [
   'https://workflexfrontend-development.up.railway.app',
   'https://workflexfrontend-production.up.railway.app',
+  'https://workflexbackend-development.up.railway.app',
 ];
 
 import { CorsOptions } from 'cors';
