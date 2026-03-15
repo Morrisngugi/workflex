@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { getRepository, MoreThanOrEqual } from 'typeorm';
+import { getRepository, In, MoreThanOrEqual } from 'typeorm';
 import { User } from '../../../entity/User';
 import { AttendanceRecord } from '../../../entity/AttendanceRecord';
 import { PayrollRun } from '../../../entity/PayrollRun';
@@ -29,7 +29,10 @@ export async function getCEOOverview(req: AuthRequest, res: Response) {
   const users = await getRepository(User).find({ where: { companyId, isActive: true } });
   const userIds = users.map(u => u.id);
   const attendanceRecords = await getRepository(AttendanceRecord).find({
-    where: { user: MoreThanOrEqual(today) },
+    where: {
+      user: In(userIds.length > 0 ? userIds : [0]),
+      timestamp_in: MoreThanOrEqual(today)
+    },
     relations: ['user'],
   });
   const present = attendanceRecords.filter(r => userIds.includes(r.user.id)).length;
