@@ -1,5 +1,6 @@
 "use client";
 import React, { useEffect, useState } from "react";
+import { PieChart, Pie, Cell, Legend, Tooltip, ResponsiveContainer } from "recharts";
 
 interface HeadcountData { headcount: number }
 interface Department { id: number; name: string; description?: string; manager?: string; budget?: number }
@@ -77,6 +78,32 @@ export default function HRReportsPage() {
             <li key={dep.id}>{dep.name} {dep.manager && <span>(Manager: {dep.manager})</span>}</li>
           ))}
         </ul>
+      </div>
+      <div className="bg-white rounded shadow p-4 mb-6">
+        <h2 className="font-semibold mb-2">Today's Attendance Breakdown</h2>
+        <ResponsiveContainer width="100%" height={250}>
+          <PieChart>
+            <Pie
+              data={[
+                { name: "Present", value: attendanceToday || 0, color: "#34d399" },
+                { name: "Absent", value: (headcount || 0) - (attendanceToday || 0), color: "#f87171" },
+                // Add Late if you have that data, e.g. { name: "Late", value: lateCount, color: "#fbbf24" }
+              ]}
+              dataKey="value"
+              nameKey="name"
+              cx="50%"
+              cy="50%"
+              outerRadius={80}
+              label
+            >
+              {["#34d399", "#f87171", "#fbbf24"].map((color, idx) => (
+                <Cell key={color} fill={color} />
+              ))}
+            </Pie>
+            <Tooltip />
+            <Legend />
+          </PieChart>
+        </ResponsiveContainer>
       </div>
       <div className="bg-white rounded shadow p-4 mb-6">
         <h2 className="font-semibold mb-2">Absenteeism (Last 30 Days)</h2>
