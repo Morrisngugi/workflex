@@ -209,6 +209,33 @@ export default function EmployeesPage() {
 
   return (
     <div className="px-2 sm:px-4 md:px-8">
+      {/* Payslip Dashboard Shortcut for CEO, HR, Finance Manager */}
+      {(currentUserRole === 'ceo' || currentUserRole === 'hr_manager' || currentUserRole === 'finance_manager') && (
+        <div className="mb-4 flex justify-center">
+          <button
+            onClick={() => {
+              // Go to payroll dashboard payslips tab, filtered to self
+              const userStr = typeof window !== "undefined" ? localStorage.getItem("user") : null;
+              let employeeId = '';
+              if (userStr) {
+                try {
+                  const userData = JSON.parse(userStr);
+                  employeeId = userData.id;
+                } catch {}
+              }
+              // Navigate to dashboard payroll payslips tab, filter to self
+              window.location.href = `/dashboard/payroll?tab=payslips&employeeId=${employeeId}`;
+            }}
+            className="px-6 py-3 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition flex items-center gap-2"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2a4 4 0 014-4h6" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h6m-3-3v6" />
+            </svg>
+            View All Payslips (including yours)
+          </button>
+        </div>
+      )}
       <div className="mb-6 mt-6 sm:mb-8 sm:mt-8 flex flex-col items-center text-center md:grid md:grid-cols-3 md:items-center gap-2 md:gap-0">
         <div className="hidden md:block"></div>
         <div className="w-full">
