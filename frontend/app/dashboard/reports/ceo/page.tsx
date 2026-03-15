@@ -5,23 +5,38 @@ import { PieChart, Pie, Cell, Legend, Tooltip, ResponsiveContainer, BarChart, Ba
 export default function CEOReportsPage() {
   const [metrics, setMetrics] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchData() {
       setLoading(true);
-      // Replace with real API endpoints as needed
+      setError(null);
       const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
-      const res = await fetch(`${apiBase}/reports/ceo/overview`, {
-        credentials: 'include',
-      });
-      const data = await res.json();
-      setMetrics(data);
-      setLoading(false);
+      try {
+        const res = await fetch(`${apiBase}/reports/ceo/overview`, {
+          credentials: 'include',
+        });
+        if (!res.ok) {
+          const text = await res.text();
+          setMetrics(null);
+          setError(text || `Request failed with status ${res.status}`);
+          setLoading(false);
+          return;
+        }
+        const data = await res.json();
+        setMetrics(data);
+      } catch (err: any) {
+        setMetrics(null);
+        setError(err.message || 'Failed to load CEO reports');
+      } finally {
+        setLoading(false);
+      }
     }
     fetchData();
   }, []);
 
   if (loading) return <div>Loading CEO Reports...</div>;
+  if (error) return <div className="text-red-500 font-semibold">{error}</div>;
 
   // Example data structure for demo purposes
   const attendanceData = [
