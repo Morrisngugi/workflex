@@ -1,0 +1,72 @@
+import { Request, Response } from 'express';
+import { getRepository, MoreThanOrEqual } from 'typeorm';
+import { User } from '../../../entity/User';
+import { AttendanceRecord } from '../../../entity/AttendanceRecord';
+import { PayrollRun } from '../../../entity/PayrollRun';
+import { Between } from 'typeorm';
+
+// Extend Express Request type to include user
+interface AuthRequest extends Request {
+  user?: { companyId: number };
+}
+
+// Helper to get last N months labels
+function getLastNMonths(n: number) {
+  const months = [];
+  const now = new Date();
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push(`${d.toLocaleString('default', { month: 'short' })} ${d.getFullYear()}`);
+  }
+  return months;
+}
+
+export async function getCEOOverview(req: AuthRequest, res: Response) {
+  const companyId = req.user?.companyId || 1; // fallback for demo
+  // Attendance breakdown for today
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const users = await getRepository(User).find({ where: { companyId, isActive: true } });
+  const userIds = users.map(u => u.id);
+  const attendanceRecords = await getRepository(AttendanceRecord).find({
+    where: { user: MoreThanOrEqual(today) },
+    relations: ['user'],
+  });
+  const present = attendanceRecords.filter(r => userIds.includes(r.user.id)).length;
+  const onLeave = 0; // Add leave logic if available
+  const absent = users.length - present - onLeave;
+
+  // Payroll trend (last 6 months)
+  const months = getLastNMonths(6);
+  const payrollTrend = [];
+  for (let i = 0; i < months.length; i++) {
+    const start = new Date(today.getFullYear(), today.getMonth() - (months.length - 1 - i), 1);
+    const end = new Date(start.getFullYear(), start.getMonth() + 1, 0, 23, 59, 59, 999);
+    const runs = await getRepository(PayrollRun).find({
+      where: {
+        companyId,
+        createdAt: Between(start, end),
+      },
+    });
+    const payroll = runs.reduce((sum, r) => sum + (Number(r.totalNet) || 0), 0);
+    payrollTrend.push({ month: months[i], payroll });
+  }
+
+  // Headcount trend (last 6 months)
+  const headcountTrend = [];
+  for (let i = 0; i < months.length; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth() - (months.length - 1 - i) + 1, 0, 23, 59, 59, 999);
+    const count = await getRepository(User).count({
+      where: { companyId, isActive: true, createdAt: MoreThanOrEqual(new Date(d.getFullYear(), d.getMonth(), 1)) },
+    });
+    headcountTrend.push({ month: months[i], headcount: count });
+  }
+
+  res.json({
+    present,
+    absent,
+    onLeave,
+    payrollTrend,
+    headcountTrend,
+  });
+}
