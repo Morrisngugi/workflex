@@ -78,141 +78,158 @@ export class PayrollApprovalService {
     comments?: string,
     context?: ApprovalContext
   ): Promise<PayrollRun> {
-    const payrollRunRepo = getRepository(PayrollRun);
-    const payrollApprovalRepo = getRepository(PayrollApproval);
-    const userRepo = getRepository(User);
-
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
-    if (!payrollRun) {
-      throw new Error(`Payroll run ${payrollRunId} not found`);
-    }
-
-    if (payrollRun.status !== PayrollRunStatus.PENDING_CEO_APPROVAL) {
-      throw new Error(`Payroll run must be in PENDING_CEO_APPROVAL status`);
-    }
-
-    // Verify CEO belongs to company and has appropriate role
-    const ceo = await userRepo.findOne({
-      where: { id: ceoId, companyId: payrollRun.companyId },
-    });
-
-    if (!ceo) {
-      throw new Error(`CEO ${ceoId} not found in company`);
-    }
-
-    // Check if user has CEO or Managing Director role
-    const allowedRoles = ['ceo', 'managing_director'];
-    if (!allowedRoles.includes(ceo.role)) {
-      throw new Error(`User must be CEO or Managing Director to approve at this level`);
-    }
-
-    // Create approval record
-    const approval = new PayrollApproval();
-    approval.payrollRunId = payrollRunId;
-    approval.approverId = ceoId;
-    approval.approverName = ceo.name || 'Unknown';
-    approval.approverRole = ceo.role;
-    approval.approvalLevel =
-      ceo.role === 'managing_director'
-        ? PayrollApprovalLevel.MANAGING_DIRECTOR
-        : PayrollApprovalLevel.CEO;
-    approval.action = PayrollApprovalAction.APPROVED;
-    approval.comments = comments;
-    approval.ipAddress = context?.ipAddress;
-    approval.userAgent = context?.userAgent;
-
-    await payrollApprovalRepo.save(approval);
-
-    // Update payroll run
-    payrollRun.status = PayrollRunStatus.PENDING_FINANCE_APPROVAL;
-    payrollRun.approvedByCEOId = ceoId;
-    payrollRun.approvedByCEOAt = new Date();
-
-    const savedRun = await payrollRunRepo.save(payrollRun);
-
-    // Generate PDF payslips for all employees after CEO approval
-
     try {
-      await PayslipGenerationService.generatePayslipsForRun(payrollRunId);
+      const payrollRunRepo = getRepository(PayrollRun);
+      const payrollApprovalRepo = getRepository(PayrollApproval);
+      const userRepo = getRepository(User);
 
-      // After successful payslip generation, send email and in-app notifications to all employees
-      console.log(`✅ Payslips generated successfully for run ${payrollRunId}, sending notifications...`);
-      
-      const payslipRepo = getRepository(Payslip);
-      const notificationRepo = getRepository(Notification);
-      
-      // Get all payslips for this run with employee details
-      const payslips = await payslipRepo.find({
-        where: { payrollRunId },
-        relations: ['employee']
+      console.log(`🔍 Fetching payroll run ${payrollRunId}...`);
+      const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+      if (!payrollRun) {
+        throw new Error(`Payroll run ${payrollRunId} not found`);
+      }
+
+      console.log(`📋 Current payroll run status: ${payrollRun.status}`);
+      if (payrollRun.status !== PayrollRunStatus.PENDING_CEO_APPROVAL) {
+        throw new Error(`Payroll run must be in PENDING_CEO_APPROVAL status, current status: ${payrollRun.status}`);
+      }
+
+      // Verify CEO belongs to company and has appropriate role
+      console.log(`🔍 Verifying CEO ${ceoId} in company ${payrollRun.companyId}...`);
+      const ceo = await userRepo.findOne({
+        where: { id: ceoId, companyId: payrollRun.companyId },
       });
-      
-      console.log(`📧 Sending ${payslips.length} payslip notifications...`);
-      
-      const payPeriod = `${new Date(payrollRun.payPeriodStart).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} - ${new Date(payrollRun.payPeriodEnd).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`;
-      
-      // Determine correct frontend URL based on environment
-      const frontendUrl = process.env.NODE_ENV === 'production' 
-        ? 'https://workflexfrontend-production.up.railway.app'
-        : 'https://workflexfrontend-development.up.railway.app';
-      
-      // Send email and create notification for each employee
-      for (const payslip of payslips) {
-        try {
-          // Send email notification with PDF password
-          const netSalary = new Intl.NumberFormat('en-KE', { 
-            style: 'currency', 
-            currency: 'KES' 
-          }).format(Number(payslip.netSalary));
+
+      if (!ceo) {
+        throw new Error(`CEO ${ceoId} not found in company`);
+      }
+
+      // Check if user has CEO or Managing Director role
+      const allowedRoles = ['ceo', 'managing_director'];
+      if (!allowedRoles.includes(ceo.role)) {
+        throw new Error(`User must be CEO or Managing Director to approve at this level. User role: ${ceo.role}`);
+      }
+
+      // Create approval record
+      const approval = new PayrollApproval();
+      approval.payrollRunId = payrollRunId;
+      approval.approverId = ceoId;
+      approval.approverName = ceo.name || 'Unknown';
+      approval.approverRole = ceo.role;
+      approval.approvalLevel =
+        ceo.role === 'managing_director'
+          ? PayrollApprovalLevel.MANAGING_DIRECTOR
+          : PayrollApprovalLevel.CEO;
+      approval.action = PayrollApprovalAction.APPROVED;
+      approval.comments = comments;
+      approval.ipAddress = context?.ipAddress;
+      approval.userAgent = context?.userAgent;
+
+      console.log(`📝 Creating approval record...`);
+      await payrollApprovalRepo.save(approval);
+
+      // Update payroll run
+      payrollRun.status = PayrollRunStatus.PENDING_FINANCE_APPROVAL;
+      payrollRun.approvedByCEOId = ceoId;
+      payrollRun.approvedByCEOAt = new Date();
+
+      console.log(`💾 Saving payroll run status as PENDING_FINANCE_APPROVAL...`);
+      const savedRun = await payrollRunRepo.save(payrollRun);
+
+      // Generate PDF payslips for all employees after CEO approval
+
+      try {
+        console.log(`📄 Generating payslips for run ${payrollRunId}...`);
+        await PayslipGenerationService.generatePayslipsForRun(payrollRunId);
+
+        // After successful payslip generation, send email and in-app notifications to all employees
+        console.log(`✅ Payslips generated successfully for run ${payrollRunId}, sending notifications...`);
+        
+        const payslipRepo = getRepository(Payslip);
+        const notificationRepo = getRepository(Notification);
+        
+        // Get all payslips for this run with employee details
+        const payslips = await payslipRepo.find({
+          where: { payrollRunId },
+          relations: ['employee']
+        });
+        
+        console.log(`📧 Sending ${payslips.length} payslip notifications...`);
+        
+        const payPeriod = `${new Date(payrollRun.payPeriodStart).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} - ${new Date(payrollRun.payPeriodEnd).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`;
+        
+        // Determine correct frontend URL based on environment
+        const frontendUrl = process.env.NODE_ENV === 'production' 
+          ? 'https://workflexfrontend-production.up.railway.app'
+          : 'https://workflexfrontend-development.up.railway.app';
+        
+        // Send email and create notification for each employee
+        for (const payslip of payslips) {
+          try {
+            // Send email notification with PDF password
+            const netSalary = new Intl.NumberFormat('en-KE', { 
+              style: 'currency', 
+              currency: 'KES' 
+            }).format(Number(payslip.netSalary));
+            
+            await sendPayslipNotificationEmail(
+              payslip.employee.name,
+              payslip.employee.email,
+              payPeriod,
+              netSalary,
+              payslip.pdfPassword || 'N/A', // Include the PDF password
+              frontendUrl
+            );
+            
+            console.log(`  ✅ Email sent to ${payslip.employee.email} with password: ${payslip.pdfPassword}`);
+          } catch (emailError) {
+            console.error(`  ❌ Failed to send email to ${payslip.employee.email}:`, emailError);
+            // Continue with other notifications even if one fails
+          }
           
-          await sendPayslipNotificationEmail(
-            payslip.employee.name,
-            payslip.employee.email,
-            payPeriod,
-            netSalary,
-            payslip.pdfPassword || 'N/A', // Include the PDF password
-            frontendUrl
-          );
-          
-          console.log(`  ✅ Email sent to ${payslip.employee.email} with password: ${payslip.pdfPassword}`);
-        } catch (emailError) {
-          console.error(`  ❌ Failed to send email to ${payslip.employee.email}:`, emailError);
-          // Continue with other notifications even if one fails
+          try {
+            // Create in-app notification with deep link for Android app
+            const notification = notificationRepo.create({
+              userId: payslip.employee.id,
+              title: 'Payslip Available',
+              message: `Your payslip for ${payPeriod} is now available. Net Pay: ${new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' }).format(Number(payslip.netSalary))}. Tap to view.`,
+              type: 'success',
+              isRead: false,
+              relatedId: payslip.id,
+              relatedType: 'payslip'
+            });
+            
+            await notificationRepo.save(notification);
+            console.log(`  ✅ In-app notification created for ${payslip.employee.name}`);
+          } catch (notifError) {
+            console.error(`  ❌ Failed to create notification for ${payslip.employee.name}:`, notifError);
+            // Continue with other notifications even if one fails
+          }
         }
         
-        try {
-          // Create in-app notification with deep link for Android app
-          const notification = notificationRepo.create({
-            userId: payslip.employee.id,
-            title: 'Payslip Available',
-            message: `Your payslip for ${payPeriod} is now available. Net Pay: ${new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' }).format(Number(payslip.netSalary))}. Tap to view.`,
-            type: 'success',
-            isRead: false,
-            relatedId: payslip.id,
-            relatedType: 'payslip'
-          });
-          
-          await notificationRepo.save(notification);
-          console.log(`  ✅ In-app notification created for ${payslip.employee.name}`);
-        } catch (notifError) {
-          console.error(`  ❌ Failed to create notification for ${payslip.employee.name}:`, notifError);
-          // Continue with other notifications even if one fails
+        console.log(`✅ All payslip notifications sent successfully!`);
+
+      } catch (error) {
+        console.error(`❌ Failed to generate payslips for run ${payrollRunId}:`, error);
+        if (error instanceof Error) {
+          console.error(`  Error message: ${error.message}`);
+          console.error(`  Stack trace: ${error.stack}`);
         }
+        // Throw the error so CEO knows payslip generation failed
+        throw new Error(`CEO approval completed but payslip generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
-      
-      console.log(`✅ All payslip notifications sent successfully!`);
 
+      console.log(`✅ CEO approval completed successfully for run ${payrollRunId}`);
+      return savedRun;
     } catch (error) {
-      console.error(`âœ— Failed to generate payslips for run ${payrollRunId}:`, error);
-      if (error instanceof Error) {
-        console.error(`  Error message: ${error.message}`);
-        console.error(`  Stack trace: ${error.stack}`);
-      }
-      // Throw the error so CEO knows payslip generation failed
-      throw new Error(`CEO approval completed but payslip generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.error(`❌ Error in approveByCEO:`, {
+        payrollRunId,
+        ceoId,
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined
+      });
+      throw error;
     }
-
-    return savedRun;
   }
 
   /**
@@ -254,81 +271,95 @@ export class PayrollApprovalService {
     const payrollApprovalRepo = getRepository(PayrollApproval);
     const userRepo = getRepository(User);
 
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
-    if (!payrollRun) {
-      throw new Error(`Payroll run ${payrollRunId} not found`);
-    }
-
-    if (payrollRun.status !== PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
-      throw new Error(`Payroll run must be in PENDING_FINANCE_APPROVAL status`);
-    }
-
-    // Verify Finance Manager belongs to company and has appropriate role
-    const financeManager = await userRepo.findOne({
-      where: { id: financeManagerId, companyId: payrollRun.companyId },
-    });
-
-    if (!financeManager) {
-      throw new Error(`Finance Manager ${financeManagerId} not found in company`);
-    }
-
-    // Check if user has Finance Manager or CFO role
-    const allowedRoles = ['finance_manager', 'cfo'];
-    if (!allowedRoles.includes(financeManager.role)) {
-      throw new Error(`User must be Finance Manager or CFO to approve at this level`);
-    }
-
-    // Create approval record
-    const approval = new PayrollApproval();
-    approval.payrollRunId = payrollRunId;
-    approval.approverId = financeManagerId;
-    approval.approverName = financeManager.name || 'Unknown';
-    approval.approverRole = financeManager.role;
-    approval.approvalLevel =
-      financeManager.role === 'cfo'
-        ? PayrollApprovalLevel.CFO
-        : PayrollApprovalLevel.FINANCE_MANAGER;
-    approval.action = PayrollApprovalAction.APPROVED;
-    approval.comments = comments;
-    approval.ipAddress = context?.ipAddress;
-    approval.userAgent = context?.userAgent;
-
-    await payrollApprovalRepo.save(approval);
-
-    // Update payroll run
-    payrollRun.status = PayrollRunStatus.APPROVED;
-    payrollRun.approvedByFinanceId = financeManagerId;
-    payrollRun.approvedByFinanceAt = new Date();
-
-    // Save the payroll run FIRST to ensure status is updated in DB
-    await payrollRunRepo.save(payrollRun);
-
-    // Then lock the payroll run (which checks if status is APPROVED in DB)
-    await PayrollRunService.lockPayrollRun(payrollRunId);
-
-    // Generate CSV file for bank payment processing after Finance approval
     try {
-      await CSVExportService.generateBankPaymentProcessingCSV(payrollRunId);
-    } catch (error) {
-      console.error(`✗ Failed to generate CSV for run ${payrollRunId}:`, error);
-      if (error instanceof Error) {
-        console.error(`  Error message: ${error.message}`);
-        console.error(`  Stack trace: ${error.stack}`);
+      const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+      if (!payrollRun) {
+        throw new Error(`Payroll run ${payrollRunId} not found`);
       }
-      // Still throw the error so we know CSV generation failed
-      throw new Error(`Finance approval completed but CSV generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+
+      if (payrollRun.status !== PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
+        throw new Error(`Payroll run must be in PENDING_FINANCE_APPROVAL status, current status: ${payrollRun.status}`);
+      }
+
+      // Verify Finance Manager belongs to company and has appropriate role
+      const financeManager = await userRepo.findOne({
+        where: { id: financeManagerId, companyId: payrollRun.companyId },
+      });
+
+      if (!financeManager) {
+        throw new Error(`Finance Manager ${financeManagerId} not found in company`);
+      }
+
+      // Check if user has Finance Manager, CFO, Accountant, or Payroll Officer role
+      const allowedRoles = ['finance_manager', 'cfo', 'accountant', 'payroll_officer'];
+      if (!allowedRoles.includes(financeManager.role)) {
+        throw new Error(`User must be Finance Manager, CFO, Accountant, or Payroll Officer to approve at this level. User role: ${financeManager.role}`);
+      }
+
+      // Create approval record
+      const approval = new PayrollApproval();
+      approval.payrollRunId = payrollRunId;
+      approval.approverId = financeManagerId;
+      approval.approverName = financeManager.name || 'Unknown';
+      approval.approverRole = financeManager.role;
+      approval.approvalLevel =
+        financeManager.role === 'cfo'
+          ? PayrollApprovalLevel.CFO
+          : PayrollApprovalLevel.FINANCE_MANAGER;
+      approval.action = PayrollApprovalAction.APPROVED;
+      approval.comments = comments;
+      approval.ipAddress = context?.ipAddress;
+      approval.userAgent = context?.userAgent;
+
+      console.log(`📝 Creating approval record for payroll run ${payrollRunId}...`);
+      await payrollApprovalRepo.save(approval);
+
+      // Update payroll run
+      payrollRun.status = PayrollRunStatus.APPROVED;
+      payrollRun.approvedByFinanceId = financeManagerId;
+      payrollRun.approvedByFinanceAt = new Date();
+
+      // Save the payroll run FIRST to ensure status is updated in DB
+      console.log(`💾 Saving payroll run status as APPROVED...`);
+      await payrollRunRepo.save(payrollRun);
+
+      // Then lock the payroll run (which checks if status is APPROVED in DB)
+      try {
+        console.log(`🔒 Locking payroll run...`);
+        await PayrollRunService.lockPayrollRun(payrollRunId);
+      } catch (lockError) {
+        console.error(`⚠️ Warning: Failed to lock payroll run ${payrollRunId}:`, lockError);
+        // Don't throw - locking failure shouldn't block approval
+      }
+
+      // Generate CSV file for bank payment processing after Finance approval
+      try {
+        console.log(`📊 Generating CSV for bank payment processing...`);
+        await CSVExportService.generateBankPaymentProcessingCSV(payrollRunId);
+        console.log(`✅ CSV generated successfully`);
+      } catch (csvError) {
+        console.error(`⚠️ Warning: Failed to generate CSV for run ${payrollRunId}:`, csvError);
+        // Don't throw - CSV failure shouldn't block approval
+      }
+
+      // Reload payroll run to get the updated csvFilePath
+      console.log(`🔄 Reloading payroll run...`);
+      const updatedRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+      if (!updatedRun) {
+        throw new Error(`Failed to reload payroll run ${payrollRunId}`);
+      }
+
+      console.log(`✅ Finance approval completed successfully for run ${payrollRunId}`);
+      return updatedRun;
+    } catch (error) {
+      console.error(`❌ Error in approveByFinance:`, {
+        payrollRunId,
+        financeManagerId,
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined
+      });
+      throw error;
     }
-
-    // Reload payroll run to get the updated csvFilePath
-    const updatedRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
-    if (!updatedRun) {
-      throw new Error(`Failed to reload payroll run ${payrollRunId}`);
-    }
-
-
-    
-    // Return the updated payroll run with csvFilePath
-    return updatedRun;
   }
 
   /**

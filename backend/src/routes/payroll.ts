@@ -960,16 +960,26 @@ router.post('/runs/:id/approve-ceo', authenticateJWT, requirePermission(Permissi
       data: updatedRun
     });
   } catch (error: any) {
+    console.error('❌ CEO approval error:', {
+      message: error.message,
+      stack: error.stack,
+      name: error.name
+    });
+
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
     if (error.message.includes('must be') || error.message.includes('role')) {
       return res.status(403).json({ message: error.message });
     }
-    if (error.message.includes('current status')) {
+    if (error.message.includes('PENDING_CEO_APPROVAL')) {
       return res.status(400).json({ message: error.message });
     }
-    res.status(500).json({ message: 'Error approving payroll', error: error.message });
+    
+    res.status(500).json({ 
+      message: error.message || 'Error approving payroll',
+      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
+    });
   }
 });
 
@@ -1002,17 +1012,27 @@ router.post('/runs/:id/approve-finance', authenticateJWT, requirePermission(Perm
       data: updatedRun
     });
   } catch (error: any) {
+    console.error('❌ Finance approval error:', {
+      message: error.message,
+      stack: error.stack,
+      name: error.name
+    });
+
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
     if (error.message.includes('must be') || error.message.includes('role')) {
       return res.status(403).json({ message: error.message });
     }
-    if (error.message.includes('current status')) {
+    if (error.message.includes('PENDING_FINANCE_APPROVAL')) {
       return res.status(400).json({ message: error.message });
     }
-    // Return the detailed error message for CSV generation and other failures
-    res.status(500).json({ message: error.message || 'Error approving payroll' });
+    
+    // Return the detailed error message for any other failures
+    res.status(500).json({ 
+      message: error.message || 'Error approving payroll',
+      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
+    });
   }
 });
 
