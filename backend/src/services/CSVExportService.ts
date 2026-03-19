@@ -135,40 +135,46 @@ export class CSVExportService {
     const payslipRepo = getRepository(Payslip);
     const userRepo = getRepository(User);
 
+    console.log(`📊 Generating bank payment CSV for payroll run ${payrollRunId}...`);
+
     // Get payroll run
     const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
     if (!payrollRun) {
       throw new Error(`Payroll run ${payrollRunId} not found`);
     }
 
-    // Get all payslips for this payroll run
+    console.log(`🔍 Fetching payslips for payroll run...`);
+    // Get all payslips for this payroll run (any status - already approved by CEO)
     const payslips = await payslipRepo.find({
-      where: { 
-        payrollRunId,
-        status: PayslipStatus.PROCESSED // Only processed payslips
-      },
+      where: { payrollRunId },
       relations: ['employee'],
       order: { employee: { name: 'ASC' } }
     });
 
+    console.log(`📋 Found ${payslips.length} payslips`);
     if (payslips.length === 0) {
-      throw new Error(`No processed payslips found for payroll run ${payrollRunId}`);
+      throw new Error(`No payslips found for payroll run ${payrollRunId}. Ensure CEO has approved and generated payslips first.`);
     }
 
     // Filter employees with valid bank details and positive net salary
     const validPayslips = payslips.filter(p => 
+      p.employee && 
       p.employee.bankAccountNumber && 
       p.employee.bankAccountNumber.trim() !== '' &&
-      p.netSalary > 0
+      Number(p.netSalary) > 0
     );
 
+    console.log(`✅ ${validPayslips.length} payslips with valid bank details`);
     if (validPayslips.length === 0) {
-      throw new Error(`No employees with valid bank details found for payroll run ${payrollRunId}`);
+      const withoutBank = payslips.filter(p => !p.employee.bankAccountNumber);
+      const withZeroSalary = payslips.filter(p => Number(p.netSalary) <= 0);
+      throw new Error(`No employees with valid bank details. Without bank: ${withoutBank.length}, Zero salary: ${withZeroSalary.length}. Ensure all employees have bank details configured.`);
     }
 
     // Create exports directory if it doesn't exist
     const exportsDir = path.join(__dirname, '../../uploads/exports');
     if (!fs.existsSync(exportsDir)) {
+      console.log(`📁 Creating exports directory: ${exportsDir}`);
       fs.mkdirSync(exportsDir, { recursive: true });
     }
 
@@ -178,6 +184,8 @@ export class CSVExportService {
     const filePath = path.join(exportsDir, fileName);
     const relativePath = `/uploads/exports/${fileName}`;
 
+    console.log(`📄 Generating CSV: ${fileName}`);
+
     // Generate CSV content
     const csvLines: string[] = [];
     
@@ -185,7 +193,7 @@ export class CSVExportService {
     csvLines.push('Beneficiary Name,Account Number,Bank/Branch Code,Amount,Narrative,Value Date');
 
     // Get the last day of the pay period for value date
-    const valueDate = new Date(payslips[0].payPeriodEnd);
+    const valueDate = new Date(payrollRun.payPeriodEnd);
     const valueDateFormatted = valueDate.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: '2-digit',
@@ -221,10 +229,12 @@ export class CSVExportService {
     // Write to file
     const csvContent = csvLines.join('\n');
     fs.writeFileSync(filePath, csvContent, 'utf-8');
+    console.log(`✅ CSV file written: ${filePath}`);
 
     // Store CSV path in payroll run
     payrollRun.csvFilePath = relativePath;
     await payrollRunRepo.save(payrollRun);
+    console.log(`✅ Payroll run updated with CSV path`);
 
     return relativePath;
   }
