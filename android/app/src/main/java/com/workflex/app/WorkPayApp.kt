@@ -11,7 +11,7 @@ import com.workflex.app.data.local.PreferencesManager
 import com.workflex.app.ui.admin.AdminDashboardScreen
 import com.workflex.app.ui.auth.LoginScreen
 import com.workflex.app.ui.auth.ChangePasswordScreen
-import com.workflex.app.ui.ceo.CEODashboardScreen
+import com.workflex.app.ui.ceo.CEODashboardMain
 import com.workflex.app.ui.employee.EmployeeDashboardMain
 import com.workflex.app.ui.finance.FinanceDashboardScreen
 import com.workflex.app.ui.hr.HRDashboardMain
@@ -156,14 +156,11 @@ fun WorkFlexApp() {
         }
         
         composable(Screen.CEODashboard.route) {
-            CEODashboardScreen(
+            CEODashboardMain(
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
                     }
-                },
-                onNavigateToManagement = {
-                    navController.navigate(Screen.ManagementDashboard.route)
                 }
             )
         }
