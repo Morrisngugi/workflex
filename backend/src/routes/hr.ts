@@ -595,11 +595,11 @@ router.post('/employees', authenticateJWT, async (req, res) => {
   try {
     const { 
       name, email, password, phone,
-      employeeNumber,
+      employeeNumber, departmentId,
       nationalId, kraPin,
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName,
-      position, department, grossSalary,
+      position, grossSalary,
       role, dateOfJoining
     } = req.body;
     
@@ -615,6 +615,20 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     
     if (!requestUser.companyId) {
       return res.status(400).json({ message: 'User not associated with any company' });
+    }
+    
+    // Validate department is provided
+    if (!departmentId) {
+      return res.status(400).json({ message: 'Department is required for every employee' });
+    }
+    
+    // Verify department exists and belongs to the company
+    const departmentRepo = getRepository(Department);
+    const department = await departmentRepo.findOne({ 
+      where: { id: departmentId, companyId: requestUser.companyId } 
+    });
+    if (!department) {
+      return res.status(404).json({ message: 'Department not found or does not belong to your company' });
     }
     
     // Check if employee email already exists in this company
@@ -658,7 +672,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       bankAccountName,
       bankName,
       position,
-      department,
+      departmentId,
       grossSalary,
       role: role || 'employee', // Use role from request or default to 'employee'
       companyId: requestUser.companyId,
@@ -753,6 +767,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
         id: employee.id,
         email: employee.email,
         name: employee.name,
+        departmentId: employee.departmentId,
         phone: employee.phone,
         employeeNumber: employee.employeeNumber,
         dateOfJoining: employee.dateOfJoining,
@@ -908,11 +923,11 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     if (Array.isArray(id)) id = id[0];
     const { 
       name, email, phone,
-      employeeNumber,
+      employeeNumber, departmentId,
       nationalId, kraPin,
       nssfNumber, nhifNumber,
       bankAccountNumber, bankAccountName, bankName,
-      position, department,
+      position,
       grossSalary,
       role, dateOfJoining
     } = req.body;
@@ -961,6 +976,18 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
       employee.employeeNumber = employeeNumber;
     }
     
+    // Validate and update department if provided
+    if (departmentId !== undefined) {
+      const departmentRepo = getRepository(Department);
+      const department = await departmentRepo.findOne({ 
+        where: { id: departmentId, companyId: requestUser.companyId } 
+      });
+      if (!department) {
+        return res.status(404).json({ message: 'Department not found or does not belong to your company' });
+      }
+      employee.departmentId = departmentId;
+    }
+    
     // Update basic fields
     if (name !== undefined) employee.name = name;
     if (phone !== undefined) employee.phone = phone;
@@ -978,9 +1005,8 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     if (bankAccountName !== undefined) employee.bankAccountName = bankAccountName;
     if (bankName !== undefined) employee.bankName = bankName;
     
-    // Update position and department
+    // Update position
     if (position !== undefined) employee.position = position;
-    if (department !== undefined) employee.department = department;
     
     // Update date of joining - handle null, undefined, and empty string
     if (dateOfJoining !== undefined && dateOfJoining !== null && dateOfJoining !== '') {
@@ -1059,6 +1085,7 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         id: employee.id,
         email: employee.email,
         name: employee.name,
+        departmentId: employee.departmentId,
         phone: employee.phone,
         employeeNumber: employee.employeeNumber,
         dateOfJoining: employee.dateOfJoining,
@@ -1074,7 +1101,6 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         bankAccountName: employee.bankAccountName,
         bankName: employee.bankName,
         position: employee.position,
-        department: employee.department,
         role: employee.role
       }
     });

@@ -795,11 +795,11 @@ function CreateEmployeeModal({
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Department
+                  Department *
                 </label>
                 <select
                   {...register("departmentId", {
-                    required: watch("role") === "department_head" ? "Department is required for Department Head" : false,
+                    required: "Department is required. Every employee must be assigned to a department",
                     valueAsNumber: true,
                   })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
