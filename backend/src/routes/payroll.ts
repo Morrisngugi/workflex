@@ -1305,7 +1305,7 @@ router.get('/runs/:id/download-csv', authenticateJWT, requirePermission(Permissi
     }
     res.status(500).json({ message: 'Error downloading CSV', error: error.message });
   }
-}););
+});
 
 // Cancel payroll run
 router.post('/runs/:id/cancel', authenticateJWT, requirePermission(Permission.INITIATE_PAYROLL), async (req, res) => {
