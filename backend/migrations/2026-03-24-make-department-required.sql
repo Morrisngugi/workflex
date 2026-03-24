@@ -1,9 +1,4 @@
 -- Migration: Make departmentId required for all employees
--- This migration ensures every employee is assigned to a department
--- Step 1: Create default "General" department for each company that doesn't have one
--- Step 2: Assign employees without departments to the company's default department
--- Step 3: Make departmentId NOT NULL
-
 -- Step 1: Create a "General" department for each company without any departments
 INSERT INTO "department" (name, description, "companyId", "createdAt")
 SELECT 
@@ -27,22 +22,5 @@ SET "departmentId" = (
 )
 WHERE "departmentId" IS NULL AND "companyId" IS NOT NULL;
 
--- Step 3: Make departmentId NOT NULL (add FK constraint if not exists)
-DO $$
-BEGIN
-    -- Check if the constraint already exists
-    IF NOT EXISTS (
-        SELECT 1 FROM information_schema.table_constraints 
-        WHERE constraint_name = 'FK_user_department' 
-        AND table_name = 'user'
-    ) THEN
-        -- Add the foreign key constraint
-        ALTER TABLE "user" 
-        ADD CONSTRAINT "FK_user_department" 
-        FOREIGN KEY ("departmentId") 
-        REFERENCES "department"(id) ON DELETE RESTRICT;
-    END IF;
-    
-    -- Make the column NOT NULL
-    ALTER TABLE "user" ALTER COLUMN "departmentId" SET NOT NULL;
-END $$;
+-- Step 3: Make departmentId NOT NULL (changes the constraint at the column level)
+ALTER TABLE "user" ALTER COLUMN "departmentId" SET NOT NULL;
