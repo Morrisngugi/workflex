@@ -98,6 +98,9 @@ export class Company {
   @Column({ nullable: true })
   deletedBy?: number; // ID of the user who deleted it
 
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true, default: 500000 })
+  monthlyPayrollBudget?: number; // Monthly payroll budget for CEO metrics
+
   @CreateDateColumn()
   createdAt!: Date;
 

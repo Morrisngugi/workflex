@@ -4,6 +4,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -20,6 +22,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.workflex.app.ui.ceo.reports.CEOReportsScreen
@@ -60,6 +63,7 @@ fun CEODashboardMain(
 ) {
     var selectedTab by remember { mutableStateOf<CEOTab>(CEOTab.Dashboard) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
     
     LaunchedEffect(Unit) {
@@ -114,6 +118,31 @@ fun CEODashboardMain(
                     }
                 },
                 actions = {
+                    // Notification Bell for Pending Approvals
+                    val pendingLeaveCount = uiState.approvalQueue?.leaveApprovals?.size ?: 0
+                    Box {
+                        IconButton(onClick = { showNotifications = true }) {
+                            Icon(
+                                Icons.Default.Notifications,
+                                contentDescription = "Notifications",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        if (pendingLeaveCount > 0) {
+                            Badge(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-8).dp, y = 8.dp),
+                                containerColor = MaterialTheme.colorScheme.error
+                            ) {
+                                Text(
+                                    pendingLeaveCount.toString(),
+                                    color = MaterialTheme.colorScheme.onError
+                                )
+                            }
+                        }
+                    }
+                    
                     IconButton(onClick = { showLogoutDialog = true }) {
                         Icon(
                             Icons.Default.Logout,
@@ -200,6 +229,197 @@ fun CEODashboardMain(
             }
         )
     }
+    
+    if (showNotifications) {
+        CEONotificationsDialog(
+            uiState = uiState,
+            onDismiss = { showNotifications = false },
+            onApproveLeave = { leaveId -> viewModel.approveLeave(leaveId) },
+            onRejectLeave = { leaveId, reason -> viewModel.rejectLeave(leaveId, reason) }
+        )
+    }
+}
+
+@Composable
+fun CEONotificationsDialog(
+    uiState: CEOUiState,
+    onDismiss: () -> Unit,
+    onApproveLeave: (Int) -> Unit,
+    onRejectLeave: (Int, String) -> Unit
+) {
+    var rejectingLeaveId by remember { mutableStateOf<Int?>(null) }
+    var rejectionReason by remember { mutableStateOf("") }
+    
+    val pendingLeaves = uiState.approvalQueue?.leaveApprovals ?: emptyList()
+    val pendingPayrolls = uiState.approvalQueue?.payrollApprovals ?: emptyList()
+    
+    if (rejectingLeaveId != null) {
+        AlertDialog(
+            onDismissRequest = { rejectingLeaveId = null },
+            title = { Text("Reject Leave Request") },
+            text = {
+                Column {
+                    Text("Please provide a reason for rejection:")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextField(
+                        value = rejectionReason,
+                        onValueChange = { rejectionReason = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Reason...") },
+                        minLines = 3
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRejectLeave(rejectingLeaveId!!, rejectionReason)
+                        rejectingLeaveId = null
+                        rejectionReason = ""
+                    }
+                ) {
+                    Text("Reject")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { rejectingLeaveId = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+    
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                "Pending Approvals",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (pendingLeaves.isEmpty() && pendingPayrolls.isEmpty()) {
+                    item {
+                        Text(
+                            "No pending approvals",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                } else {
+                    // Pending Leaves
+                    if (pendingLeaves.isNotEmpty()) {
+                        item {
+                            Text(
+                                "Leave Requests (${pendingLeaves.size})",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = 12.dp)
+                            )
+                        }
+                        
+                        items(pendingLeaves.size) { index ->
+                            val leave = pendingLeaves[index]
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                                )
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        leave.employee ?: "Unknown",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        leave.title,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = { onApproveLeave(leave.id) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(32.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.primary
+                                            )
+                                        ) {
+                                            Text("Approve", fontSize = 10.sp)
+                                        }
+                                        Button(
+                                            onClick = { rejectingLeaveId = leave.id },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(32.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.error
+                                            )
+                                        ) {
+                                            Text("Reject", fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    
+                    // Pending Payrolls - Web-only notice
+                    if (pendingPayrolls.isNotEmpty()) {
+                        item {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Divider()
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.Info,
+                                    "Info",
+                                    modifier = Modifier.size(24.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "Payroll Approvals (${pendingPayrolls.size})",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        "Must be completed on the web application.",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Done")
+            }
+        }
+    )
 }
 
 @Composable

@@ -74,7 +74,12 @@ export async function getPayrollOverview(req: AuthRequest, res: Response) {
     }
 
     const payrollRepo = getRepository(PayrollRun);
+    const companyRepo = getRepository(Company);
     const now = new Date();
+    
+    // Get company budget
+    const company = await companyRepo.findOne({ where: { id: companyId } });
+    const budgetedAmount = parseFloat(company?.monthlyPayrollBudget?.toString() || '500000');
     
     // Current month's payroll
     const currentMonth = now.getMonth() + 1;
@@ -105,8 +110,7 @@ export async function getPayrollOverview(req: AuthRequest, res: Response) {
     const lastTotalCost = lastPayroll ? parseFloat(lastPayroll.totalGross.toString()) : 0;
     const variance = lastTotalCost > 0 ? ((currentTotalCost - lastTotalCost) / lastTotalCost * 100) : 0;
 
-    // Budget comparison (use config or hardcoded for now)
-    const budgetedAmount = 500000; // TODO: Link to company budget configuration
+    // Budget comparison (using company's configured budget)
     const budgetVariance = ((currentTotalCost - budgetedAmount) / budgetedAmount * 100);
 
     res.json({
