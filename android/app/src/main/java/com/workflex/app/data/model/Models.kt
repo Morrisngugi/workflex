@@ -348,6 +348,74 @@ data class CompanyResponse(
     val company: Company
 )
 
+// CEO Dashboard Models
+data class WorkforceAnalytics(
+    val totalHeadcount: Int,
+    val activeEmployees: Int,
+    val inactiveEmployees: Int,
+    val departmentBreakdown: Map<String, Int>,
+    val turnoverRate: Double
+)
+
+data class PayrollOverview(
+    val currentMonthCost: Double,
+    val lastMonthCost: Double,
+    val monthOverMonthVariance: Double,
+    val budgetedAmount: Double,
+    val budgetVariance: Double,
+    val statutory: StatutoryCompliance
+)
+
+data class StatutoryCompliance(
+    val kraCompliant: Boolean,
+    val shifrCompliant: Boolean,
+    val nssfCompliant: Boolean,
+    val lastReminedDate: String
+)
+
+data class ApprovalItem(
+    val id: Int,
+    val type: String, // PAYROLL, LEAVE, EXPENSE
+    val title: String,
+    val amount: Double? = null,
+    val submittedBy: String? = null,
+    val employee: String? = null,
+    val status: String,
+    val priority: String? = null,
+    val createdAt: String
+)
+
+data class ApprovalQueue(
+    val payrollApprovals: List<ApprovalItem>,
+    val leaveApprovals: List<ApprovalItem>,
+    val pendingCount: Int
+)
+
+data class EmployeeEngagement(
+    val enps: Int, // -100 to 100
+    val promoters: Int, // %
+    val passives: Int, // %
+    val detractors: Int, // %
+    val lastSurveyDate: String,
+    val respondents: Int,
+    val trend: String // up, down, stable
+)
+
+data class CriticalAlert(
+    val id: String,
+    val severity: String, // critical, warning, info
+    val title: String,
+    val description: String,
+    val action: String? = null,
+    val createdAt: String
+)
+
+data class AlertsResponse(
+    val alerts: Map<String, List<CriticalAlert>>,
+    val totalAlerts: Int,
+    val unreadAlerts: Int
+)
+
 data class UpdateCompanyResponse(
     val message: String,
     val company: Company

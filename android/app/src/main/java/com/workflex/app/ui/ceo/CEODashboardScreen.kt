@@ -2,10 +2,12 @@ package com.workflex.app.ui.ceo
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -203,6 +205,110 @@ private fun CEOOverviewContent(
                     }
                 }
                 
+                // Workforce Analytics Section
+                if (uiState.workforceAnalytics != null) {
+                    item {
+                        Text(
+                            "Workforce Analytics",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+                    item {
+                        WorkforceAnalyticsCard(
+                            analytics = uiState.workforceAnalytics!!
+                        )
+                    }
+                }
+                
+                // Payroll Overview Section
+                if (uiState.payrollOverview != null) {
+                    item {
+                        Text(
+                            "Payroll & Financial Overview",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+                    item {
+                        PayrollFinancialCard(
+                            payroll = uiState.payrollOverview!!
+                        )
+                    }
+                }
+                
+                // Approval Queue Section
+                if (uiState.approvalQueue != null) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Executive Approval Queue",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            if (uiState.approvalQueue!!.pendingCount > 0) {
+                                Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                    Text("${uiState.approvalQueue!!.pendingCount}")
+                                }
+                            }
+                        }
+                    }
+                    
+                    if (uiState.approvalQueue!!.pendingCount == 0) {
+                        item {
+                            EmptyStateCard("No pending approvals - keep up the great work!")
+                        }
+                    } else {
+                        items(uiState.approvalQueue!!.payrollApprovals.take(3)) { approval ->
+                            ApprovalItemCard(approval)
+                        }
+                        items(uiState.approvalQueue!!.leaveApprovals.take(3)) { approval ->
+                            ApprovalItemCard(approval)
+                        }
+                    }
+                }
+                
+                // Employee Engagement Section
+                if (uiState.engagement != null) {
+                    item {
+                        Text(
+                            "Culture & Engagement",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+                    item {
+                        EngagementMetricsCard(
+                            engagement = uiState.engagement!!
+                        )
+                    }
+                }
+                
+                // Critical Alerts Section
+                if (uiState.alerts != null && uiState.alerts!!.totalAlerts > 0) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Critical Alerts",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            if (uiState.alerts!!.unreadAlerts > 0) {
+                                Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                    Text("${uiState.alerts!!.unreadAlerts}")
+                                }
+                            }
+                        }
+                    }
+                    
+                    items(uiState.alerts!!.alerts.values.flatten().take(3)) { alert ->
+                        CriticalAlertCard(alert)
+                    }
+                }
+                
                 // Pending Leave Requests Section
                 item {
                     Row(
@@ -245,18 +351,6 @@ private fun CEOOverviewContent(
                             )
                         }
                     }
-                }
-                
-                // Payroll Overview Section
-                item {
-                    Text(
-                        "Payroll Overview",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                }
-                
-                item {
-                    PayrollOverviewCard(uiState.pendingPayrollCount)
                 }
                 
                 // Quick Actions Section
@@ -846,6 +940,528 @@ private fun CEOBottomNavigation(
                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkforceAnalyticsCard(
+    analytics: com.workflex.app.data.model.WorkforceAnalytics
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Headcount Overview
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                StatCard(
+                    title = "Total",
+                    value = analytics.totalHeadcount.toString(),
+                    icon = Icons.Default.People,
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                StatCard(
+                    title = "Active",
+                    value = analytics.activeEmployees.toString(),
+                    icon = Icons.Default.CheckCircle,
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            
+            // Turnover Rate
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            "Turnover Rate",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            String.format("%.1f%%", analytics.turnoverRate),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                    Icon(
+                        Icons.Default.TrendingDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(32.dp),
+                        tint = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
+            
+            // Department Breakdown
+            if (analytics.departmentBreakdown.isNotEmpty()) {
+                Text(
+                    "Department Breakdown",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    analytics.departmentBreakdown.forEach { (dept, count) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                dept,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Badge {
+                                Text(count.toString())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PayrollFinancialCard(
+    payroll: com.workflex.app.data.model.PayrollOverview
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Cost Comparison
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                StatCard(
+                    title = "This Month",
+                    value = "KES ${String.format("%.0f", payroll.currentMonthCost / 1000)}K",
+                    icon = Icons.Default.AttachMoney,
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                StatCard(
+                    title = "Last Month",
+                    value = "KES ${String.format("%.0f", payroll.lastMonthCost / 1000)}K",
+                    icon = Icons.Default.ReceiptLong,
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            
+            // Variance Indicator
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (payroll.monthOverMonthVariance < 0) 
+                        MaterialTheme.colorScheme.errorContainer 
+                    else 
+                        MaterialTheme.colorScheme.tertiaryContainer
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            "Month-over-Month Variance",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Text(
+                            String.format("%.1f%%", payroll.monthOverMonthVariance),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = if (payroll.monthOverMonthVariance < 0) 
+                                MaterialTheme.colorScheme.error 
+                            else 
+                                MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                    Icon(
+                        if (payroll.monthOverMonthVariance < 0) 
+                            Icons.Default.TrendingDown 
+                        else 
+                            Icons.Default.TrendingUp,
+                        contentDescription = null,
+                        modifier = Modifier.size(32.dp),
+                        tint = if (payroll.monthOverMonthVariance < 0) 
+                            MaterialTheme.colorScheme.error 
+                        else 
+                            MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
+            
+            // Budget Status
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Budget Status", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "KES ${String.format("%.0f", payroll.budgetVariance / 1000)}K variance",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = ((payroll.currentMonthCost / payroll.budgetedAmount).toFloat()
+                            .coerceIn(0f, 1f)),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            
+            // Compliance Status
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Statutory Compliance", style = MaterialTheme.typography.labelMedium)
+                ComplianceItem("KRA Compliant", payroll.statutory.kraCompliant)
+                ComplianceItem("NSSF Compliant", payroll.statutory.nssfCompliant)
+                ComplianceItem("SACCO/SHIFR Compliant", payroll.statutory.shifrCompliant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComplianceItem(label: String, isCompliant: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall)
+        Icon(
+            if (isCompliant) Icons.Default.CheckCircle else Icons.Default.Error,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = if (isCompliant) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+        )
+    }
+}
+
+@Composable
+private fun ApprovalItemCard(approval: com.workflex.app.data.model.ApprovalItem) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = when (approval.priority?.lowercase() ?: "normal") {
+                "critical" -> MaterialTheme.colorScheme.errorContainer
+                "high" -> MaterialTheme.colorScheme.tertiaryContainer
+                else -> MaterialTheme.colorScheme.surface
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        when (approval.type) {
+                            "PAYROLL" -> Icons.Default.AttachMoney
+                            "LEAVE" -> Icons.Default.EventNote
+                            "EXPENSE" -> Icons.Default.Receipt
+                            else -> Icons.Default.Info
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        approval.title,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Badge {
+                    Text(approval.type)
+                }
+            }
+            
+            if (approval.amount != null) {
+                Text(
+                    "KES ${String.format("%.2f", approval.amount!!)}",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            }
+            
+            if (approval.submittedBy != null || approval.employee != null) {
+                Text(
+                    "${approval.submittedBy ?: approval.employee ?: "Unknown"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            
+            Text(
+                formatDate(approval.createdAt),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun EngagementMetricsCard(
+    engagement: com.workflex.app.data.model.EmployeeEngagement
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // eNPS Score with Visual
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            "Employee NPS Score",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Text(
+                            engagement.enps.toString(),
+                            style = MaterialTheme.typography.displaySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "From ${engagement.respondents} respondents",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    engagement.enps >= 50 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                                    engagement.enps >= 0 -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f)
+                                    else -> MaterialTheme.colorScheme.error.copy(alpha = 0.2f)
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            String.format("%d", engagement.enps),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            
+            // Sentiment Breakdown
+            Text("Sentiment Breakdown", style = MaterialTheme.typography.labelMedium)
+            
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                EngagementBar("Promoters", engagement.promoters, MaterialTheme.colorScheme.primary)
+                EngagementBar("Passives", engagement.passives, MaterialTheme.colorScheme.tertiary)
+                EngagementBar("Detractors", engagement.detractors, MaterialTheme.colorScheme.error)
+            }
+            
+            // Trend
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Trend", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        when (engagement.trend.lowercase()) {
+                            "up" -> Icons.Default.TrendingUp
+                            "down" -> Icons.Default.TrendingDown
+                            else -> Icons.Default.Favorite
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = when (engagement.trend.lowercase()) {
+                            "up" -> MaterialTheme.colorScheme.primary
+                            "down" -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.tertiary
+                        }
+                    )
+                    Text(
+                        engagement.trend,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+            
+            Text(
+                "Last survey: ${formatDate(engagement.lastSurveyDate)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun EngagementBar(label: String, percentage: Int, color: androidx.compose.ui.graphics.Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall)
+            Text("$percentage%", style = MaterialTheme.typography.labelSmall, color = color)
+        }
+        LinearProgressIndicator(
+            progress = (percentage / 100f),
+            modifier = Modifier.fillMaxWidth(),
+            color = color
+        )
+    }
+}
+
+@Composable
+private fun CriticalAlertCard(alert: com.workflex.app.data.model.CriticalAlert) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = when (alert.severity.lowercase()) {
+                "critical" -> MaterialTheme.colorScheme.errorContainer
+                "warning" -> MaterialTheme.colorScheme.tertiaryContainer
+                else -> MaterialTheme.colorScheme.secondaryContainer
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        when (alert.severity.lowercase()) {
+                            "critical" -> Icons.Default.Error
+                            "warning" -> Icons.Default.Warning
+                            else -> Icons.Default.Info
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = when (alert.severity.lowercase()) {
+                            "critical" -> MaterialTheme.colorScheme.error
+                            "warning" -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.secondary
+                        }
+                    )
+                    Text(
+                        alert.title,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Badge {
+                    Text(alert.severity)
+                }
+            }
+            
+            Text(
+                alert.description,
+                style = MaterialTheme.typography.bodySmall
+            )
+            
+            if (alert.action != null) {
+                Button(
+                    onClick = {},
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = when (alert.severity.lowercase()) {
+                            "critical" -> MaterialTheme.colorScheme.error
+                            "warning" -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.secondary
+                        }
+                    )
+                ) {
+                    Text(alert.action!!)
+                }
+            }
+            
+            Text(
+                formatDate(alert.createdAt),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
