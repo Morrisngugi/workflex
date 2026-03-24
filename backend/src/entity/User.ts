@@ -105,12 +105,12 @@ export class User {
   @Column({ nullable: true })
   companyId?: number;
 
-  @ManyToOne(() => Department, { nullable: false, eager: true })
+  @ManyToOne(() => Department, { nullable: true, eager: true })
   @JoinColumn({ name: 'departmentId' })
-  department!: Department;
+  department?: Department;
 
-  @Column()
-  departmentId!: number;
+  @Column({ nullable: true })
+  departmentId?: number;
 
   @Column({ default: true })
   isActive!: boolean; // Soft delete: false = deactivated employee
