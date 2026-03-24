@@ -30,7 +30,7 @@ fun LoginScreen(
     var showPassword by remember { mutableStateOf(false) }
     
     LaunchedEffect(uiState.isSuccess) {
-        if (uiState.isSuccess && uiState.user != null) {
+        if (uiState.isSuccess && uiState.user != null && !uiState.showCompanySelector) {
             if (uiState.requiresPasswordChange) {
                 // Redirect to password change screen
                 onChangePasswordRequired()
@@ -47,95 +47,113 @@ fun LoginScreen(
         }
     }
     
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Card(
+    // Show organization selection if needed
+    if (uiState.showCompanySelector && uiState.companies.isNotEmpty()) {
+        OrganizationSelectionScreen(
+            companies = uiState.companies,
+            isLoading = uiState.isLoading,
+            onSelectCompany = { companyId ->
+                viewModel.loginWithCompany(
+                    uiState.selectedEmail ?: "",
+                    uiState.selectedPassword ?: "",
+                    companyId
+                )
+            },
+            onBack = {
+                viewModel.dismissCompanySelector()
+            }
+        )
+    } else {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(16.dp)
             ) {
-                // // Logo Image
-                // Image(
-                //     painter = painterResource(id = R.drawable.splash_screen),
-                //     contentDescription = "WorkFlex Logo",
-                //     modifier = Modifier
-                //         .size(120.dp)
-                //         .padding(bottom = 8.dp)
-                // )
-                
-                Text(
-                    text = "WorkFlex",
-                    style = MaterialTheme.typography.headlineLarge
-                )
-                
-                Text(
-                    text = "Sign in to continue",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = !uiState.isLoading
-                )
-                
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }) {
-                            Icon(
-                                imageVector = if (showPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = if (showPassword) "Hide password" else "Show password"
-                            )
-                        }
-                    },
-                    enabled = !uiState.isLoading
-                )
-                
-                if (uiState.error != null) {
-                    Text(
-                        text = uiState.error!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                
-                Button(
-                    onClick = { viewModel.login(email, password) },
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
-                    enabled = !uiState.isLoading && email.isNotBlank() && password.isNotBlank()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    if (uiState.isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.onPrimary
+                    // // Logo Image
+                    // Image(
+                    //     painter = painterResource(id = R.drawable.splash_screen),
+                    //     contentDescription = "WorkFlex Logo",
+                    //     modifier = Modifier
+                    //         .size(120.dp)
+                    //         .padding(bottom = 8.dp)
+                    // )
+                    
+                    Text(
+                        text = "WorkFlex",
+                        style = MaterialTheme.typography.headlineLarge
+                    )
+                    
+                    Text(
+                        text = "Sign in to continue",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Email") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !uiState.isLoading
+                    )
+                    
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showPassword = !showPassword }) {
+                                Icon(
+                                    imageVector = if (showPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (showPassword) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        enabled = !uiState.isLoading
+                    )
+                    
+                    if (uiState.error != null) {
+                        Text(
+                            text = uiState.error!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
                         )
-                    } else {
-                        Text("Sign In")
+                    }
+                    
+                    Button(
+                        onClick = { viewModel.login(email, password) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        enabled = !uiState.isLoading && email.isNotBlank() && password.isNotBlank()
+                    ) {
+                        if (uiState.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Text("Sign In")
+                        }
                     }
                 }
             }
