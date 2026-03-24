@@ -33,7 +33,7 @@ export async function getWorkforceAnalytics(req: AuthRequest, res: Response) {
     // Headcount by department
     const departmentBreakdown: Record<string, number> = {};
     employees.forEach(emp => {
-      const dept = emp.department || 'Unassigned';
+      const dept = emp.department?.name || 'Unassigned';
       departmentBreakdown[dept] = (departmentBreakdown[dept] || 0) + 1;
     });
 

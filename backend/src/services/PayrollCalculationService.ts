@@ -162,7 +162,7 @@ export class PayrollCalculationService {
       employeeName: employee.name || 'Unknown',
       employeeNumber: employee.employeeNumber,
       position: employee.position,
-      department: employee.department,
+      department: employee.department?.name,
       bankName: employee.bankName,
       bankAccountNumber: employee.bankAccountNumber,
       bankAccountName: employee.bankAccountName,
