@@ -18,6 +18,14 @@ data class CEOUiState(
     val pendingLeaves: List<LeaveRequest> = emptyList(),
     val pendingPayrollCount: Int = 0,
     val employeeCount: Int = 0,
+    
+    // New CEO Metrics
+    val workforceAnalytics: WorkforceAnalytics? = null,
+    val payrollOverview: PayrollOverview? = null,
+    val approvalQueue: ApprovalQueue? = null,
+    val engagement: EmployeeEngagement? = null,
+    val alerts: AlertsResponse? = null,
+    
     val error: String? = null
 )
 
@@ -65,8 +73,12 @@ class CEOViewModel @Inject constructor(
                 // Load employee count
                 loadEmployeeCount()
                 
-                // Load payroll status (if available)
-                // loadPayrollStatus()
+                // Load new CEOmetrics
+                loadWorkforceAnalytics()
+                loadPayrollOverview()
+                loadApprovalQueue()
+                loadEngagementMetrics()
+                loadCriticalAlerts()
                 
                 _uiState.update { it.copy(isLoading = false) }
             } catch (e: Exception) {
@@ -168,6 +180,62 @@ class CEOViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.update { it.copy(error = "Failed to reject leave") }
             }
+        }
+    }
+    
+    // New CEO Metrics Loading Methods
+    private suspend fun loadWorkforceAnalytics() {
+        try {
+            val response = apiService.getWorkforceAnalytics(authToken)
+            if (response.isSuccessful && response.body() != null) {
+                _uiState.update { it.copy(workforceAnalytics = response.body()) }
+            }
+        } catch (e: Exception) {
+            // Silently fail, not critical
+        }
+    }
+    
+    private suspend fun loadPayrollOverview() {
+        try {
+            val response = apiService.getPayrollOverview(authToken)
+            if (response.isSuccessful && response.body() != null) {
+                _uiState.update { it.copy(payrollOverview = response.body()) }
+            }
+        } catch (e: Exception) {
+            // Silently fail, not critical
+        }
+    }
+    
+    private suspend fun loadApprovalQueue() {
+        try {
+            val response = apiService.getApprovalQueue(authToken)
+            if (response.isSuccessful && response.body() != null) {
+                _uiState.update { it.copy(approvalQueue = response.body()) }
+            }
+        } catch (e: Exception) {
+            // Silently fail, not critical
+        }
+    }
+    
+    private suspend fun loadEngagementMetrics() {
+        try {
+            val response = apiService.getEmployeeEngagement(authToken)
+            if (response.isSuccessful && response.body() != null) {
+                _uiState.update { it.copy(engagement = response.body()) }
+            }
+        } catch (e: Exception) {
+            // Silently fail, not critical
+        }
+    }
+    
+    private suspend fun loadCriticalAlerts() {
+        try {
+            val response = apiService.getCriticalAlerts(authToken)
+            if (response.isSuccessful && response.body() != null) {
+                _uiState.update { it.copy(alerts = response.body()) }
+            }
+        } catch (e: Exception) {
+            // Silently fail, not critical
         }
     }
 }

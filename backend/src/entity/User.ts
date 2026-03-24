@@ -64,9 +64,6 @@ export class User {
   @Column({ type: 'timestamp', nullable: true })
   dateOfJoining!: Date; // Date the employee joined the company
 
-  @Column({ nullable: true })
-  department!: string;
-
   // Salary Structure
   @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
   basicSalary?: number; // Base salary before allowances
@@ -108,8 +105,12 @@ export class User {
   @Column({ nullable: true })
   companyId?: number;
 
+  @ManyToOne(() => Department, { nullable: true, eager: true })
+  @JoinColumn({ name: 'departmentId' })
+  department?: Department;
+
   @Column({ nullable: true })
-  departmentId?: number; // Reference to department (independent, no FK constraint)
+  departmentId?: number;
 
   @Column({ default: true })
   isActive!: boolean; // Soft delete: false = deactivated employee

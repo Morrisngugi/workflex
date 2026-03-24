@@ -280,6 +280,7 @@ export interface CreateEmployeeRequest {
   email: string;
   password: string;
   name: string;
+  departmentId: number; // Required: every employee must belong to a department
   employeeNumber?: string;
   phone?: string;
   nationalId?: string;
@@ -301,6 +302,7 @@ export interface UpdateEmployeeRequest {
   email?: string;
   phone?: string;
   employeeNumber?: string;
+  departmentId?: number; // Can update department assignment
   nationalId?: string;
   kraPin?: string;
   nssfNumber?: string;

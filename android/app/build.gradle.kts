@@ -57,7 +57,7 @@ android {
         }
         create("development") {
             dimension = "environment"
-            buildConfigField("String", "BASE_URL", "\"https://workflex-backend-development.up.railway.app/api/\"")
+            buildConfigField("String", "BASE_URL", "\"https://workflexbackend-development.up.railway.app/api/\"")
         }
         create("local") {
             dimension = "environment"

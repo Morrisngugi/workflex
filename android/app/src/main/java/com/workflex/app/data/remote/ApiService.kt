@@ -290,4 +290,36 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Path("companyId") companyId: Int
     ): Response<ApiResponse>
+    
+    // CEO Dashboard & Reports
+    @GET("reports/ceo/overview")
+    suspend fun getCEOOverview(
+        @Header("Authorization") token: String
+    ): Response<ApiResponse>
+    
+    @GET("reports/ceo/workforce-analytics")
+    suspend fun getWorkforceAnalytics(
+        @Header("Authorization") token: String
+    ): Response<WorkforceAnalytics>
+    
+    @GET("reports/ceo/payroll-overview")
+    suspend fun getPayrollOverview(
+        @Header("Authorization") token: String
+    ): Response<PayrollOverview>
+    
+    @GET("reports/ceo/approval-queue")
+    suspend fun getApprovalQueue(
+        @Header("Authorization") token: String
+    ): Response<ApprovalQueue>
+    
+    @GET("reports/ceo/engagement")
+    suspend fun getEmployeeEngagement(
+        @Header("Authorization") token: String
+    ): Response<EmployeeEngagement>
+    
+    @GET("reports/ceo/alerts")
+    suspend fun getCriticalAlerts(
+        @Header("Authorization") token: String
+    ): Response<AlertsResponse>
 }
+
