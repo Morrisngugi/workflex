@@ -12,6 +12,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import javax.inject.Inject
 import javax.inject.Singleton
 import android.util.Log
+import com.google.gson.Gson
+import com.google.gson.JsonObject
 
 private const val TAG = "WorkFlexCheckout"
 
@@ -58,11 +60,13 @@ class WorkFlexRepository @Inject constructor(
         }
     }
     
-    suspend fun login(email: String, password: String): Result<LoginResponse> {
+    suspend fun login(email: String, password: String, companyId: Int? = null): Result<LoginResponse> {
         return try {
-            Log.d(TAG, "Starting login request for email: $email")
-            val response = apiService.login(LoginRequest(email, password))
+            Log.d(TAG, "Starting login request for email: $email, companyId: $companyId")
+            val response = apiService.login(LoginRequest(email, password, companyId))
             Log.d(TAG, "Login response received. Success: ${response.isSuccessful}, Code: ${response.code()}")
+            
+            // Handle successful login responses (200-299)
             if (response.isSuccessful && response.body() != null) {
                 val loginResponse = response.body()!!
                 Log.d(TAG, "Login successful. Token received, saving user data")
@@ -81,6 +85,51 @@ class WorkFlexRepository @Inject constructor(
                 
                 preferencesManager.saveUser(loginResponse.user)
                 Result.Success(loginResponse)
+            } else if (response.code() == 400) {
+                // Handle 400 response - might be multi-company selector
+                val errorBody = response.errorBody()?.string()
+                try {
+                    // Try to parse as multi-company response
+                    val gson = Gson()
+                    val jsonObject = gson.fromJson(errorBody, JsonObject::class.java)
+                    val companiesArray = jsonObject.getAsJsonArray("companies")
+                    
+                    if (companiesArray != null && companiesArray.size() > 0) {
+                        Log.d(TAG, "Multiple companies found, returning company selector")
+                        // Parse companies from the array
+                        val companyList = mutableListOf<CompanySelectionOption>()
+                        for (companyElement in companiesArray) {
+                            val companyObj = companyElement.asJsonObject
+                            companyList.add(
+                                CompanySelectionOption(
+                                    id = companyObj.get("id").asInt,
+                                    name = companyObj.get("name").asString,
+                                    email = companyObj.get("email").asString,
+                                    role = companyObj.get("role").asString
+                                )
+                            )
+                        }
+                        
+                        // Return a response with companies but without authentication (to trigger selector)
+                        val multiCompanyResponse = LoginResponse(
+                            token = "",
+                            user = User(0, email, null, role = "", companyId = null, requirePasswordChange = false, isTemporaryPassword = false),
+                            companies = companyList,
+                            message = "Please select your company"
+                        )
+                        Result.Success(multiCompanyResponse)
+                    } else {
+                        // Regular 400 error
+                        val errorMsg = jsonObject.get("message")?.asString ?: parseErrorMessage(errorBody)
+                        Log.e(TAG, "Login failed: $errorMsg")
+                        Result.Error(errorMsg)
+                    }
+                } catch (e: Exception) {
+                    // If parsing fails, treat as regular error
+                    val errorMsg = parseErrorMessage(errorBody)
+                    Log.e(TAG, "Login failed: $errorMsg")
+                    Result.Error(errorMsg)
+                }
             } else {
                 val errorMsg = parseErrorMessage(response.errorBody()?.string())
                 Log.e(TAG, "Login failed: $errorMsg")

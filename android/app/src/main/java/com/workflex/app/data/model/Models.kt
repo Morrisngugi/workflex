@@ -34,7 +34,15 @@ data class User(
 
 data class LoginRequest(
     val email: String,
-    val password: String
+    val password: String,
+    val companyId: Int? = null
+)
+
+data class CompanySelectionOption(
+    val id: Int,
+    val name: String,
+    val email: String,
+    val role: String
 )
 
 data class LoginResponse(
@@ -42,7 +50,9 @@ data class LoginResponse(
     val accessToken: String? = null,
     val refreshToken: String? = null,
     val user: User,
-    val forcePasswordChange: Boolean = false
+    val forcePasswordChange: Boolean = false,
+    val companies: List<CompanySelectionOption>? = null,
+    val message: String? = null
 )
 
 data class RefreshTokenRequest(

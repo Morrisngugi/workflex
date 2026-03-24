@@ -960,16 +960,26 @@ router.post('/runs/:id/approve-ceo', authenticateJWT, requirePermission(Permissi
       data: updatedRun
     });
   } catch (error: any) {
+    console.error('❌ CEO approval error:', {
+      message: error.message,
+      stack: error.stack,
+      name: error.name
+    });
+
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
     if (error.message.includes('must be') || error.message.includes('role')) {
       return res.status(403).json({ message: error.message });
     }
-    if (error.message.includes('current status')) {
+    if (error.message.includes('PENDING_CEO_APPROVAL')) {
       return res.status(400).json({ message: error.message });
     }
-    res.status(500).json({ message: 'Error approving payroll', error: error.message });
+    
+    res.status(500).json({ 
+      message: error.message || 'Error approving payroll',
+      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
+    });
   }
 });
 
@@ -1002,17 +1012,27 @@ router.post('/runs/:id/approve-finance', authenticateJWT, requirePermission(Perm
       data: updatedRun
     });
   } catch (error: any) {
+    console.error('❌ Finance approval error:', {
+      message: error.message,
+      stack: error.stack,
+      name: error.name
+    });
+
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
     if (error.message.includes('must be') || error.message.includes('role')) {
       return res.status(403).json({ message: error.message });
     }
-    if (error.message.includes('current status')) {
+    if (error.message.includes('PENDING_FINANCE_APPROVAL')) {
       return res.status(400).json({ message: error.message });
     }
-    // Return the detailed error message for CSV generation and other failures
-    res.status(500).json({ message: error.message || 'Error approving payroll' });
+    
+    // Return the detailed error message for any other failures
+    res.status(500).json({ 
+      message: error.message || 'Error approving payroll',
+      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
+    });
   }
 });
 
@@ -1232,6 +1252,8 @@ router.get('/runs/:id/download-csv', authenticateJWT, requirePermission(Permissi
     const { id } = req.params;
     const userId = (req as any).user.id;
 
+    console.log(`📥 CSV download request for payroll run ${id} by user ${userId}`);
+
     const user = await getRepository(User).findOne({ where: { id: userId } });
     if (!user) {
       return res.status(401).json({ message: 'User not found' });
@@ -1250,21 +1272,31 @@ router.get('/runs/:id/download-csv', authenticateJWT, requirePermission(Permissi
 
     // Payroll must be approved to download CSV
     if (payrollRun.status !== 'APPROVED' && payrollRun.status !== 'PROCESSING_PAYMENT' && payrollRun.status !== 'PAID') {
-      return res.status(400).json({ message: 'CSV is only available for approved payroll runs' });
+      return res.status(400).json({ message: `CSV is only available for approved payroll runs. Current status: ${payrollRun.status}` });
     }
 
+    console.log(`🔍 Fetching CSV for payroll run ${id}...`);
     // Get CSV file
     const { filePath, fileName } = await CSVExportService.downloadCSV(Number(id));
 
+    console.log(`📤 Sending CSV file: ${fileName}`);
     // Send file
     res.download(filePath, fileName, (err) => {
       if (err) {
         if (!res.headersSent) {
-          res.status(500).json({ message: 'Error downloading CSV file' });
+          console.error(`❌ CSV download error:`, err);
+          res.status(500).json({ message: 'Error downloading CSV file', error: err.message });
         }
+      } else {
+        console.log(`✅ CSV downloaded successfully: ${fileName}`);
       }
     });
   } catch (error: any) {
+    console.error('❌ CSV download error:', {
+      message: error.message,
+      stack: error.stack
+    });
+
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
