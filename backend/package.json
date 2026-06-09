@@ -15,6 +15,7 @@
     "axios": "^1.13.5",
     "bcrypt": "^6.0.0",
     "cloudinary": "^1.41.3",
+    "https-proxy-agent": "^8.0.0",
     "colorthief": "^2.6.0",
     "cors": "^2.8.6",
     "decimal.js": "^10.6.0",

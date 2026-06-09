@@ -1,10 +1,12 @@
 import nodemailer from 'nodemailer';
-import axios from 'axios';
+import axios, { AxiosRequestConfig } from 'axios';
+const HttpsProxyAgent = require('https-proxy-agent');
 
 let transporter: nodemailer.Transporter | null = null;
 let emailServiceReady = false;
 let useBrevoAPI = false;
 let brevoAPIKey = '';
+let brevoProxyUrl = '';
 let useGmail = false;
 
 export const initializeEmailService = async () => {
@@ -65,9 +67,13 @@ export const initializeEmailService = async () => {
 
     useBrevoAPI = true;
     brevoAPIKey = brevoKey;
+    brevoProxyUrl = process.env.BREVO_PROXY_URL || process.env.PROXY_URL || '';
     emailServiceReady = true;
     const keyPreview = brevoKey ? `${brevoKey.substring(0, 20)}...${brevoKey.substring(brevoKey.length - 10)}` : 'EMPTY';
     console.log(`[EMAIL_SERVICE] Brevo API Key (preview): ${keyPreview}`);
+    if (brevoProxyUrl) {
+      console.log(`[EMAIL_SERVICE] Brevo outbound proxy configured: ${brevoProxyUrl}`);
+    }
     console.log('✅ Email service initialized with Brevo API');
     return { type: 'brevo' };
   }
@@ -147,6 +153,21 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
     console.log(`[BREVO] From: ${process.env.FROM_EMAIL}, To: ${to}`);
     console.log(`[BREVO] Subject: ${subject}`);
 
+    const proxyUrl = brevoProxyUrl || process.env.BREVO_PROXY_URL || process.env.PROXY_URL;
+    const axiosConfig: AxiosRequestConfig = {
+      headers: {
+        'api-key': brevoAPIKey,
+        'Content-Type': 'application/json'
+      },
+      timeout: 5000
+    };
+
+    if (proxyUrl) {
+      console.log(`[BREVO] Routing Brevo API requests through proxy: ${proxyUrl}`);
+      axiosConfig.httpsAgent = new HttpsProxyAgent(proxyUrl);
+      axiosConfig.proxy = false;
+    }
+
     const response = await axios.post(
       'https://api.brevo.com/v3/smtp/email',
       {
@@ -158,13 +179,7 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
         subject,
         htmlContent: html
       },
-      {
-        headers: {
-          'api-key': brevoAPIKey,
-          'Content-Type': 'application/json'
-        },
-        timeout: 5000
-      }
+      axiosConfig
     );
 
     console.log(`✅ Email sent via Brevo to ${to}`);
