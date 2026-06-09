@@ -1,6 +1,8 @@
 import nodemailer from 'nodemailer';
 import axios, { AxiosRequestConfig } from 'axios';
-const HttpsProxyAgent = require('https-proxy-agent');
+
+const httpsProxyAgentModule = require('https-proxy-agent');
+const HttpsProxyAgent = httpsProxyAgentModule?.HttpsProxyAgent ?? httpsProxyAgentModule?.default ?? httpsProxyAgentModule;
 
 let transporter: nodemailer.Transporter | null = null;
 let emailServiceReady = false;
