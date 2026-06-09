@@ -7,6 +7,7 @@ import { ILike } from 'typeorm';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
 import { getJwtSecret } from '../middleware/jwtConfig';
+import { sendPasswordChangedEmail } from '../services/emailService';
 
 const router = Router();
 
@@ -163,6 +164,14 @@ router.post('/change-password', async (req, res) => {
   user.forcePasswordChange = false; // Clear the forced password change flag
   
   await userRepo.save(user);
+
+  // Send email notification for password change
+  try {
+    await sendPasswordChangedEmail(user.name, user.email);
+  } catch (error) {
+    console.error('Failed to send password change email:', error);
+  }
+
   res.json({ message: 'Password changed successfully' });
 });
 

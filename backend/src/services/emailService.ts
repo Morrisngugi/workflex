@@ -597,7 +597,8 @@ export const sendLoginCredentialsEmail = async (
     ? `🔐 Your WorkFlex Password Has Been Reset`
     : `👋 Welcome to WorkFlex - Your Login Credentials`;
   
-  const webUrl = process.env.FRONTEND_URL ? `${process.env.FRONTEND_URL}/login` : 'https://workflex.up.railway.app/login';
+  const frontendUrl = process.env.FRONTEND_URL || process.env.FRONTEND_APP_URL;
+  const webUrl = frontendUrl ? `${frontendUrl}/login` : 'https://workflex.up.railway.app/login';
   const androidUrl = 'https://play.google.com/store/apps/details?id=com.workflex.employee.com';
   const actionText = isPasswordReset ? 'Log In with New Password' : 'Get Started';
   
@@ -670,13 +671,36 @@ export const sendLoginCredentialsEmail = async (
   return sendEmail(employeeEmail, subject, html);
 };
 
+export const sendPasswordChangedEmail = async (
+  employeeName: string,
+  employeeEmail: string
+) => {
+  console.log(`[AUTH_EMAIL] Sending password change notification to ${employeeName} (${employeeEmail})`);
+  const subject = `🔐 Your WorkFlex Password Has Been Changed`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2 style="color: #1976d2;">Password Changed Successfully</h2>
+      <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>This is to confirm that your WorkFlex account password has been successfully changed.</p>
+      <div style="background-color: #f5f5f5; padding: 15px; border-left: 4px solid #1976d2; margin: 20px 0;">
+        <p style="margin: 0;"><strong>Security Note:</strong> If you did not make this change, please contact your HR department immediately to secure your account.</p>
+      </div>
+      <p style="color: #666; font-size: 12px; margin-top: 20px;">
+        This is an automated notification from WorkFlex
+      </p>
+    </div>
+  `;
+
+  return sendEmail(employeeEmail, subject, html);
+};
+
 export const sendPayslipNotificationEmail = async (
   employeeName: string,
   employeeEmail: string,
   payPeriod: string,
   netSalary: string,
   pdfPassword: string,
-  dashboardUrl: string = process.env.FRONTEND_URL || 'http://localhost:3000'
+  dashboardUrl: string = process.env.FRONTEND_DASHBOARD_URL || process.env.FRONTEND_URL || (process.env.FRONTEND_APP_URL ? `${process.env.FRONTEND_APP_URL}/dashboard` : 'http://localhost:3000/dashboard')
 ) => {
   console.log(`[PAYSLIP_EMAIL] Sending payslip notification to ${employeeName} (${employeeEmail}) - ${payPeriod}`);
   const subject = `💰 Your Payslip for ${payPeriod} is Ready`;
