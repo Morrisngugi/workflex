@@ -8,20 +8,20 @@ plugins {
     kotlin("kapt")
 }
 
-// Load keystore properties from keystore.properties file
-val keystorePropertiesFile = rootProject.file("keystore.properties")
-val keystoreProperties = Properties()
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+// Load keystore properties from local.properties file
+val localPropertiesFile = rootProject.file("local.properties")
+val localProperties = Properties()
+if (localPropertiesFile.exists()) {
+    localProperties.load(FileInputStream(localPropertiesFile))
 }
 
 android {
         signingConfigs {
             create("release") {
-                storeFile = file("../${keystoreProperties["storeFile"] ?: "workpay-release-key-new.jks"}")
-                storePassword = keystoreProperties["storePassword"] as String? ?: ""
-                keyAlias = keystoreProperties["keyAlias"] as String? ?: ""
-                keyPassword = keystoreProperties["keyPassword"] as String? ?: ""
+                storeFile = file(localProperties.getProperty("RELEASE_STORE_FILE", "workpay-release-key-new.jks"))
+                storePassword = localProperties.getProperty("RELEASE_STORE_PASSWORD") ?: ""
+                keyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS") ?: ""
+                keyPassword = localProperties.getProperty("RELEASE_KEY_PASSWORD") ?: ""
             }
         }
     namespace = "com.workflex.app"
