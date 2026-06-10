@@ -4,6 +4,21 @@ import axios, { AxiosRequestConfig } from 'axios';
 const httpsProxyAgentModule = require('https-proxy-agent');
 const HttpsProxyAgent = httpsProxyAgentModule?.HttpsProxyAgent ?? httpsProxyAgentModule?.default ?? httpsProxyAgentModule;
 
+const createHttpsProxyAgent = (proxyUrl: string) => {
+  if (!HttpsProxyAgent || typeof HttpsProxyAgent !== 'function') {
+    throw new Error('HttpsProxyAgent is not available or not constructable');
+  }
+
+  try {
+    return new (HttpsProxyAgent as any)(proxyUrl);
+  } catch (error: any) {
+    if (typeof HttpsProxyAgent === 'function') {
+      return (HttpsProxyAgent as any)(proxyUrl);
+    }
+    throw error;
+  }
+};
+
 let transporter: nodemailer.Transporter | null = null;
 let emailServiceReady = false;
 let useBrevoAPI = false;
@@ -166,8 +181,13 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
 
     if (proxyUrl) {
       console.log(`[BREVO] Routing Brevo API requests through proxy: ${proxyUrl}`);
-      axiosConfig.httpsAgent = new HttpsProxyAgent(proxyUrl);
-      axiosConfig.proxy = false;
+      try {
+        axiosConfig.httpsAgent = createHttpsProxyAgent(proxyUrl);
+        axiosConfig.proxy = false;
+      } catch (agentError: any) {
+        console.error('[BREVO] Failed to initialize proxy agent:', agentError.message);
+        console.error('[BREVO] Sending request without explicit proxy agent');
+      }
     }
 
     const response = await axios.post(
