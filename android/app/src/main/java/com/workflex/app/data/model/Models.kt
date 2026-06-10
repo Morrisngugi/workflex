@@ -257,12 +257,20 @@ data class WeeklyAttendanceResponse(
     val workingDays: List<String>
 )
 
+data class ShiftWindow(
+    val start: String,
+    val end: String
+)
+
 data class ClockInAllowedResponse(
     val allowed: Boolean,
     val reason: String,
     val clockInTime: String,
     val clockOutTime: String,
-    val workingDays: List<String>
+    val workingDays: List<String>,
+    val availableShifts: List<ShiftWindow>? = null,
+    val openShifts: List<ShiftWindow>? = null,
+    val requiresShiftSelection: Boolean = false
 )
 
 data class AttendanceRecord(
@@ -491,7 +499,9 @@ data class PayrollDeductionsResponse(
 
 data class CheckInRequest(
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null
 )
 
 data class CheckOutRequest(

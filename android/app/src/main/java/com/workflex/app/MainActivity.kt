@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import com.workflex.app.data.local.PreferencesManager
 import com.workflex.app.data.repository.Result
 import com.workflex.app.data.repository.WorkFlexRepository
+import com.workflex.app.services.UpdateManager
 import com.workflex.app.ui.theme.WorkFlexTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -26,12 +27,19 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var preferencesManager: PreferencesManager
     
+    @Inject
+    lateinit var updateManager: UpdateManager
+    
     override fun onCreate(savedInstanceState: Bundle?) {
         // Configure window for edge-to-edge display (Android 15+ compatible)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // Switch from splash theme to normal theme
         setTheme(R.style.Theme_WorkFlex)
         super.onCreate(savedInstanceState)
+        
+        // Check for app updates on startup
+        updateManager.checkForUpdates(this)
+        
         setContent {
             WorkFlexTheme {
                 Surface(
@@ -46,10 +54,18 @@ class MainActivity : ComponentActivity() {
     
     override fun onResume() {
         super.onResume()
+        // Register listener for flexible in-app updates
+        updateManager.registerInstallListener()
         // Check company status when app resumes
         lifecycleScope.launch {
             checkCompanyStatus()
         }
+    }
+    
+    override fun onPause() {
+        super.onPause()
+        // Unregister listener when app is paused
+        updateManager.unregisterInstallListener()
     }
     
     private suspend fun checkCompanyStatus() {

@@ -89,6 +89,7 @@ fun EmployeeDashboardMain(
     var showNotificationsDialog by remember { mutableStateOf(false) }
     var showCheckInConfirmation by remember { mutableStateOf(false) }
     var showCheckOutConfirmation by remember { mutableStateOf(false) }
+    var selectedShiftIndex by remember { mutableStateOf(-1) }
     val uiState by viewModel.uiState.collectAsState()
     
     // Load company info for logo
