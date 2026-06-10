@@ -759,7 +759,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     }
     
     // Send login credentials email to employee
-    await sendLoginCredentialsEmail(employee.name, employee.email, password, false);
+    await sendLoginCredentialsEmail(employee.name, employee.email, password, false, employee.role);
     
     res.status(201).json({ 
       message: 'Employee created successfully',
@@ -1154,7 +1154,7 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
     await userRepo.save(employee);
     
     // Send password reset credentials email to employee
-    await sendLoginCredentialsEmail(employee.name, employee.email, defaultPassword, true);
+    await sendLoginCredentialsEmail(employee.name, employee.email, defaultPassword, true, employee.role);
     
     res.json({ 
       message: 'Password reset successfully',

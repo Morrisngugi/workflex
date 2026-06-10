@@ -26,6 +26,16 @@ let brevoAPIKey = '';
 let brevoProxyUrl = '';
 let useGmail = false;
 
+const androidPackageId = process.env.ANDROID_APP_PACKAGE_ID || 'com.workflex.employee.com';
+const androidPlayStoreUrl = process.env.ANDROID_PLAYSTORE_URL || `https://play.google.com/store/apps/details?id=${androidPackageId}`;
+const androidAppLink = process.env.ANDROID_APP_LINK || `intent://#Intent;package=${androidPackageId};S.browser_fallback_url=${encodeURIComponent(androidPlayStoreUrl)};end`;
+
+const getAndroidButtonHtml = (label: string) => `
+  <a href="${androidAppLink}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 20px; background-color: #388e3c; border: 2px solid #388e3c; border-radius: 4px; font-size: 14px;">
+    ${label}
+  </a>
+`;
+
 export const initializeEmailService = async () => {
   const smtpHost = process.env.SMTP_HOST;
   const smtpPort = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT) : 465;
@@ -282,14 +292,16 @@ export const sendClockOutReminderEmail = async (
 ) => {
   console.log(`[CLOCK_OUT_EMAIL] Sending clock-out reminder to ${employeeName} (${employeeEmail})`);
   const subject = `⏰ Clock-Out Reminder`;
-  const appUrl = process.env.FRONTEND_APP_URL || 'https://workflex.up.railway.app';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #d9534f;">Clock-Out Reminder</h2>
       <p>Hi <strong>${employeeName}</strong>,</p>
       <p>Kindly remember to clock out today.</p>
-      <p style="background-color: #ffebee; padding: 10px; border-left: 4px solid #d9534f;">
-        <a href="${appUrl}" style="color: #d9534f; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: white; border: 2px solid #d9534f; border-radius: 4px;">👉 Open WorkFlex App</a>
+      <p style="background-color: #ffebee; padding: 10px; border-left: 4px solid #d9534f; text-align: center;">
+        ${getAndroidButtonHtml('👉 Open WorkFlex Android App')}
+      </p>
+      <p style="font-size: 13px; color: #555; margin-top: 10px; text-align: center;">
+        If the app is not installed, you will be taken to Google Play to download it.
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkFlex
@@ -308,15 +320,17 @@ export const sendClockInReminderEmail = async (
 ) => {
   console.log(`[CLOCK_IN_EMAIL] Sending clock-in reminder to ${employeeName} (${employeeEmail}) at ${clockInTime}`);
   const subject = `⏰ Clock-In Reminder`;
-  const appUrl = process.env.FRONTEND_APP_URL || 'https://workflex.up.railway.app';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #0275d8;">Clock-In Reminder</h2>
       <p>Hi <strong>${employeeName}</strong>,</p>
       <p>This is a friendly reminder to clock in at <strong>${clockInTime}</strong>.</p>
       <p><strong>${message}</strong></p>
-      <p style="background-color: #e3f2fd; padding: 10px; border-left: 4px solid #0275d8;">
-        <a href="${appUrl}" style="color: #0275d8; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #e3f2fd; border: 2px solid #0275d8; border-radius: 4px;">👉 Open WorkFlex App</a>
+      <p style="background-color: #e3f2fd; padding: 10px; border-left: 4px solid #0275d8; text-align: center;">
+        ${getAndroidButtonHtml('👉 Open WorkFlex Android App')}
+      </p>
+      <p style="font-size: 13px; color: #555; margin-top: 10px; text-align: center;">
+        If the app is not installed, you will be taken to Google Play to download it.
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkFlex
@@ -535,7 +549,6 @@ export const sendLeaveReminderEmail = async (
 ) => {
   console.log(`[LEAVE_EMAIL] Sending pre-leave reminder to ${employeeName} (${employeeEmail}) - ${leaveType} starting ${startDate}`);
   const subject = `🏖️ Your Leave Starts Tomorrow`;
-  const appUrl = process.env.FRONTEND_APP_URL || 'https://workflex.up.railway.app';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #1976d2;">Your Leave Starts Tomorrow</h2>
@@ -548,7 +561,10 @@ export const sendLeaveReminderEmail = async (
       </p>
       <p>Enjoy your well-deserved time off!</p>
       <p style="text-align: center; margin-top: 15px;">
-        <a href="${appUrl}" style="color: #1976d2; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #e3f2fd; border: 2px solid #1976d2; border-radius: 4px;">👉 Open WorkFlex App</a>
+        ${getAndroidButtonHtml('👉 Open WorkFlex Android App')}
+      </p>
+      <p style="font-size: 13px; color: #555; margin-top: 10px; text-align: center;">
+        If the app is not installed, you will be taken to Google Play to download it.
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkFlex
@@ -566,7 +582,6 @@ export const sendReturnToWorkReminderEmail = async (
 ) => {
   console.log(`[LEAVE_EMAIL] Sending return-to-work reminder to ${employeeName} (${employeeEmail})`);
   const subject = `👋 Welcome Back! Time to Clock In`;
-  const appUrl = process.env.FRONTEND_APP_URL || 'https://workflex.up.railway.app';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #4caf50;">Welcome Back!</h2>
@@ -576,7 +591,10 @@ export const sendReturnToWorkReminderEmail = async (
         <strong>Today is your first day back.</strong> Don't forget to clock in when you arrive!
       </p>
       <p style="text-align: center; margin-top: 15px;">
-        <a href="${appUrl}" style="color: #4caf50; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #e8f5e9; border: 2px solid #4caf50; border-radius: 4px;">👉 Open WorkFlex App to Clock In</a>
+        ${getAndroidButtonHtml('👉 Open WorkFlex Android App to Clock In')}
+      </p>
+      <p style="font-size: 13px; color: #555; margin-top: 10px; text-align: center;">
+        If the app is not installed, you will be taken to Google Play to download it.
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkFlex
@@ -595,7 +613,6 @@ export const sendLeavePendingReminderEmail = async (
 ) => {
   console.log(`[LEAVE_EMAIL] Sending pending leave reminder to ${employeeName} (${employeeEmail}) - waiting ${daysWaiting} days`);
   const subject = `⏳ Pending Leave Request - Action Required`;
-  const dashboardUrl = process.env.FRONTEND_DASHBOARD_URL || 'https://workflex.up.railway.app/dashboard';
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <h2 style="color: #ff9800;">Pending Leave Request</h2>
@@ -605,7 +622,10 @@ export const sendLeavePendingReminderEmail = async (
         <strong>Next Step:</strong> Check with your HR department or resend your request if necessary.
       </p>
       <p style="text-align: center; margin-top: 15px;">
-        <a href="${dashboardUrl}/leave" style="color: #ff9800; text-decoration: none; font-weight: bold; display: inline-block; padding: 8px 16px; background-color: #fff3e0; border: 2px solid #ff9800; border-radius: 4px;">👉 Check Leave Status</a>
+        ${getAndroidButtonHtml('👉 Open WorkFlex Android App')}
+      </p>
+      <p style="font-size: 13px; color: #555; margin-top: 10px; text-align: center;">
+        If the app is not installed, you will be taken to Google Play to download it.
       </p>
       <p style="color: #666; font-size: 12px; margin-top: 20px;">
         This is an automated notification from WorkFlex
@@ -626,7 +646,8 @@ export const sendLoginCredentialsEmail = async (
   employeeName: string,
   employeeEmail: string,
   temporaryPassword: string,
-  isPasswordReset: boolean = false
+  isPasswordReset: boolean = false,
+  role: string = 'employee'
 ) => {
   console.log(`[CREDENTIALS_EMAIL] Sending login credentials to ${employeeName} (${employeeEmail})${isPasswordReset ? ' - Password Reset' : ' - New Account'}`);
   
@@ -636,9 +657,9 @@ export const sendLoginCredentialsEmail = async (
   
   const frontendUrl = process.env.FRONTEND_URL || process.env.FRONTEND_APP_URL;
   const webUrl = frontendUrl ? `${frontendUrl}/login` : 'https://workflex.up.railway.app/login';
-  const androidUrl = 'https://play.google.com/store/apps/details?id=com.workflex.employee.com';
   const actionText = isPasswordReset ? 'Log In with New Password' : 'Get Started';
-  
+  const isEmployee = role === 'employee';
+
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
       <div style="background-color: #1976d2; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
@@ -675,14 +696,16 @@ export const sendLoginCredentialsEmail = async (
         <div style="text-align: center; margin: 20px 0;">
           <p style="margin-bottom: 10px; font-weight: bold; color: #333;">📲 Choose how to access WorkFlex:</p>
           <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-            <a href="${webUrl}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 20px; background-color: #1976d2; border: 2px solid #1976d2; border-radius: 4px; font-size: 14px;">
+            ${!isEmployee ? `<a href="${webUrl}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 20px; background-color: #1976d2; border: 2px solid #1976d2; border-radius: 4px; font-size: 14px;">
               💻 Web App
-            </a>
-            <a href="${androidUrl}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 20px; background-color: #388e3c; border: 2px solid #388e3c; border-radius: 4px; font-size: 14px;">
-              📱 Android App
-            </a>
+            </a>` : ''}
+            ${getAndroidButtonHtml(isPasswordReset ? '📱 Open Android App' : '📱 Install or Open Android App')}
           </div>
         </div>
+        
+        <p style="font-size: 13px; color: #555; margin-top: 10px; text-align: center;">
+          ${isEmployee ? 'Tap the button to open the WorkFlex Android app, or install it from Google Play if needed.' : 'If the app is not installed, you will be taken to Google Play to download it.'}
+        </p>
         
         <div style="background-color: #fff3e0; padding: 12px; border-radius: 4px; margin-top: 20px; border-left: 4px solid #ff9800;">
           <p style="margin: 0; color: #333;"><strong>Next Steps:</strong></p>
