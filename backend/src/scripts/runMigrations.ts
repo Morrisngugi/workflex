@@ -5,6 +5,106 @@ import { join, dirname } from 'path';
 // Get migrations directory - handle both src/ (dev) and dist/ (prod) paths
 const migrationsDir = join(__dirname, '../../migrations');
 
+function splitSqlStatements(sql: string): string[] {
+  const statements: string[] = [];
+  let current = '';
+  let inSingleQuote = false;
+  let inDoubleQuote = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let dollarQuoteTag: string | null = null;
+
+  for (let i = 0; i < sql.length; i++) {
+    const char = sql[i];
+    const nextChar = sql[i + 1];
+
+    if (inLineComment) {
+      if (char === '\n') {
+        inLineComment = false;
+      }
+      current += char;
+      continue;
+    }
+
+    if (inBlockComment) {
+      if (char === '*' && nextChar === '/') {
+        inBlockComment = false;
+        current += '*/';
+        i++;
+        continue;
+      }
+      current += char;
+      continue;
+    }
+
+    if (dollarQuoteTag) {
+      if (char === '$' && sql.substr(i, dollarQuoteTag.length) === dollarQuoteTag) {
+        current += dollarQuoteTag;
+        i += dollarQuoteTag.length - 1;
+        dollarQuoteTag = null;
+        continue;
+      }
+      current += char;
+      continue;
+    }
+
+    if (!inSingleQuote && !inDoubleQuote && char === '-' && nextChar === '-') {
+      inLineComment = true;
+      current += char;
+      continue;
+    }
+
+    if (!inSingleQuote && !inDoubleQuote && char === '/' && nextChar === '*') {
+      inBlockComment = true;
+      current += '/*';
+      i++;
+      continue;
+    }
+
+    if (!inSingleQuote && !inDoubleQuote && char === '$') {
+      const match = sql.slice(i).match(/^\$[A-Za-z0-9_]*\$/);
+      if (match) {
+        dollarQuoteTag = match[0];
+        current += match[0];
+        i += match[0].length - 1;
+        continue;
+      }
+    }
+
+    if (char === "'" && !inDoubleQuote) {
+      inSingleQuote = !inSingleQuote;
+      current += char;
+      continue;
+    }
+
+    if (char === '"' && !inSingleQuote) {
+      inDoubleQuote = !inDoubleQuote;
+      current += char;
+      continue;
+    }
+
+    if (char === ';' && !inSingleQuote && !inDoubleQuote && !dollarQuoteTag) {
+      const trimmed = current.trim();
+      if (trimmed.length > 0) {
+        statements.push(trimmed);
+      }
+      current = '';
+      continue;
+    }
+
+    current += char;
+  }
+
+  const trimmed = current.trim();
+  if (trimmed.length > 0) {
+    statements.push(trimmed);
+  }
+
+  return statements
+    .map(s => s.trim())
+    .filter(s => s.length > 0 && !s.startsWith('--'));
+}
+
 async function runMigrations() {
   // Parse DATABASE_URL if provided (Railway format)
   let dbConfig: any = {
@@ -64,11 +164,7 @@ async function runMigrations() {
       try {
         const sql = await readFile(filePath, 'utf-8');
         
-        // Split by semicolon and filter empty statements
-        const statements = sql
-          .split(';')
-          .map(s => s.trim())
-          .filter(s => s.length > 0 && !s.startsWith('--'));
+        const statements = splitSqlStatements(sql);
 
         console.log(`[MIGRATIONS] Found ${statements.length} SQL statement(s)`);
 
