@@ -1697,6 +1697,52 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       where: { id: requestUser.companyId } 
     });
 
+    const getShiftMinutes = (dayHours: any): number => {
+      if (!dayHours || !dayHours.enabled) return 0;
+      let minutes = 0;
+      if (dayHours.start && dayHours.end) {
+        const [startH, startM] = dayHours.start.split(':').map(Number);
+        const [endH, endM] = dayHours.end.split(':').map(Number);
+        minutes += endH * 60 + endM - (startH * 60 + startM);
+      }
+      if (dayHours.start2 && dayHours.end2) {
+        const [startH2, startM2] = dayHours.start2.split(':').map(Number);
+        const [endH2, endM2] = dayHours.end2.split(':').map(Number);
+        minutes += endH2 * 60 + endM2 - (startH2 * 60 + startM2);
+      }
+      return minutes;
+    };
+
+    const findShiftByCheckIn = (checkInTime: Date, dayHours: any, defaultStart = '09:00', defaultEnd = '17:00') => {
+      const shifts = [] as Array<{ start: string; end: string }>;
+      if (dayHours && dayHours.enabled) {
+        if (dayHours.start && dayHours.end) shifts.push({ start: dayHours.start, end: dayHours.end });
+        if (dayHours.start2 && dayHours.end2) shifts.push({ start: dayHours.start2, end: dayHours.end2 });
+      }
+      if (!shifts.length) {
+        shifts.push({ start: defaultStart, end: defaultEnd });
+      }
+
+      const checkInMinutes = checkInTime.getHours() * 60 + checkInTime.getMinutes();
+      let bestShift = shifts[0];
+      let bestDistance = Number.MAX_SAFE_INTEGER;
+      for (const shift of shifts) {
+        const start = shift.start.split(':').map(Number);
+        const end = shift.end.split(':').map(Number);
+        const startMinutes = start[0] * 60 + start[1];
+        const endMinutes = end[0] * 60 + end[1];
+        if (checkInMinutes >= startMinutes && checkInMinutes <= endMinutes + 60) {
+          return shift;
+        }
+        const distance = Math.abs(checkInMinutes - startMinutes);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestShift = shift;
+        }
+      }
+      return bestShift;
+    };
+
     // Calculate total working hours in the target month for daily earning calculation
     // This accounts for different hours on different days (e.g., Saturday 4hrs, weekdays 9hrs)
     const totalWorkingHoursInMonth = company?.workingDays && company?.workingHours ? (() => {
@@ -1709,14 +1755,11 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       for (let d = new Date(firstDay); d <= lastDay; d.setDate(d.getDate() + 1)) {
         const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
         if (company.workingDays.includes(dayName)) {
-          // Get hours for this specific day
           const dayKey = dayName.toLowerCase();
           const dayHours = (company.workingHours as any)[dayKey];
-          if (dayHours && dayHours.enabled && dayHours.start && dayHours.end) {
-            const [startH, startM] = dayHours.start.split(':').map(Number);
-            const [endH, endM] = dayHours.end.split(':').map(Number);
-            const hours = (endH * 60 + endM - startH * 60 - startM) / 60;
-            totalHours += hours;
+          const minutes = getShiftMinutes(dayHours);
+          if (minutes > 0) {
+            totalHours += minutes / 60;
           }
         }
       }
@@ -1728,10 +1771,9 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       if (company?.workingHours) {
         const dayKey = dayName.toLowerCase();
         const dayHours = (company.workingHours as any)[dayKey];
-        if (dayHours && dayHours.enabled && dayHours.start && dayHours.end) {
-          const [startH, startM] = dayHours.start.split(':').map(Number);
-          const [endH, endM] = dayHours.end.split(':').map(Number);
-          return (endH * 60 + endM - startH * 60 - startM) / 60;
+        const minutes = getShiftMinutes(dayHours);
+        if (minutes > 0) {
+          return minutes / 60;
         }
       }
       return 8; // Default to 8 hours if not configured
@@ -1757,19 +1799,10 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
             const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
             const dayKey = dayNames[dayOfWeek];
             const dayConfig = (company.workingHours as any)[dayKey];
+            const maxMinutes = getShiftMinutes(dayConfig);
             
-            if (dayConfig && dayConfig.enabled && dayConfig.start && dayConfig.end) {
-              // Calculate maximum allowed hours from start and end time
-              const [startHour, startMin] = dayConfig.start.split(':').map(Number);
-              const [endHour, endMin] = dayConfig.end.split(':').map(Number);
-              const startMinutes = startHour * 60 + startMin;
-              const endMinutes = endHour * 60 + endMin;
-              const maxMinutes = endMinutes - startMinutes;
-              
-              // Cap minutes worked to maximum allowed minutes
-              if (recordMinutes > maxMinutes) {
-                recordMinutes = maxMinutes;
-              }
+            if (maxMinutes > 0 && recordMinutes > maxMinutes) {
+              recordMinutes = maxMinutes;
             }
           }
           
@@ -1792,8 +1825,9 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         // Try to use company-configured working hours if available
         if (company && company.workingHours) {
           const todayHours = (company.workingHours as any)[dayName];
-          if (todayHours && todayHours.enabled && todayHours.start) {
-            const [confHour, confMin] = todayHours.start.split(':').map(Number);
+          const shift = findShiftByCheckIn(checkInTime, todayHours, startHour.toString().padStart(2, '0') + ':' + String(startMinute).padStart(2, '0'));
+          if (shift && shift.start) {
+            const [confHour, confMin] = shift.start.split(':').map(Number);
             startHour = confHour;
             startMinute = confMin;
           }

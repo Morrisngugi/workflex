@@ -57,13 +57,13 @@ export class Company {
 
   @Column('simple-json', { nullable: true })
   workingHours?: {
-    monday?: { start: string; end: string; enabled: boolean };
-    tuesday?: { start: string; end: string; enabled: boolean };
-    wednesday?: { start: string; end: string; enabled: boolean };
-    thursday?: { start: string; end: string; enabled: boolean };
-    friday?: { start: string; end: string; enabled: boolean };
-    saturday?: { start: string; end: string; enabled: boolean };
-    sunday?: { start: string; end: string; enabled: boolean };
+    monday?: { start?: string; end?: string; start2?: string; end2?: string; enabled?: boolean };
+    tuesday?: { start?: string; end?: string; start2?: string; end2?: string; enabled?: boolean };
+    wednesday?: { start?: string; end?: string; start2?: string; end2?: string; enabled?: boolean };
+    thursday?: { start?: string; end?: string; start2?: string; end2?: string; enabled?: boolean };
+    friday?: { start?: string; end?: string; start2?: string; end2?: string; enabled?: boolean };
+    saturday?: { start?: string; end?: string; start2?: string; end2?: string; enabled?: boolean };
+    sunday?: { start?: string; end?: string; start2?: string; end2?: string; enabled?: boolean };
   };
 
   @Column({ default: '17:00' })

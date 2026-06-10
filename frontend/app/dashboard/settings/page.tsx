@@ -35,6 +35,8 @@ interface LeavePolicy {
 interface DayWorkingHours {
   start: string;
   end: string;
+  start2?: string;
+  end2?: string;
   enabled: boolean;
 }
 
@@ -75,13 +77,13 @@ export default function SettingsPage() {
 
   // Working Hours
   const [workingHours, setWorkingHours] = useState<Record<string, DayWorkingHours>>({
-    monday: { start: '09:00', end: '17:00', enabled: true },
-    tuesday: { start: '09:00', end: '17:00', enabled: true },
-    wednesday: { start: '09:00', end: '17:00', enabled: true },
-    thursday: { start: '09:00', end: '17:00', enabled: true },
-    friday: { start: '09:00', end: '17:00', enabled: true },
-    saturday: { start: '09:00', end: '13:00', enabled: false },
-    sunday: { start: '09:00', end: '17:00', enabled: false },
+    monday: { start: '09:00', end: '17:00', start2: '', end2: '', enabled: true },
+    tuesday: { start: '09:00', end: '17:00', start2: '', end2: '', enabled: true },
+    wednesday: { start: '09:00', end: '17:00', start2: '', end2: '', enabled: true },
+    thursday: { start: '09:00', end: '17:00', start2: '', end2: '', enabled: true },
+    friday: { start: '09:00', end: '17:00', start2: '', end2: '', enabled: true },
+    saturday: { start: '09:00', end: '13:00', start2: '', end2: '', enabled: false },
+    sunday: { start: '09:00', end: '17:00', start2: '', end2: '', enabled: false },
   });
   const [whLoading, setWhLoading] = useState(false);
   const [whEditing, setWhEditing] = useState(false);
@@ -284,7 +286,18 @@ export default function SettingsPage() {
       setWhLoading(true);
       const response = await apiClient.getCompanyInfo();
       if (response.company.workingHours) {
-        setWorkingHours(response.company.workingHours);
+        const loadedHours: Record<string, DayWorkingHours> = {};
+        daysOfWeek.forEach((day) => {
+          const raw = response.company.workingHours[day] || {};
+          loadedHours[day] = {
+            start: raw.start || '09:00',
+            end: raw.end || '17:00',
+            start2: raw.start2 || '',
+            end2: raw.end2 || '',
+            enabled: raw.enabled ?? !!(raw.start && raw.end),
+          };
+        });
+        setWorkingHours(loadedHours);
       }
     } catch (err: any) {
       setError(err.message || "Failed to load working hours");
@@ -832,31 +845,73 @@ export default function SettingsPage() {
                           <label className="w-24 font-medium capitalize text-gray-700">{day}</label>
                           {workingHours[day]?.enabled && (
                             <>
-                              <input
-                                type="time"
-                                value={workingHours[day]?.start || "09:00"}
-                                onChange={(e) =>
-                                  setWorkingHours({
-                                    ...workingHours,
-                                    [day]: { ...workingHours[day], start: e.target.value },
-                                  })
-                                }
-                                disabled={!whEditing}
-                                className="px-3 py-2 border border-gray-300 rounded"
-                              />
-                              <span className="text-gray-400">to</span>
-                              <input
-                                type="time"
-                                value={workingHours[day]?.end || "17:00"}
-                                onChange={(e) =>
-                                  setWorkingHours({
-                                    ...workingHours,
-                                    [day]: { ...workingHours[day], end: e.target.value },
-                                  })
-                                }
-                                disabled={!whEditing}
-                                className="px-3 py-2 border border-gray-300 rounded"
-                              />
+                              <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+                                <div>
+                                  <label className="sr-only">Shift 1 start</label>
+                                  <input
+                                    type="time"
+                                    value={workingHours[day]?.start || "09:00"}
+                                    onChange={(e) =>
+                                      setWorkingHours({
+                                        ...workingHours,
+                                        [day]: { ...workingHours[day], start: e.target.value },
+                                      })
+                                    }
+                                    disabled={!whEditing}
+                                    className="px-3 py-2 border border-gray-300 rounded"
+                                  />
+                                </div>
+                                <span className="text-gray-400">to</span>
+                                <div>
+                                  <label className="sr-only">Shift 1 end</label>
+                                  <input
+                                    type="time"
+                                    value={workingHours[day]?.end || "17:00"}
+                                    onChange={(e) =>
+                                      setWorkingHours({
+                                        ...workingHours,
+                                        [day]: { ...workingHours[day], end: e.target.value },
+                                      })
+                                    }
+                                    disabled={!whEditing}
+                                    className="px-3 py-2 border border-gray-300 rounded"
+                                  />
+                                </div>
+                              </div>
+                              <div className="mt-2 flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+                                <span className="text-gray-500 text-sm sm:mr-2">Shift 2 (optional):</span>
+                                <div>
+                                  <label className="sr-only">Shift 2 start</label>
+                                  <input
+                                    type="time"
+                                    value={workingHours[day]?.start2 || ""}
+                                    onChange={(e) =>
+                                      setWorkingHours({
+                                        ...workingHours,
+                                        [day]: { ...workingHours[day], start2: e.target.value },
+                                      })
+                                    }
+                                    disabled={!whEditing}
+                                    className="px-3 py-2 border border-gray-300 rounded"
+                                  />
+                                </div>
+                                <span className="text-gray-400">to</span>
+                                <div>
+                                  <label className="sr-only">Shift 2 end</label>
+                                  <input
+                                    type="time"
+                                    value={workingHours[day]?.end2 || ""}
+                                    onChange={(e) =>
+                                      setWorkingHours({
+                                        ...workingHours,
+                                        [day]: { ...workingHours[day], end2: e.target.value },
+                                      })
+                                    }
+                                    disabled={!whEditing}
+                                    className="px-3 py-2 border border-gray-300 rounded"
+                                  />
+                                </div>
+                              </div>
                             </>
                           )}
                         </div>

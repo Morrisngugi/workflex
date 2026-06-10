@@ -220,6 +220,8 @@ export interface DaySchedule {
   enabled: boolean;
   startTime: string;
   endTime: string;
+  startTime2?: string;
+  endTime2?: string;
 }
 
 export interface AttendanceRecord {

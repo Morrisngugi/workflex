@@ -458,7 +458,11 @@ export default function CompanyInfoPage() {
                         company.workingHours
                           ? Object.entries(company.workingHours)
                               .filter(([day, sched]) => sched && sched.enabled)
-                              .map(([day, sched]) => `${day.charAt(0).toUpperCase() + day.slice(1)}: ${sched.start} - ${sched.end}`)
+                              .map(([day, sched]) => {
+                                const shift1 = `${sched.start} - ${sched.end}`;
+                                const shift2 = sched.start2 && sched.end2 ? `, ${sched.start2} - ${sched.end2}` : '';
+                                return `${day.charAt(0).toUpperCase() + day.slice(1)}: ${shift1}${shift2}`;
+                              })
                               .join(', ')
                           : "N/A"}
                     </p>

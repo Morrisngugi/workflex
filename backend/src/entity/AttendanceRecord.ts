@@ -21,6 +21,12 @@ export class AttendanceRecord {
   @Column('float', { nullable: true })
   long_in!: number;
 
+  @Column({ nullable: true })
+  shiftStart?: string;
+
+  @Column({ nullable: true })
+  shiftEnd?: string;
+
   @Column({ default: 'present' })
   status!: string;
 
