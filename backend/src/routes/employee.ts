@@ -558,7 +558,7 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
     const dayName = currentTime.toLocaleDateString('en-US', { weekday: 'long' });
     const dayLower = dayName.toLowerCase();
     const todayShifts = getDayShifts(
-      workingHours && workingHours[dayLower] ? workingHours[dayLower] : null,
+      workingHours && (workingHours as any)[dayLower] ? (workingHours as any)[dayLower] : null,
       workingDays.includes(dayName),
       clockInTime,
       clockOutTime
