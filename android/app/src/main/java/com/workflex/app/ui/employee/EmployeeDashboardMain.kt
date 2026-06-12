@@ -104,24 +104,31 @@ fun EmployeeDashboardMain(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         Log.d("CheckInDialog", "Location permission result (Home): $isGranted")
-        if (isGranted && pendingCheckInShift != null) {
-            Log.d("CheckInDialog", "Permission granted, proceeding with location retrieval")
-            val (shiftStart, shiftEnd) = pendingCheckInShift!!
-            getCurrentLocation(context) { location ->
-                if (location != null) {
-                    viewModel.checkIn(location.latitude, location.longitude, shiftStart, shiftEnd)
-                } else {
-                    viewModel.setError("❌ Unable to get your location\n\n" +
-                        "Please ensure:\n" +
-                        "✓ Location is ON (Settings → Location)\n" +
-                        "✓ Set to 'High accuracy' mode\n" +
-                        "✓ You're outdoors or near a window\n" +
-                        "✓ Wait 10-60 seconds for GPS signal\n\n" +
-                        "Check your device's location settings and try again.")
+        if (isGranted) {
+            Log.d("CheckInDialog", "Permission granted")
+            
+            // If there's a pending check-in shift from dialog confirmation, proceed with location retrieval
+            if (pendingCheckInShift != null) {
+                Log.d("CheckInDialog", "Permission granted, proceeding with location retrieval for pending shift")
+                val (shiftStart, shiftEnd) = pendingCheckInShift!!
+                getCurrentLocation(context) { location ->
+                    if (location != null) {
+                        viewModel.checkIn(location.latitude, location.longitude, shiftStart, shiftEnd)
+                    } else {
+                        viewModel.setError("❌ Unable to get your location\n\n" +
+                            "Please ensure:\n" +
+                            "✓ Location is ON (Settings → Location)\n" +
+                            "✓ Set to 'High accuracy' mode\n" +
+                            "✓ You're outdoors or near a window\n" +
+                            "✓ Wait 10-60 seconds for GPS signal\n\n" +
+                            "Check your device's location settings and try again.")
+                    }
                 }
+                pendingCheckInShift = null
+            } else {
+                Log.d("CheckInDialog", "Permission granted from shortcut, ready for check-in")
             }
-            pendingCheckInShift = null
-        } else if (!isGranted) {
+        } else {
             Log.w("CheckInDialog", "Location permission denied")
             viewModel.setError("Location permission is required for check-in. Please enable it in Settings.")
             pendingCheckInShift = null
@@ -282,7 +289,15 @@ fun EmployeeDashboardMain(
                         viewModel = viewModel,
                         onNavigateToLeaves = { selectedTab = EmployeeTab.Leaves },
                         onCheckIn = {
-                            // Check if clock-in is allowed before showing dialog
+                            // Request location permission first when shortcut is clicked
+                            if (!hasLocationPermission(context)) {
+                                Log.d("CheckInDialog", "Home shortcut: Requesting location permission")
+                                locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                            } else {
+                                Log.d("CheckInDialog", "Home shortcut: Permission already granted")
+                            }
+                            
+                            // Then check if clock-in is allowed
                             viewModel.checkIfClockInAllowed { allowed, reason ->
                                 if (allowed) {
                                     showCheckInDialog = true

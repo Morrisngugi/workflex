@@ -471,11 +471,18 @@ const isClockInAllowed = (
   const windows = todayShifts.map((shift) => {
     const startMinutes = parseTimeToMinutes(shift.start);
     const endMinutes = parseTimeToMinutes(shift.end);
+    
+    // Determine early check-in window based on shift start time
+    // Morning shift (starts before 12:00): 1 hour early
+    // Evening/Night shift (starts at or after 12:00): 30 minutes early
+    const isMorningShift = startMinutes < 720; // 720 = 12:00 in minutes
+    const earlyCheckInMinutes = isMorningShift ? 60 : 30;
+    
     return {
       ...shift,
       startMinutes,
       endMinutes,
-      openWindowStart: startMinutes - 120,
+      openWindowStart: startMinutes - earlyCheckInMinutes,
       closeWindowEnd: endMinutes + 30,
     };
   });

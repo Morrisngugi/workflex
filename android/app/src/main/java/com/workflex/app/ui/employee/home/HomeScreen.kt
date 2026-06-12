@@ -37,6 +37,7 @@ fun HomeScreen(
     }
     
     var showAbsentDaysDialog by remember { mutableStateOf(false) }
+    var showLocationPermissionAlert by remember { mutableStateOf(false) }
     
     LazyColumn(
         modifier = Modifier
@@ -71,6 +72,19 @@ fun HomeScreen(
                 onAbsentDaysClick = { showAbsentDaysDialog = true }
             )
         }
+    }
+    
+    if (showLocationPermissionAlert) {
+        AlertDialog(
+            onDismissRequest = { showLocationPermissionAlert = false },
+            title = { Text("Location Permission Required") },
+            text = { Text("Location permission is required to check in. Please enable it in Settings.") },
+            confirmButton = {
+                TextButton(onClick = { showLocationPermissionAlert = false }) {
+                    Text("OK")
+                }
+            }
+        )
     }
     
     if (showAbsentDaysDialog) {
