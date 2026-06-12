@@ -1222,7 +1222,14 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
 // Get user profile (works for any authenticated user: employee, hr_manager, admin, etc.)
 router.get('/profile', authenticateJWT, async (req, res) => {
   try {
-    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    const jwtCompanyId = (req as any).user.companyId;
+    const requestUser = await getRepository(User).findOne({ 
+      where: { 
+        id: (req as any).user.id,
+        companyId: jwtCompanyId  // Verify company context
+      },
+      relations: ['company']
+    });
     if (!requestUser) {
       return res.status(404).json({ message: 'User not found.' });
     }
