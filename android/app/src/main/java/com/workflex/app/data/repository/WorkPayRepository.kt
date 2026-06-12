@@ -96,38 +96,53 @@ class WorkFlexRepository @Inject constructor(
                 
                 // Try to parse as multi-company response regardless of error code (400, 401, etc.)
                 try {
-                    val gson = Gson()
-                    val jsonObject = gson.fromJson(errorBody, JsonObject::class.java)
-                    
-                    if (jsonObject != null && jsonObject.has("companies")) {
-                        val companiesArray = jsonObject.getAsJsonArray("companies")
-                        if (companiesArray != null && companiesArray.size() > 0) {
-                            Log.d(TAG, "Multiple companies found in error response, returning company selector")
-                            val companyList = mutableListOf<CompanySelectionOption>()
-                            for (companyElement in companiesArray) {
-                                val companyObj = companyElement.asJsonObject
-                                companyList.add(
-                                    CompanySelectionOption(
-                                        id = companyObj.get("id").asInt,
-                                        name = companyObj.get("name").asString,
-                                        email = companyObj.get("email").asString,
-                                        role = companyObj.get("role").asString
-                                    )
-                                )
-                            }
+                    if (errorBody.isNullOrEmpty()) {
+                        Log.w(TAG, "Error body is null or empty")
+                    } else {
+                        val gson = Gson()
+                        val jsonObject = gson.fromJson(errorBody, JsonObject::class.java)
+                        Log.d(TAG, "Parsed JSON object: $jsonObject")
+                        
+                        if (jsonObject != null && jsonObject.has("companies")) {
+                            val companiesArray = jsonObject.getAsJsonArray("companies")
+                            Log.d(TAG, "Companies array found: size = ${companiesArray?.size()}")
                             
-                            // Return a response with companies to trigger selector in ViewModel
-                            val multiCompanyResponse = LoginResponse(
-                                token = "",
-                                user = User(0, email, null, role = "", companyId = null, requirePasswordChange = false, isTemporaryPassword = false),
-                                companies = companyList,
-                                message = "Please select your company"
-                            )
-                            return Result.Success(multiCompanyResponse)
+                            if (companiesArray != null && companiesArray.size() > 0) {
+                                Log.d(TAG, "Multiple companies found in error response, returning company selector")
+                                val companyList = mutableListOf<CompanySelectionOption>()
+                                for (i in 0 until companiesArray.size()) {
+                                    val companyElement = companiesArray[i]
+                                    val companyObj = companyElement.asJsonObject
+                                    Log.d(TAG, "Company $i: $companyObj")
+                                    companyList.add(
+                                        CompanySelectionOption(
+                                            id = companyObj.get("id").asInt,
+                                            name = companyObj.get("name").asString,
+                                            email = companyObj.get("email").asString,
+                                            role = companyObj.get("role").asString
+                                        )
+                                    )
+                                }
+                                
+                                // Return a response with companies to trigger selector in ViewModel
+                                val multiCompanyResponse = LoginResponse(
+                                    token = "",
+                                    user = User(0, email, null, role = "", companyId = null, requirePasswordChange = false, isTemporaryPassword = false),
+                                    companies = companyList,
+                                    message = "Please select your company"
+                                )
+                                Log.d(TAG, "Returning multi-company response with ${companyList.size} companies")
+                                return Result.Success(multiCompanyResponse)
+                            } else {
+                                Log.w(TAG, "Companies array is null or empty")
+                            }
+                        } else {
+                            Log.d(TAG, "Response does not contain 'companies' field")
                         }
                     }
                 } catch (e: Exception) {
-                    Log.d(TAG, "Error body is not a multi-company JSON: ${e.message}")
+                    Log.e(TAG, "Error parsing multi-company response: ${e.javaClass.simpleName} - ${e.message}", e)
+                    e.printStackTrace()
                 }
                 
                 val errorMsg = parseErrorMessage(errorBody)

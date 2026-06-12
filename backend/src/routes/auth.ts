@@ -63,8 +63,13 @@ router.post('/login', async (req, res) => {
     if (users.length === 0) {
       return res.status(401).json({ message: 'Invalid credentials' });
     } else if (users.length > 1) {
-      // Multiple companies have this email - return them so frontend can prompt selection
-      return res.status(400).json({ 
+      // Multiple companies have this email - return them for frontend to prompt selection
+      // Return 200 with companies list (not an error, just needs selection)
+      return res.status(200).json({ 
+        token: '',
+        accessToken: '',
+        refreshToken: '',
+        user: { id: 0, email, name: null, phone: null, role: '', companyId: null, requirePasswordChange: false, isTemporaryPassword: false },
         message: 'Please select your company',
         companies: users.map(u => ({
           id: u.companyId,
