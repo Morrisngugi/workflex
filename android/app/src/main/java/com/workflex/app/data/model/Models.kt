@@ -55,6 +55,12 @@ data class LoginResponse(
     val message: String? = null
 )
 
+fun LoginResponse.resolvedAccessToken(): String =
+    accessToken?.takeIf { it.isNotEmpty() } ?: token
+
+fun LoginResponse.needsCompanySelection(): Boolean =
+    !companies.isNullOrEmpty() && resolvedAccessToken().isEmpty()
+
 data class RefreshTokenRequest(
     val refreshToken: String
 )

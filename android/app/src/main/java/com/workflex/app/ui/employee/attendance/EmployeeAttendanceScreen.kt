@@ -17,11 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workflex.app.ui.employee.EmployeeViewModel
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import android.content.Context
-import android.location.Location
+import com.workflex.app.data.model.ShiftWindow
 import androidx.compose.ui.platform.LocalContext
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -33,6 +29,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import android.Manifest
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import android.content.Context
+import android.location.Location
+import com.workflex.app.ui.employee.dialogs.CheckInDialog
+import com.workflex.app.ui.employee.EmployeeUiState
+import com.workflex.app.data.model.LateEarlyStatus
+import com.workflex.app.data.model.ClockInLocation
 
 const val TAG = "WorkFlexCheckout"
 
@@ -140,20 +145,18 @@ fun isWithinAllowedArea(
 @Composable
 fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showCheckInConfirmation by remember { mutableStateOf(false) }
+    var showCheckInDialog by remember { mutableStateOf(false) }
     var showCheckOutConfirmation by remember { mutableStateOf(false) }
-    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val context = LocalContext.current
-    
+
     // Permission request launcher
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         Log.d(TAG, "Location permission result: $isGranted")
         if (isGranted) {
-            Log.d(TAG, "Permission granted, executing pending action")
-            pendingAction?.invoke()
-            pendingAction = null
+            Log.d(TAG, "Permission granted")
+            // Dialog will be shown automatically via showCheckOutConfirmation state
         } else {
             Log.w(TAG, "Location permission denied")
             viewModel.setError("Location permission is required for check-in/out. Please enable it in Settings.")
@@ -167,56 +170,43 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
         }
     }
     
-    // Check-in confirmation dialog
-    if (showCheckInConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showCheckInConfirmation = false },
-            title = { Text("Confirm Check-In") },
-            text = { Text("Are you sure you want to check in now?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showCheckInConfirmation = false
-                        Log.d(TAG, "Checkin button tapped - checking permission")
-                        
-                        // Set up location retrieval as pending action
-                        pendingAction = {
-                            getCurrentLocation(context) { location ->
-                                Log.d(TAG, "Location callback received: $location")
-                                if (location != null) {
-                                    Log.d(TAG, "Checkin with location - lat: ${location.latitude}, lng: ${location.longitude}")
-                                    viewModel.checkIn(location.latitude, location.longitude)
-                                } else {
-                                    // Show error if location cannot be obtained
-                                    Log.e(TAG, "Location is null - check-in failed")
-                                    viewModel.setError("❌ Unable to get your location\n\n" +
-                                        "Please ensure:\n" +
-                                        "✓ Location is ON (Settings → Location)\n" +
-                                        "✓ Set to 'High accuracy' mode\n" +
-                                        "✓ You're outdoors or near a window\n" +
-                                        "✓ Wait 10-60 seconds for GPS signal\n\n" +
-                                        "Check your device's location settings and try again.")
-                                }
-                            }
-                        }
-                        
-                        // Request permission if needed
-                        if (!hasLocationPermission(context)) {
-                            Log.d(TAG, "CheckIn: Requesting location permission")
-                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+    // Shared Check-In Dialog
+    if (showCheckInDialog) {
+        CheckInDialog(
+            onDismissRequest = { showCheckInDialog = false },
+            availableShifts = uiState.availableShifts,
+            openShifts = uiState.openShifts,
+            requiresShiftSelection = uiState.requiresShiftSelection,
+            onCheckInConfirmed = { shiftStart, shiftEnd ->
+                showCheckInDialog = false
+                
+                // Request permission if needed
+                if (!hasLocationPermission(context)) {
+                    Log.d(TAG, "CheckIn: Requesting location permission")
+                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                } else {
+                    Log.d(TAG, "CheckIn: Permission already granted, proceeding with location retrieval")
+                    getCurrentLocation(context) { location ->
+                        Log.d(TAG, "Location callback received: $location")
+                        if (location != null) {
+                            Log.d(TAG, "Checkin with location - lat: ${location.latitude}, lng: ${location.longitude}")
+                            viewModel.checkIn(
+                                latitude = location.latitude,
+                                longitude = location.longitude,
+                                shiftStart = shiftStart,
+                                shiftEnd = shiftEnd
+                            )
                         } else {
-                            Log.d(TAG, "CheckIn: Permission already granted, proceeding with location retrieval")
-                            pendingAction?.invoke()
-                            pendingAction = null
+                            Log.e(TAG, "Location is null - check-in failed")
+                            viewModel.setError("❌ Unable to get your location\n\n" +
+                                "Please ensure:\n" +
+                                "✓ Location is ON (Settings → Location)\n" +
+                                "✓ Set to 'High accuracy' mode\n" +
+                                "✓ You're outdoors or near a window\n" +
+                                "✓ Wait 10-60 seconds for GPS signal\n\n" +
+                                "Check your device's location settings and try again.")
                         }
                     }
-                ) {
-                    Text("Confirm")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCheckInConfirmation = false }) {
-                    Text("Cancel")
                 }
             }
         )
@@ -234,29 +224,22 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                         showCheckOutConfirmation = false
                         Log.d(TAG, "Checkout button tapped - checking permission")
                         
-                        // Set up location retrieval as pending action
-                        pendingAction = {
-                            getCurrentLocation(context) { location ->
-                                Log.d(TAG, "Location callback received: $location")
-                                if (location != null) {
-                                    Log.d(TAG, "Checkout with location - lat: ${location.latitude}, lng: ${location.longitude}")
-                                    viewModel.checkOut(location.latitude, location.longitude)
-                                } else {
-                                    // Show error if location cannot be obtained
-                                    Log.e(TAG, "Location is null")
-                                    viewModel.setError("Unable to get current location. Please ensure:\n1. Location permission is granted\n2. Location services are enabled\n3. You have GPS signal")
-                                }
-                            }
-                        }
-                        
                         // Request permission if needed
                         if (!hasLocationPermission(context)) {
                             Log.d(TAG, "CheckOut: Requesting location permission")
                             locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                         } else {
                             Log.d(TAG, "CheckOut: Permission already granted, proceeding with location retrieval")
-                            pendingAction?.invoke()
-                            pendingAction = null
+                            getCurrentLocation(context) { location ->
+                                Log.d(TAG, "Location callback received: $location")
+                                if (location != null) {
+                                    Log.d(TAG, "Checkout with location - lat: ${location.latitude}, lng: ${location.longitude}")
+                                    viewModel.checkOut(location.latitude, location.longitude)
+                                } else {
+                                    Log.e(TAG, "Location is null")
+                                    viewModel.setError("Unable to get current location. Please ensure:\n1. Location permission is granted\n2. Location services are enabled\n3. You have GPS signal")
+                                }
+                            }
                         }
                     }
                 ) {
@@ -282,9 +265,11 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
             item {
                 CheckInOutCard(
                     isCheckedIn = uiState.isCheckedIn,
-                    onCheckIn = { showCheckInConfirmation = true },
+                    onCheckIn = { showCheckInDialog = true },
                     onCheckOut = { showCheckOutConfirmation = true },
-                    viewModel = viewModel
+                    viewModel = viewModel,
+                    clockInLocation = uiState.company?.clockInLocation,
+                    lateEarlyStatus = uiState.lateEarlyStatus
                 )
             }
             
@@ -371,14 +356,15 @@ fun CheckInOutCard(
     isCheckedIn: Boolean,
     onCheckIn: () -> Unit,
     onCheckOut: () -> Unit,
-    viewModel: EmployeeViewModel
+    viewModel: EmployeeViewModel,
+    clockInLocation: ClockInLocation?,
+    lateEarlyStatus: LateEarlyStatus?
 ) {
     var isLocationAllowed by remember { mutableStateOf(false) }
     var isClockInAllowed by remember { mutableStateOf(true) }
     var clockInDisabledReason by remember { mutableStateOf<String?>(null) }
     var isCheckingClockIn by remember { mutableStateOf(true) }
     val context = LocalContext.current
-    val clockInLocation = viewModel.uiState.value.company?.clockInLocation
     
     // Check if clock-in is allowed based on time
     LaunchedEffect(Unit) {
@@ -442,7 +428,7 @@ fun CheckInOutCard(
             
             // Show late/early status if checked in
             if (isCheckedIn) {
-                viewModel.uiState.value.lateEarlyStatus?.let { status ->
+                lateEarlyStatus?.let { status ->
                     val statusColor = when (status.type) {
                         "late" -> Color(0xFFD32F2F) // Red for late
                         "early" -> Color(0xFF00897B) // Teal for early

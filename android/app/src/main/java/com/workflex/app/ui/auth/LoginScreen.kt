@@ -41,17 +41,13 @@ fun LoginScreen(
         }
     }
     
-    if (uiState.error != null) {
-        LaunchedEffect(uiState.error) {
-            // Show error
-        }
-    }
-    
     // Show organization selection if needed
     if (uiState.showCompanySelector && uiState.companies.isNotEmpty()) {
         OrganizationSelectionScreen(
             companies = uiState.companies,
             isLoading = uiState.isLoading,
+            errorMessage = uiState.error,
+            selectingCompanyId = uiState.selectingCompanyId,
             onSelectCompany = { companyId ->
                 viewModel.loginWithCompany(
                     uiState.selectedEmail ?: "",

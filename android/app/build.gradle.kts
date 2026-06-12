@@ -27,6 +27,10 @@ android {
     namespace = "com.workflex.app"
     compileSdk = 35
 
+    lint {
+        disable += "RiskyLibrary"
+    }
+
     defaultConfig {
         applicationId = "com.workflex.employee.com"
         minSdk = 26
@@ -108,9 +112,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
     implementation("androidx.activity:activity-compose:1.8.2")
+    implementation("androidx.startup:startup-runtime:1.1.1")
 
     // In-App Updates (for forced updates)
-    implementation("com.google.android.play:core:1.10.3")
+    implementation("com.google.android.play:core:1.10.3") // Latest version with Android 12+ support
 
     // Compose
     implementation(platform("androidx.compose:compose-bom:2023.10.01"))

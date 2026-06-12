@@ -1,6 +1,7 @@
 package com.workflex.app.services
 
 import android.app.Activity
+import android.os.Build
 import android.util.Log
 import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.appupdate.AppUpdateManager
@@ -62,13 +63,26 @@ class UpdateManager @Inject constructor(
     }
 
     fun registerInstallListener() {
-        installStateUpdatedListener = InstallStateUpdatedListener { state ->
-            if (state.installStatus() == InstallStatus.DOWNLOADED) {
-                Log.d(TAG, "Update downloaded successfully")
-                completeUpdateIfDownloaded()
+        try {
+            installStateUpdatedListener = InstallStateUpdatedListener { state ->
+                if (state.installStatus() == InstallStatus.DOWNLOADED) {
+                    Log.d(TAG, "Update downloaded successfully")
+                    completeUpdateIfDownloaded()
+                }
             }
+            // Android 12+ requires proper broadcast receiver flags
+            // Google Play Core library handles this internally
+            appUpdateManager.registerListener(installStateUpdatedListener!!)
+            Log.d(TAG, "Install listener registered successfully")
+        } catch (e: SecurityException) {
+            // Android 12+ may throw SecurityException if broadcast receiver flags aren't properly set
+            // This is a known issue with some versions of Google Play Core library
+            Log.w(TAG, "Failed to register install listener (Android 12+ compatibility): ${e.message}")
+            installStateUpdatedListener = null
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to register install listener", e)
+            installStateUpdatedListener = null
         }
-        appUpdateManager.registerListener(installStateUpdatedListener!!)
     }
 
     /**
