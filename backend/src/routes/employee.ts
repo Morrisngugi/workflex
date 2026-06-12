@@ -420,7 +420,21 @@ const getOpenShifts = (
   return shifts.filter((shift) => {
     const startMinutes = parseTimeToMinutes(shift.start);
     const endMinutes = parseTimeToMinutes(shift.end);
-    return currentMinutes >= startMinutes - 120 && currentMinutes <= endMinutes + 30;
+    
+    // Determine early check-in window (2 hours before shift start)
+    const openWindowStart = startMinutes - 120;
+    const closeWindowEnd = endMinutes + 30;
+    
+    // Check if this is an overnight shift (crosses midnight)
+    const isOvernightShift = endMinutes < startMinutes;
+    
+    if (isOvernightShift) {
+      // For overnight shifts: valid if currentMinutes >= openWindowStart OR currentMinutes <= closeWindowEnd
+      return currentMinutes >= openWindowStart || currentMinutes <= closeWindowEnd;
+    } else {
+      // For day shifts: valid if within the window range
+      return currentMinutes >= openWindowStart && currentMinutes <= closeWindowEnd;
+    }
   });
 };
 
@@ -478,16 +492,30 @@ const isClockInAllowed = (
     const isMorningShift = startMinutes < 720; // 720 = 12:00 in minutes
     const earlyCheckInMinutes = isMorningShift ? 60 : 30;
     
+    // Check if this is an overnight shift (crosses midnight)
+    const isOvernightShift = endMinutes < startMinutes;
+    
     return {
       ...shift,
       startMinutes,
       endMinutes,
+      isOvernightShift,
       openWindowStart: startMinutes - earlyCheckInMinutes,
       closeWindowEnd: endMinutes + 30,
     };
   });
 
-  const currentWindow = windows.find(window => currentMinutes >= window.openWindowStart && currentMinutes <= window.closeWindowEnd);
+  // Find current window - handle overnight shifts specially
+  const currentWindow = windows.find(window => {
+    if (window.isOvernightShift) {
+      // For overnight shifts: valid if currentMinutes >= openWindowStart OR currentMinutes <= closeWindowEnd
+      // This allows 4:30pm-5:30am to work properly
+      return currentMinutes >= window.openWindowStart || currentMinutes <= window.closeWindowEnd;
+    } else {
+      // For day shifts: valid if within the window range
+      return currentMinutes >= window.openWindowStart && currentMinutes <= window.closeWindowEnd;
+    }
+  });
   if (currentWindow) {
     return {
       allowed: true,

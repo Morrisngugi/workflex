@@ -24,14 +24,9 @@ fun CheckInDialog(
     var selectedShift by remember { mutableStateOf<ShiftWindow?>(null) }
 
     // Set default selected shift when dialog is shown
-    LaunchedEffect(Unit) {
-        if (requiresShiftSelection) {
-            // Prefer openShifts over availableShifts (matches backend validation)
-            val shifts = if (openShifts.isNotEmpty()) openShifts else availableShifts
-            if (shifts.isNotEmpty()) {
-                selectedShift = shifts[0]
-            }
-        }
+    LaunchedEffect(availableShifts, openShifts) {
+        // Default to first open shift if available, otherwise first available shift
+        selectedShift = if (openShifts.isNotEmpty()) openShifts[0] else availableShifts.getOrNull(0)
     }
 
     AlertDialog(
@@ -43,22 +38,22 @@ fun CheckInDialog(
         text = {
             Column {
                 Text(
-                    text = if (requiresShiftSelection)
-                        "Please select a shift to check in for:"
+                    text = if (availableShifts.size > 1)
+                        "Select a shift to check in for:"
                     else
                         "Are you sure you want to check in now?",
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = 16.dp)
                 )
 
-                if (requiresShiftSelection) {
-                    // Prefer openShifts over availableShifts
-                    val shifts = if (openShifts.isNotEmpty()) openShifts else availableShifts
+                // Always show all available shifts
+                if (availableShifts.isNotEmpty()) {
                     Column(Modifier.selectableGroup()) {
-                        shifts.forEach { shift ->
+                        availableShifts.forEach { shift ->
+                            val isOpen = openShifts.any { it.start == shift.start && it.end == shift.end }
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .height(56.dp)
                                     .selectable(
                                         selected = (shift == selectedShift),
                                         onClick = { selectedShift = shift },
@@ -71,11 +66,21 @@ fun CheckInDialog(
                                     selected = (shift == selectedShift),
                                     onClick = null
                                 )
-                                Text(
-                                    text = "${formatTimeOnly(shift.start)} - ${formatTimeOnly(shift.end)}",
-                                    style = MaterialTheme.typography.bodyLarge,
+                                Column(
                                     modifier = Modifier.padding(start = 16.dp)
-                                )
+                                ) {
+                                    Text(
+                                        text = "${formatTimeOnly(shift.start)} - ${formatTimeOnly(shift.end)}",
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                    if (isOpen) {
+                                        Text(
+                                            text = "Currently open",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -84,7 +89,7 @@ fun CheckInDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !requiresShiftSelection || selectedShift != null,
+                enabled = selectedShift != null,
                 onClick = {
                     onCheckInConfirmed(selectedShift?.start, selectedShift?.end)
                 }
