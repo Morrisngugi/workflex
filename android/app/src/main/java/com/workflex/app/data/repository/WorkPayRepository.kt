@@ -70,6 +70,7 @@ class WorkFlexRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 val loginResponse = response.body()!!
                 Log.d(TAG, "Login successful. Response code: ${response.code()}")
+                Log.d(TAG, "Login response body: companies=${loginResponse.companies?.size}, token='${loginResponse.token}', accessToken='${loginResponse.accessToken}', message='${loginResponse.message}'")
                 
                 // Save tokens (handle both old and new response formats)
                 val accessToken = loginResponse.accessToken ?: loginResponse.token

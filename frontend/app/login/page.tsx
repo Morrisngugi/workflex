@@ -90,8 +90,8 @@ export default function LoginPage() {
         password: data.password 
       });
       
-      // Check if we got multiple companies response
-      if (response.statusCode === 400 && response.companies) {
+      // Check if we got multiple companies response (statusCode 200 with companies array)
+      if (response.statusCode === 200 && response.companies) {
         // Show company selector
         setCompanies(response.companies);
         setSelectedEmail(data.email);
@@ -151,6 +151,19 @@ export default function LoginPage() {
         password: selectedPassword,
         companyId
       });
+      
+      // Make sure we got a valid token response, not another company selector response
+      if (response.statusCode === 200 && response.companies) {
+        setError("Unexpected error: Please select a company from the list");
+        setLoading(false);
+        return;
+      }
+      
+      if (!response.token) {
+        setError("Login failed: No authentication token received. Please try again.");
+        setLoading(false);
+        return;
+      }
       
       apiClient.setToken(response.token);
       

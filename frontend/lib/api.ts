@@ -176,9 +176,10 @@ class ApiClient {
     const data = await response.json();
 
     // Handle company selector response (multiple companies with same email)
-    if (response.status === 400 && data.companies) {
+    // The backend returns 200 with companies array when user has multiple accounts
+    if (response.status === 200 && data.companies && Array.isArray(data.companies) && data.companies.length > 0) {
       return {
-        statusCode: 400,
+        statusCode: 200,
         message: data.message,
         companies: data.companies
       };

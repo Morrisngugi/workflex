@@ -120,11 +120,29 @@ class LoginViewModel @Inject constructor(
         Log.d(
             TAG,
             "Login response: companies count = ${loginResponse.companies?.size ?: 0}, " +
-                "hasToken = ${loginResponse.resolvedAccessToken().isNotEmpty()}"
+                "hasToken = ${loginResponse.resolvedAccessToken().isNotEmpty()}, " +
+                "companies = ${loginResponse.companies}, " +
+                "token = '${loginResponse.token}', " +
+                "accessToken = '${loginResponse.accessToken}'"
         )
 
+        // Check if company selection is needed using the extension function
         if (loginResponse.needsCompanySelection()) {
-            Log.d(TAG, "Companies found in response, showing selector. Count: ${loginResponse.companies!!.size}")
+            Log.d(TAG, "Companies found in response (via needsCompanySelection), showing selector. Count: ${loginResponse.companies!!.size}")
+            _uiState.value = LoginUiState(
+                isLoading = false,
+                showCompanySelector = true,
+                companies = loginResponse.companies,
+                selectedEmail = email,
+                selectedPassword = password
+            )
+            return
+        }
+        
+        // Explicit fallback check: if we have companies but no valid tokens, show selector
+        // This handles edge cases where needsCompanySelection() might not work correctly
+        if (!loginResponse.companies.isNullOrEmpty() && loginResponse.resolvedAccessToken().isEmpty()) {
+            Log.d(TAG, "Companies found in response (via explicit check), showing selector. Count: ${loginResponse.companies.size}")
             _uiState.value = LoginUiState(
                 isLoading = false,
                 showCompanySelector = true,

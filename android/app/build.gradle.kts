@@ -35,8 +35,8 @@ android {
         applicationId = "com.workflex.employee.com"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.7"
+        ve+rsionCode = 11
+        versionName = "2.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -115,7 +115,8 @@ dependencies {
     implementation("androidx.startup:startup-runtime:1.1.1")
 
     // In-App Updates (for forced updates)
-    implementation("com.google.android.play:core:1.10.3") // Latest version with Android 12+ support
+    implementation("com.google.android.play:app-update:2.1.0")
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
 
     // Compose
     implementation(platform("androidx.compose:compose-bom:2023.10.01"))
