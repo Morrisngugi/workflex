@@ -28,10 +28,13 @@ let useGmail = false;
 
 const androidPackageId = process.env.ANDROID_APP_PACKAGE_ID || 'com.workflex.employee.com';
 const androidPlayStoreUrl = process.env.ANDROID_PLAYSTORE_URL || `https://play.google.com/store/apps/details?id=${androidPackageId}`;
+// Use direct Play Store link for emails (more reliable than intent:// in email clients)
+const androidAppLinkForEmail = androidPlayStoreUrl;
+// Use intent URI for deep linking in other contexts
 const androidAppLink = process.env.ANDROID_APP_LINK || `intent://#Intent;package=${androidPackageId};S.browser_fallback_url=${encodeURIComponent(androidPlayStoreUrl)};end`;
 
 const getAndroidButtonHtml = (label: string) => `
-  <a href="${androidAppLink}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 20px; background-color: #388e3c; border: 2px solid #388e3c; border-radius: 4px; font-size: 14px;">
+  <a href="${androidAppLinkForEmail}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 20px; background-color: #388e3c; border: 2px solid #388e3c; border-radius: 4px; font-size: 14px;">
     ${label}
   </a>
 `;
