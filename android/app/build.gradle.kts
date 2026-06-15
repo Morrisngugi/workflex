@@ -18,7 +18,7 @@ if (localPropertiesFile.exists()) {
 android {
         signingConfigs {
             create("release") {
-                storeFile = file(localProperties.getProperty("RELEASE_STORE_FILE", "workpay-release-key-new.jks"))
+                storeFile = rootProject.file(localProperties.getProperty("RELEASE_STORE_FILE", "workpay-release-key-new.jks"))
                 storePassword = localProperties.getProperty("RELEASE_STORE_PASSWORD") ?: ""
                 keyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS") ?: ""
                 keyPassword = localProperties.getProperty("RELEASE_KEY_PASSWORD") ?: ""
@@ -35,7 +35,7 @@ android {
         applicationId = "com.workflex.employee.com"
         minSdk = 26
         targetSdk = 35
-        ve+rsionCode = 11
+        versionCode = 11
         versionName = "2.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
