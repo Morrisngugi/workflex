@@ -16,6 +16,7 @@ interface AttendanceData {
   statusDisplay: string | null;
   status: string;
   dailyEarning: number | null;
+  shift?: string | null;
 }
 
 interface AttendanceResponse {
@@ -171,6 +172,9 @@ export default function AttendancePage() {
                 Clock Out
               </th>
               <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
+                Shift
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
                 Total Hours
               </th>
               <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
@@ -200,6 +204,9 @@ export default function AttendancePage() {
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                   {formatTime(record.lastCheckOut)} {/* Clock Out */}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  {record.shift ? record.shift : "-"}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                   {record.totalHours}

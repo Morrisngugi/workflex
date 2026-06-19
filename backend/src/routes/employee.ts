@@ -1105,7 +1105,9 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           firstCheckIn: checkInDateParsed,
           lastCheckOut: record.timestamp_out ? parseEATTimestampString(record.timestamp_out as any) : null,
           hasActiveCheckIn: false,
-          hoursLateOrEarly: record.hoursLateOrEarly // Capture from first clock-in record
+          hoursLateOrEarly: record.hoursLateOrEarly, // Capture from first clock-in record
+          shiftStart: record.shiftStart,
+          shiftEnd: record.shiftEnd
         });
       }
       
@@ -1243,7 +1245,10 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           status: dayData.status,
           isCurrentlyCheckedIn: dayData.hasActiveCheckIn,
           hoursLateOrEarly,
-          lateEarlyStatusDisplay
+          lateEarlyStatusDisplay,
+          shift: dayData.shiftStart && dayData.shiftEnd 
+            ? `${dayData.shiftStart} - ${dayData.shiftEnd}`
+            : null
         };
       });
 

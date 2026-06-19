@@ -1913,7 +1913,10 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         hoursWorked: hoursWorked,
         statusDisplay: statusDisplay,
         status: empData.lastCheckOut ? 'Checked Out' : 'Checked In',
-        dailyEarning: dailyEarning
+        dailyEarning: dailyEarning,
+        shift: empData.records.length > 0 && empData.records[0].shiftStart && empData.records[0].shiftEnd 
+          ? `${empData.records[0].shiftStart} - ${empData.records[0].shiftEnd}`
+          : null
       };
     });
     
@@ -1932,7 +1935,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         hoursLateOrEarly: null,
         statusDisplay: 'Absent',
         status: 'Absent',
-        dailyEarning: null
+        dailyEarning: null,
+        shift: null
       }));
     
     const allAttendance = [...attendanceData, ...absentEmployees];

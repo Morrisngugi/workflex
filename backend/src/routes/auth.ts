@@ -152,10 +152,17 @@ router.post('/login', async (req, res) => {
   });
 });
 
-router.post('/change-password', async (req, res) => {
-  const { email, oldPassword, newPassword } = req.body;
+router.post('/change-password', authenticateJWT, async (req, res) => {
+  const { oldPassword, newPassword } = req.body;
+  const requestUser = (req as any).user;
+  
+  if (!requestUser || !requestUser.id) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+  
   const userRepo = getRepository(User);
-  const user = await userRepo.findOne({ where: { email: ILike(email.trim()) } });
+  // Use authenticated user's ID instead of email lookup to avoid multi-company conflicts
+  const user = await userRepo.findOne({ where: { id: requestUser.id } });
   
   if (!user) return res.status(404).json({ message: 'User not found' });
   
