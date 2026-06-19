@@ -178,9 +178,6 @@ export default function AttendancePage() {
                 Total Hours
               </th>
               <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
-                Daily Earning
-              </th>
-              <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
                 Late/Early
               </th>
               <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
@@ -210,12 +207,6 @@ export default function AttendancePage() {
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                   {record.totalHours}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {record.dailyEarning !== null && record.dailyEarning !== undefined
-                    ? `KES ${record.dailyEarning.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                    : '-'
-                  }
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm">
                   <span

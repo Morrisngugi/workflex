@@ -705,16 +705,41 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     }
 
     let selectedShift = findShiftBySelection(shiftStart, shiftEnd, todayShifts);
+    
+    // Auto-select shift for optional attendance or when no explicit selection made
     if (!selectedShift) {
       if (todayShifts.length === 1) {
         selectedShift = todayShifts[0];
       } else {
-        return res.status(400).json({ message: 'Please select a valid shift to check in.' });
+        // For multi-shift: auto-select based on current time
+        // 1. First try to find an open shift (within early check-in window)
+        const openShifts = getOpenShifts(todayShifts, eatTime);
+        if (openShifts.length > 0) {
+          selectedShift = openShifts[0];
+        } else {
+          // 2. If no open shift, find the latest shift that has already started
+          const currentMinutes = eatTime.getHours() * 60 + eatTime.getMinutes();
+          const shiftsAfterCurrentTime = todayShifts
+            .map(shift => {
+              const startMinutes = parseTimeToMinutes(shift.start);
+              return { shift, startMinutes, diff: startMinutes - currentMinutes };
+            })
+            .filter(item => item.diff <= 0) // Shifts that have started or are starting now
+            .sort((a, b) => b.diff - a.diff); // Sort by most recent start time
+          
+          if (shiftsAfterCurrentTime.length > 0) {
+            selectedShift = shiftsAfterCurrentTime[0].shift;
+          } else {
+            // 3. If no shift has started yet, use the first shift of the day
+            selectedShift = todayShifts[0];
+          }
+        }
       }
     }
 
     const isSelectedShiftOpen = getOpenShifts([selectedShift], eatTime).length > 0;
-    if (!isSelectedShiftOpen) {
+    if (!isSelectedShiftOpen && shiftStart && shiftEnd) {
+      // Only reject if user explicitly selected a shift that's closed
       return res.status(400).json({ message: 'Selected shift is not open for check-in at this time.' });
     }
 

@@ -41,6 +41,12 @@ sealed class CEOTab(
         Icons.Outlined.Home,
         "dashboard"
     )
+    object CheckIn : CEOTab(
+        "Check-in",
+        Icons.Filled.DateRange,
+        Icons.Outlined.DateRange,
+        "checkin"
+    )
     object Analytics : CEOTab(
         "Analytics",
         Icons.Filled.BarChart,
@@ -180,6 +186,9 @@ fun CEODashboardMain(
             ) { tab ->
                 when (tab) {
                     CEOTab.Dashboard -> CEODashboardScreen(
+                        viewModel = viewModel
+                    )
+                    CEOTab.CheckIn -> CEOCheckInScreen(
                         viewModel = viewModel
                     )
                     CEOTab.Analytics -> CEOAnalyticsScreen(

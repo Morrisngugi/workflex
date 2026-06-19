@@ -1629,7 +1629,7 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
     // Get all active users in the company with their salary
     const employees = await getRepository(User).find({
       where: { companyId: requestUser.companyId, isActive: true },
-      select: ['id', 'name', 'email', 'grossSalary']
+      select: ['id', 'name', 'email', 'grossSalary', 'role']
     });
     
     // Create employee map for quick lookup
@@ -1651,10 +1651,18 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       .orderBy('attendance.timestamp_in', 'ASC')
       .getMany();
     
+    // Filter attendance records based on user role
+    // CEO/executives can see all records; HR cannot see CEO/executive records
+    let filteredRecords = attendanceRecords;
+    if (!isExecutive(requestUser.role)) {
+      // HR users cannot see executive/CEO attendance records
+      filteredRecords = attendanceRecords.filter(record => !isExecutive(record.user.role));
+    }
+    
     // Group records by employee and calculate first check-in, last check-out, and total hours
     const attendanceMap = new Map();
     
-    attendanceRecords.forEach((record: AttendanceRecord) => {
+    filteredRecords.forEach((record: AttendanceRecord) => {
       const userId = record.user.id;
       
       if (!attendanceMap.has(userId)) {

@@ -176,7 +176,9 @@ data class ApiResponse(
     val timestamp: String? = null,
     val hoursLateOrEarly: Double? = null,
     val hoursWorked: Double? = null,
-    val lateEarlyStatus: LateEarlyStatus? = null
+    val lateEarlyStatus: LateEarlyStatus? = null,
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null
 )
 
 data class LateEarlyStatus(

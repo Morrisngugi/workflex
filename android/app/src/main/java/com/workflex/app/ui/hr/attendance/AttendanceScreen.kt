@@ -25,6 +25,11 @@ fun AttendanceScreen(viewModel: HRViewModel) {
     val dateFormat = remember { SimpleDateFormat("EEEE, MMM dd, yyyy", Locale.getDefault()) }
     val apiDateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
     
+    // Check if HR/CEO should see check-in button
+    LaunchedEffect(Unit) {
+        viewModel.checkIfClockInAllowed()
+    }
+    
     // Load attendance data when date changes
     LaunchedEffect(selectedDate) {
         viewModel.loadAttendance(apiDateFormat.format(selectedDate))
@@ -81,6 +86,142 @@ fun AttendanceScreen(viewModel: HRViewModel) {
         }
         
         Spacer(modifier = Modifier.height(16.dp))
+        
+        // Personal Check-in Section for HR/CEO
+        if (uiState.isOptionalAttendance) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFFE1BEE7)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Header with Optional badge
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Your Check-in",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFF7B1FA2)
+                        )
+                        Surface(
+                            color = Color(0xFFE1BEE7),
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        ) {
+                            Text(
+                                "Optional",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF7B1FA2)
+                            )
+                        }
+                    }
+                    
+                    // Check-in status
+                    if (uiState.isCurrentlyCheckedIn) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    "Checked in",
+                                    tint = Color(0xFF7B1FA2),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    "Checked in at ${uiState.clockInTime ?: ""}",
+                                    color = Color(0xFF7B1FA2),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            // Display shift info
+                            if (!uiState.shiftStart.isNullOrEmpty() || !uiState.shiftEnd.isNullOrEmpty()) {
+                                Text(
+                                    "Shift: ${uiState.shiftStart} - ${uiState.shiftEnd}",
+                                    color = Color(0xFF7B1FA2),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(start = 28.dp)
+                                )
+                            }
+                        }
+                    }
+                    
+                    // Check-in/out buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { viewModel.checkIn() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                            enabled = !uiState.isCurrentlyCheckedIn && !uiState.isClockingIn,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF7B1FA2),
+                                disabledContainerColor = Color(0xFF7B1FA2).copy(alpha = 0.5f)
+                            )
+                        ) {
+                            if (uiState.isClockingIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text("Check In")
+                            }
+                        }
+                        
+                        Button(
+                            onClick = { viewModel.checkOut() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                            enabled = uiState.isCurrentlyCheckedIn && !uiState.isClockingIn,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF7B1FA2),
+                                disabledContainerColor = Color(0xFF7B1FA2).copy(alpha = 0.5f)
+                            )
+                        ) {
+                            if (uiState.isClockingIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text("Check Out")
+                            }
+                        }
+                    }
+                    
+                    // Error message
+                    if (!uiState.clockInError.isNullOrEmpty()) {
+                        Text(
+                            uiState.clockInError ?: "",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
         
         // Check if the selected date is a working day
         val dayOfWeek = remember(selectedDate) {

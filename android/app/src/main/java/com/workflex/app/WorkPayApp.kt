@@ -79,7 +79,8 @@ fun WorkFlexApp() {
                 "system_admin" -> Screen.AdminDashboard.route
                 "ceo", "managing_director" -> Screen.CEODashboard.route
                 "cfo", "finance_manager", "accountant", "payroll_officer" -> Screen.FinanceDashboard.route
-                "hr_manager", "hr_officer", "department_head" -> Screen.EmployeeDashboard.route
+                "hr_manager", "hr_officer" -> Screen.HRDashboard.route
+                "department_head" -> Screen.EmployeeDashboard.route
                 "employee" -> Screen.EmployeeDashboard.route
                 else -> Screen.Login.route
             }

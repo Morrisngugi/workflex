@@ -1,0 +1,315 @@
+package com.workflex.app.ui.ceo
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.workflex.app.ui.ceo.CEOViewModel
+import java.text.SimpleDateFormat
+import java.util.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CEOCheckInScreen(viewModel: CEOViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val dateTimeFormat = remember { SimpleDateFormat("MMM dd, yyyy 'at' hh:mm a", Locale.getDefault()) }
+    
+    // Check check-in availability on launch
+    LaunchedEffect(Unit) {
+        viewModel.checkIfClockInAllowed()
+    }
+    
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Text(
+                "Your Attendance",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        }
+        
+        item {
+            // Personal Check-in Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFFE1BEE7)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Header with Optional badge
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                "Check-in Status",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color(0xFF7B1FA2)
+                            )
+                            if (uiState.isCurrentlyCheckedIn) {
+                                Text(
+                                    "Currently Checked In",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF7B1FA2).copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                        
+                        Surface(
+                            color = Color(0xFF7B1FA2),
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Text(
+                                "Optional",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    
+                    // Current Status
+                    if (uiState.isCurrentlyCheckedIn) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp)
+                                .height(50.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Check,
+                                "Checked in",
+                                tint = Color(0xFF7B1FA2),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Checked In",
+                                    color = Color(0xFF7B1FA2),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    "at ${uiState.clockInTime ?: ""}",
+                                    color = Color(0xFF7B1FA2).copy(alpha = 0.7f),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                if (!uiState.shiftStart.isNullOrEmpty() || !uiState.shiftEnd.isNullOrEmpty()) {
+                                    Text(
+                                        "Shift: ${uiState.shiftStart} - ${uiState.shiftEnd}",
+                                        color = Color(0xFF7B1FA2).copy(alpha = 0.7f),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Schedule,
+                                "Not checked in",
+                                tint = Color(0xFF7B1FA2),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                "Not Checked In",
+                                color = Color(0xFF7B1FA2),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                    
+                    Divider(color = Color(0xFF7B1FA2).copy(alpha = 0.2f))
+                    
+                    // Check-in/out buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Button(
+                            onClick = { viewModel.checkIn() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            enabled = !uiState.isCurrentlyCheckedIn && !uiState.isClockingIn,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF7B1FA2),
+                                disabledContainerColor = Color(0xFF7B1FA2).copy(alpha = 0.5f)
+                            )
+                        ) {
+                            if (uiState.isClockingIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Filled.Login,
+                                    "Check In",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Check In")
+                            }
+                        }
+                        
+                        Button(
+                            onClick = { viewModel.checkOut() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            enabled = uiState.isCurrentlyCheckedIn && !uiState.isClockingIn,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF7B1FA2),
+                                disabledContainerColor = Color(0xFF7B1FA2).copy(alpha = 0.5f)
+                            )
+                        ) {
+                            if (uiState.isClockingIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Filled.Logout,
+                                    "Check Out",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Check Out")
+                            }
+                        }
+                    }
+                    
+                    // Error message
+                    if (!uiState.clockInError.isNullOrEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Error,
+                                    "Error",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    uiState.clockInError ?: "",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                    
+                    // Success message
+                    if (!uiState.successMessage.isNullOrEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    "Success",
+                                    tint = Color(0xFF7B1FA2),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    uiState.successMessage ?: "",
+                                    color = Color(0xFF7B1FA2),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        item {
+            InfoCard()
+        }
+    }
+}
+
+@Composable
+fun InfoCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Filled.Info,
+                    "Info",
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Column {
+                    Text(
+                        "Optional Attendance",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Your attendance is marked as optional. You can check-in or skip without affecting your record.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                    )
+                }
+            }
+        }
+    }
+}

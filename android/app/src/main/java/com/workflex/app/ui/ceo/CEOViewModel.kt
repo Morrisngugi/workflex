@@ -26,7 +26,17 @@ data class CEOUiState(
     val engagement: EmployeeEngagement? = null,
     val alerts: AlertsResponse? = null,
     
-    val error: String? = null
+    val error: String? = null,
+    val isOptionalAttendance: Boolean = false,
+    val isClockingIn: Boolean = false,
+    val clockInError: String? = null,
+    val isCurrentlyCheckedIn: Boolean = false,
+    val clockInTime: String? = null,
+    val successMessage: String? = null,
+    val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
+    val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null
 )
 
 @HiltViewModel
@@ -236,6 +246,103 @@ class CEOViewModel @Inject constructor(
             }
         } catch (e: Exception) {
             // Silently fail, not critical
+        }
+    }
+    
+    fun checkIfClockInAllowed() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isClockingIn = true, clockInError = null) }
+            
+            try {
+                val response = apiService.checkIfClockInAllowed(authToken)
+                if (response.isSuccessful && response.body() != null) {
+                    val data = response.body()!!
+                    _uiState.update { it.copy(
+                        isClockingIn = false,
+                        isOptionalAttendance = data.isOptionalAttendance,
+                        isCurrentlyCheckedIn = !data.clockInTime.isNullOrEmpty() && data.clockOutTime.isNullOrEmpty(),
+                        clockInTime = data.clockInTime,
+                        openShifts = data.openShifts ?: emptyList(),
+                        availableShifts = data.availableShifts ?: emptyList()
+                    )}
+                } else {
+                    _uiState.update { it.copy(
+                        isClockingIn = false,
+                        clockInError = "Failed to check availability"
+                    )}
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(
+                    isClockingIn = false,
+                    clockInError = e.message ?: "Error checking availability"
+                )}
+            }
+        }
+    }
+    
+    fun checkIn() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isClockingIn = true, clockInError = null) }
+            
+            try {
+                // Use first available/open shift for optional attendance
+                val shift = _uiState.value.openShifts.firstOrNull() ?: _uiState.value.availableShifts.firstOrNull()
+                val shiftStart = shift?.start ?: ""
+                val shiftEnd = shift?.end ?: ""
+                
+                val request = CheckInRequest(latitude = 0.0, longitude = 0.0, shiftStart = shiftStart, shiftEnd = shiftEnd)
+                val response = apiService.checkIn(authToken, request)
+                if (response.isSuccessful && response.body() != null) {
+                    val data = response.body()!!
+                    _uiState.update { it.copy(
+                        isClockingIn = false,
+                        isCurrentlyCheckedIn = true,
+                        clockInTime = data.timestamp ?: "",
+                        shiftStart = data.shiftStart,
+                        shiftEnd = data.shiftEnd,
+                        successMessage = data.message
+                    )}
+                } else {
+                    _uiState.update { it.copy(
+                        isClockingIn = false,
+                        clockInError = "Failed to check in"
+                    )}
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(
+                    isClockingIn = false,
+                    clockInError = e.message ?: "Error during check-in"
+                )}
+            }
+        }
+    }
+    
+    fun checkOut() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isClockingIn = true, clockInError = null) }
+            
+            try {
+                val request = CheckOutRequest(latitude = 0.0, longitude = 0.0)
+                val response = apiService.checkOut(authToken, request)
+                if (response.isSuccessful && response.body() != null) {
+                    val data = response.body()!!
+                    _uiState.update { it.copy(
+                        isClockingIn = false,
+                        isCurrentlyCheckedIn = false,
+                        successMessage = data.message
+                    )}
+                } else {
+                    _uiState.update { it.copy(
+                        isClockingIn = false,
+                        clockInError = "Failed to check out"
+                    )}
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(
+                    isClockingIn = false,
+                    clockInError = e.message ?: "Error during check-out"
+                )}
+            }
         }
     }
 }
