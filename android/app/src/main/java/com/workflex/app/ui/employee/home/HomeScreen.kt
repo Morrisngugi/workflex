@@ -57,7 +57,8 @@ fun HomeScreen(
                 hoursWorked = uiState.hoursWorked,
                 onCheckIn = onCheckIn,
                 onCheckOut = onCheckOut,
-                onNavigateToLeaves = onNavigateToLeaves
+                onNavigateToLeaves = onNavigateToLeaves,
+                isOptionalAttendance = uiState.isOptionalAttendance
             )
         }
         
@@ -206,7 +207,8 @@ fun QuickActionsCard(
     hoursWorked: Double?,
     onCheckIn: () -> Unit,
     onCheckOut: () -> Unit,
-    onNavigateToLeaves: () -> Unit
+    onNavigateToLeaves: () -> Unit,
+    isOptionalAttendance: Boolean = false
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -221,12 +223,35 @@ fun QuickActionsCard(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            Text(
-                text = "Quick Actions",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Quick Actions",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                // Show optional badge if applicable
+                if (isOptionalAttendance) {
+                    Surface(
+                        color = Color(0xFFE1BEE7),
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = "Optional",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF7B1FA2),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(4.dp, 2.dp)
+                        )
+                    }
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
             
             // Show attendance time info if available
             if (isCheckedIn && hoursLateOrEarly != null) {

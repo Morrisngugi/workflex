@@ -65,6 +65,7 @@ data class EmployeeUiState(
     val isLoadingPayslips: Boolean = false,
     val clockInAllowed: Boolean = true,
     val clockInDisabledReason: String? = null,
+    val isOptionalAttendance: Boolean = false,
     val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val requiresShiftSelection: Boolean = false
@@ -505,6 +506,7 @@ class EmployeeViewModel @Inject constructor(
                         _uiState.value = _uiState.value.copy(
                             clockInAllowed = result.data.allowed,
                             clockInDisabledReason = if (!result.data.allowed) result.data.reason else null,
+                            isOptionalAttendance = result.data.isOptionalAttendance,
                             availableShifts = result.data.availableShifts ?: emptyList(),
                             openShifts = result.data.openShifts ?: emptyList(),
                             requiresShiftSelection = result.data.requiresShiftSelection
@@ -516,6 +518,7 @@ class EmployeeViewModel @Inject constructor(
                         _uiState.value = _uiState.value.copy(
                             clockInAllowed = true,
                             clockInDisabledReason = null,
+                            isOptionalAttendance = false,
                             availableShifts = emptyList(),
                             openShifts = emptyList(),
                             requiresShiftSelection = false

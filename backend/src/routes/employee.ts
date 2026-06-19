@@ -562,7 +562,7 @@ const isClockInAllowed = (
 };
 
 // Check if clock-in is allowed (GET)
-// CEO Attendance Exclusion: CEO is exempt from mandatory clock-in requirements
+// Everyone can now clock in/out. CEO and HR have optional attendance.
 router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({
@@ -574,14 +574,8 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied' });
     }
 
-    // CEO cannot clock in, but everyone else (including Department Heads) must
-    if (requestUser.role === 'ceo') {
-      return res.status(403).json({ message: 'CEO cannot perform clock-in/out' });
-    }
-
-    if (requestUser.role !== 'employee' && requestUser.role !== 'department_head') {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    // Everyone can clock in/out now. Mark CEO and HR as optional.
+    const isOptional = ['ceo', 'hr_manager', 'hr_officer'].includes(requestUser.role);
 
     const company = requestUser.company;
     const clockInTime = company.clockInTime || '08:00';
@@ -609,7 +603,8 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       workingDays,
       availableShifts: todayShifts,
       openShifts,
-      requiresShiftSelection: todayShifts.length > 1
+      requiresShiftSelection: todayShifts.length > 1,
+      isOptionalAttendance: isOptional
     });
   } catch (error) {
     console.error('Error checking clock-in availability:', error);
@@ -617,8 +612,8 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
   }
 });
 
-// Check in (Employee and CEO Super-Admin)
-// CEO Attendance Exclusion: CEO is exempt from mandatory attendance but can log if desired
+// Check in (Everyone can check-in)
+// CEO and HR attendance is optional. All other roles have mandatory or standard attendance.
 router.post('/check-in', authenticateJWT, async (req, res) => {
   try {
     const { latitude, longitude, shiftStart, shiftEnd } = req.body;
@@ -628,10 +623,9 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       relations: ['company']
     });
     
-    // Allow Employee, Department Head, and HR to check-in (CEO cannot)
-    // CEO cannot perform clock-in, Employee is mandatory, Department Head is optional, HR is optional
-    if (!requestUser || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(requestUser.role)) {
-      return res.status(403).json({ message: 'Access denied.' });
+    // Allow all authenticated users to check-in
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
 
     // Validate location if company has clock-in locations set (multi-location support)
@@ -786,7 +780,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
   }
 });
 
-// Check out (Employee only)
+// Check out (Everyone can check-out)
 router.post('/check-out', authenticateJWT, async (req, res) => {
   try {
     const { latitude, longitude } = req.body;
@@ -796,10 +790,9 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       relations: ['company']
     });
     
-    // Allow Employee, Department Head, and HR to check-out (CEO cannot)
-    // CEO cannot perform clock-out, Employee is mandatory, Department Head is optional, HR is optional
-    if (!requestUser || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(requestUser.role)) {
-      return res.status(403).json({ message: 'Access denied.' });
+    // Allow all authenticated users to check-out
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
 
     // Validate location if company has clock-in locations set (multi-location support)

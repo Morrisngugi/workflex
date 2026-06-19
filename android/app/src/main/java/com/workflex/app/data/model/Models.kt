@@ -276,7 +276,8 @@ data class ClockInAllowedResponse(
     val workingDays: List<String>,
     val availableShifts: List<ShiftWindow>? = null,
     val openShifts: List<ShiftWindow>? = null,
-    val requiresShiftSelection: Boolean = false
+    val requiresShiftSelection: Boolean = false,
+    val isOptionalAttendance: Boolean = false
 )
 
 data class AttendanceRecord(

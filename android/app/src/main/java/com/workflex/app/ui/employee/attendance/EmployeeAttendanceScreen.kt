@@ -269,7 +269,8 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                     onCheckOut = { showCheckOutConfirmation = true },
                     viewModel = viewModel,
                     clockInLocation = uiState.company?.clockInLocation,
-                    lateEarlyStatus = uiState.lateEarlyStatus
+                    lateEarlyStatus = uiState.lateEarlyStatus,
+                    isOptionalAttendance = uiState.isOptionalAttendance
                 )
             }
             
@@ -358,7 +359,8 @@ fun CheckInOutCard(
     onCheckOut: () -> Unit,
     viewModel: EmployeeViewModel,
     clockInLocation: ClockInLocation?,
-    lateEarlyStatus: LateEarlyStatus?
+    lateEarlyStatus: LateEarlyStatus?,
+    isOptionalAttendance: Boolean = false
 ) {
     var isLocationAllowed by remember { mutableStateOf(false) }
     var isClockInAllowed by remember { mutableStateOf(true) }
@@ -401,6 +403,41 @@ fun CheckInOutCard(
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Show optional indicator for CEO and HR
+            if (isOptionalAttendance) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFE1BEE7) // Light purple for optional
+                    ),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = Color(0xFF7B1FA2),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Optional Attendance",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF7B1FA2),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            
             Text(
                 text = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM dd, yyyy")),
                 style = MaterialTheme.typography.titleMedium,
