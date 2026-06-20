@@ -1830,8 +1830,14 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         
         let startHour = 9, startMinute = 0; // Default: 9:00 AM
         
-        // Try to use company-configured working hours if available
-        if (company && company.workingHours) {
+        // Use shift stored in attendance record if available (from check-in time)
+        const record = empData.records[0];
+        if (record.shiftStart) {
+          const [confHour, confMin] = record.shiftStart.split(':').map(Number);
+          startHour = confHour;
+          startMinute = confMin;
+        } else if (company && company.workingHours) {
+          // Fall back to finding shift from company config if not stored
           const todayHours = (company.workingHours as any)[dayName];
           const shift = findShiftByCheckIn(checkInTime, todayHours, startHour.toString().padStart(2, '0') + ':' + String(startMinute).padStart(2, '0'));
           if (shift && shift.start) {
