@@ -142,6 +142,20 @@ fun isWithinAllowedArea(
     val distance = earthRadius * c
     return distance <= allowedRadiusMeters
 }
+
+// Helper function to determine if shift is morning or night based on start time
+fun getShiftType(shiftStart: String?): String {
+    if (shiftStart.isNullOrEmpty()) return "Shift"
+    try {
+        val parts = shiftStart.split(":")
+        val hour = parts[0].toIntOrNull() ?: 12
+        // Morning: 00:00-11:59, Night: 12:00-23:59
+        return if (hour < 12) "Morning Shift" else "Night Shift"
+    } catch (e: Exception) {
+        return "Shift"
+    }
+}
+
 @Composable
 fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -506,6 +520,48 @@ fun CheckInOutCard(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = statusColor,
                                 fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+            
+            // Show shift information if checked in
+            if (isCheckedIn && (!viewModel.uiState.value.shiftStart.isNullOrEmpty() || !viewModel.uiState.value.shiftEnd.isNullOrEmpty())) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFF3E5F5) // Light purple background
+                    ),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Schedule,
+                            contentDescription = null,
+                            tint = Color(0xFF7B1FA2),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = getShiftType(viewModel.uiState.value.shiftStart),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFF7B1FA2)
+                            )
+                            Text(
+                                text = "${viewModel.uiState.value.shiftStart} - ${viewModel.uiState.value.shiftEnd}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF7B1FA2).copy(alpha = 0.7f)
                             )
                         }
                     }

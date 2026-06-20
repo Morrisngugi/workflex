@@ -57,6 +57,8 @@ data class EmployeeUiState(
     val hoursLateOrEarly: Double? = null,
     val hoursWorked: Double? = null,
     val lateEarlyStatus: LateEarlyStatus? = null,
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null,
     // Notifications
     val notifications: List<Notification> = emptyList(),
     val unreadNotificationCount: Int = 0,
@@ -187,6 +189,8 @@ class EmployeeViewModel @Inject constructor(
                         isCheckedIn = true,
                         hoursLateOrEarly = result.data.hoursLateOrEarly,
                         lateEarlyStatus = result.data.lateEarlyStatus,
+                        shiftStart = result.data.shiftStart,
+                        shiftEnd = result.data.shiftEnd,
                         hoursWorked = null // Reset hours worked on new check-in
                     )
                     loadWeeklyAttendance()

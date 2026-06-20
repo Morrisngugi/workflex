@@ -18,6 +18,19 @@ import com.workflex.app.ui.hr.HRViewModel
 import java.text.SimpleDateFormat
 import java.util.*
 
+// Helper function to determine if shift is morning or night based on start time
+fun getShiftType(shiftStart: String?): String {
+    if (shiftStart.isNullOrEmpty()) return "Shift"
+    try {
+        val parts = shiftStart.split(":")
+        val hour = parts[0].toIntOrNull() ?: 12
+        // Morning: 00:00-11:59, Night: 12:00-23:59
+        return if (hour < 12) "Morning Shift" else "Night Shift"
+    } catch (e: Exception) {
+        return "Shift"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttendanceScreen(viewModel: HRViewModel) {
@@ -153,7 +166,7 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                             // Display shift info
                             if (!uiState.shiftStart.isNullOrEmpty() || !uiState.shiftEnd.isNullOrEmpty()) {
                                 Text(
-                                    "Shift: ${uiState.shiftStart} - ${uiState.shiftEnd}",
+                                    "${getShiftType(uiState.shiftStart)} (${uiState.shiftStart} - ${uiState.shiftEnd})",
                                     color = Color(0xFF7B1FA2),
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(start = 28.dp)
