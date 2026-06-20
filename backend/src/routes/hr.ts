@@ -1798,7 +1798,13 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         if (record.timestamp_out) {
           const checkIn = parseEATTimestampString(record.timestamp_in as any);
           const checkOut = parseEATTimestampString(record.timestamp_out as any);
-          const diffMs = checkOut.getTime() - checkIn.getTime();
+          let diffMs = checkOut.getTime() - checkIn.getTime();
+          
+          // Handle overnight shifts: if negative, add 24 hours
+          if (diffMs < 0) {
+            diffMs += 24 * 60 * 60 * 1000;
+          }
+          
           let recordMinutes = diffMs / (1000 * 60);
           
           // Cap hours worked based on company's configured working hours for the day
