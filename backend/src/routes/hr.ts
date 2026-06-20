@@ -1872,15 +1872,15 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
         
         if (adjustedDiffMinutes > 0) {
-          // Late - display actual lateness (not grace-adjusted)
-          const hours = Math.floor(diffMinutes / 60);
-          const mins = Math.floor(Math.abs(diffMinutes) % 60);
+          // Late - display lateness after grace period adjustment
+          const hours = Math.floor(adjustedDiffMinutes / 60);
+          const mins = Math.floor(Math.abs(adjustedDiffMinutes) % 60);
           statusDisplay = hours > 0 
             ? `${hours}h ${mins}m late`
             : `${mins}m late`;
         } else if (adjustedDiffMinutes < 0 && diffMinutes < 0) {
           // Early - came before start time (not within grace period)
-          const absMinutes = Math.abs(diffMinutes);
+          const absMinutes = Math.abs(adjustedDiffMinutes);
           const hours = Math.floor(absMinutes / 60);
           const mins = Math.floor(absMinutes % 60);
           statusDisplay = hours > 0 

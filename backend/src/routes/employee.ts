@@ -782,14 +782,14 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
 
       if (adjustedDiffMinutes > 0) {
-        const hours = Math.floor(diffMinutes / 60);
-        const mins = Math.floor(diffMinutes % 60);
+        const hours = Math.floor(adjustedDiffMinutes / 60);
+        const mins = Math.floor(adjustedDiffMinutes % 60);
         const display = hours > 0
           ? `${hours}h ${mins}m late`
           : `${mins}m late`;
-        lateEarlyStatus = { type: 'late', minutes: diffMinutes, display };
+        lateEarlyStatus = { type: 'late', minutes: adjustedDiffMinutes, display };
       } else if (adjustedDiffMinutes < 0) {
-        const absMinutes = Math.abs(diffMinutes);
+        const absMinutes = Math.abs(adjustedDiffMinutes);
         const hours = Math.floor(absMinutes / 60);
         const mins = Math.floor(absMinutes % 60);
         const display = hours > 0
