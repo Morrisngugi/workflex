@@ -1870,6 +1870,7 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         // Apply grace period: 30 mins for weekdays (Mon-Fri), 0 mins for Saturday/Sunday
         const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 10;
         const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
+        console.log(`[ATTENDANCE] ${empData.employeeName}: diffMinutes=${diffMinutes}, gracePeriod=${gracePeriodMinutes}, adjusted=${adjustedDiffMinutes}`);
         
         if (adjustedDiffMinutes > 0) {
           // Late - display lateness after grace period adjustment
