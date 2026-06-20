@@ -1867,8 +1867,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         const diffMs = checkInTime.getTime() - expectedStart.getTime();
         const diffMinutes = diffMs / (1000 * 60);
         
-        // Apply grace period: 30 mins for weekdays (Mon-Fri), 0 mins for Saturday/Sunday
-        const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 10;
+        // Apply grace period: 10 minutes every day (when there's a working shift)
+        const gracePeriodMinutes = 10;
         const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
         console.log(`[ATTENDANCE] ${empData.employeeName}: diffMinutes=${diffMinutes}, gracePeriod=${gracePeriodMinutes}, adjusted=${adjustedDiffMinutes}`);
         

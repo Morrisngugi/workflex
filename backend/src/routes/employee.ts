@@ -777,8 +777,8 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       const diffMinutes = diffMs / (1000 * 60);
       hoursLateOrEarly = diffMs / (1000 * 60 * 60); // Convert to hours
 
-      const dayOfWeek = eatTime.getDay();
-      const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 10;
+      // Apply grace period: 10 minutes every day (when there's a working shift)
+      const gracePeriodMinutes = 10;
       const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
 
       if (adjustedDiffMinutes > 0) {
@@ -1254,8 +1254,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         // Format lateness display string with grace period consideration
         let lateEarlyStatusDisplay = null;
         if (hoursLateOrEarly !== null && hoursLateOrEarly !== undefined) {
-          // Determine grace period for this day
-          const gracePeriodMinutes = (dayOfWeek !== 6 && dayOfWeek !== 0) ? 10 : 0;
+          // Determine grace period for this day (10 minutes every day when there's a working shift)
+          const gracePeriodMinutes = 10;
           const gracePeriodHours = gracePeriodMinutes / 60;
           
           // Calculate hours and minutes from actual lateness
