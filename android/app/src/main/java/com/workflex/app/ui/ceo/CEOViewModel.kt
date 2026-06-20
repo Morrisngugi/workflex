@@ -36,7 +36,8 @@ data class CEOUiState(
     val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val shiftStart: String? = null,
-    val shiftEnd: String? = null
+    val shiftEnd: String? = null,
+    val showClockOutReminder: Boolean = false
 )
 
 @HiltViewModel
@@ -263,7 +264,8 @@ class CEOViewModel @Inject constructor(
                         isCurrentlyCheckedIn = !data.clockInTime.isNullOrEmpty() && data.clockOutTime.isNullOrEmpty(),
                         clockInTime = data.clockInTime,
                         openShifts = data.openShifts ?: emptyList(),
-                        availableShifts = data.availableShifts ?: emptyList()
+                        availableShifts = data.availableShifts ?: emptyList(),
+                        showClockOutReminder = data.showClockOutReminder
                     )}
                 } else {
                     _uiState.update { it.copy(

@@ -279,7 +279,8 @@ data class ClockInAllowedResponse(
     val availableShifts: List<ShiftWindow>? = null,
     val openShifts: List<ShiftWindow>? = null,
     val requiresShiftSelection: Boolean = false,
-    val isOptionalAttendance: Boolean = false
+    val isOptionalAttendance: Boolean = false,
+    val showClockOutReminder: Boolean = false
 )
 
 data class AttendanceRecord(

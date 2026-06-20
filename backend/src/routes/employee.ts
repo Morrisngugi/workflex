@@ -595,6 +595,27 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
     const openShifts = getOpenShifts(todayShifts, currentTime);
     const result = isClockInAllowed(clockInTime, clockOutTime, workingDays, workingHours, currentTime);
 
+    // Check for clock-out reminder: show reminder 20 minutes past shift end
+    let showClockOutReminder = false;
+    const activeCheckIn = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .where('attendance.userId = :userId', { userId: requestUser.id })
+      .andWhere('attendance.timestamp_out IS NULL')
+      .orderBy('attendance.timestamp_in', 'DESC')
+      .getOne();
+
+    if (activeCheckIn && activeCheckIn.shiftEnd) {
+      const [endHour, endMin] = activeCheckIn.shiftEnd.split(':').map(Number);
+      const shiftEndTime = new Date(currentTime);
+      shiftEndTime.setHours(endHour, endMin, 0, 0);
+      
+      // Check if current time is >= 20 minutes past shift end
+      const twentyMinutesPastEnd = new Date(shiftEndTime.getTime() + 20 * 60 * 1000);
+      if (currentTime >= twentyMinutesPastEnd) {
+        showClockOutReminder = true;
+      }
+    }
+
     res.json({
       allowed: result.allowed,
       reason: result.reason,
@@ -604,7 +625,8 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       availableShifts: todayShifts,
       openShifts,
       requiresShiftSelection: todayShifts.length > 1,
-      isOptionalAttendance: isOptional
+      isOptionalAttendance: isOptional,
+      showClockOutReminder
     });
   } catch (error) {
     console.error('Error checking clock-in availability:', error);
@@ -756,7 +778,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       hoursLateOrEarly = diffMs / (1000 * 60 * 60); // Convert to hours
 
       const dayOfWeek = eatTime.getDay();
-      const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 30;
+      const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 10;
       const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
 
       if (adjustedDiffMinutes > 0) {
@@ -1233,7 +1255,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         let lateEarlyStatusDisplay = null;
         if (hoursLateOrEarly !== null && hoursLateOrEarly !== undefined) {
           // Determine grace period for this day
-          const gracePeriodMinutes = (dayOfWeek !== 6 && dayOfWeek !== 0) ? 30 : 0;
+          const gracePeriodMinutes = (dayOfWeek !== 6 && dayOfWeek !== 0) ? 10 : 0;
           const gracePeriodHours = gracePeriodMinutes / 60;
           
           // Calculate hours and minutes from actual lateness

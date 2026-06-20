@@ -1868,7 +1868,7 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         const diffMinutes = diffMs / (1000 * 60);
         
         // Apply grace period: 30 mins for weekdays (Mon-Fri), 0 mins for Saturday/Sunday
-        const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 30;
+        const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 10;
         const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
         
         if (adjustedDiffMinutes > 0) {

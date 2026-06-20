@@ -219,6 +219,39 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                    
+                    // Clock-out reminder (shown 20 minutes past shift end)
+                    if (uiState.showClockOutReminder && uiState.isCurrentlyCheckedIn) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(2.dp, Color(0xFFFF9800), RoundedCornerShape(8.dp)),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFFFFF3E0)
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Warning,
+                                    "Reminder",
+                                    tint = Color(0xFFFF9800),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    "Shift ended. Please check out.",
+                                    color = Color(0xFF7B1FA2),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

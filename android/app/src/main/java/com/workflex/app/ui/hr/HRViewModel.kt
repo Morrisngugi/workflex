@@ -52,7 +52,8 @@ data class HRUiState(
     val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val shiftStart: String? = null,
-    val shiftEnd: String? = null
+    val shiftEnd: String? = null,
+    val showClockOutReminder: Boolean = false
 ) {
     val pendingLeaveRequestsCount: Int
         get() = leaveRequests.count { it.status.equals("Pending", ignoreCase = true) }
@@ -906,7 +907,8 @@ class HRViewModel @Inject constructor(
                         isCurrentlyCheckedIn = !data.clockInTime.isNullOrEmpty() && data.clockOutTime.isNullOrEmpty(),
                         clockInTime = data.clockInTime,
                         openShifts = data.openShifts ?: emptyList(),
-                        availableShifts = data.availableShifts ?: emptyList()
+                        availableShifts = data.availableShifts ?: emptyList(),
+                        showClockOutReminder = data.showClockOutReminder
                     )
                 }
                 is Result.Error -> {
