@@ -30,22 +30,21 @@ class UpdateManager @Inject constructor(
 
     private var installStateUpdatedListener: InstallStateUpdatedListener? = null
 
-    fun checkForUpdates(activity: Activity, immediate: Boolean = false) {
+    fun checkForUpdates(activity: Activity, immediate: Boolean = true) {
         appUpdateManager.appUpdateInfo.addOnSuccessListener { appUpdateInfo ->
             when (appUpdateInfo.updateAvailability()) {
                 // Check if update is available
                 UpdateAvailability.UPDATE_AVAILABLE -> {
-                    val updateType = if (immediate) AppUpdateType.IMMEDIATE else AppUpdateType.FLEXIBLE
+                    val updateType = if (immediate) AppUpdateType.IMMEDIATE else AppUpdateType.IMMEDIATE
                     
-                    // For IMMEDIATE updates, install as soon as possible
-                    // For FLEXIBLE updates, allow background download
+                    // Force an immediate, blocking update flow so users must update before continuing.
                     val options = AppUpdateOptions.newBuilder(updateType)
                         .setAllowAssetPackDeletion(true)
                         .build()
                     
                     appUpdateManager.startUpdateFlow(appUpdateInfo, activity, options)
                     
-                    Log.d(TAG, "Update available - Type: ${if (immediate) "IMMEDIATE" else "FLEXIBLE"}")
+                    Log.d(TAG, "Update available - Type: IMMEDIATE")
                 }
                 else -> {
                     Log.d(TAG, "No update available")

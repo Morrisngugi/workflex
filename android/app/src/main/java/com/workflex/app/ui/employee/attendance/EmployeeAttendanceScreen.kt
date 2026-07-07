@@ -34,6 +34,8 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import android.content.Context
 import android.location.Location
+import android.content.Intent
+import android.provider.Settings
 import com.workflex.app.ui.employee.dialogs.CheckInDialog
 import com.workflex.app.ui.employee.EmployeeUiState
 import com.workflex.app.data.model.LateEarlyStatus
@@ -161,6 +163,7 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCheckInDialog by remember { mutableStateOf(false) }
     var showCheckOutConfirmation by remember { mutableStateOf(false) }
+    var showLocationSettingsDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     // Permission request launcher
@@ -212,15 +215,51 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                             )
                         } else {
                             Log.e(TAG, "Location is null - check-in failed")
-                            viewModel.setError("❌ Unable to get your location\n\n" +
-                                "Please ensure:\n" +
-                                "✓ Location is ON (Settings → Location)\n" +
-                                "✓ Set to 'High accuracy' mode\n" +
-                                "✓ You're outdoors or near a window\n" +
-                                "✓ Wait 10-60 seconds for GPS signal\n\n" +
-                                "Check your device's location settings and try again.")
+                            showLocationSettingsDialog = true
                         }
                     }
+                }
+            }
+        )
+    }
+    
+    // Location settings dialog
+    if (showLocationSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocationSettingsDialog = false },
+            title = { Text("Enable Location Services") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("To clock in or out, you need to enable location services.")
+                    Text("""Please ensure:
+• Location is ON (Settings → Location)
+• Set to 'High accuracy' mode
+• You're outdoors or near a window
+• Wait 10-60 seconds for GPS signal""",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLocationSettingsDialog = false
+                        // Open location settings
+                        val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                        context.startActivity(intent)
+                    }
+                ) {
+                    Text("Go to Settings")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showLocationSettingsDialog = false }
+                ) {
+                    Text("Cancel")
                 }
             }
         )
@@ -251,7 +290,7 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                                     viewModel.checkOut(location.latitude, location.longitude)
                                 } else {
                                     Log.e(TAG, "Location is null")
-                                    viewModel.setError("Unable to get current location. Please ensure:\n1. Location permission is granted\n2. Location services are enabled\n3. You have GPS signal")
+                                    showLocationSettingsDialog = true
                                 }
                             }
                         }

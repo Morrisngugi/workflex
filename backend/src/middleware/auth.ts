@@ -16,7 +16,11 @@ export function authenticateJWT(req: Request, res: Response, next: NextFunction)
   }
   if (!token) return res.sendStatus(401);
   jwt.verify(token, process.env.JWT_SECRET!, async (err, user: any) => {
-    if (err) return res.sendStatus(403);
+    if (err) {
+      const message = err.name === 'TokenExpiredError' ? 'Token expired' : 'Invalid token';
+      const code = err.name === 'TokenExpiredError' ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN';
+      return res.status(401).json({ message, code });
+    }
     
     // Validate that the user exists and belongs to the company specified in the token
     try {

@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
         setTheme(R.style.Theme_WorkFlex)
         super.onCreate(savedInstanceState)
         
-        // Check for app updates on startup
+        // Check for app updates on startup and force a mandatory update if one is available
         updateManager.checkForUpdates(this)
         
         setContent {

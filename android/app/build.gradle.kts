@@ -71,6 +71,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            isDebuggable = true
+            isMinifyEnabled = false
+            enableUnitTestCoverage = true
+            buildConfigField("Boolean", "DEBUG_MODE", "true")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -79,6 +85,7 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
+            buildConfigField("Boolean", "DEBUG_MODE", "false")
         }
     }
 
