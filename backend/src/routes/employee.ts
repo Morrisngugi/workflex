@@ -613,8 +613,10 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
-    // Validate location if company has clock-in locations set (multi-location support)
-    if (Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
+    const isOptionalAttendanceRole = ['ceo', 'hr_manager', 'hr_officer'].includes(requestUser.role);
+
+    // Validate location for regular employees only. HR/CEO optional attendance should not be blocked by office-radius checks.
+    if (!isOptionalAttendanceRole && Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
       if (typeof latitude !== 'number' || typeof longitude !== 'number') {
         return res.status(400).json({ message: 'Location coordinates are required for check-in' });
       }
@@ -805,8 +807,10 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
-    // Validate location if company has clock-in locations set (multi-location support)
-    if (Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
+    const isOptionalAttendanceRole = ['ceo', 'hr_manager', 'hr_officer'].includes(requestUser.role);
+
+    // Validate location for regular employees only. HR/CEO optional attendance should not be blocked by office-radius checks.
+    if (!isOptionalAttendanceRole && Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
       if (typeof latitude !== 'number' || typeof longitude !== 'number') {
         return res.status(400).json({ message: 'Location coordinates are required for check-out' });
       }
