@@ -3,6 +3,8 @@ export interface ShiftWindow {
   end: string;
 }
 
+const EARLY_OPEN_MINUTES = 2.5 * 60;
+
 export const parseTimeToMinutes = (time: string): number => {
   const [hour, minute] = time.split(':').map(Number);
   return hour * 60 + minute;
@@ -22,16 +24,11 @@ export const getOpenShifts = (
 
   return sortedShifts
     .filter((shift, index) => {
-      if (currentMinutes < shift.startMinutes) {
-        return false;
-      }
-
+      const openAtMinutes = shift.startMinutes - EARLY_OPEN_MINUTES;
       const nextShift = sortedShifts[index + 1];
-      if (nextShift) {
-        return currentMinutes < nextShift.startMinutes;
-      }
+      const closesAtMinutes = nextShift ? nextShift.startMinutes : 24 * 60;
 
-      return true;
+      return currentMinutes >= openAtMinutes && currentMinutes < closesAtMinutes;
     })
     .map(({ startMinutes: _startMinutes, ...shift }) => shift);
 };

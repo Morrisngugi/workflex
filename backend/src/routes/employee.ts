@@ -461,16 +461,11 @@ const isClockInAllowed = (
     .sort((a, b) => a.startMinutes - b.startMinutes);
 
   const currentWindow = sortedShifts.find((shift, index) => {
-    if (currentMinutes < shift.startMinutes) {
-      return false;
-    }
-
+    const openAtMinutes = shift.startMinutes - 150;
     const nextShift = sortedShifts[index + 1];
-    if (nextShift) {
-      return currentMinutes < nextShift.startMinutes;
-    }
+    const closesAtMinutes = nextShift ? nextShift.startMinutes : 24 * 60;
 
-    return true;
+    return currentMinutes >= openAtMinutes && currentMinutes < closesAtMinutes;
   });
 
   if (currentWindow) {
@@ -480,10 +475,10 @@ const isClockInAllowed = (
     };
   }
 
-  const nextWindow = sortedShifts.find((shift) => currentMinutes < shift.startMinutes);
+  const nextWindow = sortedShifts.find((shift) => currentMinutes < shift.startMinutes - 150);
   if (nextWindow) {
     const readyTimeStr = nextWindow.start;
-    const untilMinutes = nextWindow.startMinutes - currentMinutes;
+    const untilMinutes = (nextWindow.startMinutes - 150) - currentMinutes;
     const hoursUntil = Math.floor(untilMinutes / 60);
     const minutesUntil = untilMinutes % 60;
     const untilStr = hoursUntil > 0 ? `${hoursUntil}h ${minutesUntil}m` : `${minutesUntil}m`;
