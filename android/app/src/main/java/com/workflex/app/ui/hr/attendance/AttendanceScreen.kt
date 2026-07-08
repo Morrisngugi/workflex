@@ -14,7 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import com.workflex.app.ui.hr.HRViewModel
+import com.workflex.app.ui.employee.attendance.getCurrentLocation
+import com.workflex.app.ui.employee.attendance.hasLocationPermission
+import android.Manifest
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -39,6 +45,40 @@ fun AttendanceScreen(viewModel: HRViewModel) {
     var selectedFilter by remember { mutableStateOf("Present") }
     val dateFormat = remember { SimpleDateFormat("EEEE, MMM dd, yyyy", Locale.getDefault()) }
     val apiDateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
+    val context = LocalContext.current
+    var pendingClockAction by remember { mutableStateOf<String?>(null) }
+    var pendingShiftStart by remember { mutableStateOf<String?>(null) }
+    var pendingShiftEnd by remember { mutableStateOf<String?>(null) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            getCurrentLocation(context) { location ->
+                when (pendingClockAction) {
+                    "check-in" -> {
+                        if (location != null) {
+                            viewModel.checkIn(location.latitude, location.longitude, pendingShiftStart, pendingShiftEnd)
+                        } else {
+                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                        }
+                    }
+                    "check-out" -> {
+                        if (location != null) {
+                            viewModel.checkOut(location.latitude, location.longitude)
+                        } else {
+                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                        }
+                    }
+                }
+            }
+        } else {
+            viewModel.setClockInError("Location permission is required for check-in/out. Please enable it in Settings.")
+        }
+        pendingClockAction = null
+        pendingShiftStart = null
+        pendingShiftEnd = null
+    }
     
     // Check if HR/CEO should see check-in button
     LaunchedEffect(Unit) {
@@ -181,7 +221,23 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = { viewModel.checkIn() },
+                            onClick = {
+                                val shift = uiState.openShifts.firstOrNull() ?: uiState.availableShifts.firstOrNull()
+                                if (!hasLocationPermission(context)) {
+                                    pendingClockAction = "check-in"
+                                    pendingShiftStart = shift?.start
+                                    pendingShiftEnd = shift?.end
+                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                } else {
+                                    getCurrentLocation(context) { location ->
+                                        if (location != null) {
+                                            viewModel.checkIn(location.latitude, location.longitude, shift?.start, shift?.end)
+                                        } else {
+                                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                                        }
+                                    }
+                                }
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp),
@@ -203,7 +259,20 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                         }
                         
                         Button(
-                            onClick = { viewModel.checkOut() },
+                            onClick = {
+                                if (!hasLocationPermission(context)) {
+                                    pendingClockAction = "check-out"
+                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                } else {
+                                    getCurrentLocation(context) { location ->
+                                        if (location != null) {
+                                            viewModel.checkOut(location.latitude, location.longitude)
+                                        } else {
+                                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                                        }
+                                    }
+                                }
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp),

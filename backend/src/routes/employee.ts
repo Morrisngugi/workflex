@@ -23,6 +23,7 @@ import path from 'path';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
+import { getOpenShifts, parseTimeToMinutes } from '../utils/shiftWindow';
 
 const router = Router();
 
@@ -342,11 +343,6 @@ const parseEATTimestampString = (eatTimestampStr: string | Date): Date => {
   ));
 };
 
-const parseTimeToMinutes = (time: string): number => {
-  const [hour, minute] = time.split(':').map(Number);
-  return hour * 60 + minute;
-};
-
 const formatMinutesToTime = (minutes: number): string => {
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
@@ -412,32 +408,6 @@ const findShiftBySelection = (
   return shifts.find((shift) => shift.start === selectedStart && shift.end === selectedEnd) || null;
 };
 
-const getOpenShifts = (
-  shifts: Array<{ start: string; end: string }>,
-  currentDate: Date
-): Array<{ start: string; end: string }> => {
-  const currentMinutes = currentDate.getHours() * 60 + currentDate.getMinutes();
-  return shifts.filter((shift) => {
-    const startMinutes = parseTimeToMinutes(shift.start);
-    const endMinutes = parseTimeToMinutes(shift.end);
-    
-    // Determine early check-in window (2 hours before shift start)
-    const openWindowStart = startMinutes - 120;
-    const closeWindowEnd = endMinutes + 30;
-    
-    // Check if this is an overnight shift (crosses midnight)
-    const isOvernightShift = endMinutes < startMinutes;
-    
-    if (isOvernightShift) {
-      // For overnight shifts: valid if currentMinutes >= openWindowStart OR currentMinutes <= closeWindowEnd
-      return currentMinutes >= openWindowStart || currentMinutes <= closeWindowEnd;
-    } else {
-      // For day shifts: valid if within the window range
-      return currentMinutes >= openWindowStart && currentMinutes <= closeWindowEnd;
-    }
-  });
-};
-
 // Helper function to check if clock-in is allowed
 const isClockInAllowed = (
   clockInTime: string,
@@ -482,40 +452,27 @@ const isClockInAllowed = (
   }
 
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  const windows = todayShifts.map((shift) => {
-    const startMinutes = parseTimeToMinutes(shift.start);
-    const endMinutes = parseTimeToMinutes(shift.end);
-    
-    // Determine early check-in window based on shift start time
-    // Morning shift (starts before 12:00): 1 hour early
-    // Evening/Night shift (starts at or after 12:00): 30 minutes early
-    const isMorningShift = startMinutes < 720; // 720 = 12:00 in minutes
-    const earlyCheckInMinutes = isMorningShift ? 60 : 30;
-    
-    // Check if this is an overnight shift (crosses midnight)
-    const isOvernightShift = endMinutes < startMinutes;
-    
-    return {
+  const sortedShifts = [...todayShifts]
+    .map((shift) => ({
       ...shift,
-      startMinutes,
-      endMinutes,
-      isOvernightShift,
-      openWindowStart: startMinutes - earlyCheckInMinutes,
-      closeWindowEnd: endMinutes + 30,
-    };
+      startMinutes: parseTimeToMinutes(shift.start),
+      endMinutes: parseTimeToMinutes(shift.end)
+    }))
+    .sort((a, b) => a.startMinutes - b.startMinutes);
+
+  const currentWindow = sortedShifts.find((shift, index) => {
+    if (currentMinutes < shift.startMinutes) {
+      return false;
+    }
+
+    const nextShift = sortedShifts[index + 1];
+    if (nextShift) {
+      return currentMinutes < nextShift.startMinutes;
+    }
+
+    return true;
   });
 
-  // Find current window - handle overnight shifts specially
-  const currentWindow = windows.find(window => {
-    if (window.isOvernightShift) {
-      // For overnight shifts: valid if currentMinutes >= openWindowStart OR currentMinutes <= closeWindowEnd
-      // This allows 4:30pm-5:30am to work properly
-      return currentMinutes >= window.openWindowStart || currentMinutes <= window.closeWindowEnd;
-    } else {
-      // For day shifts: valid if within the window range
-      return currentMinutes >= window.openWindowStart && currentMinutes <= window.closeWindowEnd;
-    }
-  });
   if (currentWindow) {
     return {
       allowed: true,
@@ -523,10 +480,10 @@ const isClockInAllowed = (
     };
   }
 
-  const nextWindow = windows.find(window => currentMinutes < window.openWindowStart);
+  const nextWindow = sortedShifts.find((shift) => currentMinutes < shift.startMinutes);
   if (nextWindow) {
-    const readyTimeStr = formatMinutesToTime(nextWindow.openWindowStart);
-    const untilMinutes = nextWindow.openWindowStart - currentMinutes;
+    const readyTimeStr = nextWindow.start;
+    const untilMinutes = nextWindow.startMinutes - currentMinutes;
     const hoursUntil = Math.floor(untilMinutes / 60);
     const minutesUntil = untilMinutes % 60;
     const untilStr = hoursUntil > 0 ? `${hoursUntil}h ${minutesUntil}m` : `${minutesUntil}m`;
@@ -578,31 +535,42 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
     const isOptional = ['ceo', 'hr_manager', 'hr_officer'].includes(requestUser.role);
 
     const company = requestUser.company;
-    const clockInTime = company.clockInTime || '08:00';
-    const clockOutTime = company.clockOutTime || '17:00';
     const workingDays = company.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
     const workingHours = company.workingHours;
 
     const currentTime = getCurrentTimeInEAT();
-    const dayName = currentTime.toLocaleDateString('en-US', { weekday: 'long' });
-    const dayLower = dayName.toLowerCase();
-    const todayShifts = getDayShifts(
-      workingHours && (workingHours as any)[dayLower] ? (workingHours as any)[dayLower] : null,
-      workingDays.includes(dayName),
-      clockInTime,
-      clockOutTime
-    );
-    const openShifts = getOpenShifts(todayShifts, currentTime);
-    const result = isClockInAllowed(clockInTime, clockOutTime, workingDays, workingHours, currentTime);
-
-    // Check for clock-out reminder: show reminder 20 minutes past shift end
-    let showClockOutReminder = false;
     const activeCheckIn = await getRepository(AttendanceRecord)
       .createQueryBuilder('attendance')
       .where('attendance.userId = :userId', { userId: requestUser.id })
       .andWhere('attendance.timestamp_out IS NULL')
       .orderBy('attendance.timestamp_in', 'DESC')
       .getOne();
+
+    const clockInTime = activeCheckIn?.timestamp_in
+      ? new Date(activeCheckIn.timestamp_in).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+      : null;
+    const clockOutTime = activeCheckIn?.timestamp_in && !activeCheckIn.timestamp_out
+      ? null
+      : company.clockOutTime || '17:00';
+    const dayName = currentTime.toLocaleDateString('en-US', { weekday: 'long' });
+    const dayLower = dayName.toLowerCase();
+    const todayShifts = getDayShifts(
+      workingHours && (workingHours as any)[dayLower] ? (workingHours as any)[dayLower] : null,
+      workingDays.includes(dayName),
+      clockInTime || company.clockInTime || '08:00',
+      clockOutTime || company.clockOutTime || '17:00'
+    );
+    const openShifts = getOpenShifts(todayShifts, currentTime);
+    const result = isClockInAllowed(
+      clockInTime || company.clockInTime || '08:00',
+      clockOutTime || company.clockOutTime || '17:00',
+      workingDays,
+      workingHours,
+      currentTime
+    );
+
+    // Check for clock-out reminder: show reminder 20 minutes past shift end
+    let showClockOutReminder = false;
 
     if (activeCheckIn && activeCheckIn.shiftEnd) {
       const [endHour, endMin] = activeCheckIn.shiftEnd.split(':').map(Number);

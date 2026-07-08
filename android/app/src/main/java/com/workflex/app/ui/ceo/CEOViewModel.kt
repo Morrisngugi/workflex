@@ -282,17 +282,19 @@ class CEOViewModel @Inject constructor(
         }
     }
     
-    fun checkIn() {
+    fun setClockInError(message: String) {
+        _uiState.update { it.copy(clockInError = message) }
+    }
+
+    fun checkIn(latitude: Double = 0.0, longitude: Double = 0.0, shiftStart: String? = null, shiftEnd: String? = null) {
         viewModelScope.launch {
             _uiState.update { it.copy(isClockingIn = true, clockInError = null) }
             
             try {
-                // Use first available/open shift for optional attendance
-                val shift = _uiState.value.openShifts.firstOrNull() ?: _uiState.value.availableShifts.firstOrNull()
-                val shiftStart = shift?.start ?: ""
-                val shiftEnd = shift?.end ?: ""
+                val resolvedShiftStart = shiftStart ?: _uiState.value.openShifts.firstOrNull()?.start ?: _uiState.value.availableShifts.firstOrNull()?.start ?: ""
+                val resolvedShiftEnd = shiftEnd ?: _uiState.value.openShifts.firstOrNull()?.end ?: _uiState.value.availableShifts.firstOrNull()?.end ?: ""
                 
-                val request = CheckInRequest(latitude = 0.0, longitude = 0.0, shiftStart = shiftStart, shiftEnd = shiftEnd)
+                val request = CheckInRequest(latitude = latitude, longitude = longitude, shiftStart = resolvedShiftStart, shiftEnd = resolvedShiftEnd)
                 val response = apiService.checkIn(authToken, request)
                 if (response.isSuccessful && response.body() != null) {
                     val data = response.body()!!
@@ -305,10 +307,13 @@ class CEOViewModel @Inject constructor(
                         successMessage = data.message
                     )}
                 } else {
-                    _uiState.update { it.copy(
-                        isClockingIn = false,
-                        clockInError = "Failed to check in"
-                    )}
+                    val errorMessage = "Failed to check in"
+                    if (response.errorBody()?.string()?.contains("Already checked in", ignoreCase = true) == true) {
+                        checkIfClockInAllowed()
+                        _uiState.update { it.copy(isClockingIn = false, clockInError = "Already checked in. Please check out first.") }
+                    } else {
+                        _uiState.update { it.copy(isClockingIn = false, clockInError = errorMessage) }
+                    }
                 }
             } catch (e: Exception) {
                 _uiState.update { it.copy(
@@ -319,12 +324,12 @@ class CEOViewModel @Inject constructor(
         }
     }
     
-    fun checkOut() {
+    fun checkOut(latitude: Double = 0.0, longitude: Double = 0.0) {
         viewModelScope.launch {
             _uiState.update { it.copy(isClockingIn = true, clockInError = null) }
             
             try {
-                val request = CheckOutRequest(latitude = 0.0, longitude = 0.0)
+                val request = CheckOutRequest(latitude = latitude, longitude = longitude)
                 val response = apiService.checkOut(authToken, request)
                 if (response.isSuccessful && response.body() != null) {
                     val data = response.body()!!

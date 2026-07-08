@@ -924,16 +924,19 @@ class HRViewModel @Inject constructor(
         }
     }
     
-    fun checkIn() {
+    fun setClockInError(message: String) {
+        _uiState.value = _uiState.value.copy(clockInError = message)
+    }
+
+    fun checkIn(latitude: Double = 0.0, longitude: Double = 0.0, shiftStart: String? = null, shiftEnd: String? = null) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isClockingIn = true, clockInError = null)
             
-            // Use first available/open shift for optional attendance
-            val shift = _uiState.value.openShifts.firstOrNull() ?: _uiState.value.availableShifts.firstOrNull()
-            val shiftStart = shift?.start ?: ""
-            val shiftEnd = shift?.end ?: ""
+            // Use first available/open shift for optional attendance if none was provided
+            val resolvedShiftStart = shiftStart ?: _uiState.value.openShifts.firstOrNull()?.start ?: _uiState.value.availableShifts.firstOrNull()?.start ?: ""
+            val resolvedShiftEnd = shiftEnd ?: _uiState.value.openShifts.firstOrNull()?.end ?: _uiState.value.availableShifts.firstOrNull()?.end ?: ""
             
-            when (val result = repository.checkIn(0.0, 0.0, shiftStart, shiftEnd)) {
+            when (val result = repository.checkIn(latitude, longitude, resolvedShiftStart, resolvedShiftEnd)) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isClockingIn = false,
@@ -957,12 +960,11 @@ class HRViewModel @Inject constructor(
         }
     }
     
-    fun checkOut() {
+    fun checkOut(latitude: Double = 0.0, longitude: Double = 0.0) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isClockingIn = true, clockInError = null)
             
-            // Use 0,0 for location (shifts not needed for check-out)
-            when (val result = repository.checkOut(0.0, 0.0)) {
+            when (val result = repository.checkOut(latitude, longitude)) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isClockingIn = false,

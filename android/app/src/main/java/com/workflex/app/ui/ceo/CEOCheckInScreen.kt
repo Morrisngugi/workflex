@@ -14,7 +14,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import com.workflex.app.ui.ceo.CEOViewModel
+import com.workflex.app.ui.employee.attendance.getCurrentLocation
+import com.workflex.app.ui.employee.attendance.hasLocationPermission
+import android.Manifest
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -36,6 +42,36 @@ fun getShiftType(shiftStart: String?): String {
 fun CEOCheckInScreen(viewModel: CEOViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val dateTimeFormat = remember { SimpleDateFormat("MMM dd, yyyy 'at' hh:mm a", Locale.getDefault()) }
+    val context = LocalContext.current
+    var pendingClockAction by remember { mutableStateOf<String?>(null) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            getCurrentLocation(context) { location ->
+                when (pendingClockAction) {
+                    "check-in" -> {
+                        if (location != null) {
+                            viewModel.checkIn(location.latitude, location.longitude)
+                        } else {
+                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                        }
+                    }
+                    "check-out" -> {
+                        if (location != null) {
+                            viewModel.checkOut(location.latitude, location.longitude)
+                        } else {
+                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                        }
+                    }
+                }
+            }
+        } else {
+            viewModel.setClockInError("Location permission is required for check-in/out. Please enable it in Settings.")
+        }
+        pendingClockAction = null
+    }
     
     // Check check-in availability on launch
     LaunchedEffect(Unit) {
@@ -171,7 +207,20 @@ fun CEOCheckInScreen(viewModel: CEOViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Button(
-                            onClick = { viewModel.checkIn() },
+                            onClick = {
+                                if (!hasLocationPermission(context)) {
+                                    pendingClockAction = "check-in"
+                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                } else {
+                                    getCurrentLocation(context) { location ->
+                                        if (location != null) {
+                                            viewModel.checkIn(location.latitude, location.longitude)
+                                        } else {
+                                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                                        }
+                                    }
+                                }
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp),
@@ -200,7 +249,20 @@ fun CEOCheckInScreen(viewModel: CEOViewModel) {
                         }
                         
                         Button(
-                            onClick = { viewModel.checkOut() },
+                            onClick = {
+                                if (!hasLocationPermission(context)) {
+                                    pendingClockAction = "check-out"
+                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                } else {
+                                    getCurrentLocation(context) { location ->
+                                        if (location != null) {
+                                            viewModel.checkOut(location.latitude, location.longitude)
+                                        } else {
+                                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                                        }
+                                    }
+                                }
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp),
