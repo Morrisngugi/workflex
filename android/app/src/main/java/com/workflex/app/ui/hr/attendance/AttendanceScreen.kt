@@ -231,7 +231,13 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                                 } else {
                                     getCurrentLocation(context) { location ->
                                         if (location != null) {
-                                            viewModel.checkIn(location.latitude, location.longitude, shift?.start, shift?.end)
+                                            viewModel.checkIn(
+                                                location.latitude,
+                                                location.longitude,
+                                                shift?.start,
+                                                shift?.end,
+                                                refreshDate = apiDateFormat.format(selectedDate)
+                                            )
                                         } else {
                                             viewModel.setClockInError("Unable to get your current location. Please try again.")
                                         }
@@ -266,7 +272,11 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                                 } else {
                                     getCurrentLocation(context) { location ->
                                         if (location != null) {
-                                            viewModel.checkOut(location.latitude, location.longitude)
+                                            viewModel.checkOut(
+                                                location.latitude,
+                                                location.longitude,
+                                                refreshDate = apiDateFormat.format(selectedDate)
+                                            )
                                         } else {
                                             viewModel.setClockInError("Unable to get your current location. Please try again.")
                                         }

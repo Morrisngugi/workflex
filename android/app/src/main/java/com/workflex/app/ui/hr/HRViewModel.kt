@@ -928,7 +928,7 @@ class HRViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(clockInError = message)
     }
 
-    fun checkIn(latitude: Double = 0.0, longitude: Double = 0.0, shiftStart: String? = null, shiftEnd: String? = null) {
+    fun checkIn(latitude: Double = 0.0, longitude: Double = 0.0, shiftStart: String? = null, shiftEnd: String? = null, refreshDate: String? = null) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isClockingIn = true, clockInError = null)
             
@@ -946,6 +946,9 @@ class HRViewModel @Inject constructor(
                         shiftEnd = result.data.shiftEnd,
                         successMessage = result.data.message
                     )
+                    if (!refreshDate.isNullOrEmpty()) {
+                        loadAttendance(refreshDate)
+                    }
                 }
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(
@@ -960,7 +963,7 @@ class HRViewModel @Inject constructor(
         }
     }
     
-    fun checkOut(latitude: Double = 0.0, longitude: Double = 0.0) {
+    fun checkOut(latitude: Double = 0.0, longitude: Double = 0.0, refreshDate: String? = null) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isClockingIn = true, clockInError = null)
             
@@ -971,6 +974,9 @@ class HRViewModel @Inject constructor(
                         isCurrentlyCheckedIn = false,
                         successMessage = result.data.message
                     )
+                    if (!refreshDate.isNullOrEmpty()) {
+                        loadAttendance(refreshDate)
+                    }
                 }
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(
