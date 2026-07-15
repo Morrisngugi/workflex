@@ -373,6 +373,24 @@ const getDayShifts = (
   return shifts;
 };
 
+const getShiftDurationMinutes = (start: string, end: string): number => {
+  const startMinutes = parseTimeToMinutes(start);
+  const endMinutes = parseTimeToMinutes(end);
+  return endMinutes >= startMinutes
+    ? endMinutes - startMinutes
+    : 24 * 60 - startMinutes + endMinutes;
+};
+
+const normalizeMinuteDifference = (value: number, reference: number): number => {
+  let diff = value - reference;
+  if (diff > 12 * 60) {
+    diff -= 24 * 60;
+  } else if (diff < -12 * 60) {
+    diff += 24 * 60;
+  }
+  return diff;
+};
+
 const findShiftByCheckIn = (
   checkInTime: Date,
   shifts: Array<{ start: string; end: string }>
@@ -384,10 +402,16 @@ const findShiftByCheckIn = (
   for (const shift of shifts) {
     const start = parseTimeToMinutes(shift.start);
     const end = parseTimeToMinutes(shift.end);
-    if (checkInMinutes >= start && checkInMinutes <= end + 60) {
+    const isOvernight = end < start;
+    const withinShift =
+      (!isOvernight && checkInMinutes >= start && checkInMinutes <= end + 60) ||
+      (isOvernight && (checkInMinutes >= start || checkInMinutes <= end + 60));
+
+    if (withinShift) {
       return shift;
     }
-    const distance = Math.abs(checkInMinutes - start);
+
+    const distance = Math.abs(normalizeMinuteDifference(checkInMinutes, start));
     if (distance < bestDistance) {
       bestDistance = distance;
       best = shift;
@@ -901,11 +925,7 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
         }
 
         if (shiftToUse) {
-          const [startHour, startMin] = shiftToUse.start.split(':').map(Number);
-          const [endHour, endMin] = shiftToUse.end.split(':').map(Number);
-          const startMinutes = startHour * 60 + startMin;
-          const endMinutes = endHour * 60 + endMin;
-          const maxHours = (endMinutes - startMinutes) / 60;
+          const maxHours = getShiftDurationMinutes(shiftToUse.start, shiftToUse.end) / 60;
 
           if (hoursWorked > maxHours) {
             hoursWorked = maxHours;
