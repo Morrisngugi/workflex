@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "@/lib/api";
 
 interface AttendanceData {
@@ -35,6 +35,9 @@ export default function AttendancePage() {
   const [startDate, setStartDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [endDate, setEndDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("all");
+  const [employeeSearch, setEmployeeSearch] = useState<string>("");
+  const [showEmployeeOptions, setShowEmployeeOptions] = useState<boolean>(false);
+  const employeeInputRef = useRef<HTMLInputElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [dateRangeError, setDateRangeError] = useState<string | null>(null);
 
@@ -61,6 +64,16 @@ export default function AttendancePage() {
       console.error("Failed to load employees", error);
     }
   };
+
+  const filteredEmployeeList = useMemo(() => {
+    const search = employeeSearch.trim().toLowerCase();
+    if (!search) {
+      return employees;
+    }
+    return employees.filter((employee) =>
+      employee.name.toLowerCase().includes(search) || employee.email.toLowerCase().includes(search)
+    );
+  }, [employeeSearch, employees]);
 
   const loadAttendance = async () => {
     if (!startDate || !endDate) return;
@@ -181,31 +194,59 @@ export default function AttendancePage() {
 
   return (
     <div>
-      <div className="mb-8 mt-8 grid gap-6 lg:grid-cols-[1fr_auto_1fr] lg:items-center">
-        <div></div>
+      <div className="mb-8 mt-8">
         <div className="text-center">
           <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
             Attendance
           </h1>
           <p className="text-gray-600 mt-2">Track attendance records across a date range</p>
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-          <div className="w-full sm:w-48">
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="relative">
             <label className="mb-1 block text-sm font-medium text-gray-700">Employee</label>
-            <select
-              value={selectedEmployeeId}
-              onChange={(e) => setSelectedEmployeeId(e.target.value)}
+            <input
+              ref={employeeInputRef}
+              type="text"
+              value={employeeSearch}
+              onChange={(e) => {
+                const value = e.target.value;
+                setEmployeeSearch(value);
+                setShowEmployeeOptions(true);
+                const match = employees.find(
+                  (employee) =>
+                    employee.name.toLowerCase() === value.toLowerCase().trim() ||
+                    employee.email.toLowerCase() === value.toLowerCase().trim()
+                );
+                setSelectedEmployeeId(match ? String(match.id) : "all");
+              }}
+              onFocus={() => setShowEmployeeOptions(true)}
+              onBlur={() => setTimeout(() => setShowEmployeeOptions(false), 100)}
+              placeholder="Type to search employees..."
               className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
-            >
-              <option value="all">All employees</option>
-              {employees.map((employee) => (
-                <option key={employee.id} value={employee.id}>
-                  {employee.name}
-                </option>
-              ))}
-            </select>
+            />
+            {showEmployeeOptions && filteredEmployeeList.length > 0 && (
+              <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
+                <ul>
+                  {filteredEmployeeList.map((employee) => (
+                    <li
+                      key={employee.id}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        setEmployeeSearch(employee.name);
+                        setSelectedEmployeeId(String(employee.id));
+                        setShowEmployeeOptions(false);
+                      }}
+                      className="cursor-pointer px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                    >
+                      <div className="font-medium">{employee.name}</div>
+                      <div className="text-xs text-gray-500">{employee.email}</div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
-          <div className="w-full sm:w-44">
+          <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">Start date</label>
             <input
               type="date"
@@ -214,7 +255,7 @@ export default function AttendancePage() {
               className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
             />
           </div>
-          <div className="w-full sm:w-44">
+          <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">End date</label>
             <input
               type="date"
@@ -222,6 +263,18 @@ export default function AttendancePage() {
               onChange={(e) => setEndDate(e.target.value)}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
             />
+          </div>
+          <div className="flex items-end">
+            <button
+              type="button"
+              onClick={() => {
+                setEmployeeSearch("");
+                setSelectedEmployeeId("all");
+              }}
+              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+            >
+              Clear employee filter
+            </button>
           </div>
         </div>
       </div>
