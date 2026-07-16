@@ -282,15 +282,16 @@ export default function EmployeesPage() {
       </div>
 
       <div ref={tableWrapperRef} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-xl border border-gray-200 thin-scrollbar">
-        <table className="min-w-[1200px] w-full divide-y divide-gray-200 text-sm">
+        <div className="px-4 py-3 text-xs text-gray-500 sm:px-6">Scroll horizontally if Actions is not visible.</div>
+        <table className="min-w-[960px] w-full divide-y divide-gray-200 text-sm table-fixed">
           <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
-              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">User</th>
-              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee Number</th>
-              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Email</th>
-              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Role</th>
-              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Gross Salary</th>
-              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Actions</th>
+              <th className="w-[18%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">User</th>
+              <th className="w-[14%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee Number</th>
+              <th className="w-[28%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Email</th>
+              <th className="w-[14%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Role</th>
+              <th className="w-[14%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Gross Salary</th>
+              <th className="w-[12%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
@@ -333,10 +334,10 @@ export default function EmployeesPage() {
                       {employee.employeeNumber || <span className="text-gray-400 italic">Not set</span>}
                     </div>
                   </td>
-                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 sm:px-6 py-4 max-w-[220px] whitespace-nowrap overflow-hidden text-ellipsis truncate">
                     <div className="text-sm text-gray-700">{employee.email}</div>
                   </td>
-                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 sm:px-6 py-4 max-w-[160px] whitespace-nowrap overflow-hidden text-ellipsis truncate">
                     <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleBadgeColor(employee.role)}`}>
                       {getRoleName(employee.role as any)}
                     </span>
@@ -346,7 +347,7 @@ export default function EmployeesPage() {
                       ? formatCurrency(employee.grossSalary)
                       : <span className="text-gray-400">Not set</span>}
                   </td>
-                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium">
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium min-w-[130px]">
                     <button
                       onClick={() => handleViewEmployee(employee.id)}
                       className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"
@@ -400,15 +401,16 @@ export default function EmployeesPage() {
             </button>
           </div>
           <div ref={inactiveTableWrapperRef} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-md border border-gray-200 thin-scrollbar">
-            <table className="min-w-[1200px] w-full divide-y divide-gray-200">
+            <div className="px-4 py-3 text-xs text-gray-500 sm:px-6">Scroll horizontally if Actions is not visible.</div>
+            <table className="min-w-[960px] w-full divide-y divide-gray-200 text-sm table-fixed">
               <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
                 <tr>
-                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Name</th>
-                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Email</th>
-                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Phone</th>
-                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Position</th>
-                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Gross Salary</th>
-                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Actions</th>
+                  <th className="w-[20%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Name</th>
+                  <th className="w-[24%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Email</th>
+                  <th className="w-[16%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Phone</th>
+                  <th className="w-[18%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Position</th>
+                  <th className="w-[14%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Gross Salary</th>
+                  <th className="w-[8%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-100">
@@ -428,7 +430,7 @@ export default function EmployeesPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 sm:px-6 py-4 max-w-[220px] whitespace-nowrap overflow-hidden text-ellipsis truncate">
                       <div className="text-sm text-gray-700">{employee.email}</div>
                     </td>
                     <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
@@ -442,7 +444,7 @@ export default function EmployeesPage() {
                         ? formatCurrency(employee.grossSalary)
                         : <span className="text-gray-400">Not set</span>}
                     </td>
-                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium">
+                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium min-w-[130px]">
                       <button
                         onClick={() => handleViewEmployee(employee.id)}
                         className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"

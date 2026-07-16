@@ -201,11 +201,13 @@ export default function AttendancePage() {
           </h1>
           <p className="text-gray-600 mt-2">Track attendance records across a date range</p>
         </div>
-        <div className="mt-6 grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          <div className="relative min-w-0">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Employee</label>
-            <input
-              ref={employeeInputRef}
+        <div className="mt-6 px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-[1080px]">
+            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_0.9fr]">
+              <div className="relative min-w-0">
+                <label className="mb-1 block text-sm font-medium text-gray-700">Employee</label>
+                <input
+                  ref={employeeInputRef}
               type="text"
               value={employeeSearch}
               onChange={(e) => {
@@ -264,7 +266,7 @@ export default function AttendancePage() {
               className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
             />
           </div>
-          <div className="flex items-end">
+          <div className="flex items-end min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -273,7 +275,7 @@ export default function AttendancePage() {
               }}
               className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
             >
-              Clear employee filter
+              Clear
             </button>
           </div>
         </div>
