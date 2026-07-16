@@ -245,8 +245,8 @@ export default function EmployeesPage() {
         )}
       </div>
 
-      <div className="bg-white rounded-xl shadow-xl overflow-x-auto border border-gray-200">
-        <table className="min-w-full divide-y divide-gray-200 text-sm">
+      <div className="w-full overflow-x-auto bg-white rounded-xl shadow-xl border border-gray-200">
+        <table className="min-w-[920px] w-full divide-y divide-gray-200 text-sm">
           <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
               <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">User</th>
@@ -363,8 +363,8 @@ export default function EmployeesPage() {
               Hide Inactive
             </button>
           </div>
-          <div className="bg-white rounded-xl shadow-md overflow-hidden border border-gray-200">
-            <table className="min-w-full divide-y divide-gray-200">
+          <div className="w-full overflow-x-auto bg-white rounded-xl shadow-md border border-gray-200">
+            <table className="min-w-[920px] w-full divide-y divide-gray-200">
               <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
                 <tr>
                   <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Name</th>

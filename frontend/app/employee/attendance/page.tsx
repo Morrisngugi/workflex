@@ -7,14 +7,20 @@ export default function EmployeeAttendancePage() {
   const [weekly, setWeekly] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isMobileOrTablet, setIsMobileOrTablet] = useState(false);
+  const [isChecking, setIsChecking] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isCheckedIn, setIsCheckedIn] = useState(false);
 
   const refresh = async () => {
     const [w, h] = await Promise.all([
       apiClient.getEmployeeWeeklyAttendance(),
       apiClient.getEmployeeAttendanceHistory(30),
     ]);
+    const records = h.attendanceRecords || [];
     setWeekly(w);
-    setHistory(h.attendanceRecords || []);
+    setHistory(records);
+    setIsCheckedIn(records.some((item: any) => item.isCurrentlyCheckedIn));
   };
 
   const formatCheckTime = (timestamp: string | null) => {
@@ -38,6 +44,16 @@ export default function EmployeeAttendancePage() {
   };
 
   useEffect(() => {
+    const detectDevice = () => {
+      if (typeof window === "undefined") return;
+      const smallScreen = window.innerWidth < 1024;
+      const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+      setIsMobileOrTablet(smallScreen && coarsePointer);
+    };
+
+    detectDevice();
+    window.addEventListener("resize", detectDevice);
+
     (async () => {
       try {
         await refresh();
@@ -46,7 +62,31 @@ export default function EmployeeAttendancePage() {
         setLoading(false);
       }
     })();
+
+    return () => window.removeEventListener("resize", detectDevice);
   }, []);
+
+  const handleClockAction = async () => {
+    if (!isMobileOrTablet) return;
+
+    setIsChecking(true);
+    setStatusMessage(null);
+
+    try {
+      if (isCheckedIn) {
+        const response = await apiClient.employeeCheckOut();
+        setStatusMessage(response.message || "You have been clocked out successfully.");
+      } else {
+        const response = await apiClient.employeeCheckIn();
+        setStatusMessage(response.message || "You have been clocked in successfully.");
+      }
+      await refresh();
+    } catch (e: any) {
+      setStatusMessage(e?.message || "Unable to complete the attendance action right now.");
+    } finally {
+      setIsChecking(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -62,7 +102,9 @@ export default function EmployeeAttendancePage() {
         <div className="mb-4">
           <h2 className="text-2xl font-bold text-gray-900">Attendance</h2>
           <div className="mt-2 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-900">
-            Clock-in/out is available on the mobile app only. This page shows your weekly summary and attendance history.
+            {isMobileOrTablet
+              ? "Use this web page to clock in or out from your phone or tablet."
+              : "Clock-in/out is available on mobile and tablet browsers only. Desktop and laptop access is not supported for this action."}
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -79,6 +121,33 @@ export default function EmployeeAttendancePage() {
             <p className="text-2xl font-bold text-red-900">{weekly?.absentDays ?? 0}</p>
           </div>
         </div>
+
+        {isMobileOrTablet ? (
+          <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-blue-900">Web clock-in/out</p>
+                <p className="text-sm text-blue-700">
+                  {isCheckedIn ? "You are currently clocked in." : "You are not clocked in right now."}
+                </p>
+              </div>
+              <button
+                onClick={handleClockAction}
+                disabled={isChecking}
+                className="rounded-lg bg-[#9d6a0d] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#e6b42b] disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isChecking ? "Processing..." : isCheckedIn ? "Clock Out" : "Clock In"}
+              </button>
+            </div>
+            {statusMessage && (
+              <p className="mt-3 text-sm text-blue-800">{statusMessage}</p>
+            )}
+          </div>
+        ) : (
+          <div className="mt-6 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">
+            Clock-in/out is only available from mobile or tablet devices using this web app.
+          </div>
+        )}
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
