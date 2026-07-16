@@ -13,7 +13,6 @@ interface MenuItem {
 
 const employeeMenu: MenuItem[] = [
   { name: "Overview", href: "/employee", icon: "📊" },
-  { name: "Payslips", href: "/employee/payslips", icon: "💰" },
   { name: "Attendance", href: "/employee/attendance", icon: "⏱️" },
   { name: "Leave", href: "/employee/leave", icon: "🏖️" },
   { name: "Holidays", href: "/employee/holidays", icon: "🎉" },

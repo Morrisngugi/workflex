@@ -456,7 +456,7 @@ class ApiClient {
   }
 
   // Employee endpoints (self-service)
-  async employeeCheckIn(data?: { shiftStart?: string; shiftEnd?: string }): Promise<{ message: string; checkInTime: string; hoursLateOrEarly?: number }> {
+  async employeeCheckIn(data?: { shiftStart?: string; shiftEnd?: string; latitude?: number; longitude?: number }): Promise<{ message: string; checkInTime: string; hoursLateOrEarly?: number }> {
     return this.fetch<{ message: string; checkInTime: string; hoursLateOrEarly?: number }>("/employee/check-in", {
       method: "POST",
       body: JSON.stringify(data || {})
@@ -485,8 +485,11 @@ class ApiClient {
     }>("/employee/check-in/is-allowed");
   }
 
-  async employeeCheckOut(): Promise<{ message: string; timestamp: string; hoursWorked: number }> {
-    return this.fetch<{ message: string; timestamp: string; hoursWorked: number }>("/employee/check-out", { method: "POST" });
+  async employeeCheckOut(data?: { latitude?: number; longitude?: number }): Promise<{ message: string; timestamp: string; hoursWorked: number }> {
+    return this.fetch<{ message: string; timestamp: string; hoursWorked: number }>('/employee/check-out', {
+      method: 'POST',
+      body: JSON.stringify(data || {})
+    });
   }
 
   async getEmployeeWeeklyAttendance(): Promise<{ presentDays: number; absentDays: number; leaveDays: number; totalWorkingDays: number; workingDays: string[] }> {

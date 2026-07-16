@@ -11,6 +11,7 @@ export default function EmployeeAttendancePage() {
   const [isChecking, setIsChecking] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isCheckedIn, setIsCheckedIn] = useState(false);
+  const [locationStatus, setLocationStatus] = useState<'idle' | 'prompt' | 'denied'>('idle');
 
   const refresh = async () => {
     const [w, h] = await Promise.all([
@@ -66,18 +67,69 @@ export default function EmployeeAttendancePage() {
     return () => window.removeEventListener("resize", detectDevice);
   }, []);
 
+  const requestLocation = async (): Promise<{ latitude: number; longitude: number }> => {
+    if (typeof window === "undefined" || !navigator.geolocation) {
+      throw new Error("Location access is not supported in this browser.");
+    }
+
+    if (typeof navigator.permissions?.query === "function") {
+      try {
+        const permission = await navigator.permissions.query({ name: "geolocation" as PermissionName });
+        if (permission.state === "denied") {
+          setLocationStatus("denied");
+          const settingsUrl = /iPhone|iPad|iPod/i.test(navigator.userAgent) || /Android/i.test(navigator.userAgent)
+            ? "app-settings:"
+            : "https://support.google.com/chrome/answer/142065";
+          window.location.assign(settingsUrl);
+          throw new Error("Location access is disabled. Please enable location services and try again.");
+        }
+      } catch {
+        // Ignore permission API failures and continue to geolocation prompt.
+      }
+    }
+
+    return new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setLocationStatus("idle");
+          resolve({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          });
+        },
+        (error) => {
+          if (error.code === error.PERMISSION_DENIED) {
+            setLocationStatus("denied");
+            const settingsUrl = /iPhone|iPad|iPod/i.test(navigator.userAgent) || /Android/i.test(navigator.userAgent)
+              ? "app-settings:"
+              : "https://support.google.com/chrome/answer/142065";
+            window.location.assign(settingsUrl);
+            reject(new Error("Location access is disabled. Please enable location services and try again."));
+            return;
+          }
+
+          reject(new Error("We could not access your location right now. Please try again."));
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    });
+  };
+
   const handleClockAction = async () => {
     if (!isMobileOrTablet) return;
 
     setIsChecking(true);
     setStatusMessage(null);
+    setLocationStatus("prompt");
 
     try {
+      const location = await requestLocation();
+
       if (isCheckedIn) {
-        const response = await apiClient.employeeCheckOut();
+        const response = await apiClient.employeeCheckOut(location);
         setStatusMessage(response.message || "You have been clocked out successfully.");
       } else {
-        const response = await apiClient.employeeCheckIn();
+        const response = await apiClient.employeeCheckIn(location);
         setStatusMessage(response.message || "You have been clocked in successfully.");
       }
       await refresh();
@@ -85,6 +137,7 @@ export default function EmployeeAttendancePage() {
       setStatusMessage(e?.message || "Unable to complete the attendance action right now.");
     } finally {
       setIsChecking(false);
+      setLocationStatus("idle");
     }
   };
 
@@ -140,7 +193,14 @@ export default function EmployeeAttendancePage() {
               </button>
             </div>
             {statusMessage && (
-              <p className="mt-3 text-sm text-blue-800">{statusMessage}</p>
+              <div className="mt-3 space-y-2">
+                <p className="text-sm text-blue-800">{statusMessage}</p>
+                {locationStatus === "denied" && (
+                  <p className="text-sm font-medium text-amber-700">
+                    Enable location permissions for this browser and try again.
+                  </p>
+                )}
+              </div>
             )}
           </div>
         ) : (
