@@ -196,10 +196,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0a0a0a] via-[#211800] to-[#333333] p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0a0a0a] via-[#211800] to-[#333333] p-4 sm:p-6">
       {/* Login Card */}
-      <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-2xl p-8">
+      <div className="w-full max-w-md mx-auto">
+        <div className="bg-white rounded-2xl shadow-2xl p-6 sm:p-8">
           {/* Logo */}
           <div className="flex justify-center mb-8">
             <div className="w-24 h-24 flex items-center justify-center">
@@ -212,8 +212,8 @@ export default function LoginPage() {
           </div>
 
           <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">WorkFlex</h1>
-            <p className="text-gray-600">Sign in to your account</p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">WorkFlex</h1>
+            <p className="text-sm sm:text-base text-gray-600">Sign in to your account</p>
           </div>
 
           <form 

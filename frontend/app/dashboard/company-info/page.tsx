@@ -189,15 +189,15 @@ export default function CompanyInfoPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#f8f9fa] to-[#e9ecef] p-8">
+    <div className="min-h-screen bg-gradient-to-br from-[#f8f9fa] to-[#e9ecef] p-4 sm:p-8">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
-        <div className="flex justify-between items-center mb-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center mb-8">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Company Information</h1>
-            <p className="text-gray-600 mt-1">Manage your company details and branding</p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Company Information</h1>
+            <p className="text-gray-600 mt-1 text-sm sm:text-base">Manage your company details and branding</p>
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             {isEditMode ? (
               <>
                 <button
@@ -283,7 +283,7 @@ export default function CompanyInfoPage() {
 
             <div>
               <form className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Clock-in location management moved to Settings > Clock-In Location tab */}
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Company Name *

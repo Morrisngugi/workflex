@@ -63,15 +63,15 @@ export default function HolidaysPage() {
 
   return (
     <div>
-      <div className="mb-8 mt-8 grid grid-cols-3 items-center">
+      <div className="mb-8 mt-8 flex flex-col gap-4 text-center md:grid md:grid-cols-3 md:items-center">
         <div></div>
         <div className="text-center">
-          <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
             Holidays
           </h1>
-          <p className="text-gray-600 mt-2">Configure company holidays</p>
+          <p className="text-gray-600 mt-2 text-sm sm:text-base">Configure company holidays</p>
         </div>
-        <div className="flex justify-end">
+        <div className="flex justify-center md:justify-end">
           <button
             onClick={() => setShowCreateModal(true)}
             className="px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center gap-2"
@@ -111,7 +111,7 @@ export default function HolidaysPage() {
               {upcomingHolidays.map((holiday) => (
                 <div
                   key={holiday.id}
-                  className="p-6 hover:bg-gray-50 flex justify-between items-center"
+                  className="p-6 hover:bg-gray-50 flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center"
                 >
                   <div>
                     <h3 className="text-lg font-medium text-gray-900">
@@ -150,7 +150,7 @@ export default function HolidaysPage() {
               {pastHolidays.map((holiday) => (
                 <div
                   key={holiday.id}
-                  className="p-6 hover:bg-gray-50 flex justify-between items-center opacity-60"
+                  className="p-6 hover:bg-gray-50 flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center opacity-60"
                 >
                   <div>
                     <h3 className="text-lg font-medium text-gray-900">
