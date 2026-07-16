@@ -201,8 +201,8 @@ export default function AttendancePage() {
           </h1>
           <p className="text-gray-600 mt-2">Track attendance records across a date range</p>
         </div>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="relative">
+        <div className="mt-6 grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="relative min-w-0">
             <label className="mb-1 block text-sm font-medium text-gray-700">Employee</label>
             <input
               ref={employeeInputRef}
@@ -222,7 +222,7 @@ export default function AttendancePage() {
               onFocus={() => setShowEmployeeOptions(true)}
               onBlur={() => setTimeout(() => setShowEmployeeOptions(false), 100)}
               placeholder="Type to search employees..."
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
             />
             {showEmployeeOptions && filteredEmployeeList.length > 0 && (
               <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
@@ -246,22 +246,22 @@ export default function AttendancePage() {
               </div>
             )}
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="mb-1 block text-sm font-medium text-gray-700">Start date</label>
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="mb-1 block text-sm font-medium text-gray-700">End date</label>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
             />
           </div>
           <div className="flex items-end">

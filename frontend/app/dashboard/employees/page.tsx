@@ -81,35 +81,18 @@ export default function EmployeesPage() {
     }
   }, [searchParams]);
 
-  useEffect(() => {
-    const handleHorizontalMouseWheel = (event: WheelEvent) => {
-      if (!tableWrapperRef.current) return;
-      const wrapper = event.currentTarget as HTMLElement;
-      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
-        wrapper.scrollLeft += event.deltaY;
-        event.preventDefault();
-      }
-    };
-
-    const activeWrapper = tableWrapperRef.current;
-    const inactiveWrapper = inactiveTableWrapperRef.current;
-
-    if (activeWrapper) {
-      activeWrapper.addEventListener('wheel', handleHorizontalMouseWheel, { passive: false });
-    }
-    if (inactiveWrapper) {
-      inactiveWrapper.addEventListener('wheel', handleHorizontalMouseWheel, { passive: false });
+  const handleTableWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    const wrapper = event.currentTarget;
+    if (wrapper.scrollWidth <= wrapper.clientWidth) {
+      return;
     }
 
-    return () => {
-      if (activeWrapper) {
-        activeWrapper.removeEventListener('wheel', handleHorizontalMouseWheel);
-      }
-      if (inactiveWrapper) {
-        inactiveWrapper.removeEventListener('wheel', handleHorizontalMouseWheel);
-      }
-    };
-  }, []);
+    const delta = event.deltaX !== 0 ? event.deltaX : event.deltaY;
+    if (delta) {
+      wrapper.scrollLeft += delta;
+      event.preventDefault();
+    }
+  };
 
   const loadEmployees = async () => {
     try {
@@ -277,7 +260,7 @@ export default function EmployeesPage() {
         )}
       </div>
 
-      <div ref={tableWrapperRef} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-xl border border-gray-200">
+      <div ref={tableWrapperRef} onWheel={handleTableWheel} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-xl border border-gray-200 thin-scrollbar">
         <table className="min-w-[1200px] w-full divide-y divide-gray-200 text-sm">
           <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
@@ -395,7 +378,7 @@ export default function EmployeesPage() {
               Hide Inactive
             </button>
           </div>
-          <div ref={inactiveTableWrapperRef} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-md border border-gray-200">
+          <div ref={inactiveTableWrapperRef} onWheel={handleTableWheel} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-md border border-gray-200 thin-scrollbar">
             <table className="min-w-[1200px] w-full divide-y divide-gray-200">
               <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
                 <tr>
