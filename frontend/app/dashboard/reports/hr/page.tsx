@@ -19,18 +19,28 @@ export default function HRReportsPage() {
   const [leaveBalances, setLeaveBalances] = useState<LeaveBalances>({});
   const [turnover, setTurnover] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [dateRangeError, setDateRangeError] = useState<string | null>(null);
+  const [startDate, setStartDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [endDate, setEndDate] = useState<string>(new Date().toISOString().split("T")[0]);
 
   useEffect(() => {
     async function fetchData() {
+      if (new Date(endDate) < new Date(startDate)) {
+        setDateRangeError("End date cannot be earlier than start date.");
+        setLoading(false);
+        return;
+      }
+      setDateRangeError(null);
       setLoading(true);
+      const params = new URLSearchParams({ startDate, endDate }).toString();
       const [h, d, g, a, ab, l, t] = await Promise.all([
-        fetch("/api/reports/hr/headcount").then(r => r.json()),
-        fetch("/api/reports/hr/department-list").then(r => r.json()),
-        fetch("/api/reports/hr/gender-diversity").then(r => r.json()),
-        fetch("/api/reports/hr/attendance-summary").then(r => r.json()),
-        fetch("/api/reports/hr/absenteeism-trends").then(r => r.json()),
-        fetch("/api/reports/hr/leave-balances").then(r => r.json()),
-        fetch("/api/reports/hr/turnover").then(r => r.json()),
+        fetch(`/api/reports/hr/headcount?${params}`).then(r => r.json()),
+        fetch(`/api/reports/hr/department-list?${params}`).then(r => r.json()),
+        fetch(`/api/reports/hr/gender-diversity?${params}`).then(r => r.json()),
+        fetch(`/api/reports/hr/attendance-summary?${params}`).then(r => r.json()),
+        fetch(`/api/reports/hr/absenteeism-trends?${params}`).then(r => r.json()),
+        fetch(`/api/reports/hr/leave-balances?${params}`).then(r => r.json()),
+        fetch(`/api/reports/hr/turnover?${params}`).then(r => r.json()),
       ]);
       setHeadcount(h.headcount);
       setDepartments(d.departments);
@@ -42,13 +52,38 @@ export default function HRReportsPage() {
       setLoading(false);
     }
     fetchData();
-  }, []);
+  }, [startDate, endDate]);
 
   if (loading) return <div>Loading HR Reports...</div>;
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
       <h1 className="text-2xl font-bold mb-4">HR Reports Dashboard</h1>
+      <div className="mb-6 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-sm font-medium text-gray-700">Start date</label>
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-sm font-medium text-gray-700">End date</label>
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+          />
+        </div>
+      </div>
+      {dateRangeError && (
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {dateRangeError}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-4 mb-6">
         <div className="bg-white rounded shadow p-4">
           <h2 className="font-semibold">Headcount</h2>

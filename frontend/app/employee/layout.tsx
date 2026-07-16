@@ -62,9 +62,9 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
   }, [pathname]);
 
   useEffect(() => {
-    document.body.style.overflow = showUserMenu || sidebarOpen ? 'hidden' : 'unset';
+    document.body.style.overflow = sidebarOpen ? 'hidden' : 'unset';
     return () => { document.body.style.overflow = 'unset'; };
-  }, [showUserMenu, sidebarOpen]);
+  }, [sidebarOpen]);
 
   const handleLogout = () => {
     setShowUserMenu(false);
@@ -167,7 +167,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
         </>
       )}
 
-      <main className="md:ml-64 min-h-screen w-full overflow-x-hidden">
+      <main className="md:ml-64 min-h-screen w-full overflow-x-hidden overflow-y-auto">
         <div className="fixed top-0 right-0 md:left-64 left-0 z-[90] h-[56px] md:h-[88px] flex items-center">
           <div className="absolute inset-0 bg-gradient-to-r from-white via-[#ffe55c]/5 to-white"></div>
           <div className="absolute inset-0 backdrop-blur-md bg-white/70"></div>
