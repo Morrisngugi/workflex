@@ -81,18 +81,39 @@ export default function EmployeesPage() {
     }
   }, [searchParams]);
 
-  const handleTableWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    const wrapper = event.currentTarget;
-    if (wrapper.scrollWidth <= wrapper.clientWidth) {
+  const handleTableWheel = (event: WheelEvent) => {
+    const target = event.currentTarget as HTMLElement;
+    if (target.scrollWidth <= target.clientWidth) {
       return;
     }
 
     const delta = event.deltaX !== 0 ? event.deltaX : event.deltaY;
     if (delta) {
-      wrapper.scrollLeft += delta;
+      target.scrollLeft += delta;
       event.preventDefault();
     }
   };
+
+  useEffect(() => {
+    const wrapper = tableWrapperRef.current;
+    const inactiveWrapper = inactiveTableWrapperRef.current;
+
+    if (wrapper) {
+      wrapper.addEventListener('wheel', handleTableWheel, { passive: false });
+    }
+    if (inactiveWrapper) {
+      inactiveWrapper.addEventListener('wheel', handleTableWheel, { passive: false });
+    }
+
+    return () => {
+      if (wrapper) {
+        wrapper.removeEventListener('wheel', handleTableWheel);
+      }
+      if (inactiveWrapper) {
+        inactiveWrapper.removeEventListener('wheel', handleTableWheel);
+      }
+    };
+  }, [showInactive]);
 
   const loadEmployees = async () => {
     try {
@@ -260,7 +281,7 @@ export default function EmployeesPage() {
         )}
       </div>
 
-      <div ref={tableWrapperRef} onWheel={handleTableWheel} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-xl border border-gray-200 thin-scrollbar">
+      <div ref={tableWrapperRef} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-xl border border-gray-200 thin-scrollbar">
         <table className="min-w-[1200px] w-full divide-y divide-gray-200 text-sm">
           <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
@@ -378,7 +399,7 @@ export default function EmployeesPage() {
               Hide Inactive
             </button>
           </div>
-          <div ref={inactiveTableWrapperRef} onWheel={handleTableWheel} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-md border border-gray-200 thin-scrollbar">
+          <div ref={inactiveTableWrapperRef} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-md border border-gray-200 thin-scrollbar">
             <table className="min-w-[1200px] w-full divide-y divide-gray-200">
               <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
                 <tr>
