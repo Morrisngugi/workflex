@@ -208,47 +208,47 @@ export default function AttendancePage() {
                 <label className="mb-1 block text-sm font-medium text-gray-700">Employee</label>
                 <input
                   ref={employeeInputRef}
-              type="text"
-              value={employeeSearch}
-              onChange={(e) => {
-                const value = e.target.value;
-                setEmployeeSearch(value);
-                setShowEmployeeOptions(true);
-                const match = employees.find(
-                  (employee) =>
-                    employee.name.toLowerCase() === value.toLowerCase().trim() ||
-                    employee.email.toLowerCase() === value.toLowerCase().trim()
-                );
-                setSelectedEmployeeId(match ? String(match.id) : "all");
-              }}
-              onFocus={() => setShowEmployeeOptions(true)}
-              onBlur={() => setTimeout(() => setShowEmployeeOptions(false), 100)}
-              placeholder="Type to search employees..."
-              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
-            />
-            {showEmployeeOptions && filteredEmployeeList.length > 0 && (
-              <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
-                <ul>
-                  {filteredEmployeeList.map((employee) => (
-                    <li
-                      key={employee.id}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        setEmployeeSearch(employee.name);
-                        setSelectedEmployeeId(String(employee.id));
-                        setShowEmployeeOptions(false);
-                      }}
-                      className="cursor-pointer px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                    >
-                      <div className="font-medium">{employee.name}</div>
-                      <div className="text-xs text-gray-500">{employee.email}</div>
-                    </li>
-                  ))}
-                </ul>
+                  type="text"
+                  value={employeeSearch}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setEmployeeSearch(value);
+                    setShowEmployeeOptions(true);
+                    const match = employees.find(
+                      (employee) =>
+                        employee.name.toLowerCase() === value.toLowerCase().trim() ||
+                        employee.email.toLowerCase() === value.toLowerCase().trim()
+                    );
+                    setSelectedEmployeeId(match ? String(match.id) : "all");
+                  }}
+                  onFocus={() => setShowEmployeeOptions(true)}
+                  onBlur={() => setTimeout(() => setShowEmployeeOptions(false), 100)}
+                  placeholder="Type to search employees..."
+                  className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+                />
+                {showEmployeeOptions && filteredEmployeeList.length > 0 && (
+                  <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
+                    <ul>
+                      {filteredEmployeeList.map((employee) => (
+                        <li
+                          key={employee.id}
+                          onMouseDown={(event) => {
+                            event.preventDefault();
+                            setEmployeeSearch(employee.name);
+                            setSelectedEmployeeId(String(employee.id));
+                            setShowEmployeeOptions(false);
+                          }}
+                          className="cursor-pointer px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        >
+                          <div className="font-medium">{employee.name}</div>
+                          <div className="text-xs text-gray-500">{employee.email}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-          <div className="min-w-0">
+              <div className="min-w-0">
             <label className="mb-1 block text-sm font-medium text-gray-700">Start date</label>
             <input
               type="date"
