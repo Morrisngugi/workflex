@@ -245,32 +245,18 @@ export default function EmployeesPage() {
 
   return (
     <div className="px-2 sm:px-4 md:px-8">
-      <div className="mb-6 mt-6 sm:mb-8 sm:mt-8 flex flex-col items-center text-center md:grid md:grid-cols-3 md:items-center gap-2 md:gap-0">
-        <div className="hidden md:block"></div>
-        <div className="w-full">
+      <div className="mb-6 mt-6 sm:mb-8 sm:mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="w-full text-center md:text-left">
           <h1 className="text-2xl xs:text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent break-words leading-tight">
             User Management
           </h1>
           <p className="text-gray-600 mt-2 text-base sm:text-lg">Manage team members and access levels</p>
-          {(hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) || currentUserRole === 'ceo') && (
-            <div className="mt-4 md:hidden">
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="w-full px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center justify-center gap-2"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                Add User
-              </button>
-            </div>
-          )}
         </div>
         {(hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) || currentUserRole === 'ceo') && (
-          <div className="hidden md:flex justify-end items-center">
+          <div className="flex justify-center md:justify-end w-full md:w-auto">
             <button
               onClick={() => setShowCreateModal(true)}
-              className="px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center gap-2"
+              className="w-full md:w-auto px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center justify-center gap-2"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -291,7 +277,7 @@ export default function EmployeesPage() {
               <th className="w-[28%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Email</th>
               <th className="w-[14%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Role</th>
               <th className="w-[14%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Gross Salary</th>
-              <th className="w-[12%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Actions</th>
+              <th className="w-[12%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap sticky right-0 bg-gradient-to-r from-gray-900 to-gray-800 z-20">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
