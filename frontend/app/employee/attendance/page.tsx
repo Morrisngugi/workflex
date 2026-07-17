@@ -12,16 +12,33 @@ export default function EmployeeAttendancePage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isCheckedIn, setIsCheckedIn] = useState(false);
   const [locationStatus, setLocationStatus] = useState<'idle' | 'prompt' | 'denied'>('idle');
+  const [availableShifts, setAvailableShifts] = useState<Array<{ start: string; end: string }>>([]);
+  const [requiresShiftSelection, setRequiresShiftSelection] = useState(false);
+  const [selectedShift, setSelectedShift] = useState<{ start: string; end: string } | null>(null);
+  const [shiftSelectionError, setShiftSelectionError] = useState<string | null>(null);
 
   const refresh = async () => {
-    const [w, h] = await Promise.all([
+    const [w, h, availability] = await Promise.all([
       apiClient.getEmployeeWeeklyAttendance(),
       apiClient.getEmployeeAttendanceHistory(30),
+      apiClient.getEmployeeCheckInAvailability(),
     ]);
     const records = h.attendanceRecords || [];
     setWeekly(w);
     setHistory(records);
     setIsCheckedIn(records.some((item: any) => item.isCurrentlyCheckedIn));
+
+    const shifts = availability.availableShifts?.length
+      ? availability.availableShifts
+      : availability.openShifts || [];
+    setAvailableShifts(shifts);
+    setRequiresShiftSelection(Boolean(availability.requiresShiftSelection));
+
+    if (shifts.length === 1) {
+      setSelectedShift(shifts[0]);
+    } else if (!shifts.some((shift) => shift.start === selectedShift?.start && shift.end === selectedShift?.end)) {
+      setSelectedShift(null);
+    }
   };
 
   const formatCheckTime = (timestamp: string | null) => {
@@ -120,16 +137,33 @@ export default function EmployeeAttendancePage() {
 
     setIsChecking(true);
     setStatusMessage(null);
+    setShiftSelectionError(null);
     setLocationStatus("prompt");
 
     try {
       const location = await requestLocation();
 
+      if (!isCheckedIn && (requiresShiftSelection || availableShifts.length > 1) && !selectedShift) {
+        setShiftSelectionError("Please select a shift before clocking in.");
+        setStatusMessage(null);
+        return;
+      }
+
       if (isCheckedIn) {
         const response = await apiClient.employeeCheckOut(location);
         setStatusMessage(response.message || "You have been clocked out successfully.");
       } else {
-        const response = await apiClient.employeeCheckIn(location);
+        const payload: { latitude: number; longitude: number; shiftStart?: string; shiftEnd?: string } = {
+          latitude: location.latitude,
+          longitude: location.longitude,
+        };
+
+        if (selectedShift) {
+          payload.shiftStart = selectedShift.start;
+          payload.shiftEnd = selectedShift.end;
+        }
+
+        const response = await apiClient.employeeCheckIn(payload);
         setStatusMessage(response.message || "You have been clocked in successfully.");
       }
       await refresh();
@@ -178,11 +212,40 @@ export default function EmployeeAttendancePage() {
         {isMobileOrTablet ? (
           <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50 p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-semibold text-blue-900">Web clock-in/out</p>
-                <p className="text-sm text-blue-700">
-                  {isCheckedIn ? "You are currently clocked in." : "You are not clocked in right now."}
-                </p>
+              <div className="space-y-3">
+                <div>
+                  <p className="text-sm font-semibold text-blue-900">Web clock-in/out</p>
+                  <p className="text-sm text-blue-700">
+                    {isCheckedIn ? "You are currently clocked in." : "You are not clocked in right now."}
+                  </p>
+                </div>
+                {!isCheckedIn && (requiresShiftSelection || availableShifts.length > 1) && (
+                  <div className="space-y-2">
+                    <label htmlFor="shift-select" className="block text-sm font-medium text-gray-700">
+                      Select shift
+                    </label>
+                    <select
+                      id="shift-select"
+                      value={selectedShift ? `${selectedShift.start}|${selectedShift.end}` : ""}
+                      onChange={(e) => {
+                        const [start, end] = e.target.value.split("|");
+                        setSelectedShift(start && end ? { start, end } : null);
+                        setShiftSelectionError(null);
+                      }}
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+                    >
+                      <option value="">Choose a shift</option>
+                      {availableShifts.map((shift) => (
+                        <option key={`${shift.start}-${shift.end}`} value={`${shift.start}|${shift.end}`}>
+                          {`${shift.start} - ${shift.end}`}
+                        </option>
+                      ))}
+                    </select>
+                    {shiftSelectionError && (
+                      <p className="text-sm text-red-600">{shiftSelectionError}</p>
+                    )}
+                  </div>
+                )}
               </div>
               <button
                 onClick={handleClockAction}

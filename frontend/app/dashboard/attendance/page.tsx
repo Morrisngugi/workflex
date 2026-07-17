@@ -249,34 +249,36 @@ export default function AttendancePage() {
                 )}
               </div>
               <div className="min-w-0">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Start date</label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
-            />
-          </div>
-          <div className="min-w-0">
-            <label className="mb-1 block text-sm font-medium text-gray-700">End date</label>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
-            />
-          </div>
-          <div className="flex items-end min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                setEmployeeSearch("");
-                setSelectedEmployeeId("all");
-              }}
-              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
-            >
-              Clear
-            </button>
+                <label className="mb-1 block text-sm font-medium text-gray-700">Start date</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+                />
+              </div>
+              <div className="min-w-0">
+                <label className="mb-1 block text-sm font-medium text-gray-700">End date</label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+                />
+              </div>
+              <div className="flex items-end min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmployeeSearch("");
+                    setSelectedEmployeeId("all");
+                  }}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
