@@ -26,6 +26,10 @@ export default function LoginPage() {
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [showForgotPasswordMessage, setShowForgotPasswordMessage] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState("");
+  const [forgotMessage, setForgotMessage] = useState("");
   
   // Company selection states
   const [showCompanySelector, setShowCompanySelector] = useState(false);
@@ -327,16 +331,59 @@ export default function LoginPage() {
               </button>
             </div>
 
-            {/* Forgot Password Message - Only shows when user clicks the button */}
+            {/* Forgot Password Form - shows when user clicks the button */}
             {showForgotPasswordMessage && (
-              <button
-                type="button"
-                disabled={true}
-                className="w-full text-sm text-red-600 font-medium transition text-center py-3 px-4 rounded-lg bg-red-50 border border-red-200 cursor-not-allowed"
-              >
-                <span className="block font-semibold mb-1">Password Reset Disabled</span>
-                <span className="text-xs text-red-700">Please contact HR to initiate a password reset.</span>
-              </button>
+              <div className="space-y-3">
+                <p className="text-sm text-gray-700">Enter your account email to receive a temporary password.</p>
+                <input
+                  type="email"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  placeholder="Enter your email"
+                  className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900 placeholder:text-gray-400"
+                />
+                {forgotError && <p className="text-sm text-red-600">{forgotError}</p>}
+                {forgotMessage && <p className="text-sm text-green-700">{forgotMessage}</p>}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setForgotError("");
+                      setForgotMessage("");
+                      const emailToUse = forgotEmail || (watch("email") as string) || "";
+                      if (!emailToUse) {
+                        setForgotError("Please enter your email address");
+                        return;
+                      }
+                      setForgotLoading(true);
+                      try {
+                        await apiClient.forgotPassword(emailToUse);
+                        setForgotMessage("If the email exists, a temporary password has been sent.");
+                      } catch (err: any) {
+                        setForgotError(err.message || "Failed to send reset email. Please try again later.");
+                      } finally {
+                        setForgotLoading(false);
+                      }
+                    }}
+                    disabled={forgotLoading}
+                    className="flex-1 py-2 px-4 bg-[#e6b42b] text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {forgotLoading ? 'Sending...' : 'Reset Password'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowForgotPasswordMessage(false);
+                      setForgotEmail("");
+                      setForgotError("");
+                      setForgotMessage("");
+                    }}
+                    className="py-2 px-4 border rounded-lg"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
             )}
 
             {error && (

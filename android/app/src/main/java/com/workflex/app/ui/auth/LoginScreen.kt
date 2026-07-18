@@ -28,6 +28,8 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var showForgotDialog by remember { mutableStateOf(false) }
+    var forgotEmail by remember { mutableStateOf("") }
     
     LaunchedEffect(uiState.isSuccess) {
         if (uiState.isSuccess && uiState.user != null && !uiState.showCompanySelector) {
@@ -151,8 +153,47 @@ fun LoginScreen(
                             Text("Sign In")
                         }
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = { showForgotDialog = true },
+                        enabled = !uiState.isLoading
+                    ) {
+                        Text("Forgot Password?", color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
+    }
+
+    if (showForgotDialog) {
+        AlertDialog(
+            onDismissRequest = { showForgotDialog = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    // Use either typed email or current field
+                    val emailToUse = if (forgotEmail.isNotBlank()) forgotEmail else email
+                    viewModel.requestForgotPassword(emailToUse)
+                }) {
+                    if (uiState.forgotLoading) Text("Sending...") else Text("Send")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForgotDialog = false }) { Text("Cancel") }
+            },
+            title = { Text("Reset Password") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = forgotEmail,
+                        onValueChange = { forgotEmail = it },
+                        label = { Text("Email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    uiState.forgotError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    uiState.forgotMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                }
+            }
+        )
     }
 }

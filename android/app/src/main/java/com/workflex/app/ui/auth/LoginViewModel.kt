@@ -30,6 +30,10 @@ data class LoginUiState(
     val selectedEmail: String? = null,
     val selectedPassword: String? = null,
     val selectingCompanyId: Int? = null
+    ,
+    val forgotLoading: Boolean = false,
+    val forgotMessage: String? = null,
+    val forgotError: String? = null
 )
 
 @HiltViewModel
@@ -193,6 +197,25 @@ class LoginViewModel @Inject constructor(
             selectedPassword = null,
             selectingCompanyId = null
         )
+    }
+
+    fun requestForgotPassword(email: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(forgotLoading = true, forgotError = null, forgotMessage = null)
+            try {
+                when (val result = repository.forgotPassword(email)) {
+                    is Result.Success -> {
+                        _uiState.value = _uiState.value.copy(forgotLoading = false, forgotMessage = result.data.message)
+                    }
+                    is Result.Error -> {
+                        _uiState.value = _uiState.value.copy(forgotLoading = false, forgotError = result.message)
+                    }
+                    else -> _uiState.value = _uiState.value.copy(forgotLoading = false, forgotError = "Unknown error")
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(forgotLoading = false, forgotError = e.message ?: "Network error")
+            }
+        }
     }
 
     fun clearError() {

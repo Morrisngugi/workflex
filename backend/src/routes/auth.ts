@@ -7,7 +7,7 @@ import { ILike } from 'typeorm';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
 import { getJwtSecret } from '../middleware/jwtConfig';
-import { sendPasswordChangedEmail } from '../services/emailService';
+import { sendPasswordChangedEmail, sendLoginCredentialsEmail } from '../services/emailService';
 
 const router = Router();
 
@@ -185,6 +185,46 @@ router.post('/change-password', authenticateJWT, async (req, res) => {
   }
 
   res.json({ message: 'Password changed successfully' });
+});
+
+// Public password reset (forgot password) - sends new temporary credentials if email matches any user
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ message: 'Email is required' });
+
+    const userRepo = getRepository(User);
+    const users = await userRepo.find({ where: { email: ILike(email.trim()) } });
+
+    if (!users || users.length === 0) {
+      return res.status(404).json({ message: 'No account found with that email' });
+    }
+
+    for (const user of users) {
+      // Generate default password (employee's name + 123)
+      const defaultPassword = `${user.name.replace(/\s+/g, '')}123`;
+      const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+
+      user.password = hashedPassword;
+      user.isTemporaryPassword = true;
+      user.requirePasswordChange = true;
+      user.forcePasswordChange = true;
+
+      await userRepo.save(user);
+
+      // Send password reset credentials email to user
+      try {
+        await sendLoginCredentialsEmail(user.name, user.email, defaultPassword, true, user.role);
+      } catch (err) {
+        console.error('Failed to send reset email for', user.email, err);
+      }
+    }
+
+    res.json({ message: 'Password reset successfully. If the email exists, credentials were sent.' });
+  } catch (error) {
+    console.error('Error in forgot-password:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
 });
 
 // Refresh token endpoint - Issues a new access token using the refresh token

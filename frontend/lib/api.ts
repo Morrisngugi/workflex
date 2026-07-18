@@ -192,6 +192,13 @@ class ApiClient {
     return data;
   }
 
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/auth/forgot-password`, {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }
+
   async getProfile(): Promise<User> {
     return this.fetch<User>("/auth/profile");
   }

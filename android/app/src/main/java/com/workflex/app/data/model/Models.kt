@@ -82,6 +82,10 @@ data class ChangePasswordRequest(
     val newPassword: String
 )
 
+data class ForgotPasswordRequest(
+    val email: String
+)
+
 data class CreateCompanyRequest(
     val companyName: String,
     val hrName: String,
