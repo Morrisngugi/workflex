@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { apiClient, getProfileImageUrl } from "@/lib/api";
@@ -52,8 +52,6 @@ export default function EmployeesPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<User | null>(null);
   const [editMode, setEditMode] = useState(false);
-  const tableWrapperRef = useRef<HTMLDivElement | null>(null);
-  const inactiveTableWrapperRef = useRef<HTMLDivElement | null>(null);
   const [showInactive, setShowInactive] = useState(false);
   const [currentUserRole, setCurrentUserRole] = useState<UserRole | undefined>();
   const [showNewEmployeePassword, setShowNewEmployeePassword] = useState(false);
@@ -80,40 +78,6 @@ export default function EmployeesPage() {
       }
     }
   }, [searchParams]);
-
-  const handleTableWheel = (event: WheelEvent) => {
-    const target = event.currentTarget as HTMLElement;
-    if (target.scrollWidth <= target.clientWidth) {
-      return;
-    }
-
-    const delta = event.deltaX !== 0 ? event.deltaX : event.deltaY;
-    if (delta) {
-      target.scrollLeft += delta;
-      event.preventDefault();
-    }
-  };
-
-  useEffect(() => {
-    const wrapper = tableWrapperRef.current;
-    const inactiveWrapper = inactiveTableWrapperRef.current;
-
-    if (wrapper) {
-      wrapper.addEventListener('wheel', handleTableWheel, { passive: false });
-    }
-    if (inactiveWrapper) {
-      inactiveWrapper.addEventListener('wheel', handleTableWheel, { passive: false });
-    }
-
-    return () => {
-      if (wrapper) {
-        wrapper.removeEventListener('wheel', handleTableWheel);
-      }
-      if (inactiveWrapper) {
-        inactiveWrapper.removeEventListener('wheel', handleTableWheel);
-      }
-    };
-  }, [showInactive]);
 
   const loadEmployees = async () => {
     try {
@@ -245,18 +209,32 @@ export default function EmployeesPage() {
 
   return (
     <div className="px-2 sm:px-4 md:px-8">
-      <div className="mb-6 mt-6 sm:mb-8 sm:mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="w-full text-center md:text-left">
+      <div className="mb-6 mt-6 sm:mb-8 sm:mt-8 flex flex-col items-center text-center md:grid md:grid-cols-3 md:items-center gap-2 md:gap-0">
+        <div className="hidden md:block"></div>
+        <div className="w-full">
           <h1 className="text-2xl xs:text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent break-words leading-tight">
             User Management
           </h1>
           <p className="text-gray-600 mt-2 text-base sm:text-lg">Manage team members and access levels</p>
+          {(hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) || currentUserRole === 'ceo') && (
+            <div className="mt-4 md:hidden">
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="w-full px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center justify-center gap-2"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                Add User
+              </button>
+            </div>
+          )}
         </div>
         {(hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) || currentUserRole === 'ceo') && (
-          <div className="flex justify-center md:justify-end w-full md:w-auto">
+          <div className="hidden md:flex justify-end items-center">
             <button
               onClick={() => setShowCreateModal(true)}
-              className="w-full md:w-auto px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center justify-center gap-2"
+              className="px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center gap-2"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -267,17 +245,16 @@ export default function EmployeesPage() {
         )}
       </div>
 
-      <div ref={tableWrapperRef} className="w-full max-w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-xl border border-gray-200 thin-scrollbar">
-        <div className="px-4 py-3 text-xs text-gray-500 sm:px-6">Scroll horizontally if Actions is not visible.</div>
-        <table className="min-w-[960px] w-full divide-y divide-gray-200 text-sm table-fixed">
+      <div className="bg-white rounded-xl shadow-xl overflow-x-auto border border-gray-200">
+        <table className="min-w-full divide-y divide-gray-200 text-sm">
           <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
-              <th className="w-[18%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">User</th>
-              <th className="w-[14%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee Number</th>
-              <th className="w-[28%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Email</th>
-              <th className="w-[14%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Role</th>
-              <th className="w-[14%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Gross Salary</th>
-              <th className="w-[12%] px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap sticky right-0 bg-gradient-to-r from-gray-900 to-gray-800 z-20">Actions</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">User</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Employee Number</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Email</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Role</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Gross Salary</th>
+              <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
@@ -386,17 +363,16 @@ export default function EmployeesPage() {
               Hide Inactive
             </button>
           </div>
-          <div ref={inactiveTableWrapperRef} className="w-full overflow-x-auto overflow-y-visible bg-white rounded-xl shadow-md border border-gray-200 thin-scrollbar">
-            <div className="px-4 py-3 text-xs text-gray-500 sm:px-6">Scroll horizontally if Actions is not visible.</div>
-            <table className="min-w-[960px] w-full divide-y divide-gray-200 text-sm table-fixed">
+          <div className="bg-white rounded-xl shadow-md overflow-hidden border border-gray-200">
+            <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
                 <tr>
-                  <th className="w-[20%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Name</th>
-                  <th className="w-[24%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Email</th>
-                  <th className="w-[16%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Phone</th>
-                  <th className="w-[18%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Position</th>
-                  <th className="w-[14%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Gross Salary</th>
-                  <th className="w-[8%] px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Actions</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Name</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Email</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Phone</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Position</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Gross Salary</th>
+                  <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-100">
