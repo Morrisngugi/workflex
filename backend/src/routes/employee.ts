@@ -23,7 +23,7 @@ import path from 'path';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
-import { getOpenShifts, parseTimeToMinutes } from '../utils/shiftWindow';
+import { EARLY_OPEN_MINUTES, getOpenShifts, parseTimeToMinutes } from '../utils/shiftWindow';
 
 const router = Router();
 
@@ -485,7 +485,7 @@ const isClockInAllowed = (
     .sort((a, b) => a.startMinutes - b.startMinutes);
 
   const currentWindow = sortedShifts.find((shift, index) => {
-    const openAtMinutes = shift.startMinutes - 150;
+    const openAtMinutes = shift.startMinutes - EARLY_OPEN_MINUTES;
     const nextShift = sortedShifts[index + 1];
     const closesAtMinutes = nextShift ? nextShift.startMinutes : 24 * 60;
 
@@ -499,10 +499,11 @@ const isClockInAllowed = (
     };
   }
 
-  const nextWindow = sortedShifts.find((shift) => currentMinutes < shift.startMinutes - 150);
+  const nextWindow = sortedShifts.find((shift) => currentMinutes < shift.startMinutes - EARLY_OPEN_MINUTES);
   if (nextWindow) {
-    const readyTimeStr = nextWindow.start;
-    const untilMinutes = (nextWindow.startMinutes - 150) - currentMinutes;
+    const openAtMinutes = nextWindow.startMinutes - EARLY_OPEN_MINUTES;
+    const readyTimeStr = formatMinutesToTime(openAtMinutes);
+    const untilMinutes = openAtMinutes - currentMinutes;
     const hoursUntil = Math.floor(untilMinutes / 60);
     const minutesUntil = untilMinutes % 60;
     const untilStr = hoursUntil > 0 ? `${hoursUntil}h ${minutesUntil}m` : `${minutesUntil}m`;

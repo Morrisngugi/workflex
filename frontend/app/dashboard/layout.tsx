@@ -210,7 +210,7 @@ export default function DashboardLayout({
       )}
 
       {/* Main content */}
-      <main className="md:ml-64 min-h-screen w-full overflow-x-hidden overflow-y-auto">
+      <main className="md:ml-64 min-h-screen w-full overflow-x-auto overflow-y-auto">
         {/* Top Navigation Bar */}
         <div className="fixed top-0 right-0 md:left-64 left-0 z-[90] h-[56px] md:h-[88px] flex items-center">
           {/* Nav Background with Gradient */}

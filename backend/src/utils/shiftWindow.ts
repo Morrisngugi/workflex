@@ -3,7 +3,7 @@ export interface ShiftWindow {
   end: string;
 }
 
-const EARLY_OPEN_MINUTES = 2.5 * 60;
+export const EARLY_OPEN_MINUTES = 3 * 60;
 
 export const parseTimeToMinutes = (time: string): number => {
   const [hour, minute] = time.split(':').map(Number);
