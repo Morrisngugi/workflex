@@ -246,14 +246,14 @@ export default function EmployeesPage() {
   return (
     <div className="px-2 sm:px-4 md:px-8">
       <div className="mb-6 mt-6 sm:mb-8 sm:mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex-1 min-w-0 text-center md:text-left">
+        <div className="w-full text-center md:text-left">
           <h1 className="text-2xl xs:text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent break-words leading-tight">
             User Management
           </h1>
           <p className="text-gray-600 mt-2 text-base sm:text-lg">Manage team members and access levels</p>
         </div>
         {(hasPermission(currentUserRole, Permission.CREATE_EMPLOYEE) || currentUserRole === 'ceo') && (
-          <div className="flex justify-center md:justify-end flex-none">
+          <div className="flex justify-center md:justify-end w-full md:w-auto">
             <button
               onClick={() => setShowCreateModal(true)}
               className="w-full md:w-auto px-4 py-2 text-sm bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white font-semibold rounded-lg shadow-md hover:from-[#e6b42b] hover:to-[#ffe55c] transition-all duration-200 ease-in-out transform hover:scale-105 hover:shadow-lg flex items-center justify-center gap-2"
