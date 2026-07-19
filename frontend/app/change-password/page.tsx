@@ -124,10 +124,10 @@ export default function ChangePasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0a0a0a] via-[#211800] to-[#333333] p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0a0a0a] via-[#211800] to-[#333333] p-3 sm:p-4 md:p-6">
       {/* Change Password Card */}
       <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-2xl p-8">
+        <div className="bg-white rounded-2xl shadow-2xl p-5 sm:p-6 md:p-8 overflow-hidden">
           {/* Logo */}
           <div className="flex justify-center mb-8">
             <div className="w-24 h-24 flex items-center justify-center">

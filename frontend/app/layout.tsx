@@ -13,7 +13,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="antialiased" suppressHydrationWarning>
+      <body className="antialiased min-h-screen overflow-x-hidden" suppressHydrationWarning>
         {children}
       </body>
     </html>

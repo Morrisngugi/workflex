@@ -26,15 +26,38 @@
 }
 
 html {
-  overflow-x: visible;
+  overflow-x: hidden;
+  min-width: 320px;
 }
 
 body {
   color: var(--foreground);
   background: var(--background);
   font-family: Arial, Helvetica, sans-serif;
-  overflow-x: visible;
+  overflow-x: hidden;
   overflow-y: auto;
+  min-width: 320px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
 }
 
 @layer utilities {

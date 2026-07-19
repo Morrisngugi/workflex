@@ -210,14 +210,14 @@ export default function DashboardLayout({
       )}
 
       {/* Main content */}
-      <main className="md:ml-64 min-h-screen w-full overflow-x-auto overflow-y-auto">
+      <main className="md:ml-64 min-h-screen w-full max-w-full overflow-x-hidden overflow-y-auto">
         {/* Top Navigation Bar */}
         <div className="fixed top-0 right-0 md:left-64 left-0 z-[90] h-[56px] md:h-[88px] flex items-center">
           {/* Nav Background with Gradient */}
           <div className="absolute inset-0 bg-gradient-to-r from-white via-[#ffe55c]/5 to-white"></div>
           <div className="absolute inset-0 backdrop-blur-md bg-white/70"></div>
           {/* Nav Content */}
-          <div className="relative h-full px-4 md:px-8 border-b border-gray-200/50 shadow-md flex items-center w-full">
+          <div className="relative h-full px-3 sm:px-4 md:px-8 border-b border-gray-200/50 shadow-md flex items-center w-full min-w-0">
             {/* Hamburger for mobile */}
             <button
               className="md:hidden flex items-center justify-center mr-3 p-2 rounded-lg hover:bg-gray-100 focus:outline-none z-[91]"
@@ -311,7 +311,7 @@ export default function DashboardLayout({
           </>
         )}
 
-        <div className="pt-[56px] md:pt-[88px] p-4 md:p-8">{children}</div>
+        <div className="pt-[56px] md:pt-[88px] p-3 sm:p-4 md:p-8 w-full max-w-full min-w-0">{children}</div>
       </main>
       {/* Add slide-in animation for sidebar */}
       <style>{`
