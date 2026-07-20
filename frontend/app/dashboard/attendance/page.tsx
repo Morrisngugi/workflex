@@ -187,6 +187,40 @@ export default function AttendancePage() {
     }
   };
 
+  // Parse different timestamp formats into epoch ms.
+  const parseTimestampToMs = (ts: string | null, day?: string) => {
+    if (!ts) return NaN;
+    try {
+      // ISO full datetime (contains T)
+      if (ts.includes("T")) return new Date(ts).getTime();
+
+      // If contains AM/PM (e.g., "11:24 AM"), convert to 24h and combine with date if provided
+      const ampmMatch = ts.match(/^(\d{1,2}:\d{2})(?:[:\d\s]*)\s*(AM|PM)$/i);
+      if (ampmMatch && day) {
+        let [_, timePart, ampm] = ampmMatch;
+        let [hh, mm] = timePart.split(":");
+        let hour = parseInt(hh, 10);
+        if (/^pm$/i.test(ampm) && hour !== 12) hour += 12;
+        if (/^am$/i.test(ampm) && hour === 12) hour = 0;
+        const hhStr = String(hour).padStart(2, "0");
+        const iso = `${day}T${hhStr}:${mm}:00`;
+        return new Date(iso).getTime();
+      }
+
+      // If it's time-only like "11:24:00" or "11:24", combine with day
+      if (day && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(ts)) {
+        const timeOnly = ts.length === 5 ? `${ts}:00` : ts;
+        const iso = `${day}T${timeOnly}`;
+        return new Date(iso).getTime();
+      }
+
+      // Fallback: Date constructor
+      return new Date(ts).getTime();
+    } catch {
+      return NaN;
+    }
+  };
+
   const presentCount = attendanceRows.filter((record) => record.status.toLowerCase() !== "absent").length;
   const absentCount = attendanceRows.filter((record) => record.status.toLowerCase() === "absent").length;
 
@@ -366,8 +400,10 @@ export default function AttendancePage() {
                     {(() => {
                       if (!record.firstCheckIn) return "-";
                       try {
-                        const start = new Date(record.firstCheckIn).getTime();
-                        const end = record.lastCheckOut ? new Date(record.lastCheckOut).getTime() : now;
+                        const start = parseTimestampToMs(record.firstCheckIn, record.date);
+                        const end = record.lastCheckOut
+                          ? parseTimestampToMs(record.lastCheckOut, record.date)
+                          : now;
                         if (isNaN(start) || isNaN(end) || end < start) return "-";
                         const mins = Math.round((end - start) / 60000);
                         const hrs = Math.floor(mins / 60);
