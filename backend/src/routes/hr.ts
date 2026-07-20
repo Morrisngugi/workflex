@@ -1867,29 +1867,24 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         const diffMs = checkInTime.getTime() - expectedStart.getTime();
         const diffMinutes = diffMs / (1000 * 60);
         
-        // Apply grace period: 10 minutes every day (when there's a working shift)
+        // Apply grace period: treat check-ins within the first `gracePeriodMinutes` after shift start as On time
+        // but display full lateness/earliness without subtracting the grace period.
         const gracePeriodMinutes = 10;
-        const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
-        console.log(`[ATTENDANCE] ${empData.employeeName}: diffMinutes=${diffMinutes}, gracePeriod=${gracePeriodMinutes}, adjusted=${adjustedDiffMinutes}`);
-        
-        if (adjustedDiffMinutes > 0) {
-          // Late - display lateness after grace period adjustment
-          const hours = Math.floor(adjustedDiffMinutes / 60);
-          const mins = Math.floor(Math.abs(adjustedDiffMinutes) % 60);
-          statusDisplay = hours > 0 
-            ? `${hours}h ${mins}m late`
-            : `${mins}m late`;
-        } else if (adjustedDiffMinutes < 0 && diffMinutes < 0) {
-          // Early - came before start time (not within grace period)
-          const absMinutes = Math.abs(adjustedDiffMinutes);
+        console.log(`[ATTENDANCE] ${empData.employeeName}: diffMinutes=${diffMinutes}, gracePeriod=${gracePeriodMinutes}`);
+
+        if (diffMinutes >= 0) {
+          if (diffMinutes <= gracePeriodMinutes) {
+            statusDisplay = 'On time';
+          } else {
+            const hours = Math.floor(diffMinutes / 60);
+            const mins = Math.floor(diffMinutes % 60);
+            statusDisplay = hours > 0 ? `${hours}h ${mins}m late` : `${mins}m late`;
+          }
+        } else {
+          const absMinutes = Math.abs(diffMinutes);
           const hours = Math.floor(absMinutes / 60);
           const mins = Math.floor(absMinutes % 60);
-          statusDisplay = hours > 0 
-            ? `${hours}h ${mins}m early`
-            : `${mins}m early`;
-        } else {
-          // Within grace period or exactly on time - On time
-          statusDisplay = 'On time';
+          statusDisplay = hours > 0 ? `${hours}h ${mins}m early` : `${mins}m early`;
         }
         
         // If checked out, use the hoursWorked from the last record

@@ -767,27 +767,27 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       const diffMinutes = diffMs / (1000 * 60);
       hoursLateOrEarly = diffMs / (1000 * 60 * 60); // Convert to hours
 
-      // Apply grace period: 10 minutes every day (when there's a working shift)
+      // Apply grace period: treat check-ins within the first `gracePeriodMinutes` after shift start as On time
+      // but report full lateness/earliness without subtracting the grace period.
       const gracePeriodMinutes = 10;
-      const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
 
-      if (adjustedDiffMinutes > 0) {
-        const hours = Math.floor(adjustedDiffMinutes / 60);
-        const mins = Math.floor(adjustedDiffMinutes % 60);
-        const display = hours > 0
-          ? `${hours}h ${mins}m late`
-          : `${mins}m late`;
-        lateEarlyStatus = { type: 'late', minutes: adjustedDiffMinutes, display };
-      } else if (adjustedDiffMinutes < 0) {
-        const absMinutes = Math.abs(adjustedDiffMinutes);
+      if (diffMinutes >= 0) {
+        // Arrived at or after shift start
+        if (diffMinutes <= gracePeriodMinutes) {
+          lateEarlyStatus = { type: 'ontime', minutes: 0, display: 'On time' };
+        } else {
+          const hours = Math.floor(diffMinutes / 60);
+          const mins = Math.floor(diffMinutes % 60);
+          const display = hours > 0 ? `${hours}h ${mins}m late` : `${mins}m late`;
+          lateEarlyStatus = { type: 'late', minutes: diffMinutes, display };
+        }
+      } else {
+        // Arrived before shift start => early (show full early minutes)
+        const absMinutes = Math.abs(diffMinutes);
         const hours = Math.floor(absMinutes / 60);
         const mins = Math.floor(absMinutes % 60);
-        const display = hours > 0
-          ? `${hours}h ${mins}m early`
-          : `${mins}m early`;
+        const display = hours > 0 ? `${hours}h ${mins}m early` : `${mins}m early`;
         lateEarlyStatus = { type: 'early', minutes: absMinutes, display };
-      } else {
-        lateEarlyStatus = { type: 'ontime', minutes: 0, display: 'On time' };
       }
     }
 
