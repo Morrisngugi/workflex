@@ -60,6 +60,10 @@ export enum Permission {
   // Departments
   MANAGE_DEPARTMENTS = 'MANAGE_DEPARTMENTS',
   VIEW_DEPARTMENTS = 'VIEW_DEPARTMENTS',
+
+  // Deduction Management
+  MANAGE_DEDUCTIONS = 'MANAGE_DEDUCTIONS',
+  VIEW_DEDUCTIONS = 'VIEW_DEDUCTIONS',
 }
 
 // Role-Permission mapping (must match backend)

@@ -177,6 +177,17 @@ export default function AttendancePage() {
     }
   };
 
+  const getClockInStatusColor = (display: string | null | undefined, status: string) => {
+    const normalized = (display || status || "").toLowerCase();
+    if (normalized.includes("late")) {
+      return "bg-red-100 text-red-800";
+    }
+    if (normalized.includes("early") || normalized === "on time") {
+      return "bg-emerald-100 text-emerald-800";
+    }
+    return getStatusColor(status);
+  };
+
   const parseTimestampToMs = (ts: string | null, day?: string) => {
     return parseAttendanceTime(ts, day);
   };
@@ -411,8 +422,8 @@ export default function AttendancePage() {
                 </div>
                 <div className="flex items-start gap-2 text-right text-sm text-slate-600 sm:flex-col sm:items-end">
                   <div className="font-medium text-slate-900">{formatTime(record.firstCheckIn)} - {formatTime(record.lastCheckOut)}</div>
-                  <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] ${getStatusColor(record.status)}`}>
-                    {record.status}
+                  <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] ${getClockInStatusColor(record.statusDisplay, record.status)}`}>
+                    {record.statusDisplay || record.status}
                   </span>
                 </div>
               </div>
