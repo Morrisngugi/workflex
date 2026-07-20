@@ -194,8 +194,8 @@ export default function AttendancePage() {
 
   return (
     <div>
-      <div className="mb-8 mt-8 grid grid-cols-1 lg:grid-cols-3 items-center gap-4">
-        <div />
+      <div className="mb-8 mt-8 grid grid-cols-3 items-center">
+        <div></div>
         <div className="text-center">
           <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
             Attendance
@@ -207,15 +207,15 @@ export default function AttendancePage() {
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
-            className="w-full max-w-[220px] rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
           />
         </div>
       </div>
 
       <div className="mb-6 rounded-3xl border border-gray-200 bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="min-w-0">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Employee</label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="min-w-0 max-w-[170px]">
+            <label className="mb-1 block text-xs font-medium text-gray-700">Employee</label>
             <input
               ref={employeeInputRef}
               type="text"
@@ -234,7 +234,7 @@ export default function AttendancePage() {
               onFocus={() => setShowEmployeeOptions(true)}
               onBlur={() => setTimeout(() => setShowEmployeeOptions(false), 100)}
               placeholder="Type to search employees..."
-              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+              className="w-full max-w-[170px] rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
             />
             {showEmployeeOptions && filteredEmployeeList.length > 0 && (
               <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
@@ -258,32 +258,32 @@ export default function AttendancePage() {
               </div>
             )}
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 max-w-[140px]">
             <label className="mb-1 block text-sm font-medium text-gray-700">Start date</label>
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+              className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
             />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 max-w-[140px]">
             <label className="mb-1 block text-sm font-medium text-gray-700">End date</label>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+              className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
             />
           </div>
-          <div className="flex items-end justify-start min-w-0">
+          <div className="flex items-end justify-start min-w-0 max-w-[100px]">
             <button
               type="button"
               onClick={() => {
                 setEmployeeSearch("");
                 setSelectedEmployeeId("all");
               }}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+              className="w-full rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
             >
               Clear
             </button>
@@ -312,7 +312,7 @@ export default function AttendancePage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-lg shadow border border-gray-200">
+      <div className="bg-white rounded-lg shadow overflow-hidden border border-gray-200">
         <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
@@ -343,19 +343,15 @@ export default function AttendancePage() {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200">
+            <tbody className="divide-y divide-gray-200 text-sm">
               {attendanceRows.map((record, index) => (
                 <tr key={`${record.date}-${record.employeeId}`} className={`${index % 2 === 0 ? "bg-white" : "bg-gray-50"} hover:bg-blue-50/50 transition duration-200`}>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
                     {record.date}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm font-medium text-gray-900">
-                      {record.employeeName}
-                    </div>
-                    <div className="text-sm text-gray-500">
-                      {record.employeeEmail}
-                    </div>
+                  <td className="px-6 py-4 whitespace-nowrap align-top">
+                    <div className="text-sm font-medium text-gray-900">{record.employeeName}</div>
+                    <div className="text-sm text-gray-500">{record.employeeEmail}</div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                     {formatTime(record.firstCheckIn)}
@@ -388,9 +384,9 @@ export default function AttendancePage() {
                       {record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}
                     </span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-2 py-2 whitespace-nowrap">
                     <span
-                      className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusColor(record.status)}`}
+                      className={`px-2 py-1 inline-flex text-[10px] leading-4 font-semibold rounded-full ${getStatusColor(record.status)}`}
                     >
                       {record.status}
                     </span>
