@@ -191,10 +191,18 @@ export default function AttendancePage() {
   const parseTimestampToMs = (ts: string | null, day?: string) => {
     if (!ts) return NaN;
     try {
-      // ISO full datetime (contains T)
-      if (ts.includes("T")) return new Date(ts).getTime();
+      // If the timestamp is a full ISO datetime with explicit timezone, parse normally.
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/.test(ts)) {
+        return new Date(ts).getTime();
+      }
 
-      // If contains AM/PM (e.g., "11:24 AM"), convert to 24h and combine with date if provided
+      const parseLocalDate = (date: string, time: string) => {
+        const [year, month, dayNum] = date.split("-").map(Number);
+        const [hour, minute, second = "0"] = time.split(":");
+        return new Date(year, month - 1, dayNum, Number(hour), Number(minute), Number(second)).getTime();
+      };
+
+      // If contains AM/PM (e.g., "11:24 AM"), convert to 24h and combine with date if provided.
       const ampmMatch = ts.match(/^(\d{1,2}:\d{2})(?:[:\d\s]*)\s*(AM|PM)$/i);
       if (ampmMatch && day) {
         let [_, timePart, ampm] = ampmMatch;
@@ -202,19 +210,16 @@ export default function AttendancePage() {
         let hour = parseInt(hh, 10);
         if (/^pm$/i.test(ampm) && hour !== 12) hour += 12;
         if (/^am$/i.test(ampm) && hour === 12) hour = 0;
-        const hhStr = String(hour).padStart(2, "0");
-        const iso = `${day}T${hhStr}:${mm}:00`;
-        return new Date(iso).getTime();
+        return parseLocalDate(day, `${String(hour).padStart(2, "0")}:${mm}:00`);
       }
 
-      // If it's time-only like "11:24:00" or "11:24", combine with day
+      // If it's time-only like "11:24:00" or "11:24", combine with day.
       if (day && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(ts)) {
         const timeOnly = ts.length === 5 ? `${ts}:00` : ts;
-        const iso = `${day}T${timeOnly}`;
-        return new Date(iso).getTime();
+        return parseLocalDate(day, timeOnly);
       }
 
-      // Fallback: Date constructor
+      // Fallback: Date constructor for other supported formats.
       return new Date(ts).getTime();
     } catch {
       return NaN;
