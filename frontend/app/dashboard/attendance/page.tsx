@@ -203,7 +203,7 @@ export default function AttendancePage() {
         </div>
         <div className="mt-6 px-3 sm:px-4 md:px-6 lg:px-8 overflow-x-auto">
           <div className="max-w-full min-w-0">
-            <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr_0.9fr] min-w-0">
+            <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_0.8fr] min-w-0">
               <div className="relative min-w-0">
                 <label className="mb-1 block text-sm font-medium text-gray-700">Employee</label>
                 <input
@@ -273,7 +273,7 @@ export default function AttendancePage() {
                     setEmployeeSearch("");
                     setSelectedEmployeeId("all");
                   }}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+                  className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
                 >
                   Clear
                 </button>
