@@ -347,7 +347,8 @@ export default function AttendancePage() {
       </div>
 
       <div className="bg-white rounded-lg shadow overflow-hidden border border-gray-200">
-        <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
+        {/* Desktop table (md+) */}
+        <div className="hidden md:block overflow-x-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
               <tr>
@@ -445,6 +446,34 @@ export default function AttendancePage() {
               ))}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile list (sm and below) */}
+        <div className="md:hidden p-3 space-y-3">
+          {attendanceRows.map((record) => (
+            <div key={`${record.date}-${record.employeeId}-mobile`} className="border rounded-lg p-3 bg-white shadow-sm">
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="text-sm font-semibold text-gray-900">{record.employeeName}</div>
+                  <div className="text-xs text-gray-500">{record.employeeEmail}</div>
+                  <div className="text-xs text-gray-600 mt-1">{record.date}</div>
+                </div>
+                <div className="text-right text-xs text-gray-500">
+                  <div>{formatTime(record.firstCheckIn)} - {formatTime(record.lastCheckOut)}</div>
+                  <div className="mt-1">
+                    <span className={`inline-flex px-2 py-1 text-[10px] leading-4 font-semibold rounded-full ${getStatusColor(record.status)}`}>
+                      {record.status}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-3 text-xs text-gray-700">
+                <div className="flex items-center gap-2"><span className="font-medium">Shift:</span> <span>{record.shift ?? '-'}</span></div>
+                <div className="flex items-center gap-2"><span className="font-medium">Worked:</span> <span>{(() => { if(!record.firstCheckIn) return '-'; try{ const start=parseTimestampToMs(record.firstCheckIn, record.date); const end=record.lastCheckOut?parseTimestampToMs(record.lastCheckOut, record.date):now; if(isNaN(start)||isNaN(end)||end<start) return '-'; const mins=Math.round((end-start)/60000); const hrs=Math.floor(mins/60); const rem=mins%60; return hrs>0?`${hrs}hr ${rem}min`:`${rem}min`; }catch{return '-';}})()}</span></div>
+                <div className="flex items-center gap-2"><span className="font-medium">Late/Early:</span> <span>{record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}</span></div>
+              </div>
+            </div>
+          ))}
         </div>
 
         {attendanceRows.length === 0 && (
