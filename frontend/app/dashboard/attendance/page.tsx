@@ -201,9 +201,9 @@ export default function AttendancePage() {
           </h1>
           <p className="text-gray-600 mt-2">Track attendance records across a date range</p>
         </div>
-        <div className="mt-6 px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-[1080px]">
-            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_0.9fr]">
+        <div className="mt-6 px-3 sm:px-4 md:px-6 lg:px-8 overflow-x-auto">
+          <div className="max-w-full min-w-0">
+            <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr_0.9fr] min-w-0">
               <div className="relative min-w-0">
                 <label className="mb-1 block text-sm font-medium text-gray-700">Employee</label>
                 <input
@@ -266,14 +266,14 @@ export default function AttendancePage() {
                   className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
                 />
               </div>
-              <div className="flex items-end min-w-0">
+              <div className="flex items-end justify-start min-w-0">
                 <button
                   type="button"
                   onClick={() => {
                     setEmployeeSearch("");
                     setSelectedEmployeeId("all");
                   }}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
                 >
                   Clear
                 </button>
@@ -304,9 +304,9 @@ export default function AttendancePage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-lg shadow overflow-hidden border border-gray-200">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
+      <div className="bg-white rounded-lg shadow border border-gray-200">
+        <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
+          <table className="min-w-[900px] divide-y divide-gray-200">
             <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
               <tr>
                 <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
