@@ -194,91 +194,99 @@ export default function AttendancePage() {
 
   return (
     <div>
-      <div className="mb-8 mt-8">
+      <div className="mb-8 mt-8 grid grid-cols-1 lg:grid-cols-3 items-center gap-4">
+        <div />
         <div className="text-center">
           <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
             Attendance
           </h1>
           <p className="text-gray-600 mt-2">Track attendance records across a date range</p>
         </div>
-        <div className="mt-6 px-3 sm:px-4 md:px-6 lg:px-8 overflow-x-auto">
-          <div className="max-w-full min-w-0">
-            <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_0.8fr] min-w-0">
-              <div className="relative min-w-0">
-                <label className="mb-1 block text-sm font-medium text-gray-700">Employee</label>
-                <input
-                  ref={employeeInputRef}
-                  type="text"
-                  value={employeeSearch}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setEmployeeSearch(value);
-                    setShowEmployeeOptions(true);
-                    const match = employees.find(
-                      (employee) =>
-                        employee.name.toLowerCase() === value.toLowerCase().trim() ||
-                        employee.email.toLowerCase() === value.toLowerCase().trim()
-                    );
-                    setSelectedEmployeeId(match ? String(match.id) : "all");
-                  }}
-                  onFocus={() => setShowEmployeeOptions(true)}
-                  onBlur={() => setTimeout(() => setShowEmployeeOptions(false), 100)}
-                  placeholder="Type to search employees..."
-                  className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
-                />
-                {showEmployeeOptions && filteredEmployeeList.length > 0 && (
-                  <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
-                    <ul>
-                      {filteredEmployeeList.map((employee) => (
-                        <li
-                          key={employee.id}
-                          onMouseDown={(event) => {
-                            event.preventDefault();
-                            setEmployeeSearch(employee.name);
-                            setSelectedEmployeeId(String(employee.id));
-                            setShowEmployeeOptions(false);
-                          }}
-                          className="cursor-pointer px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                        >
-                          <div className="font-medium">{employee.name}</div>
-                          <div className="text-xs text-gray-500">{employee.email}</div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+        <div className="flex justify-end">
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="w-full max-w-[220px] rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+          />
+        </div>
+      </div>
+
+      <div className="mb-6 rounded-3xl border border-gray-200 bg-white p-4 shadow-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="min-w-0">
+            <label className="mb-1 block text-sm font-medium text-gray-700">Employee</label>
+            <input
+              ref={employeeInputRef}
+              type="text"
+              value={employeeSearch}
+              onChange={(e) => {
+                const value = e.target.value;
+                setEmployeeSearch(value);
+                setShowEmployeeOptions(true);
+                const match = employees.find(
+                  (employee) =>
+                    employee.name.toLowerCase() === value.toLowerCase().trim() ||
+                    employee.email.toLowerCase() === value.toLowerCase().trim()
+                );
+                setSelectedEmployeeId(match ? String(match.id) : "all");
+              }}
+              onFocus={() => setShowEmployeeOptions(true)}
+              onBlur={() => setTimeout(() => setShowEmployeeOptions(false), 100)}
+              placeholder="Type to search employees..."
+              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+            />
+            {showEmployeeOptions && filteredEmployeeList.length > 0 && (
+              <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
+                <ul>
+                  {filteredEmployeeList.map((employee) => (
+                    <li
+                      key={employee.id}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        setEmployeeSearch(employee.name);
+                        setSelectedEmployeeId(String(employee.id));
+                        setShowEmployeeOptions(false);
+                      }}
+                      className="cursor-pointer px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                    >
+                      <div className="font-medium">{employee.name}</div>
+                      <div className="text-xs text-gray-500">{employee.email}</div>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <div className="min-w-0">
-                <label className="mb-1 block text-sm font-medium text-gray-700">Start date</label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
-                />
-              </div>
-              <div className="min-w-0">
-                <label className="mb-1 block text-sm font-medium text-gray-700">End date</label>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
-                />
-              </div>
-              <div className="flex items-end justify-start min-w-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmployeeSearch("");
-                    setSelectedEmployeeId("all");
-                  }}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
-                >
-                  Clear
-                </button>
-              </div>
-            </div>
+            )}
+          </div>
+          <div className="min-w-0">
+            <label className="mb-1 block text-sm font-medium text-gray-700">Start date</label>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+            />
+          </div>
+          <div className="min-w-0">
+            <label className="mb-1 block text-sm font-medium text-gray-700">End date</label>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+            />
+          </div>
+          <div className="flex items-end justify-start min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setEmployeeSearch("");
+                setSelectedEmployeeId("all");
+              }}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+            >
+              Clear
+            </button>
           </div>
         </div>
       </div>
@@ -306,7 +314,7 @@ export default function AttendancePage() {
 
       <div className="bg-white rounded-lg shadow border border-gray-200">
         <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
-          <table className="min-w-[900px] divide-y divide-gray-200">
+          <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
               <tr>
                 <th className="px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest">
