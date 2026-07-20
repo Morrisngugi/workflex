@@ -139,10 +139,10 @@ export default function EmployeesPage() {
       alert("You cannot deactivate your own CEO account.");
       return;
     }
-    // HR cannot deactivate self or CEO
+    // HR cannot deactivate self, CEO, managing director, or another HR manager
     if (currentUserRoleStr === 'hr_manager') {
-      if (employee && (employee.role === 'ceo' || employee.id === currentUserId)) {
-        alert("HR cannot deactivate the CEO or their own account.");
+      if (employee && (employee.role === 'ceo' || employee.role === 'managing_director' || employee.role === 'hr_manager' || employee.id === currentUserId)) {
+        alert("HR cannot deactivate executives, HR users, or their own account.");
         return;
       }
     }
@@ -266,7 +266,7 @@ export default function EmployeesPage() {
               if (currentUserRole === 'ceo' && employee.role === 'ceo') {
                 deactivateDisabled = true;
               }
-              if (currentUserRole === 'hr_manager' && (employee.role === 'ceo' || employee.role === 'hr_manager')) {
+              if (currentUserRole === 'hr_manager' && (employee.role === 'ceo' || employee.role === 'managing_director' || employee.role === 'hr_manager')) {
                 deactivateDisabled = true;
               }
               return (

@@ -1204,11 +1204,12 @@ router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
     // CEO can deactivate anyone (Super-Admin privilege)
     const isCEO = requestUser.role === 'ceo';
     
-    // HR managers cannot deactivate CEO
-    if (!isCEO && employee.role === 'ceo') {
-      return res.status(403).json({ message: 'Cannot deactivate CEO. Only CEO can manage CEO status.' });
+    // HR managers cannot deactivate executive or HR users
+    if (requestUser.role === 'hr_manager' && ['ceo', 'managing_director', 'hr_manager'].includes(employee.role)) {
+      return res.status(403).json({ message: 'HR cannot deactivate executives or HR users.' });
     }
-    
+
+    // CEO and managing directors can deactivate any lower-ranked users if they have the permission
     employee.isActive = false;
     await userRepo.save(employee);
     
@@ -1257,7 +1258,10 @@ router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
     // CEO can reactivate anyone (Super-Admin privilege)
     const isCEO = requestUser.role === 'ceo';
     
-    // HR managers cannot reactivate CEO
+    // HR managers cannot reactivate executives or HR users
+    if (requestUser.role === 'hr_manager' && ['ceo', 'managing_director', 'hr_manager'].includes(employee.role)) {
+      return res.status(403).json({ message: 'HR cannot reactivate executives or HR users.' });
+    }
     if (!isCEO && employee.role === 'ceo') {
       return res.status(403).json({ message: 'Cannot reactivate CEO. Only CEO can manage CEO status.' });
     }
