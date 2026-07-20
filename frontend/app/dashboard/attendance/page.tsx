@@ -193,94 +193,101 @@ export default function AttendancePage() {
   }
 
   return (
-    <div>
-      <div className="mb-8 mt-8 grid grid-cols-3 items-center">
-        <div></div>
-        <div className="text-center">
-          <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
-            Attendance
-          </h1>
-          <p className="text-gray-600 mt-2">Track attendance records across a date range</p>
+    <div className="mx-auto max-w-screen-xl px-4 sm:px-6 lg:px-8">
+      <div className="mb-8 mt-8 space-y-4">
+        <div className="rounded-[2rem] border border-gray-200 bg-white p-5 shadow-sm shadow-slate-200/40">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 sm:text-4xl">
+                Attendance
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-600 sm:text-base">
+                Track attendance records across a date range, employees, and live clock-out status.
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-4 rounded-[1.75rem] bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700 shadow-inner shadow-slate-100">
+              <span className="rounded-full bg-gradient-to-r from-slate-900 to-slate-700 px-3 py-1 text-white">{attendanceRows.length}</span>
+              <span>Records</span>
+            </div>
+          </div>
         </div>
-        <div className="flex justify-end">
-        </div>
-      </div>
 
-      <div className="mb-6 rounded-3xl border border-gray-200 bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-          <div className="min-w-0 max-w-[170px]">
-            <label className="mb-1 block text-xs font-medium text-gray-700">Employee</label>
-            <input
-              ref={employeeInputRef}
-              type="text"
-              value={employeeSearch}
-              onChange={(e) => {
-                const value = e.target.value;
-                setEmployeeSearch(value);
-                setShowEmployeeOptions(true);
-                const match = employees.find(
-                  (employee) =>
-                    employee.name.toLowerCase() === value.toLowerCase().trim() ||
-                    employee.email.toLowerCase() === value.toLowerCase().trim()
-                );
-                setSelectedEmployeeId(match ? String(match.id) : "all");
-              }}
-              onFocus={() => setShowEmployeeOptions(true)}
-              onBlur={() => setTimeout(() => setShowEmployeeOptions(false), 100)}
-              placeholder="Type to search employees..."
-              className="w-full max-w-[170px] rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
-            />
-            {showEmployeeOptions && filteredEmployeeList.length > 0 && (
-              <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
-                <ul>
-                  {filteredEmployeeList.map((employee) => (
-                    <li
-                      key={employee.id}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        setEmployeeSearch(employee.name);
-                        setSelectedEmployeeId(String(employee.id));
-                        setShowEmployeeOptions(false);
-                      }}
-                      className="cursor-pointer px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                    >
-                      <div className="font-medium">{employee.name}</div>
-                      <div className="text-xs text-gray-500">{employee.email}</div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 max-w-[140px]">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Start date</label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
-            />
-          </div>
-          <div className="min-w-0 max-w-[140px]">
-            <label className="mb-1 block text-sm font-medium text-gray-700">End date</label>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
-            />
-          </div>
-          <div className="flex items-end justify-start min-w-0 max-w-[100px]">
-            <button
-              type="button"
-              onClick={() => {
-                setEmployeeSearch("");
-                setSelectedEmployeeId("all");
-              }}
-              className="w-full rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
-            >
-              Clear
-            </button>
+        <div className="rounded-[2rem] border border-gray-200 bg-white p-5 shadow-sm shadow-slate-200/40">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="relative min-w-0">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">Employee</label>
+              <input
+                ref={employeeInputRef}
+                type="text"
+                value={employeeSearch}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setEmployeeSearch(value);
+                  setShowEmployeeOptions(true);
+                  const match = employees.find(
+                    (employee) =>
+                      employee.name.toLowerCase() === value.toLowerCase().trim() ||
+                      employee.email.toLowerCase() === value.toLowerCase().trim()
+                  );
+                  setSelectedEmployeeId(match ? String(match.id) : "all");
+                }}
+                onFocus={() => setShowEmployeeOptions(true)}
+                onBlur={() => setTimeout(() => setShowEmployeeOptions(false), 100)}
+                placeholder="Search employees..."
+                className="w-full rounded-3xl border border-gray-300 bg-slate-50 px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+              />
+              {showEmployeeOptions && filteredEmployeeList.length > 0 && (
+                <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-3xl border border-gray-200 bg-white shadow-xl">
+                  <ul>
+                    {filteredEmployeeList.map((employee) => (
+                      <li
+                        key={employee.id}
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          setEmployeeSearch(employee.name);
+                          setSelectedEmployeeId(String(employee.id));
+                          setShowEmployeeOptions(false);
+                        }}
+                        className="cursor-pointer px-4 py-3 text-sm text-gray-700 hover:bg-slate-100"
+                      >
+                        <div className="font-medium">{employee.name}</div>
+                        <div className="text-xs text-gray-500">{employee.email}</div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+            <div className="min-w-0">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">Start date</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full rounded-3xl border border-gray-300 bg-slate-50 px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+              />
+            </div>
+            <div className="min-w-0">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">End date</label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full rounded-3xl border border-gray-300 bg-slate-50 px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+              />
+            </div>
+            <div className="flex items-end min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmployeeSearch("");
+                  setSelectedEmployeeId("all");
+                }}
+                className="w-full rounded-3xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700"
+              >
+                Clear filters
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -393,28 +400,35 @@ export default function AttendancePage() {
         </div>
 
         {/* Mobile list (sm and below) */}
-        <div className="md:hidden p-3 space-y-3">
+        <div className="md:hidden space-y-4 px-1 pb-3">
           {attendanceRows.map((record) => (
-            <div key={`${record.date}-${record.employeeId}-mobile`} className="border rounded-lg p-3 bg-white shadow-sm">
-              <div className="flex items-start justify-between">
+            <div key={`${record.date}-${record.employeeId}-mobile`} className="overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/50">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <div className="text-sm font-semibold text-gray-900">{record.employeeName}</div>
-                  <div className="text-xs text-gray-500">{record.employeeEmail}</div>
-                  <div className="text-xs text-gray-600 mt-1">{record.date}</div>
+                  <div className="text-base font-semibold text-slate-900">{record.employeeName}</div>
+                  <div className="mt-1 text-sm text-slate-500">{record.employeeEmail}</div>
+                  <div className="mt-2 inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.15em] text-slate-600">{record.date}</div>
                 </div>
-                <div className="text-right text-xs text-gray-500">
-                  <div>{formatTime(record.firstCheckIn)} - {formatTime(record.lastCheckOut)}</div>
-                  <div className="mt-1">
-                    <span className={`inline-flex px-2 py-1 text-[10px] leading-4 font-semibold rounded-full ${getStatusColor(record.status)}`}>
-                      {record.status}
-                    </span>
-                  </div>
+                <div className="flex items-start gap-2 text-right text-sm text-slate-600 sm:flex-col sm:items-end">
+                  <div className="font-medium text-slate-900">{formatTime(record.firstCheckIn)} - {formatTime(record.lastCheckOut)}</div>
+                  <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] ${getStatusColor(record.status)}`}>
+                    {record.status}
+                  </span>
                 </div>
               </div>
-              <div className="mt-3 flex flex-wrap gap-3 text-xs text-gray-700">
-                <div className="flex items-center gap-2"><span className="font-medium">Shift:</span> <span>{record.shift ?? '-'}</span></div>
-                <div className="flex items-center gap-2"><span className="font-medium">Worked:</span> <span>{formatDuration(calculateDurationMinutes(record.firstCheckIn, record.lastCheckOut ?? now, record.date))}</span></div>
-                <div className="flex items-center gap-2"><span className="font-medium">Late/Early:</span> <span>{record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}</span></div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-3xl bg-slate-50 p-3 text-sm text-slate-700">
+                  <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Shift</div>
+                  <div className="mt-1 font-medium text-slate-900">{record.shift ?? '-'}</div>
+                </div>
+                <div className="rounded-3xl bg-slate-50 p-3 text-sm text-slate-700">
+                  <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Worked</div>
+                  <div className="mt-1 font-medium text-slate-900">{formatDuration(calculateDurationMinutes(record.firstCheckIn, record.lastCheckOut ?? now, record.date))}</div>
+                </div>
+                <div className="rounded-3xl bg-slate-50 p-3 text-sm text-slate-700 sm:col-span-2">
+                  <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Late / Early</div>
+                  <div className="mt-1 font-medium text-slate-900">{record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}</div>
+                </div>
               </div>
             </div>
           ))}

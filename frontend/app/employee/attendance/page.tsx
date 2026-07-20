@@ -268,55 +268,96 @@ export default function EmployeeAttendancePage() {
         {history.length === 0 ? (
           <p className="text-gray-600">No attendance records.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full bg-white border rounded-lg">
-              <thead>
-                <tr className="bg-gray-50 text-left text-sm text-gray-600">
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Clock In</th>
-                  <th className="px-4 py-3">Clock Out</th>
-                  <th className="px-4 py-3">Shift</th>
-                  <th className="px-4 py-3">Late/Early</th>
-                  <th className="px-4 py-3">Total Hrs Worked</th>
-                  <th className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((h: any) => (
-                  <tr key={h.id} className="border-t">
-                    <td className="px-4 py-3 text-sm text-gray-700">{h.date}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{formatCheckTime(h.checkIn, h.date)}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? formatCheckTime(h.checkOut, h.date) : "--"}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{h.shift ? h.shift : "--"}</td>
-                    <td className="px-4 py-3 text-sm">
-                      {h.lateEarlyStatusDisplay ? (
-                        <span className={`font-semibold ${
-                          h.lateEarlyStatusDisplay.includes('late') ? 'text-red-600' :
-                          h.lateEarlyStatusDisplay.includes('On time') ? 'text-teal-600' :
-                          'text-teal-600'
-                        }`}>
-                          {h.lateEarlyStatusDisplay}
-                        </span>
-                      ) : (
-                        <span className="text-gray-400">--</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">
-                      {formatDuration(calculateDurationMinutes(h.checkIn, h.checkOut ?? now, h.date))}
-                    </td>
-                    <td className="px-4 py-3 text-sm">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        h.isCurrentlyCheckedIn ? 'bg-blue-100 text-blue-800' :
-                        h.checkOut ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                      }`}>
-                          {h.isCurrentlyCheckedIn ? 'Clocked In' : h.checkOut ? 'Completed' : 'Incomplete'}
-                      </span>
-                    </td>
+          <>
+            <div className="space-y-4 md:hidden">
+              {history.map((h: any) => (
+                <div key={h.id} className="rounded-3xl border border-slate-200 bg-slate-50 p-4 shadow-sm">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">{h.date}</p>
+                      <p className="text-sm text-slate-600">{h.shift ? h.shift : 'No shift assigned'}</p>
+                    </div>
+                    <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] ${
+                      h.isCurrentlyCheckedIn ? 'bg-blue-100 text-blue-800' :
+                      h.checkOut ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                    }`}>
+                      {h.isCurrentlyCheckedIn ? 'Clocked In' : h.checkOut ? 'Completed' : 'Incomplete'}
+                    </span>
+                  </div>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 shadow-sm">
+                      <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Clock In</div>
+                      <div className="mt-1 font-medium text-slate-900">{formatCheckTime(h.checkIn, h.date)}</div>
+                    </div>
+                    <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 shadow-sm">
+                      <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Clock Out</div>
+                      <div className="mt-1 font-medium text-slate-900">{h.checkOut ? formatCheckTime(h.checkOut, h.date) : '--'}</div>
+                    </div>
+                    <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 shadow-sm sm:col-span-2">
+                      <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Worked</div>
+                      <div className="mt-1 font-medium text-slate-900">{formatDuration(calculateDurationMinutes(h.checkIn, h.checkOut ?? now, h.date))}</div>
+                    </div>
+                    <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 sm:col-span-2">
+                      <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Late / Early</div>
+                      <div className="mt-1 font-medium text-slate-900">
+                        {h.lateEarlyStatusDisplay || '--'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="min-w-full bg-white border rounded-lg">
+                <thead>
+                  <tr className="bg-gray-50 text-left text-sm text-gray-600">
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Clock In</th>
+                    <th className="px-4 py-3">Clock Out</th>
+                    <th className="px-4 py-3">Shift</th>
+                    <th className="px-4 py-3">Late/Early</th>
+                    <th className="px-4 py-3">Total Hrs Worked</th>
+                    <th className="px-4 py-3">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {history.map((h: any) => (
+                    <tr key={h.id} className="border-t">
+                      <td className="px-4 py-3 text-sm text-gray-700">{h.date}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{formatCheckTime(h.checkIn, h.date)}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? formatCheckTime(h.checkOut, h.date) : "--"}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{h.shift ? h.shift : "--"}</td>
+                      <td className="px-4 py-3 text-sm">
+                        {h.lateEarlyStatusDisplay ? (
+                          <span className={`font-semibold ${
+                            h.lateEarlyStatusDisplay.includes('late') ? 'text-red-600' :
+                            h.lateEarlyStatusDisplay.includes('On time') ? 'text-teal-600' :
+                            'text-teal-600'
+                          }`}>
+                            {h.lateEarlyStatusDisplay}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400">--</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-700">
+                        {formatDuration(calculateDurationMinutes(h.checkIn, h.checkOut ?? now, h.date))}
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                          h.isCurrentlyCheckedIn ? 'bg-blue-100 text-blue-800' :
+                          h.checkOut ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                        }`}>
+                            {h.isCurrentlyCheckedIn ? 'Clocked In' : h.checkOut ? 'Completed' : 'Incomplete'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>
