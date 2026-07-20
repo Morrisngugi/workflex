@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
+import { calculateDurationMinutes, formatAttendanceTime, formatDuration } from "@/lib/timeUtils";
 
 export default function EmployeeAttendancePage() {
   const [weekly, setWeekly] = useState<any>(null);
@@ -10,6 +11,7 @@ export default function EmployeeAttendancePage() {
   const [isMobileOrTablet, setIsMobileOrTablet] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [now, setNow] = useState<number>(Date.now());
   const [isCheckedIn, setIsCheckedIn] = useState(false);
   const [locationStatus, setLocationStatus] = useState<'idle' | 'prompt' | 'denied'>('idle');
   const [availableShifts, setAvailableShifts] = useState<Array<{ start: string; end: string }>>([]);
@@ -41,24 +43,8 @@ export default function EmployeeAttendancePage() {
     }
   };
 
-  const formatCheckTime = (timestamp: string | null) => {
-    if (!timestamp) return "-";
-    
-    try {
-      // Extract time directly from EAT ISO string format: "2026-02-17T07:30:45Z"
-      // Time is already in EAT format, no conversion needed
-      const timePart = timestamp.split('T')[1].split('Z')[0]; // Gets "07:30:45"
-      const [hours, minutes] = timePart.split(':');
-      
-      // Convert to 12-hour format
-      const hour = parseInt(hours);
-      const period = hour >= 12 ? 'PM' : 'AM';
-      const displayHour = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour);
-      
-      return `${String(displayHour).padStart(2, '0')}:${minutes} ${period}`;
-    } catch (e) {
-      return "-";
-    }
+  const formatCheckTime = (timestamp: string | null, baseDate?: string) => {
+    return formatAttendanceTime(timestamp, baseDate);
   };
 
   useEffect(() => {
@@ -71,6 +57,7 @@ export default function EmployeeAttendancePage() {
 
     detectDevice();
     window.addEventListener("resize", detectDevice);
+    const timer = setInterval(() => setNow(Date.now()), 30000);
 
     (async () => {
       try {
@@ -81,7 +68,10 @@ export default function EmployeeAttendancePage() {
       }
     })();
 
-    return () => window.removeEventListener("resize", detectDevice);
+    return () => {
+      window.removeEventListener("resize", detectDevice);
+      clearInterval(timer);
+    };
   }, []);
 
   const requestLocation = async (): Promise<{ latitude: number; longitude: number }> => {
@@ -295,8 +285,8 @@ export default function EmployeeAttendancePage() {
                 {history.map((h: any) => (
                   <tr key={h.id} className="border-t">
                     <td className="px-4 py-3 text-sm text-gray-700">{h.date}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{formatCheckTime(h.checkIn)}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? formatCheckTime(h.checkOut) : "--"}</td>
+                    <td className="px-4 py-3 text-sm text-gray-700">{formatCheckTime(h.checkIn, h.date)}</td>
+                    <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? formatCheckTime(h.checkOut, h.date) : "--"}</td>
                     <td className="px-4 py-3 text-sm text-gray-700">{h.shift ? h.shift : "--"}</td>
                     <td className="px-4 py-3 text-sm">
                       {h.lateEarlyStatusDisplay ? (
@@ -311,7 +301,9 @@ export default function EmployeeAttendancePage() {
                         <span className="text-gray-400">--</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{h.totalHours}h {h.totalMinutes}m</td>
+                    <td className="px-4 py-3 text-sm text-gray-700">
+                      {formatDuration(calculateDurationMinutes(h.checkIn, h.checkOut ?? now, h.date))}
+                    </td>
                     <td className="px-4 py-3 text-sm">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
                         h.isCurrentlyCheckedIn ? 'bg-blue-100 text-blue-800' :

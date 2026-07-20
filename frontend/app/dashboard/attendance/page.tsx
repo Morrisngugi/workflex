@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "@/lib/api";
+import { calculateDurationMinutes, formatAttendanceTime, formatDuration, parseAttendanceTime } from "@/lib/timeUtils";
 
 interface AttendanceData {
   employeeId: number;
@@ -138,19 +139,8 @@ export default function AttendancePage() {
     }
   };
 
-  const formatTime = (timestamp: string | null) => {
-    if (!timestamp) return "-";
-
-    try {
-      const timePart = timestamp.split("T")[1].split("Z")[0];
-      const [hours, minutes] = timePart.split(":");
-      const hour = parseInt(hours);
-      const period = hour >= 12 ? "PM" : "AM";
-      const displayHour = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
-      return `${String(displayHour).padStart(2, "0")}:${minutes} ${period}`;
-    } catch (e) {
-      return "-";
-    }
+  const formatTime = (timestamp: string | null, baseDate?: string) => {
+    return formatAttendanceTime(timestamp, baseDate);
   };
 
   const formatLateOrEarly = (hours: number | null, status: string) => {
@@ -187,43 +177,8 @@ export default function AttendancePage() {
     }
   };
 
-  // Parse different timestamp formats into epoch ms.
   const parseTimestampToMs = (ts: string | null, day?: string) => {
-    if (!ts) return NaN;
-    try {
-      // If the timestamp is a full ISO datetime with explicit timezone, parse normally.
-      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/.test(ts)) {
-        return new Date(ts).getTime();
-      }
-
-      const parseLocalDate = (date: string, time: string) => {
-        const [year, month, dayNum] = date.split("-").map(Number);
-        const [hour, minute, second = "0"] = time.split(":");
-        return new Date(year, month - 1, dayNum, Number(hour), Number(minute), Number(second)).getTime();
-      };
-
-      // If contains AM/PM (e.g., "11:24 AM"), convert to 24h and combine with date if provided.
-      const ampmMatch = ts.match(/^(\d{1,2}:\d{2})(?:[:\d\s]*)\s*(AM|PM)$/i);
-      if (ampmMatch && day) {
-        let [_, timePart, ampm] = ampmMatch;
-        let [hh, mm] = timePart.split(":");
-        let hour = parseInt(hh, 10);
-        if (/^pm$/i.test(ampm) && hour !== 12) hour += 12;
-        if (/^am$/i.test(ampm) && hour === 12) hour = 0;
-        return parseLocalDate(day, `${String(hour).padStart(2, "0")}:${mm}:00`);
-      }
-
-      // If it's time-only like "11:24:00" or "11:24", combine with day.
-      if (day && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(ts)) {
-        const timeOnly = ts.length === 5 ? `${ts}:00` : ts;
-        return parseLocalDate(day, timeOnly);
-      }
-
-      // Fallback: Date constructor for other supported formats.
-      return new Date(ts).getTime();
-    } catch {
-      return NaN;
-    }
+    return parseAttendanceTime(ts, day);
   };
 
   const presentCount = attendanceRows.filter((record) => record.status.toLowerCase() !== "absent").length;
@@ -403,23 +358,7 @@ export default function AttendancePage() {
                     {record.shift ? record.shift : "-"}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {(() => {
-                      if (!record.firstCheckIn) return "-";
-                      try {
-                        const start = parseTimestampToMs(record.firstCheckIn, record.date);
-                        const end = record.lastCheckOut
-                          ? parseTimestampToMs(record.lastCheckOut, record.date)
-                          : now;
-                        if (isNaN(start) || isNaN(end) || end < start) return "-";
-                        const mins = Math.round((end - start) / 60000);
-                        const hrs = Math.floor(mins / 60);
-                        const rem = mins % 60;
-                        if (hrs > 0) return `${hrs}hr ${rem}min`;
-                        return `${rem}min`;
-                      } catch {
-                        return "-";
-                      }
-                    })()}
+                    {formatDuration(calculateDurationMinutes(record.firstCheckIn, record.lastCheckOut ?? now, record.date))}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm">
                     <span
@@ -474,7 +413,7 @@ export default function AttendancePage() {
               </div>
               <div className="mt-3 flex flex-wrap gap-3 text-xs text-gray-700">
                 <div className="flex items-center gap-2"><span className="font-medium">Shift:</span> <span>{record.shift ?? '-'}</span></div>
-                <div className="flex items-center gap-2"><span className="font-medium">Worked:</span> <span>{(() => { if(!record.firstCheckIn) return '-'; try{ const start=parseTimestampToMs(record.firstCheckIn, record.date); const end=record.lastCheckOut?parseTimestampToMs(record.lastCheckOut, record.date):now; if(isNaN(start)||isNaN(end)||end<start) return '-'; const mins=Math.round((end-start)/60000); const hrs=Math.floor(mins/60); const rem=mins%60; return hrs>0?`${hrs}hr ${rem}min`:`${rem}min`; }catch{return '-';}})()}</span></div>
+                <div className="flex items-center gap-2"><span className="font-medium">Worked:</span> <span>{formatDuration(calculateDurationMinutes(record.firstCheckIn, record.lastCheckOut ?? now, record.date))}</span></div>
                 <div className="flex items-center gap-2"><span className="font-medium">Late/Early:</span> <span>{record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}</span></div>
               </div>
             </div>
