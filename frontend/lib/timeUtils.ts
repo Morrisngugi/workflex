@@ -1,7 +1,21 @@
+const NAIROBI_TIMEZONE = "Africa/Nairobi";
+
 export const parseLocalDateTime = (date: string, time: string): number => {
   const [year, month, dayNum] = date.split("-").map(Number);
   const [hour, minute, second = "0"] = time.split(":");
-  return new Date(year, month - 1, dayNum, Number(hour), Number(minute), Number(second)).getTime();
+  return new Date(`${year}-${String(month).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}+03:00`).getTime();
+};
+
+const parseEATDateTime = (value: string): Date => {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/);
+  if (!match) {
+    return new Date(value);
+  }
+
+  const [, year, month, day, hour, minute, second = "00"] = match;
+  return new Date(
+    `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}+03:00`
+  );
 };
 
 export const parseAttendanceTime = (ts: string | null, baseDate?: string): number => {
@@ -10,7 +24,7 @@ export const parseAttendanceTime = (ts: string | null, baseDate?: string): numbe
 
   // Explicit ISO with timezone offset / Z
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/.test(trimmed)) {
-    return new Date(trimmed).getTime();
+    return parseEATDateTime(trimmed).getTime();
   }
 
   // ISO datetime without timezone: parse as local date/time.
@@ -47,12 +61,18 @@ export const formatAttendanceTime = (ts: string | null, baseDate?: string): stri
   if (Number.isNaN(ms)) return "-";
 
   const date = new Date(ms);
-  let hour = date.getHours();
-  const minute = date.getMinutes();
-  const period = hour >= 12 ? "PM" : "AM";
-  hour = hour % 12 || 12;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: NAIROBI_TIMEZONE,
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(date);
 
-  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${period}`;
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "0";
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  const dayPeriod = parts.find((part) => part.type === "dayPeriod")?.value ?? "AM";
+
+  return `${hour.padStart(2, "0")}:${minute} ${dayPeriod}`;
 };
 
 export const calculateDurationMinutes = (

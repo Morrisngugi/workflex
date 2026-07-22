@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "@/lib/api";
 import { calculateDurationMinutes, formatAttendanceTime, formatDuration, parseAttendanceTime } from "@/lib/timeUtils";
 
+const NAIROBI_TIMEZONE = "Africa/Nairobi";
+
 interface AttendanceData {
   employeeId: number;
   employeeName: string;
@@ -33,8 +35,8 @@ interface EmployeeOption {
 export default function AttendancePage() {
   const [attendanceRows, setAttendanceRows] = useState<AttendanceRow[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
-  const [startDate, setStartDate] = useState<string>(new Date().toISOString().split("T")[0]);
-  const [endDate, setEndDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [startDate, setStartDate] = useState<string>(new Date().toLocaleDateString("en-CA", { timeZone: NAIROBI_TIMEZONE }));
+  const [endDate, setEndDate] = useState<string>(new Date().toLocaleDateString("en-CA", { timeZone: NAIROBI_TIMEZONE }));
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("all");
   const [employeeSearch, setEmployeeSearch] = useState<string>("");
   const [showEmployeeOptions, setShowEmployeeOptions] = useState<boolean>(false);
@@ -102,7 +104,7 @@ export default function AttendancePage() {
       const dates: string[] = [];
       const current = new Date(start);
       while (current <= end) {
-        dates.push(current.toISOString().split("T")[0]);
+        dates.push(current.toLocaleDateString("en-CA", { timeZone: NAIROBI_TIMEZONE }));
         current.setDate(current.getDate() + 1);
       }
 

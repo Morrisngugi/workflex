@@ -599,7 +599,7 @@ class ApiClient {
   }): Promise<Holiday> {
     const body = {
       name: data.name,
-      date: data.date instanceof Date ? data.date.toISOString().split('T')[0] : data.date,
+      date: data.date instanceof Date ? data.date.toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' }) : data.date,
     };
     return this.fetch<Holiday>("/hr/holidays", {
       method: "POST",

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+const NAIROBI_TIMEZONE = "Africa/Nairobi";
 import { apiClient } from "@/lib/api";
 import { formatCurrency } from "@/lib/currencyUtils";
 
@@ -45,12 +47,14 @@ export default function ReportsPage() {
       const attendance = Array.isArray(attendanceRes?.attendance) ? attendanceRes.attendance : [];
       const payrolls = Array.isArray(payrollRes) ? payrollRes : [];
 
-      const today = new Date().toISOString().split("T")[0];
+      const today = new Date().toLocaleDateString("en-CA", { timeZone: NAIROBI_TIMEZONE });
       
-      // Filter attendance for today
-      const todayAttendance = attendance.filter((a: any) => 
-        a.firstCheckIn && new Date(a.firstCheckIn).toISOString().split("T")[0] === today
-      );
+      // Filter attendance for today using Nairobi time
+      const todayAttendance = attendance.filter((a: any) => {
+        if (!a.firstCheckIn) return false;
+        const firstCheckInDate = new Date(a.firstCheckIn);
+        return firstCheckInDate.toLocaleDateString("en-CA", { timeZone: NAIROBI_TIMEZONE }) === today;
+      });
 
       // Calculate total payroll for current month
       const currentMonth = new Date().getMonth() + 1;

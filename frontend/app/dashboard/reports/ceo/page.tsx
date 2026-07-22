@@ -7,8 +7,8 @@ export default function CEOReportsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dateRangeError, setDateRangeError] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState<string>(new Date().toISOString().split("T")[0]);
-  const [endDate, setEndDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [startDate, setStartDate] = useState<string>(new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" }));
+  const [endDate, setEndDate] = useState<string>(new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" }));
 
   useEffect(() => {
     async function fetchData() {

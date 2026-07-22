@@ -20,8 +20,8 @@ export default function HRReportsPage() {
   const [turnover, setTurnover] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [dateRangeError, setDateRangeError] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState<string>(new Date().toISOString().split("T")[0]);
-  const [endDate, setEndDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [startDate, setStartDate] = useState<string>(new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" }));
+  const [endDate, setEndDate] = useState<string>(new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" }));
 
   useEffect(() => {
     async function fetchData() {
