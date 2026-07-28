@@ -23,6 +23,7 @@ import path from 'path';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
+import { EARLY_OPEN_MINUTES, getOpenShifts, parseTimeToMinutes } from '../utils/shiftWindow';
 
 const router = Router();
 
@@ -342,6 +343,95 @@ const parseEATTimestampString = (eatTimestampStr: string | Date): Date => {
   ));
 };
 
+const formatMinutesToTime = (minutes: number): string => {
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+};
+
+const getDayShifts = (
+  dayConfig: any,
+  isWorkingDay: boolean,
+  defaultClockInTime: string,
+  defaultClockOutTime: string
+): Array<{ start: string; end: string }> => {
+  const shifts: Array<{ start: string; end: string }> = [];
+
+  if (dayConfig && dayConfig.enabled) {
+    if (dayConfig.start && dayConfig.end) {
+      shifts.push({ start: dayConfig.start, end: dayConfig.end });
+    }
+    if (dayConfig.start2 && dayConfig.end2) {
+      shifts.push({ start: dayConfig.start2, end: dayConfig.end2 });
+    }
+  }
+
+  if (shifts.length === 0 && isWorkingDay) {
+    shifts.push({ start: defaultClockInTime, end: defaultClockOutTime });
+  }
+
+  return shifts;
+};
+
+const getShiftDurationMinutes = (start: string, end: string): number => {
+  const startMinutes = parseTimeToMinutes(start);
+  const endMinutes = parseTimeToMinutes(end);
+  return endMinutes >= startMinutes
+    ? endMinutes - startMinutes
+    : 24 * 60 - startMinutes + endMinutes;
+};
+
+const normalizeMinuteDifference = (value: number, reference: number): number => {
+  let diff = value - reference;
+  if (diff > 12 * 60) {
+    diff -= 24 * 60;
+  } else if (diff < -12 * 60) {
+    diff += 24 * 60;
+  }
+  return diff;
+};
+
+const findShiftByCheckIn = (
+  checkInTime: Date,
+  shifts: Array<{ start: string; end: string }>
+): { start: string; end: string } | null => {
+  const checkInMinutes = checkInTime.getHours() * 60 + checkInTime.getMinutes();
+  let best: { start: string; end: string } | null = null;
+  let bestDistance = Number.MAX_SAFE_INTEGER;
+
+  for (const shift of shifts) {
+    const start = parseTimeToMinutes(shift.start);
+    const end = parseTimeToMinutes(shift.end);
+    const isOvernight = end < start;
+    const withinShift =
+      (!isOvernight && checkInMinutes >= start && checkInMinutes <= end + 60) ||
+      (isOvernight && (checkInMinutes >= start || checkInMinutes <= end + 60));
+
+    if (withinShift) {
+      return shift;
+    }
+
+    const distance = Math.abs(normalizeMinuteDifference(checkInMinutes, start));
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = shift;
+    }
+  }
+
+  return best;
+};
+
+const findShiftBySelection = (
+  selectedStart: string | undefined,
+  selectedEnd: string | undefined,
+  shifts: Array<{ start: string; end: string }>
+): { start: string; end: string } | null => {
+  if (!selectedStart || !selectedEnd) {
+    return null;
+  }
+  return shifts.find((shift) => shift.start === selectedStart && shift.end === selectedEnd) || null;
+};
+
 // Helper function to check if clock-in is allowed
 const isClockInAllowed = (
   clockInTime: string,
@@ -357,105 +447,99 @@ const isClockInAllowed = (
 
   // Check if today is a working day OR has specific working hours configured
   const isWorkingDay = workingDays.includes(dayName);
-  const hasWorkingHours = workingHours && workingHours[dayLower] && workingHours[dayLower].enabled;
+  const dayConfig = workingHours && workingHours[dayLower] ? workingHours[dayLower] : null;
+  const todayShifts = getDayShifts(dayConfig, isWorkingDay, clockInTime, clockOutTime);
   
-  if (!isWorkingDay && !hasWorkingHours) {
+  if (!todayShifts.length) {
     // Find next working day
     let nextWorkingDate = new Date(now);
     let daysChecked = 0;
-    let nextDayName = '';
-    let nextDayLower = '';
     
     while (daysChecked < 7) {
       nextWorkingDate.setDate(nextWorkingDate.getDate() + 1);
-      nextDayName = nextWorkingDate.toLocaleDateString('en-US', { weekday: 'long' });
-      nextDayLower = nextDayName.toLowerCase();
+      const nextDayName = nextWorkingDate.toLocaleDateString('en-US', { weekday: 'long' });
+      const nextDayLower = nextDayName.toLowerCase();
+      const nextIsWorkingDay = workingDays.includes(nextDayName);
+      const nextDayConfig = workingHours && workingHours[nextDayLower] ? workingHours[nextDayLower] : null;
+      const nextDayShifts = getDayShifts(nextDayConfig, nextIsWorkingDay, clockInTime, clockOutTime);
       
-      if (workingDays.includes(nextDayName) || (workingHours && workingHours[nextDayLower] && workingHours[nextDayLower].enabled)) {
-        // Use custom working hours for next day if available, otherwise use default
-        let nextDayClockInTime = clockInTime;
-        if (workingHours && workingHours[nextDayLower] && workingHours[nextDayLower].enabled && workingHours[nextDayLower].start) {
-          nextDayClockInTime = workingHours[nextDayLower].start;
-        }
-        
+      if (nextDayShifts.length) {
         return {
           allowed: false,
-          reason: `${dayName} is not a working day. Resume on ${nextDayName} at ${nextDayClockInTime}`
+          reason: `${dayName} is not a working day. Resume on ${nextDayName} at ${nextDayShifts[0].start}`
         };
       }
       daysChecked++;
     }
-    
-    // Fallback (should not reach here if workingDays is configured)
+
     return { allowed: false, reason: `${dayName} is not a working day` };
   }
 
-  // Use custom working hours if available, otherwise use default clock times
-  let effectiveClockInTime = clockInTime;
-  let effectiveClockOutTime = clockOutTime;
-  
-  if (hasWorkingHours) {
-    effectiveClockInTime = workingHours[dayLower].start || clockInTime;
-    effectiveClockOutTime = workingHours[dayLower].end || clockOutTime;
-  }
-
-  const [inHour, inMin] = effectiveClockInTime.split(':').map(Number);
-  const [outHour, outMin] = effectiveClockOutTime.split(':').map(Number);
-
-  // Calculate times in minutes
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  const clockInMinutes = inHour * 60 + inMin;
-  const clockOutMinutes = outHour * 60 + outMin;
-  const clockInStartMinutes = clockInMinutes - 120; // 2 hours before clock-in
-  const clockOutBlockMinutes = clockOutMinutes + 30; // 30 minutes after clock-out
+  const sortedShifts = [...todayShifts]
+    .map((shift) => ({
+      ...shift,
+      startMinutes: parseTimeToMinutes(shift.start),
+      endMinutes: parseTimeToMinutes(shift.end)
+    }))
+    .sort((a, b) => a.startMinutes - b.startMinutes);
 
-  // Disabled: 30 min after clock-out until 2 hrs before next clock-in
-  if (currentMinutes >= clockOutBlockMinutes) {
-    const nextDayClockInStart = clockInStartMinutes + 1440; // Next day, 2 hrs before clock-in
-    if (currentMinutes < nextDayClockInStart) {
-      const nextDayStartHour = Math.floor(clockInStartMinutes / 60);
-      const nextDayStartMin = clockInStartMinutes % 60;
-      const timeStr = `${String(nextDayStartHour).padStart(2, '0')}:${String(nextDayStartMin).padStart(2, '0')}`;
-      
-      // Calculate tomorrow's day name
-      const tomorrow = new Date(now);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const tomorrowDayName = tomorrow.toLocaleDateString('en-US', { weekday: 'long' });
-      
-      return {
-        allowed: false,
-        reason: `Work session closed. Clock-in opens tomorrow at ${timeStr} (${tomorrowDayName})`
-      };
-    }
-  }
+  const currentWindow = sortedShifts.find((shift, index) => {
+    const openAtMinutes = shift.startMinutes - EARLY_OPEN_MINUTES;
+    const nextShift = sortedShifts[index + 1];
+    const closesAtMinutes = nextShift ? nextShift.startMinutes : 24 * 60;
 
-  // Enabled: 2 hours before clock-in until 30 min after clock-out
-  if (currentMinutes >= clockInStartMinutes && currentMinutes <= clockOutBlockMinutes) {
-    const clockOutTimeStr = `${String(outHour).padStart(2, '0')}:${String(outMin).padStart(2, '0')}`;
-    return { 
-      allowed: true, 
-      reason: `Clock-in available • Work hours: ${effectiveClockInTime}-${clockOutTimeStr}` 
+    return currentMinutes >= openAtMinutes && currentMinutes < closesAtMinutes;
+  });
+
+  if (currentWindow) {
+    return {
+      allowed: true,
+      reason: `Clock-in available • Work hours: ${currentWindow.start}-${currentWindow.end}`
     };
   }
 
-  // Before 2 hours before clock-in
-  const clockInStartHour = Math.floor(clockInStartMinutes / 60);
-  const clockInStartMin = clockInStartMinutes % 60;
-  const readyTimeStr = `${String(clockInStartHour).padStart(2, '0')}:${String(clockInStartMin).padStart(2, '0')}`;
-  const hoursUntil = Math.floor((clockInStartMinutes - currentMinutes) / 60);
-  const minutesUntil = (clockInStartMinutes - currentMinutes) % 60;
-  const untilStr = hoursUntil > 0 
-    ? `${hoursUntil}h ${minutesUntil}m`
-    : `${minutesUntil}m`;
+  const nextWindow = sortedShifts.find((shift) => currentMinutes < shift.startMinutes - EARLY_OPEN_MINUTES);
+  if (nextWindow) {
+    const openAtMinutes = nextWindow.startMinutes - EARLY_OPEN_MINUTES;
+    const readyTimeStr = formatMinutesToTime(openAtMinutes);
+    const untilMinutes = openAtMinutes - currentMinutes;
+    const hoursUntil = Math.floor(untilMinutes / 60);
+    const minutesUntil = untilMinutes % 60;
+    const untilStr = hoursUntil > 0 ? `${hoursUntil}h ${minutesUntil}m` : `${minutesUntil}m`;
+
+    return {
+      allowed: false,
+      reason: `Too early. Clock-in opens at ${readyTimeStr} (in ${untilStr})`
+    };
+  }
+
+  // All shifts for today have passed, find the next working day
+  let nextWorkingDate = new Date(now);
+  let daysChecked = 0;
   
-  return {
-    allowed: false,
-    reason: `Too early. Clock-in opens at ${readyTimeStr} (in ${untilStr})`
-  };
+  while (daysChecked < 7) {
+    nextWorkingDate.setDate(nextWorkingDate.getDate() + 1);
+    const nextDayName = nextWorkingDate.toLocaleDateString('en-US', { weekday: 'long' });
+    const nextDayLower = nextDayName.toLowerCase();
+    const nextIsWorkingDay = workingDays.includes(nextDayName);
+    const nextDayConfig = workingHours && workingHours[nextDayLower] ? workingHours[nextDayLower] : null;
+    const nextDayShifts = getDayShifts(nextDayConfig, nextIsWorkingDay, clockInTime, clockOutTime);
+
+    if (nextDayShifts.length) {
+      return {
+        allowed: false,
+        reason: `Work session closed. Resume on ${nextDayName} at ${nextDayShifts[0].start}`
+      };
+    }
+    daysChecked++;
+  }
+
+  return { allowed: false, reason: `${dayName} is not a working day` };
 };
 
 // Check if clock-in is allowed (GET)
-// CEO Attendance Exclusion: CEO is exempt from mandatory clock-in requirements
+// Everyone can now clock in/out. CEO and HR have optional attendance.
 router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
   try {
     const requestUser = await getRepository(User).findOne({
@@ -467,29 +551,70 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied' });
     }
 
-    // CEO cannot clock in, but everyone else (including Department Heads) must
-    if (requestUser.role === 'ceo') {
-      return res.status(403).json({ message: 'CEO cannot perform clock-in/out' });
-    }
-
-    if (requestUser.role !== 'employee' && requestUser.role !== 'department_head') {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    // Everyone can clock in/out now. Mark CEO and HR as optional.
+    const isOptional = ['ceo', 'hr_manager', 'hr_officer'].includes(requestUser.role);
 
     const company = requestUser.company;
-    const clockInTime = company.clockInTime || '08:00';
-    const clockOutTime = company.clockOutTime || '17:00';
     const workingDays = company.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
     const workingHours = company.workingHours;
 
-    const result = isClockInAllowed(clockInTime, clockOutTime, workingDays, workingHours);
+    const currentTime = getCurrentTimeInEAT();
+    const activeCheckIn = await getRepository(AttendanceRecord)
+      .createQueryBuilder('attendance')
+      .where('attendance.userId = :userId', { userId: requestUser.id })
+      .andWhere('attendance.timestamp_out IS NULL')
+      .orderBy('attendance.timestamp_in', 'DESC')
+      .getOne();
+
+    const clockInTime = activeCheckIn?.timestamp_in
+      ? new Date(activeCheckIn.timestamp_in).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+      : null;
+    const clockOutTime = activeCheckIn?.timestamp_in && !activeCheckIn.timestamp_out
+      ? null
+      : company.clockOutTime || '17:00';
+    const dayName = currentTime.toLocaleDateString('en-US', { weekday: 'long' });
+    const dayLower = dayName.toLowerCase();
+    const todayShifts = getDayShifts(
+      workingHours && (workingHours as any)[dayLower] ? (workingHours as any)[dayLower] : null,
+      workingDays.includes(dayName),
+      clockInTime || company.clockInTime || '08:00',
+      clockOutTime || company.clockOutTime || '17:00'
+    );
+    const openShifts = getOpenShifts(todayShifts, currentTime);
+    const result = isClockInAllowed(
+      clockInTime || company.clockInTime || '08:00',
+      clockOutTime || company.clockOutTime || '17:00',
+      workingDays,
+      workingHours,
+      currentTime
+    );
+
+    // Check for clock-out reminder: show reminder 20 minutes past shift end
+    let showClockOutReminder = false;
+
+    if (activeCheckIn && activeCheckIn.shiftEnd) {
+      const [endHour, endMin] = activeCheckIn.shiftEnd.split(':').map(Number);
+      const shiftEndTime = new Date(currentTime);
+      shiftEndTime.setHours(endHour, endMin, 0, 0);
+      
+      // Check if current time is >= 20 minutes past shift end
+      const twentyMinutesPastEnd = new Date(shiftEndTime.getTime() + 20 * 60 * 1000);
+      if (currentTime >= twentyMinutesPastEnd) {
+        showClockOutReminder = true;
+      }
+    }
 
     res.json({
       allowed: result.allowed,
       reason: result.reason,
       clockInTime,
       clockOutTime,
-      workingDays
+      workingDays,
+      availableShifts: todayShifts,
+      openShifts,
+      requiresShiftSelection: todayShifts.length > 1,
+      isOptionalAttendance: isOptional,
+      showClockOutReminder
     });
   } catch (error) {
     console.error('Error checking clock-in availability:', error);
@@ -497,25 +622,26 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
   }
 });
 
-// Check in (Employee and CEO Super-Admin)
-// CEO Attendance Exclusion: CEO is exempt from mandatory attendance but can log if desired
+// Check in (Everyone can check-in)
+// CEO and HR attendance is optional. All other roles have mandatory or standard attendance.
 router.post('/check-in', authenticateJWT, async (req, res) => {
   try {
-    const { latitude, longitude } = req.body;
+    const { latitude, longitude, shiftStart, shiftEnd } = req.body;
     
     const requestUser = await getRepository(User).findOne({ 
       where: { id: (req as any).user.id },
       relations: ['company']
     });
     
-    // Allow Employee, Department Head, and HR to check-in (CEO cannot)
-    // CEO cannot perform clock-in, Employee is mandatory, Department Head is optional, HR is optional
-    if (!requestUser || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(requestUser.role)) {
-      return res.status(403).json({ message: 'Access denied.' });
+    // Allow all authenticated users to check-in
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
 
-    // Validate location if company has clock-in locations set (multi-location support)
-    if (Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
+    const isOptionalAttendanceRole = ['ceo', 'hr_manager', 'hr_officer'].includes(requestUser.role);
+
+    // Validate location for regular employees only. HR/CEO optional attendance should not be blocked by office-radius checks.
+    if (!isOptionalAttendanceRole && Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
       if (typeof latitude !== 'number' || typeof longitude !== 'number') {
         return res.status(400).json({ message: 'Location coordinates are required for check-in' });
       }
@@ -570,54 +696,98 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     // Get current time in EAT (all times must be in EAT for consistency)
     const eatTime = getCurrentTimeInEAT();
     const eatTimestampString = getEATTimestampString();
+    const company = requestUser.company;
+    const clockInTime = company?.clockInTime || '08:00';
+    const clockOutTime = company?.clockOutTime || '17:00';
+    const workingDays = company?.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const workingHours = company?.workingHours;
+    const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const todayKey = dayNames[eatTime.getDay()];
+    const todayHours = workingHours ? (workingHours as any)[todayKey] : null;
+    const isWorkingDay = workingDays.includes(todayKey.charAt(0).toUpperCase() + todayKey.slice(1));
+    const todayShifts = getDayShifts(todayHours, isWorkingDay, clockInTime, clockOutTime);
+
+    if (!todayShifts.length) {
+      return res.status(400).json({ message: 'No shift schedule is configured for today. Please contact HR or your manager.' });
+    }
+
+    const checkInAvailability = isClockInAllowed(clockInTime, clockOutTime, workingDays, workingHours, eatTime);
+    if (!checkInAvailability.allowed) {
+      return res.status(400).json({ message: checkInAvailability.reason });
+    }
+
+    let selectedShift = findShiftBySelection(shiftStart, shiftEnd, todayShifts);
     
+    // Auto-select shift for optional attendance or when no explicit selection made
+    if (!selectedShift) {
+      if (todayShifts.length === 1) {
+        selectedShift = todayShifts[0];
+      } else {
+        // For multi-shift: auto-select based on current time
+        // 1. First try to find an open shift (within early check-in window)
+        const openShifts = getOpenShifts(todayShifts, eatTime);
+        if (openShifts.length > 0) {
+          selectedShift = openShifts[0];
+        } else {
+          // 2. If no open shift, find the latest shift that has already started
+          const currentMinutes = eatTime.getHours() * 60 + eatTime.getMinutes();
+          const shiftsAfterCurrentTime = todayShifts
+            .map(shift => {
+              const startMinutes = parseTimeToMinutes(shift.start);
+              return { shift, startMinutes, diff: startMinutes - currentMinutes };
+            })
+            .filter(item => item.diff <= 0) // Shifts that have started or are starting now
+            .sort((a, b) => b.diff - a.diff); // Sort by most recent start time
+          
+          if (shiftsAfterCurrentTime.length > 0) {
+            selectedShift = shiftsAfterCurrentTime[0].shift;
+          } else {
+            // 3. If no shift has started yet, use the first shift of the day
+            selectedShift = todayShifts[0];
+          }
+        }
+      }
+    }
+
+    const isSelectedShiftOpen = getOpenShifts([selectedShift], eatTime).length > 0;
+    if (!isSelectedShiftOpen && shiftStart && shiftEnd) {
+      // Only reject if user explicitly selected a shift that's closed
+      return res.status(400).json({ message: 'Selected shift is not open for check-in at this time.' });
+    }
+
     let hoursLateOrEarly = null;
-    let lateEarlyStatus: { type: 'late' | 'early' | 'ontime', minutes: number, display: string } | null = null;
+    let lateEarlyStatus: { type: 'late' | 'early' | 'ontime'; minutes: number; display: string } | null = null;
 
-    // Calculate hours late or early based on company working hours (in EAT timezone)
-    if (requestUser.company && requestUser.company.workingHours) {
-      const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-      const today = dayNames[eatTime.getDay()];
-      const todayHours = (requestUser.company.workingHours as any)[today];
+    if (selectedShift) {
+      const [startHour, startMinute] = selectedShift.start.split(':').map(Number);
+      const expectedStartTime = new Date(eatTime);
+      expectedStartTime.setHours(startHour, startMinute, 0, 0);
 
-      if (todayHours && todayHours.enabled && todayHours.start) {
-        const [startHour, startMinute] = todayHours.start.split(':').map(Number);
-        // Create expected start time in EAT
-        const expectedStartTime = new Date(eatTime);
-        expectedStartTime.setHours(startHour, startMinute, 0, 0);
+      const diffMs = eatTime.getTime() - expectedStartTime.getTime();
+      const diffMinutes = diffMs / (1000 * 60);
+      hoursLateOrEarly = diffMs / (1000 * 60 * 60); // Convert to hours
 
-        const diffMs = eatTime.getTime() - expectedStartTime.getTime();
-        const diffMinutes = diffMs / (1000 * 60);
-        hoursLateOrEarly = diffMs / (1000 * 60 * 60); // Convert to hours
-        
-        // Apply grace period: 30 mins for weekdays (Mon-Fri), 0 mins for Saturday
-        const dayOfWeek = eatTime.getDay();
-        const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 30; // 6 = Saturday, 0 = Sunday
-        
-        // Calculate adjusted difference (after grace period) - used to determine if late/early/ontime
-        const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
-        
-        if (adjustedDiffMinutes > 0) {
-          // Late - display actual lateness (not grace-adjusted)
+      // Apply grace period: treat check-ins within the first `gracePeriodMinutes` after shift start as On time
+      // but report full lateness/earliness without subtracting the grace period.
+      const gracePeriodMinutes = 10;
+
+      if (diffMinutes >= 0) {
+        // Arrived at or after shift start
+        if (diffMinutes <= gracePeriodMinutes) {
+          lateEarlyStatus = { type: 'ontime', minutes: 0, display: 'On time' };
+        } else {
           const hours = Math.floor(diffMinutes / 60);
           const mins = Math.floor(diffMinutes % 60);
-          const display = hours > 0 
-            ? `${hours}h ${mins}m late`
-            : `${mins}m late`;
+          const display = hours > 0 ? `${hours}h ${mins}m late` : `${mins}m late`;
           lateEarlyStatus = { type: 'late', minutes: diffMinutes, display };
-        } else if (adjustedDiffMinutes < 0) {
-          // Early - display actual earliness (not grace-adjusted)
-          const absMinutes = Math.abs(diffMinutes);
-          const hours = Math.floor(absMinutes / 60);
-          const mins = Math.floor(absMinutes % 60);
-          const display = hours > 0 
-            ? `${hours}h ${mins}m early`
-            : `${mins}m early`;
-          lateEarlyStatus = { type: 'early', minutes: absMinutes, display };
-        } else {
-          // Within grace period - On time
-          lateEarlyStatus = { type: 'ontime', minutes: 0, display: 'On time' };
         }
+      } else {
+        // Arrived before shift start => early (show full early minutes)
+        const absMinutes = Math.abs(diffMinutes);
+        const hours = Math.floor(absMinutes / 60);
+        const mins = Math.floor(absMinutes % 60);
+        const display = hours > 0 ? `${hours}h ${mins}m early` : `${mins}m early`;
+        lateEarlyStatus = { type: 'early', minutes: absMinutes, display };
       }
     }
 
@@ -626,6 +796,8 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       user: requestUser,
       timestamp_in: eatTimestampString as any,
       status: 'present',
+      shiftStart: selectedShift?.start,
+      shiftEnd: selectedShift?.end,
       ...(hoursLateOrEarly !== null && { hoursLateOrEarly })
     });
 
@@ -634,8 +806,10 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     res.json({ 
       message: 'Checked in successfully', 
       checkInTime: eatTimestampString,
-      hoursLateOrEarly: hoursLateOrEarly,
-      lateEarlyStatus: lateEarlyStatus
+      hoursLateOrEarly,
+      lateEarlyStatus,
+      shiftStart: selectedShift?.start,
+      shiftEnd: selectedShift?.end
     });
   } catch (error) {
     console.error('Error checking in:', error);
@@ -643,7 +817,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
   }
 });
 
-// Check out (Employee only)
+// Check out (Everyone can check-out)
 router.post('/check-out', authenticateJWT, async (req, res) => {
   try {
     const { latitude, longitude } = req.body;
@@ -653,14 +827,15 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       relations: ['company']
     });
     
-    // Allow Employee, Department Head, and HR to check-out (CEO cannot)
-    // CEO cannot perform clock-out, Employee is mandatory, Department Head is optional, HR is optional
-    if (!requestUser || !['employee', 'department_head', 'hr_manager', 'hr_officer'].includes(requestUser.role)) {
-      return res.status(403).json({ message: 'Access denied.' });
+    // Allow all authenticated users to check-out
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
     }
 
-    // Validate location if company has clock-in locations set (multi-location support)
-    if (Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
+    const isOptionalAttendanceRole = ['ceo', 'hr_manager', 'hr_officer'].includes(requestUser.role);
+
+    // Validate location for regular employees only. HR/CEO optional attendance should not be blocked by office-radius checks.
+    if (!isOptionalAttendanceRole && Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
       if (typeof latitude !== 'number' || typeof longitude !== 'number') {
         return res.status(400).json({ message: 'Location coordinates are required for check-out' });
       }
@@ -721,27 +896,41 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
     const checkInTime = parseEATTimestampString(attendanceRecord.timestamp_in as any);
     const checkOutTimeObj = parseEATTimestampString(checkOutTimestampString);
     
-    const diffMs = checkOutTimeObj.getTime() - checkInTime.getTime();
+    let diffMs = checkOutTimeObj.getTime() - checkInTime.getTime();
+    
+    // Handle overnight shifts: if negative, add 24 hours
+    if (diffMs < 0) {
+      diffMs += 24 * 60 * 60 * 1000;
+    }
+    
     let hoursWorked = diffMs / (1000 * 60 * 60); // Convert to hours
     
     // Cap hours worked based on company's configured working hours for the day
     if (requestUser.company?.workingHours) {
-      const dayOfWeek = checkInTime.getDay(); // 0 = Sunday, 1 = Monday, etc.
+        const dayOfWeek = checkInTime.getDay(); // 0 = Sunday, 1 = Monday, etc.
       const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
       const dayKey = dayNames[dayOfWeek];
       const dayConfig = (requestUser.company.workingHours as any)[dayKey];
-      
-      if (dayConfig && dayConfig.enabled && dayConfig.start && dayConfig.end) {
-        // Calculate maximum allowed hours from start and end time
-        const [startHour, startMin] = dayConfig.start.split(':').map(Number);
-        const [endHour, endMin] = dayConfig.end.split(':').map(Number);
-        const startMinutes = startHour * 60 + startMin;
-        const endMinutes = endHour * 60 + endMin;
-        const maxHours = (endMinutes - startMinutes) / 60;
-        
-        // Cap hours worked to maximum allowed hours
-        if (hoursWorked > maxHours) {
-          hoursWorked = maxHours;
+      const workingDays = requestUser.company.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+      const isWorkingDay = workingDays.includes(dayKey.charAt(0).toUpperCase() + dayKey.slice(1));
+      const shifts = getDayShifts(dayConfig, isWorkingDay, requestUser.company.clockInTime || '08:00', requestUser.company.clockOutTime || '17:00');
+
+      if (shifts.length > 0) {
+        let shiftToUse = null;
+        if (attendanceRecord.shiftStart && attendanceRecord.shiftEnd) {
+          shiftToUse = findShiftBySelection(attendanceRecord.shiftStart as any, attendanceRecord.shiftEnd as any, shifts);
+        }
+        if (!shiftToUse) {
+          const matchedShift = findShiftByCheckIn(checkInTime, shifts);
+          shiftToUse = matchedShift || shifts[0];
+        }
+
+        if (shiftToUse) {
+          const maxHours = getShiftDurationMinutes(shiftToUse.start, shiftToUse.end) / 60;
+
+          if (hoursWorked > maxHours) {
+            hoursWorked = maxHours;
+          }
         }
       }
     }
@@ -950,7 +1139,9 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           firstCheckIn: checkInDateParsed,
           lastCheckOut: record.timestamp_out ? parseEATTimestampString(record.timestamp_out as any) : null,
           hasActiveCheckIn: false,
-          hoursLateOrEarly: record.hoursLateOrEarly // Capture from first clock-in record
+          hoursLateOrEarly: record.hoursLateOrEarly, // Capture from first clock-in record
+          shiftStart: record.shiftStart,
+          shiftEnd: record.shiftEnd
         });
       }
       
@@ -1051,8 +1242,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         // Format lateness display string with grace period consideration
         let lateEarlyStatusDisplay = null;
         if (hoursLateOrEarly !== null && hoursLateOrEarly !== undefined) {
-          // Determine grace period for this day
-          const gracePeriodMinutes = (dayOfWeek !== 6 && dayOfWeek !== 0) ? 30 : 0;
+          // Determine grace period for this day (10 minutes every day when there's a working shift)
+          const gracePeriodMinutes = 10;
           const gracePeriodHours = gracePeriodMinutes / 60;
           
           // Calculate hours and minutes from actual lateness
@@ -1088,7 +1279,10 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           status: dayData.status,
           isCurrentlyCheckedIn: dayData.hasActiveCheckIn,
           hoursLateOrEarly,
-          lateEarlyStatusDisplay
+          lateEarlyStatusDisplay,
+          shift: dayData.shiftStart && dayData.shiftEnd 
+            ? `${dayData.shiftStart} - ${dayData.shiftEnd}`
+            : null
         };
       });
 
@@ -1102,7 +1296,14 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
 // Get user profile (works for any authenticated user: employee, hr_manager, admin, etc.)
 router.get('/profile', authenticateJWT, async (req, res) => {
   try {
-    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    const jwtCompanyId = (req as any).user.companyId;
+    const requestUser = await getRepository(User).findOne({ 
+      where: { 
+        id: (req as any).user.id,
+        companyId: jwtCompanyId  // Verify company context
+      },
+      relations: ['company']
+    });
     if (!requestUser) {
       return res.status(404).json({ message: 'User not found.' });
     }

@@ -20,7 +20,6 @@ fun SettingsScreen(
     onNavigateToNotifications: () -> Unit = {},
     onLogout: () -> Unit = {}
 ) {
-    val uiState by viewModel.uiState.collectAsState()
     var showProfile by remember { mutableStateOf(false) }
     var showCompanyInfo by remember { mutableStateOf(false) }
     var showWorkingHours by remember { mutableStateOf(false) }

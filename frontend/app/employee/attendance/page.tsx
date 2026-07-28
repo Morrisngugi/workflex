@@ -2,42 +2,63 @@
 
 import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
+import { calculateDurationMinutes, formatAttendanceTime, formatDuration } from "@/lib/timeUtils";
 
 export default function EmployeeAttendancePage() {
   const [weekly, setWeekly] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isMobileOrTablet, setIsMobileOrTablet] = useState(false);
+  const [isChecking, setIsChecking] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [now, setNow] = useState<number>(Date.now());
+  const [isCheckedIn, setIsCheckedIn] = useState(false);
+  const [locationStatus, setLocationStatus] = useState<'idle' | 'prompt' | 'denied'>('idle');
+  const [availableShifts, setAvailableShifts] = useState<Array<{ start: string; end: string }>>([]);
+  const [requiresShiftSelection, setRequiresShiftSelection] = useState(false);
+  const [selectedShift, setSelectedShift] = useState<{ start: string; end: string } | null>(null);
+  const [shiftSelectionError, setShiftSelectionError] = useState<string | null>(null);
 
   const refresh = async () => {
-    const [w, h] = await Promise.all([
+    const [w, h, availability] = await Promise.all([
       apiClient.getEmployeeWeeklyAttendance(),
       apiClient.getEmployeeAttendanceHistory(30),
+      apiClient.getEmployeeCheckInAvailability(),
     ]);
+    const records = h.attendanceRecords || [];
     setWeekly(w);
-    setHistory(h.attendanceRecords || []);
-  };
+    setHistory(records);
+    setIsCheckedIn(records.some((item: any) => item.isCurrentlyCheckedIn));
 
-  const formatCheckTime = (timestamp: string | null) => {
-    if (!timestamp) return "-";
-    
-    try {
-      // Extract time directly from EAT ISO string format: "2026-02-17T07:30:45Z"
-      // Time is already in EAT format, no conversion needed
-      const timePart = timestamp.split('T')[1].split('Z')[0]; // Gets "07:30:45"
-      const [hours, minutes] = timePart.split(':');
-      
-      // Convert to 12-hour format
-      const hour = parseInt(hours);
-      const period = hour >= 12 ? 'PM' : 'AM';
-      const displayHour = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour);
-      
-      return `${String(displayHour).padStart(2, '0')}:${minutes} ${period}`;
-    } catch (e) {
-      return "-";
+    const shifts = availability.availableShifts?.length
+      ? availability.availableShifts
+      : availability.openShifts || [];
+    setAvailableShifts(shifts);
+    setRequiresShiftSelection(Boolean(availability.requiresShiftSelection));
+
+    if (shifts.length === 1) {
+      setSelectedShift(shifts[0]);
+    } else if (!shifts.some((shift) => shift.start === selectedShift?.start && shift.end === selectedShift?.end)) {
+      setSelectedShift(null);
     }
   };
 
+  const formatCheckTime = (timestamp: string | null, baseDate?: string) => {
+    return formatAttendanceTime(timestamp, baseDate);
+  };
+
   useEffect(() => {
+    const detectDevice = () => {
+      if (typeof window === "undefined") return;
+      const smallScreen = window.innerWidth < 1024;
+      const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+      setIsMobileOrTablet(smallScreen && coarsePointer);
+    };
+
+    detectDevice();
+    window.addEventListener("resize", detectDevice);
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+
     (async () => {
       try {
         await refresh();
@@ -46,7 +67,103 @@ export default function EmployeeAttendancePage() {
         setLoading(false);
       }
     })();
+
+    return () => {
+      window.removeEventListener("resize", detectDevice);
+      clearInterval(timer);
+    };
   }, []);
+
+  const requestLocation = async (): Promise<{ latitude: number; longitude: number }> => {
+    if (typeof window === "undefined" || !navigator.geolocation) {
+      throw new Error("Location access is not supported in this browser.");
+    }
+
+    if (typeof navigator.permissions?.query === "function") {
+      try {
+        const permission = await navigator.permissions.query({ name: "geolocation" as PermissionName });
+        if (permission.state === "denied") {
+          setLocationStatus("denied");
+          const settingsUrl = /iPhone|iPad|iPod/i.test(navigator.userAgent) || /Android/i.test(navigator.userAgent)
+            ? "app-settings:"
+            : "https://support.google.com/chrome/answer/142065";
+          window.location.assign(settingsUrl);
+          throw new Error("Location access is disabled. Please enable location services and try again.");
+        }
+      } catch {
+        // Ignore permission API failures and continue to geolocation prompt.
+      }
+    }
+
+    return new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setLocationStatus("idle");
+          resolve({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          });
+        },
+        (error) => {
+          if (error.code === error.PERMISSION_DENIED) {
+            setLocationStatus("denied");
+            const settingsUrl = /iPhone|iPad|iPod/i.test(navigator.userAgent) || /Android/i.test(navigator.userAgent)
+              ? "app-settings:"
+              : "https://support.google.com/chrome/answer/142065";
+            window.location.assign(settingsUrl);
+            reject(new Error("Location access is disabled. Please enable location services and try again."));
+            return;
+          }
+
+          reject(new Error("We could not access your location right now. Please try again."));
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    });
+  };
+
+  const handleClockAction = async () => {
+    if (!isMobileOrTablet) return;
+
+    setIsChecking(true);
+    setStatusMessage(null);
+    setShiftSelectionError(null);
+    setLocationStatus("prompt");
+
+    try {
+      const location = await requestLocation();
+
+      if (!isCheckedIn && (requiresShiftSelection || availableShifts.length > 1) && !selectedShift) {
+        setShiftSelectionError("Please select a shift before clocking in.");
+        setStatusMessage(null);
+        return;
+      }
+
+      if (isCheckedIn) {
+        const response = await apiClient.employeeCheckOut(location);
+        setStatusMessage(response.message || "You have been clocked out successfully.");
+      } else {
+        const payload: { latitude: number; longitude: number; shiftStart?: string; shiftEnd?: string } = {
+          latitude: location.latitude,
+          longitude: location.longitude,
+        };
+
+        if (selectedShift) {
+          payload.shiftStart = selectedShift.start;
+          payload.shiftEnd = selectedShift.end;
+        }
+
+        const response = await apiClient.employeeCheckIn(payload);
+        setStatusMessage(response.message || "You have been clocked in successfully.");
+      }
+      await refresh();
+    } catch (e: any) {
+      setStatusMessage(e?.message || "Unable to complete the attendance action right now.");
+    } finally {
+      setIsChecking(false);
+      setLocationStatus("idle");
+    }
+  };
 
   if (loading) {
     return (
@@ -62,7 +179,9 @@ export default function EmployeeAttendancePage() {
         <div className="mb-4">
           <h2 className="text-2xl font-bold text-gray-900">Attendance</h2>
           <div className="mt-2 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-900">
-            Clock-in/out is available on the mobile app only. This page shows your weekly summary and attendance history.
+            {isMobileOrTablet
+              ? "Use this web page to clock in or out from your phone or tablet."
+              : "Clock-in/out is available on mobile and tablet browsers only. Desktop and laptop access is not supported for this action."}
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -79,6 +198,69 @@ export default function EmployeeAttendancePage() {
             <p className="text-2xl font-bold text-red-900">{weekly?.absentDays ?? 0}</p>
           </div>
         </div>
+
+        {isMobileOrTablet ? (
+          <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-3">
+                <div>
+                  <p className="text-sm font-semibold text-blue-900">Web clock-in/out</p>
+                  <p className="text-sm text-blue-700">
+                    {isCheckedIn ? "You are currently clocked in." : "You are not clocked in right now."}
+                  </p>
+                </div>
+                {!isCheckedIn && (requiresShiftSelection || availableShifts.length > 1) && (
+                  <div className="space-y-2">
+                    <label htmlFor="shift-select" className="block text-sm font-medium text-gray-700">
+                      Select shift
+                    </label>
+                    <select
+                      id="shift-select"
+                      value={selectedShift ? `${selectedShift.start}|${selectedShift.end}` : ""}
+                      onChange={(e) => {
+                        const [start, end] = e.target.value.split("|");
+                        setSelectedShift(start && end ? { start, end } : null);
+                        setShiftSelectionError(null);
+                      }}
+                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
+                    >
+                      <option value="">Choose a shift</option>
+                      {availableShifts.map((shift) => (
+                        <option key={`${shift.start}-${shift.end}`} value={`${shift.start}|${shift.end}`}>
+                          {`${shift.start} - ${shift.end}`}
+                        </option>
+                      ))}
+                    </select>
+                    {shiftSelectionError && (
+                      <p className="text-sm text-red-600">{shiftSelectionError}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+              <button
+                onClick={handleClockAction}
+                disabled={isChecking}
+                className="rounded-lg bg-[#9d6a0d] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#e6b42b] disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isChecking ? "Processing..." : isCheckedIn ? "Clock Out" : "Clock In"}
+              </button>
+            </div>
+            {statusMessage && (
+              <div className="mt-3 space-y-2">
+                <p className="text-sm text-blue-800">{statusMessage}</p>
+                {locationStatus === "denied" && (
+                  <p className="text-sm font-medium text-amber-700">
+                    Enable location permissions for this browser and try again.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="mt-6 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">
+            Clock-in/out is only available from mobile or tablet devices using this web app.
+          </div>
+        )}
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
@@ -86,51 +268,96 @@ export default function EmployeeAttendancePage() {
         {history.length === 0 ? (
           <p className="text-gray-600">No attendance records.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full bg-white border rounded-lg">
-              <thead>
-                <tr className="bg-gray-50 text-left text-sm text-gray-600">
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Clock In</th>
-                  <th className="px-4 py-3">Clock Out</th>
-                  <th className="px-4 py-3">Late/Early</th>
-                  <th className="px-4 py-3">Total Hrs Worked</th>
-                  <th className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((h: any) => (
-                  <tr key={h.id} className="border-t">
-                    <td className="px-4 py-3 text-sm text-gray-700">{h.date}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{formatCheckTime(h.checkIn)}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? formatCheckTime(h.checkOut) : "--"}</td>
-                    <td className="px-4 py-3 text-sm">
-                      {h.lateEarlyStatusDisplay ? (
-                        <span className={`font-semibold ${
-                          h.lateEarlyStatusDisplay.includes('late') ? 'text-red-600' :
-                          h.lateEarlyStatusDisplay.includes('On time') ? 'text-teal-600' :
-                          'text-teal-600'
-                        }`}>
-                          {h.lateEarlyStatusDisplay}
-                        </span>
-                      ) : (
-                        <span className="text-gray-400">--</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{h.totalHours}h {h.totalMinutes}m</td>
-                    <td className="px-4 py-3 text-sm">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        h.isCurrentlyCheckedIn ? 'bg-blue-100 text-blue-800' :
-                        h.checkOut ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                      }`}>
-                          {h.isCurrentlyCheckedIn ? 'Clocked In' : h.checkOut ? 'Completed' : 'Incomplete'}
-                      </span>
-                    </td>
+          <>
+            <div className="space-y-4 md:hidden">
+              {history.map((h: any) => (
+                <div key={h.id} className="rounded-3xl border border-slate-200 bg-slate-50 p-4 shadow-sm">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">{h.date}</p>
+                      <p className="text-sm text-slate-600">{h.shift ? h.shift : 'No shift assigned'}</p>
+                    </div>
+                    <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] ${
+                      h.isCurrentlyCheckedIn ? 'bg-blue-100 text-blue-800' :
+                      h.checkOut ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                    }`}>
+                      {h.isCurrentlyCheckedIn ? 'Clocked In' : h.checkOut ? 'Completed' : 'Incomplete'}
+                    </span>
+                  </div>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 shadow-sm">
+                      <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Clock In</div>
+                      <div className="mt-1 font-medium text-slate-900">{formatCheckTime(h.checkIn, h.date)}</div>
+                    </div>
+                    <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 shadow-sm">
+                      <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Clock Out</div>
+                      <div className="mt-1 font-medium text-slate-900">{h.checkOut ? formatCheckTime(h.checkOut, h.date) : '--'}</div>
+                    </div>
+                    <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 shadow-sm sm:col-span-2">
+                      <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Worked</div>
+                      <div className="mt-1 font-medium text-slate-900">{formatDuration(calculateDurationMinutes(h.checkIn, h.checkOut ?? now, h.date))}</div>
+                    </div>
+                    <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 sm:col-span-2">
+                      <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Late / Early</div>
+                      <div className="mt-1 font-medium text-slate-900">
+                        {h.lateEarlyStatusDisplay || '--'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="min-w-full bg-white border rounded-lg">
+                <thead>
+                  <tr className="bg-gray-50 text-left text-sm text-gray-600">
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Clock In</th>
+                    <th className="px-4 py-3">Clock Out</th>
+                    <th className="px-4 py-3">Shift</th>
+                    <th className="px-4 py-3">Late/Early</th>
+                    <th className="px-4 py-3">Total Hrs Worked</th>
+                    <th className="px-4 py-3">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {history.map((h: any) => (
+                    <tr key={h.id} className="border-t">
+                      <td className="px-4 py-3 text-sm text-gray-700">{h.date}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{formatCheckTime(h.checkIn, h.date)}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? formatCheckTime(h.checkOut, h.date) : "--"}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{h.shift ? h.shift : "--"}</td>
+                      <td className="px-4 py-3 text-sm">
+                        {h.lateEarlyStatusDisplay ? (
+                          <span className={`font-semibold ${
+                            h.lateEarlyStatusDisplay.includes('late') ? 'text-red-600' :
+                            h.lateEarlyStatusDisplay.includes('On time') ? 'text-teal-600' :
+                            'text-teal-600'
+                          }`}>
+                            {h.lateEarlyStatusDisplay}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400">--</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-700">
+                        {formatDuration(calculateDurationMinutes(h.checkIn, h.checkOut ?? now, h.date))}
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                          h.isCurrentlyCheckedIn ? 'bg-blue-100 text-blue-800' :
+                          h.checkOut ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                        }`}>
+                            {h.isCurrentlyCheckedIn ? 'Clocked In' : h.checkOut ? 'Completed' : 'Incomplete'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

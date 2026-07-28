@@ -57,12 +57,20 @@ data class EmployeeUiState(
     val hoursLateOrEarly: Double? = null,
     val hoursWorked: Double? = null,
     val lateEarlyStatus: LateEarlyStatus? = null,
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null,
     // Notifications
     val notifications: List<Notification> = emptyList(),
     val unreadNotificationCount: Int = 0,
     // Payslips
     val payslips: List<Payslip> = emptyList(),
-    val isLoadingPayslips: Boolean = false
+    val isLoadingPayslips: Boolean = false,
+    val clockInAllowed: Boolean = true,
+    val clockInDisabledReason: String? = null,
+    val isOptionalAttendance: Boolean = false,
+    val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
+    val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
+    val requiresShiftSelection: Boolean = false
 )
 
 @HiltViewModel
@@ -167,12 +175,12 @@ class EmployeeViewModel @Inject constructor(
         }
     }
     
-    fun checkIn(latitude: Double, longitude: Double) {
-        Log.d(TAG, "ViewModel.checkIn called with lat=$latitude, lng=$longitude")
+    fun checkIn(latitude: Double, longitude: Double, shiftStart: String? = null, shiftEnd: String? = null) {
+        Log.d(TAG, "ViewModel.checkIn called with lat=$latitude, lng=$longitude, shiftStart=$shiftStart, shiftEnd=$shiftEnd")
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
             
-            when (val result = repository.checkIn(latitude, longitude)) {
+            when (val result = repository.checkIn(latitude, longitude, shiftStart, shiftEnd)) {
                 is Result.Success -> {
                     Log.d(TAG, "CheckIn success: ${result.data.message}")
                     _uiState.value = _uiState.value.copy(
@@ -181,6 +189,8 @@ class EmployeeViewModel @Inject constructor(
                         isCheckedIn = true,
                         hoursLateOrEarly = result.data.hoursLateOrEarly,
                         lateEarlyStatus = result.data.lateEarlyStatus,
+                        shiftStart = result.data.shiftStart,
+                        shiftEnd = result.data.shiftEnd,
                         hoursWorked = null // Reset hours worked on new check-in
                     )
                     loadWeeklyAttendance()
@@ -497,10 +507,26 @@ class EmployeeViewModel @Inject constructor(
             try {
                 when (val result = repository.checkIfClockInAllowed()) {
                     is Result.Success -> {
+                        _uiState.value = _uiState.value.copy(
+                            clockInAllowed = result.data.allowed,
+                            clockInDisabledReason = if (!result.data.allowed) result.data.reason else null,
+                            isOptionalAttendance = result.data.isOptionalAttendance,
+                            availableShifts = result.data.availableShifts ?: emptyList(),
+                            openShifts = result.data.openShifts ?: emptyList(),
+                            requiresShiftSelection = result.data.requiresShiftSelection
+                        )
                         callback(result.data.allowed, result.data.reason)
                     }
                     is Result.Error -> {
                         // Allow clock-in if API fails
+                        _uiState.value = _uiState.value.copy(
+                            clockInAllowed = true,
+                            clockInDisabledReason = null,
+                            isOptionalAttendance = false,
+                            availableShifts = emptyList(),
+                            openShifts = emptyList(),
+                            requiresShiftSelection = false
+                        )
                         callback(true, null)
                         Log.e("WorkFlexCheckout", "Error checking clock-in: ${result.message}")
                     }
@@ -510,6 +536,13 @@ class EmployeeViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    clockInAllowed = true,
+                    clockInDisabledReason = null,
+                    availableShifts = emptyList(),
+                    openShifts = emptyList(),
+                    requiresShiftSelection = false
+                )
                 callback(true, null)
                 Log.e("WorkFlexCheckout", "Exception checking clock-in", e)
             }

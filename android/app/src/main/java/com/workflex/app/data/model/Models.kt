@@ -55,6 +55,12 @@ data class LoginResponse(
     val message: String? = null
 )
 
+fun LoginResponse.resolvedAccessToken(): String =
+    accessToken?.takeIf { it.isNotEmpty() } ?: token
+
+fun LoginResponse.needsCompanySelection(): Boolean =
+    !companies.isNullOrEmpty() && resolvedAccessToken().isEmpty()
+
 data class RefreshTokenRequest(
     val refreshToken: String
 )
@@ -74,6 +80,10 @@ data class ChangePasswordRequest(
     val email: String,
     val oldPassword: String,
     val newPassword: String
+)
+
+data class ForgotPasswordRequest(
+    val email: String
 )
 
 data class CreateCompanyRequest(
@@ -170,7 +180,9 @@ data class ApiResponse(
     val timestamp: String? = null,
     val hoursLateOrEarly: Double? = null,
     val hoursWorked: Double? = null,
-    val lateEarlyStatus: LateEarlyStatus? = null
+    val lateEarlyStatus: LateEarlyStatus? = null,
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null
 )
 
 data class LateEarlyStatus(
@@ -257,12 +269,22 @@ data class WeeklyAttendanceResponse(
     val workingDays: List<String>
 )
 
+data class ShiftWindow(
+    val start: String,
+    val end: String
+)
+
 data class ClockInAllowedResponse(
     val allowed: Boolean,
     val reason: String,
     val clockInTime: String,
     val clockOutTime: String,
-    val workingDays: List<String>
+    val workingDays: List<String>,
+    val availableShifts: List<ShiftWindow>? = null,
+    val openShifts: List<ShiftWindow>? = null,
+    val requiresShiftSelection: Boolean = false,
+    val isOptionalAttendance: Boolean = false,
+    val showClockOutReminder: Boolean = false
 )
 
 data class AttendanceRecord(
@@ -276,7 +298,8 @@ data class AttendanceRecord(
     val isCurrentlyCheckedIn: Boolean? = null,
     val hoursLateOrEarly: Double? = null,
     val hoursWorked: Double? = null,
-    val lateEarlyStatusDisplay: String? = null  // Display string like "2h 15m late" or "30m early"
+    val lateEarlyStatusDisplay: String? = null,  // Display string like "2h 15m late" or "30m early"
+    val shift: String? = null  // Shift time range like "09:00 - 17:00"
 )
 
 data class AttendanceHistoryResponse(
@@ -321,7 +344,8 @@ data class EmployeeAttendance(
     val status: String,
     val hoursLateOrEarly: Double? = null,
     val hoursWorked: Double? = null,
-    val statusDisplay: String? = null
+    val statusDisplay: String? = null,
+    val shift: String? = null
 )
 
 data class AttendanceSummary(
@@ -491,7 +515,9 @@ data class PayrollDeductionsResponse(
 
 data class CheckInRequest(
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null
 )
 
 data class CheckOutRequest(

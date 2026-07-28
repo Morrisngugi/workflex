@@ -20,7 +20,6 @@ fun DepartmentsScreen(
     viewModel: HRViewModel,
     onBack: () -> Unit = {}
 ) {
-    val uiState by viewModel.uiState.collectAsState()
     var departments by remember { mutableStateOf<List<Department>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }

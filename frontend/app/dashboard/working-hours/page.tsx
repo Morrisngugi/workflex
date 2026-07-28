@@ -6,6 +6,8 @@ import { apiClient, getImageBaseUrl } from "@/lib/api";
 interface DayWorkingHours {
   start: string;
   end: string;
+  start2?: string;
+  end2?: string;
   enabled: boolean;
 }
 
@@ -26,7 +28,7 @@ interface Company {
 }
 
 const daysOfWeek = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-const defaultHours: DayWorkingHours = { start: '08:00', end: '17:00', enabled: true };
+const defaultHours: DayWorkingHours = { start: '08:00', end: '17:00', start2: '', end2: '', enabled: true };
 
 export default function WorkingHoursPage() {
   const [company, setCompany] = useState<Company | null>(null);
@@ -34,13 +36,13 @@ export default function WorkingHoursPage() {
   const [saving, setSaving] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [workingHours, setWorkingHours] = useState<Record<string, DayWorkingHours>>({
-    monday: defaultHours,
-    tuesday: defaultHours,
-    wednesday: defaultHours,
-    thursday: defaultHours,
-    friday: defaultHours,
-    saturday: { start: '09:00', end: '13:00', enabled: false },
-    //sunday: { start: '08:00', end: '17:00', enabled: false },
+    monday: { ...defaultHours },
+    tuesday: { ...defaultHours },
+    wednesday: { ...defaultHours },
+    thursday: { ...defaultHours },
+    friday: { ...defaultHours },
+    saturday: { start: '09:00', end: '13:00', start2: '', end2: '', enabled: false },
+    sunday: { start: '08:00', end: '17:00', start2: '', end2: '', enabled: false },
   });
 
   useEffect(() => {
@@ -67,7 +69,14 @@ export default function WorkingHoursPage() {
         if (companyData.workingHours) {
           const hours: Record<string, DayWorkingHours> = {};
           daysOfWeek.forEach(day => {
-            hours[day] = companyData.workingHours[day] || defaultHours;
+            const raw = companyData.workingHours[day] || {};
+            hours[day] = {
+              start: raw.start || defaultHours.start,
+              end: raw.end || defaultHours.end,
+              start2: raw.start2 || '',
+              end2: raw.end2 || '',
+              enabled: raw.enabled ?? !!(raw.start && raw.end),
+            };
           });
           setWorkingHours(hours);
         }
@@ -229,31 +238,59 @@ export default function WorkingHoursPage() {
                   </div>
                   
                   {dayHours.enabled && (
-                    <div className="ml-2 sm:ml-4 flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
+                    <div className="ml-2 sm:ml-4 space-y-3">
                       {isEditMode ? (
                         <>
-                          <div className="flex-1">
-                            <label className="block text-xs text-gray-600 mb-1">Start Time</label>
-                            <input
-                              type="time"
-                              value={dayHours.start}
-                              onChange={(e) => updateDayHours(day, 'start', e.target.value)}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
-                            />
+                          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
+                            <div className="flex-1">
+                              <label className="block text-xs text-gray-600 mb-1">Shift 1 Start</label>
+                              <input
+                                type="time"
+                                value={dayHours.start}
+                                onChange={(e) => updateDayHours(day, 'start', e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                              />
+                            </div>
+                            <span className="text-gray-500 pt-2 sm:pt-5">to</span>
+                            <div className="flex-1">
+                              <label className="block text-xs text-gray-600 mb-1">Shift 1 End</label>
+                              <input
+                                type="time"
+                                value={dayHours.end}
+                                onChange={(e) => updateDayHours(day, 'end', e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                              />
+                            </div>
                           </div>
-                          <span className="text-gray-500 pt-2 sm:pt-5">to</span>
-                          <div className="flex-1">
-                            <label className="block text-xs text-gray-600 mb-1">End Time</label>
-                            <input
-                              type="time"
-                              value={dayHours.end}
-                              onChange={(e) => updateDayHours(day, 'end', e.target.value)}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
-                            />
+                          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
+                            <div className="flex-1">
+                              <label className="block text-xs text-gray-600 mb-1">Shift 2 Start</label>
+                              <input
+                                type="time"
+                                value={dayHours.start2 || ''}
+                                onChange={(e) => updateDayHours(day, 'start2', e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                              />
+                            </div>
+                            <span className="text-gray-500 pt-2 sm:pt-5">to</span>
+                            <div className="flex-1">
+                              <label className="block text-xs text-gray-600 mb-1">Shift 2 End</label>
+                              <input
+                                type="time"
+                                value={dayHours.end2 || ''}
+                                onChange={(e) => updateDayHours(day, 'end2', e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent"
+                              />
+                            </div>
                           </div>
                         </>
                       ) : (
-                        <span className="text-gray-700 text-xs md:text-base">{dayHours.start} - {dayHours.end}</span>
+                        <div className="text-gray-700 text-xs md:text-base">
+                          <div>{dayHours.start} - {dayHours.end}</div>
+                          {dayHours.start2 && dayHours.end2 && (
+                            <div className="text-gray-600">Shift 2: {dayHours.start2} - {dayHours.end2}</div>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}

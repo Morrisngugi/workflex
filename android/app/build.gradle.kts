@@ -8,31 +8,35 @@ plugins {
     kotlin("kapt")
 }
 
-// Load keystore properties from keystore.properties file
-val keystorePropertiesFile = rootProject.file("keystore.properties")
-val keystoreProperties = Properties()
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+// Load keystore properties from local.properties file
+val localPropertiesFile = rootProject.file("local.properties")
+val localProperties = Properties()
+if (localPropertiesFile.exists()) {
+    localProperties.load(FileInputStream(localPropertiesFile))
 }
 
 android {
         signingConfigs {
             create("release") {
-                storeFile = file("../${keystoreProperties["storeFile"] ?: "workpay-release-key-new.jks"}")
-                storePassword = keystoreProperties["storePassword"] as String? ?: ""
-                keyAlias = keystoreProperties["keyAlias"] as String? ?: ""
-                keyPassword = keystoreProperties["keyPassword"] as String? ?: ""
+                storeFile = rootProject.file(localProperties.getProperty("RELEASE_STORE_FILE", "workpay-release-key-new.jks"))
+                storePassword = localProperties.getProperty("RELEASE_STORE_PASSWORD") ?: ""
+                keyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS") ?: ""
+                keyPassword = localProperties.getProperty("RELEASE_KEY_PASSWORD") ?: ""
             }
         }
     namespace = "com.workflex.app"
     compileSdk = 35
 
+    lint {
+        disable += "RiskyLibrary"
+    }
+
     defaultConfig {
         applicationId = "com.workflex.employee.com"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.5"
+        versionCode = 18
+        versionName = "2.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -67,6 +71,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            isDebuggable = true
+            isMinifyEnabled = false
+            enableUnitTestCoverage = true
+            buildConfigField("Boolean", "DEBUG_MODE", "true")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -75,6 +85,7 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
+            buildConfigField("Boolean", "DEBUG_MODE", "false")
         }
     }
 
@@ -108,6 +119,11 @@ dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
     implementation("androidx.activity:activity-compose:1.8.2")
+    implementation("androidx.startup:startup-runtime:1.1.1")
+
+    // In-App Updates (for forced updates)
+    implementation("com.google.android.play:app-update:2.1.0")
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
 
     // Compose
     implementation(platform("androidx.compose:compose-bom:2023.10.01"))

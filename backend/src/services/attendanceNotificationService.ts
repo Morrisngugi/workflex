@@ -97,6 +97,67 @@ const parseEATTimestampString = (eatTimestampStr: string | Date): Date => {
   ));
 };
 
+const parseTimeToMinutes = (time: string): number => {
+  const [hour, minute] = time.split(':').map(Number);
+  return hour * 60 + minute;
+};
+
+const formatMinutesToTime = (minutes: number): string => {
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+};
+
+const getDayShifts = (
+  dayConfig: any,
+  isWorkingDay: boolean,
+  defaultClockInTime: string,
+  defaultClockOutTime: string
+): Array<{ start: string; end: string }> => {
+  const shifts: Array<{ start: string; end: string }> = [];
+
+  if (dayConfig && dayConfig.enabled) {
+    if (dayConfig.start && dayConfig.end) {
+      shifts.push({ start: dayConfig.start, end: dayConfig.end });
+    }
+    if (dayConfig.start2 && dayConfig.end2) {
+      shifts.push({ start: dayConfig.start2, end: dayConfig.end2 });
+    }
+  }
+
+  if (shifts.length === 0 && isWorkingDay) {
+    shifts.push({ start: defaultClockInTime, end: defaultClockOutTime });
+  }
+
+  return shifts;
+};
+
+const findShiftByTimestamp = (
+  timestamp: Date,
+  shifts: Array<{ start: string; end: string }>
+): { start: string; end: string } | null => {
+  const currentMinutes = timestamp.getHours() * 60 + timestamp.getMinutes();
+  let best: { start: string; end: string } | null = null;
+  let bestDistance = Number.MAX_SAFE_INTEGER;
+
+  for (const shift of shifts) {
+    const startMinutes = parseTimeToMinutes(shift.start);
+    const endMinutes = parseTimeToMinutes(shift.end);
+
+    if (currentMinutes >= startMinutes && currentMinutes <= endMinutes + 60) {
+      return shift;
+    }
+
+    const distance = Math.abs(currentMinutes - startMinutes);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = shift;
+    }
+  }
+
+  return best;
+};
+
 export const checkAndSendAttendanceNotifications = async () => {
   try {
     const now = getCurrentTimeInEAT();
@@ -143,11 +204,18 @@ export const checkAndSendAttendanceNotifications = async () => {
         clockOutTime = todayHours.end || clockOutTime;
       }
 
-      const [inHour, inMin] = clockInTime.split(':').map(Number);
-      const [outHour, outMin] = clockOutTime.split(':').map(Number);
-      const clockInMinutes = inHour * 60 + inMin;
-      const clockOutMinutes = outHour * 60 + outMin;
-      const reminderMinutes = clockInMinutes - CLOCK_IN_REMINDER_BEFORE_MINUTES;
+      const dayShifts = getDayShifts(
+        hasWorkingHours ? (company.workingHours as any)[todayName] : null,
+        isWorkingDay,
+        company.clockInTime || '08:00',
+        company.clockOutTime || '17:00'
+      );
+
+      // Determine the upcoming shift for clock-in reminder
+      const upcomingShift = dayShifts.find((shift) => {
+        const startMinutes = parseTimeToMinutes(shift.start);
+        return currentMinutes >= startMinutes - CLOCK_IN_REMINDER_BEFORE_MINUTES && currentMinutes < startMinutes;
+      });
 
       // === CHECK 1: CLOCK-IN REMINDER (20 minutes BEFORE expected clock-in) ===
       // Only send to employees who haven't clocked in yet today (in EAT timezone)
@@ -158,33 +226,35 @@ export const checkAndSendAttendanceNotifications = async () => {
         .andWhere('DATE(attendance.timestamp_in AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
         .getOne();
 
-      if (!todayClockIn && currentMinutes >= reminderMinutes && currentMinutes < clockInMinutes) {
-        // Check if reminder already sent today (in EAT timezone)
-        const reminderSent = await getRepository(AttendanceNotification)
-          .createQueryBuilder('notification')
-          .where('notification.userId = :userId', { userId: employee.id })
-          .andWhere('notification.notificationType = :type', { type: 'clock_in_reminder' })
-          .andWhere('DATE("notification"."sentAt" AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
-          .getOne();
+      if (!todayClockIn && upcomingShift) {
+        const reminderMinutes = parseTimeToMinutes(upcomingShift.start) - CLOCK_IN_REMINDER_BEFORE_MINUTES;
+        if (currentMinutes >= reminderMinutes && currentMinutes < parseTimeToMinutes(upcomingShift.start)) {
+          const reminderSent = await getRepository(AttendanceNotification)
+            .createQueryBuilder('notification')
+            .where('notification.userId = :userId', { userId: employee.id })
+            .andWhere('notification.notificationType = :type', { type: 'clock_in_reminder' })
+            .andWhere('DATE("notification"."sentAt" AT TIME ZONE \'Africa/Nairobi\') = :eatDate', { eatDate: eatDateStr })
+            .getOne();
 
-        if (!reminderSent) {
-          console.log(
-            `[ATTENDANCE_SCHEDULER] Sending clock-in reminder to ${employee.name} (remind at ${String(inHour).padStart(2, '0')}:${String(inMin).padStart(2, '0')})`
-          );
+          if (!reminderSent) {
+            console.log(
+              `[ATTENDANCE_SCHEDULER] Sending clock-in reminder to ${employee.name} (remind at ${upcomingShift.start})`
+            );
 
-          const sent = await sendClockInReminderEmail(
-            employee.name,
-            employee.email,
-            clockInTime,
-            `You have ${CLOCK_IN_REMINDER_BEFORE_MINUTES} minutes to clock in`
-          );
+            const sent = await sendClockInReminderEmail(
+              employee.name,
+              employee.email,
+              upcomingShift.start,
+              `You have ${CLOCK_IN_REMINDER_BEFORE_MINUTES} minutes to clock in`
+            );
 
-          if (sent) {
-            const notification = new AttendanceNotification();
-            notification.userId = employee.id;
-            notification.notificationType = 'clock_in_reminder';
-            notification.emailSent = true;
-            await getRepository(AttendanceNotification).save(notification);
+            if (sent) {
+              const notification = new AttendanceNotification();
+              notification.userId = employee.id;
+              notification.notificationType = 'clock_in_reminder';
+              notification.emailSent = true;
+              await getRepository(AttendanceNotification).save(notification);
+            }
           }
         }
       }
@@ -199,7 +269,11 @@ export const checkAndSendAttendanceNotifications = async () => {
         .getOne();
 
       if (incompleteCheckIn) {
-        const minutesPastClockOut = currentMinutes - clockOutMinutes;
+        const checkInTimestamp = parseEATTimestampString(incompleteCheckIn.timestamp_in as any);
+        const activeShift = findShiftByTimestamp(checkInTimestamp, dayShifts) || dayShifts[0];
+        const targetClockOutTime = activeShift?.end || clockOutTime;
+        const outMinutes = parseTimeToMinutes(targetClockOutTime);
+        const minutesPastClockOut = currentMinutes - outMinutes;
         const hoursPastClockOut = minutesPastClockOut / 60;
 
         if (minutesPastClockOut >= CLOCK_OUT_REMINDER_AFTER_MINUTES && hoursPastClockOut < IGNORE_AFTER_HOURS) {
@@ -220,7 +294,7 @@ export const checkAndSendAttendanceNotifications = async () => {
               employee.name,
               employee.email,
               Math.floor(hoursPastClockOut),
-              clockOutTime
+              targetClockOutTime
             );
 
             if (sent) {

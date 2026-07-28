@@ -759,7 +759,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     }
     
     // Send login credentials email to employee
-    await sendLoginCredentialsEmail(employee.name, employee.email, password, false);
+    await sendLoginCredentialsEmail(employee.name, employee.email, password, false, employee.role);
     
     res.status(201).json({ 
       message: 'Employee created successfully',
@@ -1154,7 +1154,7 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
     await userRepo.save(employee);
     
     // Send password reset credentials email to employee
-    await sendLoginCredentialsEmail(employee.name, employee.email, defaultPassword, true);
+    await sendLoginCredentialsEmail(employee.name, employee.email, defaultPassword, true, employee.role);
     
     res.json({ 
       message: 'Password reset successfully',
@@ -1204,11 +1204,12 @@ router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
     // CEO can deactivate anyone (Super-Admin privilege)
     const isCEO = requestUser.role === 'ceo';
     
-    // HR managers cannot deactivate CEO
-    if (!isCEO && employee.role === 'ceo') {
-      return res.status(403).json({ message: 'Cannot deactivate CEO. Only CEO can manage CEO status.' });
+    // HR managers cannot deactivate executive or HR users
+    if (requestUser.role === 'hr_manager' && ['ceo', 'managing_director', 'hr_manager'].includes(employee.role)) {
+      return res.status(403).json({ message: 'HR cannot deactivate executives or HR users.' });
     }
-    
+
+    // CEO and managing directors can deactivate any lower-ranked users if they have the permission
     employee.isActive = false;
     await userRepo.save(employee);
     
@@ -1257,7 +1258,10 @@ router.patch('/employees/:id/reactivate', authenticateJWT, async (req, res) => {
     // CEO can reactivate anyone (Super-Admin privilege)
     const isCEO = requestUser.role === 'ceo';
     
-    // HR managers cannot reactivate CEO
+    // HR managers cannot reactivate executives or HR users
+    if (requestUser.role === 'hr_manager' && ['ceo', 'managing_director', 'hr_manager'].includes(employee.role)) {
+      return res.status(403).json({ message: 'HR cannot reactivate executives or HR users.' });
+    }
     if (!isCEO && employee.role === 'ceo') {
       return res.status(403).json({ message: 'Cannot reactivate CEO. Only CEO can manage CEO status.' });
     }
@@ -1629,7 +1633,7 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
     // Get all active users in the company with their salary
     const employees = await getRepository(User).find({
       where: { companyId: requestUser.companyId, isActive: true },
-      select: ['id', 'name', 'email', 'grossSalary']
+      select: ['id', 'name', 'email', 'grossSalary', 'role']
     });
     
     // Create employee map for quick lookup
@@ -1651,10 +1655,18 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       .orderBy('attendance.timestamp_in', 'ASC')
       .getMany();
     
+    // Filter attendance records based on user role
+    // CEO/executives can see all records; HR cannot see CEO/executive records
+    let filteredRecords = attendanceRecords;
+    if (!isExecutive(requestUser.role)) {
+      // HR users cannot see executive/CEO attendance records
+      filteredRecords = attendanceRecords.filter(record => !isExecutive(record.user.role));
+    }
+    
     // Group records by employee and calculate first check-in, last check-out, and total hours
     const attendanceMap = new Map();
     
-    attendanceRecords.forEach((record: AttendanceRecord) => {
+    filteredRecords.forEach((record: AttendanceRecord) => {
       const userId = record.user.id;
       
       if (!attendanceMap.has(userId)) {
@@ -1697,6 +1709,52 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       where: { id: requestUser.companyId } 
     });
 
+    const getShiftMinutes = (dayHours: any): number => {
+      if (!dayHours || !dayHours.enabled) return 0;
+      let minutes = 0;
+      if (dayHours.start && dayHours.end) {
+        const [startH, startM] = dayHours.start.split(':').map(Number);
+        const [endH, endM] = dayHours.end.split(':').map(Number);
+        minutes += endH * 60 + endM - (startH * 60 + startM);
+      }
+      if (dayHours.start2 && dayHours.end2) {
+        const [startH2, startM2] = dayHours.start2.split(':').map(Number);
+        const [endH2, endM2] = dayHours.end2.split(':').map(Number);
+        minutes += endH2 * 60 + endM2 - (startH2 * 60 + startM2);
+      }
+      return minutes;
+    };
+
+    const findShiftByCheckIn = (checkInTime: Date, dayHours: any, defaultStart = '09:00', defaultEnd = '17:00') => {
+      const shifts = [] as Array<{ start: string; end: string }>;
+      if (dayHours && dayHours.enabled) {
+        if (dayHours.start && dayHours.end) shifts.push({ start: dayHours.start, end: dayHours.end });
+        if (dayHours.start2 && dayHours.end2) shifts.push({ start: dayHours.start2, end: dayHours.end2 });
+      }
+      if (!shifts.length) {
+        shifts.push({ start: defaultStart, end: defaultEnd });
+      }
+
+      const checkInMinutes = checkInTime.getHours() * 60 + checkInTime.getMinutes();
+      let bestShift = shifts[0];
+      let bestDistance = Number.MAX_SAFE_INTEGER;
+      for (const shift of shifts) {
+        const start = shift.start.split(':').map(Number);
+        const end = shift.end.split(':').map(Number);
+        const startMinutes = start[0] * 60 + start[1];
+        const endMinutes = end[0] * 60 + end[1];
+        if (checkInMinutes >= startMinutes && checkInMinutes <= endMinutes + 60) {
+          return shift;
+        }
+        const distance = Math.abs(checkInMinutes - startMinutes);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestShift = shift;
+        }
+      }
+      return bestShift;
+    };
+
     // Calculate total working hours in the target month for daily earning calculation
     // This accounts for different hours on different days (e.g., Saturday 4hrs, weekdays 9hrs)
     const totalWorkingHoursInMonth = company?.workingDays && company?.workingHours ? (() => {
@@ -1709,14 +1767,11 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       for (let d = new Date(firstDay); d <= lastDay; d.setDate(d.getDate() + 1)) {
         const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
         if (company.workingDays.includes(dayName)) {
-          // Get hours for this specific day
           const dayKey = dayName.toLowerCase();
           const dayHours = (company.workingHours as any)[dayKey];
-          if (dayHours && dayHours.enabled && dayHours.start && dayHours.end) {
-            const [startH, startM] = dayHours.start.split(':').map(Number);
-            const [endH, endM] = dayHours.end.split(':').map(Number);
-            const hours = (endH * 60 + endM - startH * 60 - startM) / 60;
-            totalHours += hours;
+          const minutes = getShiftMinutes(dayHours);
+          if (minutes > 0) {
+            totalHours += minutes / 60;
           }
         }
       }
@@ -1728,10 +1783,9 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       if (company?.workingHours) {
         const dayKey = dayName.toLowerCase();
         const dayHours = (company.workingHours as any)[dayKey];
-        if (dayHours && dayHours.enabled && dayHours.start && dayHours.end) {
-          const [startH, startM] = dayHours.start.split(':').map(Number);
-          const [endH, endM] = dayHours.end.split(':').map(Number);
-          return (endH * 60 + endM - startH * 60 - startM) / 60;
+        const minutes = getShiftMinutes(dayHours);
+        if (minutes > 0) {
+          return minutes / 60;
         }
       }
       return 8; // Default to 8 hours if not configured
@@ -1748,7 +1802,13 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         if (record.timestamp_out) {
           const checkIn = parseEATTimestampString(record.timestamp_in as any);
           const checkOut = parseEATTimestampString(record.timestamp_out as any);
-          const diffMs = checkOut.getTime() - checkIn.getTime();
+          let diffMs = checkOut.getTime() - checkIn.getTime();
+          
+          // Handle overnight shifts: if negative, add 24 hours
+          if (diffMs < 0) {
+            diffMs += 24 * 60 * 60 * 1000;
+          }
+          
           let recordMinutes = diffMs / (1000 * 60);
           
           // Cap hours worked based on company's configured working hours for the day
@@ -1757,19 +1817,10 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
             const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
             const dayKey = dayNames[dayOfWeek];
             const dayConfig = (company.workingHours as any)[dayKey];
+            const maxMinutes = getShiftMinutes(dayConfig);
             
-            if (dayConfig && dayConfig.enabled && dayConfig.start && dayConfig.end) {
-              // Calculate maximum allowed hours from start and end time
-              const [startHour, startMin] = dayConfig.start.split(':').map(Number);
-              const [endHour, endMin] = dayConfig.end.split(':').map(Number);
-              const startMinutes = startHour * 60 + startMin;
-              const endMinutes = endHour * 60 + endMin;
-              const maxMinutes = endMinutes - startMinutes;
-              
-              // Cap minutes worked to maximum allowed minutes
-              if (recordMinutes > maxMinutes) {
-                recordMinutes = maxMinutes;
-              }
+            if (maxMinutes > 0 && recordMinutes > maxMinutes) {
+              recordMinutes = maxMinutes;
             }
           }
           
@@ -1789,11 +1840,18 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         
         let startHour = 9, startMinute = 0; // Default: 9:00 AM
         
-        // Try to use company-configured working hours if available
-        if (company && company.workingHours) {
+        // Use shift stored in attendance record if available (from check-in time)
+        const record = empData.records[0];
+        if (record.shiftStart) {
+          const [confHour, confMin] = record.shiftStart.split(':').map(Number);
+          startHour = confHour;
+          startMinute = confMin;
+        } else if (company && company.workingHours) {
+          // Fall back to finding shift from company config if not stored
           const todayHours = (company.workingHours as any)[dayName];
-          if (todayHours && todayHours.enabled && todayHours.start) {
-            const [confHour, confMin] = todayHours.start.split(':').map(Number);
+          const shift = findShiftByCheckIn(checkInTime, todayHours, startHour.toString().padStart(2, '0') + ':' + String(startMinute).padStart(2, '0'));
+          if (shift && shift.start) {
+            const [confHour, confMin] = shift.start.split(':').map(Number);
             startHour = confHour;
             startMinute = confMin;
           }
@@ -1813,28 +1871,24 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         const diffMs = checkInTime.getTime() - expectedStart.getTime();
         const diffMinutes = diffMs / (1000 * 60);
         
-        // Apply grace period: 30 mins for weekdays (Mon-Fri), 0 mins for Saturday/Sunday
-        const gracePeriodMinutes = (dayOfWeek === 6 || dayOfWeek === 0) ? 0 : 30;
-        const adjustedDiffMinutes = diffMinutes - gracePeriodMinutes;
-        
-        if (adjustedDiffMinutes > 0) {
-          // Late - display actual lateness (not grace-adjusted)
-          const hours = Math.floor(diffMinutes / 60);
-          const mins = Math.floor(Math.abs(diffMinutes) % 60);
-          statusDisplay = hours > 0 
-            ? `${hours}h ${mins}m late`
-            : `${mins}m late`;
-        } else if (adjustedDiffMinutes < 0 && diffMinutes < 0) {
-          // Early - came before start time (not within grace period)
+        // Apply grace period: treat check-ins within the first `gracePeriodMinutes` after shift start as On time
+        // but display full lateness/earliness without subtracting the grace period.
+        const gracePeriodMinutes = 10;
+        console.log(`[ATTENDANCE] ${empData.employeeName}: diffMinutes=${diffMinutes}, gracePeriod=${gracePeriodMinutes}`);
+
+        if (diffMinutes >= 0) {
+          if (diffMinutes <= gracePeriodMinutes) {
+            statusDisplay = 'On time';
+          } else {
+            const hours = Math.floor(diffMinutes / 60);
+            const mins = Math.floor(diffMinutes % 60);
+            statusDisplay = hours > 0 ? `${hours}h ${mins}m late` : `${mins}m late`;
+          }
+        } else {
           const absMinutes = Math.abs(diffMinutes);
           const hours = Math.floor(absMinutes / 60);
           const mins = Math.floor(absMinutes % 60);
-          statusDisplay = hours > 0 
-            ? `${hours}h ${mins}m early`
-            : `${mins}m early`;
-        } else {
-          // Within grace period or exactly on time - On time
-          statusDisplay = 'On time';
+          statusDisplay = hours > 0 ? `${hours}h ${mins}m early` : `${mins}m early`;
         }
         
         // If checked out, use the hoursWorked from the last record
@@ -1879,7 +1933,10 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         hoursWorked: hoursWorked,
         statusDisplay: statusDisplay,
         status: empData.lastCheckOut ? 'Checked Out' : 'Checked In',
-        dailyEarning: dailyEarning
+        dailyEarning: dailyEarning,
+        shift: empData.records.length > 0 && empData.records[0].shiftStart && empData.records[0].shiftEnd 
+          ? `${empData.records[0].shiftStart} - ${empData.records[0].shiftEnd}`
+          : null
       };
     });
     
@@ -1898,7 +1955,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         hoursLateOrEarly: null,
         statusDisplay: 'Absent',
         status: 'Absent',
-        dailyEarning: null
+        dailyEarning: null,
+        shift: null
       }));
     
     const allAttendance = [...attendanceData, ...absentEmployees];

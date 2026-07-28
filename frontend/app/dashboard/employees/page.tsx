@@ -139,10 +139,10 @@ export default function EmployeesPage() {
       alert("You cannot deactivate your own CEO account.");
       return;
     }
-    // HR cannot deactivate self or CEO
+    // HR cannot deactivate self, CEO, managing director, or another HR manager
     if (currentUserRoleStr === 'hr_manager') {
-      if (employee && (employee.role === 'ceo' || employee.id === currentUserId)) {
-        alert("HR cannot deactivate the CEO or their own account.");
+      if (employee && (employee.role === 'ceo' || employee.role === 'managing_director' || employee.role === 'hr_manager' || employee.id === currentUserId)) {
+        alert("HR cannot deactivate executives, HR users, or their own account.");
         return;
       }
     }
@@ -246,7 +246,7 @@ export default function EmployeesPage() {
       </div>
 
       <div className="bg-white rounded-xl shadow-xl overflow-x-auto border border-gray-200">
-        <table className="min-w-full divide-y divide-gray-200 text-sm">
+        <table className="min-w-[720px] w-full divide-y divide-gray-200 text-sm">
           <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
               <th className="px-4 sm:px-6 py-4 text-left text-xs font-bold text-white uppercase tracking-widest whitespace-nowrap">User</th>
@@ -266,13 +266,13 @@ export default function EmployeesPage() {
               if (currentUserRole === 'ceo' && employee.role === 'ceo') {
                 deactivateDisabled = true;
               }
-              if (currentUserRole === 'hr_manager' && (employee.role === 'ceo' || employee.role === 'hr_manager')) {
+              if (currentUserRole === 'hr_manager' && (employee.role === 'ceo' || employee.role === 'managing_director' || employee.role === 'hr_manager')) {
                 deactivateDisabled = true;
               }
               return (
                 <tr key={employee.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-[#ffe55c]/15 transition duration-200 border-b border-gray-100`}>
-                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center">
+                  <td className="px-4 sm:px-6 py-4 whitespace-normal min-w-[180px]">
+                    <div className="flex items-center min-w-0">
                       {employee.profileImageUrl ? (
                         <img 
                           src={getProfileImageUrl(employee.profileImageUrl) || ''} 
@@ -284,8 +284,8 @@ export default function EmployeesPage() {
                           {initials}
                         </div>
                       )}
-                      <div className="ml-4">
-                        <div className="text-sm font-medium text-gray-900">
+                      <div className="ml-4 min-w-0">
+                        <div className="text-sm font-medium text-gray-900 break-words">
                           {name}
                         </div>
                         
@@ -297,10 +297,10 @@ export default function EmployeesPage() {
                       {employee.employeeNumber || <span className="text-gray-400 italic">Not set</span>}
                     </div>
                   </td>
-                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 sm:px-6 py-4 max-w-[220px] whitespace-normal break-words">
                     <div className="text-sm text-gray-700">{employee.email}</div>
                   </td>
-                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 sm:px-6 py-4 max-w-[160px] whitespace-normal">
                     <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleBadgeColor(employee.role)}`}>
                       {getRoleName(employee.role as any)}
                     </span>
@@ -310,20 +310,22 @@ export default function EmployeesPage() {
                       ? formatCurrency(employee.grossSalary)
                       : <span className="text-gray-400">Not set</span>}
                   </td>
-                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium">
-                    <button
+                  <td className="px-4 sm:px-6 py-4 whitespace-normal text-sm font-medium min-w-[130px]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
                       onClick={() => handleViewEmployee(employee.id)}
                       className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"
                     >
                       View
                     </button>
-                    <button
-                      onClick={() => handleDeactivateEmployee(employee.id)}
-                      className={`text-orange-600 hover:text-orange-800 transition duration-150 font-medium ${deactivateDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
-                      disabled={deactivateDisabled}
-                    >
-                      Deactivate
-                    </button>
+                      <button
+                        onClick={() => handleDeactivateEmployee(employee.id)}
+                        className={`text-orange-600 hover:text-orange-800 transition duration-150 font-medium ${deactivateDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        disabled={deactivateDisabled}
+                      >
+                        Deactivate
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -364,7 +366,7 @@ export default function EmployeesPage() {
             </button>
           </div>
           <div className="bg-white rounded-xl shadow-md overflow-hidden border border-gray-200">
-            <table className="min-w-full divide-y divide-gray-200">
+            <table className="min-w-[720px] w-full divide-y divide-gray-200">
               <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
                 <tr>
                   <th className="px-4 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Name</th>
@@ -378,8 +380,8 @@ export default function EmployeesPage() {
               <tbody className="bg-white divide-y divide-gray-100">
                 {inactiveEmployees.map((employee) => (
                   <tr key={employee.id} className="hover:bg-gray-50/50 transition-colors">
-                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center">
+                    <td className="px-4 sm:px-6 py-4 whitespace-normal min-w-[180px]">
+                      <div className="flex items-center min-w-0">
                         <div className="flex-shrink-0 h-10 w-10">
                           <div className="h-10 w-10 rounded-full bg-gray-200 flex items-center justify-center">
                             <span className="text-gray-500 font-medium text-sm">
@@ -387,38 +389,40 @@ export default function EmployeesPage() {
                             </span>
                           </div>
                         </div>
-                        <div className="ml-4">
-                          <div className="text-sm font-medium text-gray-900">{employee.name || 'N/A'}</div>
+                        <div className="ml-4 min-w-0">
+                          <div className="text-sm font-medium text-gray-900 break-words">{employee.name || 'N/A'}</div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 sm:px-6 py-4 max-w-[220px] whitespace-normal break-words">
                       <div className="text-sm text-gray-700">{employee.email}</div>
                     </td>
-                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                    <td className="px-4 sm:px-6 py-4 whitespace-normal text-sm text-gray-700">
                       {employee.phone || <span className="text-gray-400">N/A</span>}
                     </td>
-                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                    <td className="px-4 sm:px-6 py-4 whitespace-normal text-sm text-gray-700">
                       {employee.position || <span className="text-gray-400">N/A</span>}
                     </td>
-                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                    <td className="px-4 sm:px-6 py-4 whitespace-normal text-sm text-gray-700">
                       {employee.grossSalary
                         ? formatCurrency(employee.grossSalary)
                         : <span className="text-gray-400">Not set</span>}
                     </td>
-                    <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm font-medium">
-                      <button
+                    <td className="px-4 sm:px-6 py-4 whitespace-normal text-sm font-medium min-w-[130px]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
                         onClick={() => handleViewEmployee(employee.id)}
                         className="text-[#e6b42b] hover:text-[#9d6a0d] mr-4 transition duration-150 font-medium"
                       >
                         View
                       </button>
-                      <button
-                        onClick={() => handleReactivateEmployee(employee.id)}
-                        className="text-green-600 hover:text-green-800 transition duration-150 font-medium"
-                      >
-                        Reactivate
-                      </button>
+                        <button
+                          onClick={() => handleReactivateEmployee(employee.id)}
+                          className="text-green-600 hover:text-green-800 transition duration-150 font-medium"
+                        >
+                          Reactivate
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

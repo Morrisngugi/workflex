@@ -1,6 +1,6 @@
 {
   "name": "workflex-backend",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "dist/index.js",
   "scripts": {
     "start": "node dist/index.js",
@@ -21,6 +21,7 @@
     "dotenv": "^16.3.1",
     "express": "^4.22.1",
     "glob": "^13.0.0",
+    "https-proxy-agent": "^7.0.0",
     "jpeg-exif": "^1.1.4",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.2",

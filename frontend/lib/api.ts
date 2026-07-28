@@ -176,9 +176,10 @@ class ApiClient {
     const data = await response.json();
 
     // Handle company selector response (multiple companies with same email)
-    if (response.status === 400 && data.companies) {
+    // The backend returns 200 with companies array when user has multiple accounts
+    if (response.status === 200 && data.companies && Array.isArray(data.companies) && data.companies.length > 0) {
       return {
-        statusCode: 400,
+        statusCode: 200,
         message: data.message,
         companies: data.companies
       };
@@ -189,6 +190,13 @@ class ApiClient {
     }
 
     return data;
+  }
+
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/auth/forgot-password`, {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
   }
 
   async getProfile(): Promise<User> {
@@ -455,20 +463,48 @@ class ApiClient {
   }
 
   // Employee endpoints (self-service)
-  async employeeCheckIn(): Promise<{ message: string; checkInTime: string; hoursLateOrEarly?: number }> {
-    return this.fetch<{ message: string; checkInTime: string; hoursLateOrEarly?: number }>("/employee/check-in", { method: "POST" });
+  async employeeCheckIn(data?: { shiftStart?: string; shiftEnd?: string; latitude?: number; longitude?: number }): Promise<{ message: string; checkInTime: string; hoursLateOrEarly?: number }> {
+    return this.fetch<{ message: string; checkInTime: string; hoursLateOrEarly?: number }>("/employee/check-in", {
+      method: "POST",
+      body: JSON.stringify(data || {})
+    });
   }
 
-  async employeeCheckOut(): Promise<{ message: string; timestamp: string; hoursWorked: number }> {
-    return this.fetch<{ message: string; timestamp: string; hoursWorked: number }>("/employee/check-out", { method: "POST" });
+  async getEmployeeCheckInAvailability(): Promise<{
+    allowed: boolean;
+    reason: string;
+    clockInTime: string;
+    clockOutTime: string;
+    workingDays: string[];
+    availableShifts: Array<{ start: string; end: string }>;
+    openShifts: Array<{ start: string; end: string }>;
+    requiresShiftSelection: boolean;
+  }> {
+    return this.fetch<{
+      allowed: boolean;
+      reason: string;
+      clockInTime: string;
+      clockOutTime: string;
+      workingDays: string[];
+      availableShifts: Array<{ start: string; end: string }>;
+      openShifts: Array<{ start: string; end: string }>;
+      requiresShiftSelection: boolean;
+    }>("/employee/check-in/is-allowed");
+  }
+
+  async employeeCheckOut(data?: { latitude?: number; longitude?: number }): Promise<{ message: string; timestamp: string; hoursWorked: number }> {
+    return this.fetch<{ message: string; timestamp: string; hoursWorked: number }>('/employee/check-out', {
+      method: 'POST',
+      body: JSON.stringify(data || {})
+    });
   }
 
   async getEmployeeWeeklyAttendance(): Promise<{ presentDays: number; absentDays: number; leaveDays: number; totalWorkingDays: number; workingDays: string[] }> {
     return this.fetch<{ presentDays: number; absentDays: number; leaveDays: number; totalWorkingDays: number; workingDays: string[] }>("/employee/attendance/weekly");
   }
 
-  async getEmployeeAttendanceHistory(limit = 30): Promise<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean; lateEarlyStatusDisplay?: string }> }> {
-    return this.fetch<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean; lateEarlyStatusDisplay?: string }> }>(`/employee/attendance/history?limit=${limit}`);
+  async getEmployeeAttendanceHistory(limit = 30): Promise<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean; lateEarlyStatusDisplay?: string; shift?: string | null }> }> {
+    return this.fetch<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean; lateEarlyStatusDisplay?: string; shift?: string | null }> }>(`/employee/attendance/history?limit=${limit}`);
   }
 
   async getEmployeeLeaveBalance(): Promise<{ annualLeaveBalance: number; sickLeaveBalance: number; annualLeavesUsed: number; sickLeavesUsed: number; annualLeavesPending: number; sickLeavesPending: number; annualLeavesAvailable: number; sickLeavesAvailable: number }> {
@@ -563,7 +599,7 @@ class ApiClient {
   }): Promise<Holiday> {
     const body = {
       name: data.name,
-      date: data.date instanceof Date ? data.date.toISOString().split('T')[0] : data.date,
+      date: data.date instanceof Date ? data.date.toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' }) : data.date,
     };
     return this.fetch<Holiday>("/hr/holidays", {
       method: "POST",

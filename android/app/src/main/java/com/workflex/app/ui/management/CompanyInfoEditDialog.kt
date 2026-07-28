@@ -36,7 +36,6 @@ fun CompanyInfoEditDialog(
     var longitude by remember { mutableStateOf(company.clockInLocation?.longitude?.toString() ?: "") }
     var radiusMeters by remember { mutableStateOf(company.clockInLocation?.radiusMeters?.toString() ?: "100") }
     
-    val context = LocalContext.current
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->

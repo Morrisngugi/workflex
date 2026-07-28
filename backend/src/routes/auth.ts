@@ -7,6 +7,7 @@ import { ILike } from 'typeorm';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
 import { getJwtSecret } from '../middleware/jwtConfig';
+import { sendPasswordChangedEmail, sendLoginCredentialsEmail } from '../services/emailService';
 
 const router = Router();
 
@@ -62,8 +63,13 @@ router.post('/login', async (req, res) => {
     if (users.length === 0) {
       return res.status(401).json({ message: 'Invalid credentials' });
     } else if (users.length > 1) {
-      // Multiple companies have this email - return them so frontend can prompt selection
-      return res.status(400).json({ 
+      // Multiple companies have this email - return them for frontend to prompt selection
+      // Return 200 with companies list (not an error, just needs selection)
+      return res.status(200).json({ 
+        token: '',
+        accessToken: '',
+        refreshToken: '',
+        user: { id: 0, email, name: null, phone: null, role: '', companyId: null, requirePasswordChange: false, isTemporaryPassword: false },
         message: 'Please select your company',
         companies: users.map(u => ({
           id: u.companyId,
@@ -146,10 +152,17 @@ router.post('/login', async (req, res) => {
   });
 });
 
-router.post('/change-password', async (req, res) => {
-  const { email, oldPassword, newPassword } = req.body;
+router.post('/change-password', authenticateJWT, async (req, res) => {
+  const { oldPassword, newPassword } = req.body;
+  const requestUser = (req as any).user;
+  
+  if (!requestUser || !requestUser.id) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+  
   const userRepo = getRepository(User);
-  const user = await userRepo.findOne({ where: { email: ILike(email.trim()) } });
+  // Use authenticated user's ID instead of email lookup to avoid multi-company conflicts
+  const user = await userRepo.findOne({ where: { id: requestUser.id } });
   
   if (!user) return res.status(404).json({ message: 'User not found' });
   
@@ -163,7 +176,55 @@ router.post('/change-password', async (req, res) => {
   user.forcePasswordChange = false; // Clear the forced password change flag
   
   await userRepo.save(user);
+
+  // Send email notification for password change
+  try {
+    await sendPasswordChangedEmail(user.name, user.email);
+  } catch (error) {
+    console.error('Failed to send password change email:', error);
+  }
+
   res.json({ message: 'Password changed successfully' });
+});
+
+// Public password reset (forgot password) - sends new temporary credentials if email matches any user
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ message: 'Email is required' });
+
+    const userRepo = getRepository(User);
+    const users = await userRepo.find({ where: { email: ILike(email.trim()) } });
+
+    if (!users || users.length === 0) {
+      return res.status(404).json({ message: 'No account found with that email' });
+    }
+
+    for (const user of users) {
+      // Generate default password (employee's name + 123)
+      const defaultPassword = `${user.name.replace(/\s+/g, '')}123`;
+      const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+
+      user.password = hashedPassword;
+      user.isTemporaryPassword = true;
+      user.requirePasswordChange = true;
+      user.forcePasswordChange = true;
+
+      await userRepo.save(user);
+
+      // Send password reset credentials email to user
+      try {
+        await sendLoginCredentialsEmail(user.name, user.email, defaultPassword, true, user.role);
+      } catch (err) {
+        console.error('Failed to send reset email for', user.email, err);
+      }
+    }
+
+    res.json({ message: 'Password reset successfully. If the email exists, credentials were sent.' });
+  } catch (error) {
+    console.error('Error in forgot-password:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
 });
 
 // Refresh token endpoint - Issues a new access token using the refresh token

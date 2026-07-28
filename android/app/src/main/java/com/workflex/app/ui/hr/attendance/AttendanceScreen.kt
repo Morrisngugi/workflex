@@ -1,8 +1,10 @@
 package com.workflex.app.ui.hr.attendance
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -12,9 +14,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import com.workflex.app.ui.hr.HRViewModel
+import com.workflex.app.ui.employee.attendance.getCurrentLocation
+import com.workflex.app.ui.employee.attendance.hasLocationPermission
+import android.Manifest
 import java.text.SimpleDateFormat
 import java.util.*
+
+// Helper function to determine if shift is morning or night based on start time
+fun getShiftType(shiftStart: String?): String {
+    if (shiftStart.isNullOrEmpty()) return "Shift"
+    try {
+        val parts = shiftStart.split(":")
+        val hour = parts[0].toIntOrNull() ?: 12
+        // Morning: 00:00-11:59, Night: 12:00-23:59
+        return if (hour < 12) "Morning Shift" else "Night Shift"
+    } catch (e: Exception) {
+        return "Shift"
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -24,6 +45,45 @@ fun AttendanceScreen(viewModel: HRViewModel) {
     var selectedFilter by remember { mutableStateOf("Present") }
     val dateFormat = remember { SimpleDateFormat("EEEE, MMM dd, yyyy", Locale.getDefault()) }
     val apiDateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
+    val context = LocalContext.current
+    var pendingClockAction by remember { mutableStateOf<String?>(null) }
+    var pendingShiftStart by remember { mutableStateOf<String?>(null) }
+    var pendingShiftEnd by remember { mutableStateOf<String?>(null) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            getCurrentLocation(context) { location ->
+                when (pendingClockAction) {
+                    "check-in" -> {
+                        if (location != null) {
+                            viewModel.checkIn(location.latitude, location.longitude, pendingShiftStart, pendingShiftEnd)
+                        } else {
+                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                        }
+                    }
+                    "check-out" -> {
+                        if (location != null) {
+                            viewModel.checkOut(location.latitude, location.longitude)
+                        } else {
+                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                        }
+                    }
+                }
+            }
+        } else {
+            viewModel.setClockInError("Location permission is required for check-in/out. Please enable it in Settings.")
+        }
+        pendingClockAction = null
+        pendingShiftStart = null
+        pendingShiftEnd = null
+    }
+    
+    // Check if HR/CEO should see check-in button
+    LaunchedEffect(Unit) {
+        viewModel.checkIfClockInAllowed()
+    }
     
     // Load attendance data when date changes
     LaunchedEffect(selectedDate) {
@@ -81,6 +141,214 @@ fun AttendanceScreen(viewModel: HRViewModel) {
         }
         
         Spacer(modifier = Modifier.height(16.dp))
+        
+        // Personal Check-in Section for HR/CEO
+        if (uiState.isOptionalAttendance) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFFE1BEE7)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Header with Optional badge
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Your Check-in",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFF7B1FA2)
+                        )
+                        Surface(
+                            color = Color(0xFFE1BEE7),
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        ) {
+                            Text(
+                                "Optional",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF7B1FA2)
+                            )
+                        }
+                    }
+                    
+                    // Check-in status
+                    if (uiState.isCurrentlyCheckedIn) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    "Checked in",
+                                    tint = Color(0xFF7B1FA2),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    "Checked in at ${uiState.clockInTime ?: ""}",
+                                    color = Color(0xFF7B1FA2),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            // Display shift info
+                            if (!uiState.shiftStart.isNullOrEmpty() || !uiState.shiftEnd.isNullOrEmpty()) {
+                                Text(
+                                    "${getShiftType(uiState.shiftStart)} (${uiState.shiftStart} - ${uiState.shiftEnd})",
+                                    color = Color(0xFF7B1FA2),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(start = 28.dp)
+                                )
+                            }
+                        }
+                    }
+                    
+                    // Check-in/out buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val shift = uiState.openShifts.firstOrNull() ?: uiState.availableShifts.firstOrNull()
+                                if (!hasLocationPermission(context)) {
+                                    pendingClockAction = "check-in"
+                                    pendingShiftStart = shift?.start
+                                    pendingShiftEnd = shift?.end
+                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                } else {
+                                    getCurrentLocation(context) { location ->
+                                        if (location != null) {
+                                            viewModel.checkIn(
+                                                location.latitude,
+                                                location.longitude,
+                                                shift?.start,
+                                                shift?.end,
+                                                refreshDate = apiDateFormat.format(selectedDate)
+                                            )
+                                        } else {
+                                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                            enabled = !uiState.isCurrentlyCheckedIn && !uiState.isClockingIn,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF7B1FA2),
+                                disabledContainerColor = Color(0xFF7B1FA2).copy(alpha = 0.5f)
+                            )
+                        ) {
+                            if (uiState.isClockingIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text("Check In")
+                            }
+                        }
+                        
+                        Button(
+                            onClick = {
+                                if (!hasLocationPermission(context)) {
+                                    pendingClockAction = "check-out"
+                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                } else {
+                                    getCurrentLocation(context) { location ->
+                                        if (location != null) {
+                                            viewModel.checkOut(
+                                                location.latitude,
+                                                location.longitude,
+                                                refreshDate = apiDateFormat.format(selectedDate)
+                                            )
+                                        } else {
+                                            viewModel.setClockInError("Unable to get your current location. Please try again.")
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                            enabled = uiState.isCurrentlyCheckedIn && !uiState.isClockingIn,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF7B1FA2),
+                                disabledContainerColor = Color(0xFF7B1FA2).copy(alpha = 0.5f)
+                            )
+                        ) {
+                            if (uiState.isClockingIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text("Check Out")
+                            }
+                        }
+                    }
+                    
+                    // Error message
+                    if (!uiState.clockInError.isNullOrEmpty()) {
+                        Text(
+                            uiState.clockInError ?: "",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    
+                    // Clock-out reminder (shown 20 minutes past shift end)
+                    if (uiState.showClockOutReminder && uiState.isCurrentlyCheckedIn) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(2.dp, Color(0xFFFF9800), RoundedCornerShape(8.dp)),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFFFFF3E0)
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Warning,
+                                    "Reminder",
+                                    tint = Color(0xFFFF9800),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    "Shift ended. Please check out.",
+                                    color = Color(0xFF7B1FA2),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         
         // Check if the selected date is a working day
         val dayOfWeek = remember(selectedDate) {
@@ -159,34 +427,7 @@ fun AttendanceScreen(viewModel: HRViewModel) {
             modifier = Modifier.padding(vertical = 8.dp)
         )
         
-        if (!isWorkingDay) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Icon(
-                        Icons.Default.DateRange,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                    )
-                    Text(
-                        text = "Today is not a working day",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "${dayOfWeek.replaceFirstChar { it.uppercase() }} is not configured as a working day",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                }
-            }
-        } else if (uiState.isLoadingAttendance) {
+        if (uiState.isLoadingAttendance) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center

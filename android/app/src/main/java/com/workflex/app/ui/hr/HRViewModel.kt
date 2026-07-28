@@ -43,7 +43,17 @@ data class HRUiState(
     val notifications: List<com.workflex.app.data.model.Notification> = emptyList(),
     val isLoadingNotifications: Boolean = false,
     val error: String? = null,
-    val successMessage: String? = null
+    val successMessage: String? = null,
+    val isOptionalAttendance: Boolean = false,
+    val isClockingIn: Boolean = false,
+    val clockInError: String? = null,
+    val isCurrentlyCheckedIn: Boolean = false,
+    val clockInTime: String? = null,
+    val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
+    val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null,
+    val showClockOutReminder: Boolean = false
 ) {
     val pendingLeaveRequestsCount: Int
         get() = leaveRequests.count { it.status.equals("Pending", ignoreCase = true) }
@@ -874,9 +884,6 @@ class HRViewModel @Inject constructor(
                     is Result.Success -> {
                         onComplete(result.data, null)
                     }
-                    is Result.Error -> {
-                        onComplete(emptyList(), result.message)
-                    }
                     else -> {
                         onComplete(emptyList(), "Unknown error")
                     }
@@ -885,4 +892,102 @@ class HRViewModel @Inject constructor(
                 onComplete(emptyList(), e.message ?: "Failed to load departments")
             }
         }
-    }}
+    }
+    
+    fun checkIfClockInAllowed() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isClockingIn = true, clockInError = null)
+            
+            when (val result = repository.checkIfClockInAllowed()) {
+                is Result.Success<*> -> {
+                    val data = result.data as com.workflex.app.data.model.ClockInAllowedResponse
+                    _uiState.value = _uiState.value.copy(
+                        isClockingIn = false,
+                        isOptionalAttendance = data.isOptionalAttendance,
+                        isCurrentlyCheckedIn = !data.clockInTime.isNullOrEmpty() && data.clockOutTime.isNullOrEmpty(),
+                        clockInTime = data.clockInTime,
+                        openShifts = data.openShifts ?: emptyList(),
+                        availableShifts = data.availableShifts ?: emptyList(),
+                        showClockOutReminder = data.showClockOutReminder
+                    )
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isClockingIn = false,
+                        clockInError = result.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isClockingIn = false)
+                }
+            }
+        }
+    }
+    
+    fun setClockInError(message: String) {
+        _uiState.value = _uiState.value.copy(clockInError = message)
+    }
+
+    fun checkIn(latitude: Double = 0.0, longitude: Double = 0.0, shiftStart: String? = null, shiftEnd: String? = null, refreshDate: String? = null) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isClockingIn = true, clockInError = null)
+            
+            // Use first available/open shift for optional attendance if none was provided
+            val resolvedShiftStart = shiftStart ?: _uiState.value.openShifts.firstOrNull()?.start ?: _uiState.value.availableShifts.firstOrNull()?.start ?: ""
+            val resolvedShiftEnd = shiftEnd ?: _uiState.value.openShifts.firstOrNull()?.end ?: _uiState.value.availableShifts.firstOrNull()?.end ?: ""
+            
+            when (val result = repository.checkIn(latitude, longitude, resolvedShiftStart, resolvedShiftEnd)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isClockingIn = false,
+                        isCurrentlyCheckedIn = true,
+                        clockInTime = result.data.timestamp ?: "",
+                        shiftStart = result.data.shiftStart,
+                        shiftEnd = result.data.shiftEnd,
+                        successMessage = result.data.message
+                    )
+                    if (!refreshDate.isNullOrEmpty()) {
+                        loadAttendance(refreshDate)
+                    }
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isClockingIn = false,
+                        clockInError = result.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isClockingIn = false)
+                }
+            }
+        }
+    }
+    
+    fun checkOut(latitude: Double = 0.0, longitude: Double = 0.0, refreshDate: String? = null) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isClockingIn = true, clockInError = null)
+            
+            when (val result = repository.checkOut(latitude, longitude)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isClockingIn = false,
+                        isCurrentlyCheckedIn = false,
+                        successMessage = result.data.message
+                    )
+                    if (!refreshDate.isNullOrEmpty()) {
+                        loadAttendance(refreshDate)
+                    }
+                }
+                is Result.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isClockingIn = false,
+                        clockInError = result.message
+                    )
+                }
+                else -> {
+                    _uiState.value = _uiState.value.copy(isClockingIn = false)
+                }
+            }
+        }
+    }
+}

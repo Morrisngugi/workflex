@@ -69,69 +69,84 @@ class WorkFlexRepository @Inject constructor(
             // Handle successful login responses (200-299)
             if (response.isSuccessful && response.body() != null) {
                 val loginResponse = response.body()!!
-                Log.d(TAG, "Login successful. Token received, saving user data")
+                Log.d(TAG, "Login successful. Response code: ${response.code()}")
+                Log.d(TAG, "Login response body: companies=${loginResponse.companies?.size}, token='${loginResponse.token}', accessToken='${loginResponse.accessToken}', message='${loginResponse.message}'")
                 
                 // Save tokens (handle both old and new response formats)
                 val accessToken = loginResponse.accessToken ?: loginResponse.token
                 val refreshToken = loginResponse.refreshToken
                 
-                if (!refreshToken.isNullOrEmpty()) {
-                    // New format with separate tokens
+                if (loginResponse.needsCompanySelection()) {
+                    Log.d(TAG, "Login response includes companies without auth token")
+                } else if (!refreshToken.isNullOrEmpty()) {
+                    Log.d(TAG, "Login successful. Saving tokens (new format)")
                     preferencesManager.saveTokens(accessToken, refreshToken)
-                } else {
-                    // Old format with single token
+                    preferencesManager.saveUser(loginResponse.user)
+                } else if (accessToken.isNotEmpty()) {
+                    Log.d(TAG, "Login successful. Saving token (old format)")
                     preferencesManager.saveToken(accessToken)
+                    preferencesManager.saveUser(loginResponse.user)
+                } else {
+                    Log.d(TAG, "Login response successful but no token found. Checking for companies.")
                 }
                 
-                preferencesManager.saveUser(loginResponse.user)
                 Result.Success(loginResponse)
-            } else if (response.code() == 400) {
-                // Handle 400 response - might be multi-company selector
+            } else {
                 val errorBody = response.errorBody()?.string()
+                Log.d(TAG, "Login failed with code ${response.code()}. Error body: $errorBody")
+                
+                // Try to parse as multi-company response regardless of error code (400, 401, etc.)
                 try {
-                    // Try to parse as multi-company response
-                    val gson = Gson()
-                    val jsonObject = gson.fromJson(errorBody, JsonObject::class.java)
-                    val companiesArray = jsonObject.getAsJsonArray("companies")
-                    
-                    if (companiesArray != null && companiesArray.size() > 0) {
-                        Log.d(TAG, "Multiple companies found, returning company selector")
-                        // Parse companies from the array
-                        val companyList = mutableListOf<CompanySelectionOption>()
-                        for (companyElement in companiesArray) {
-                            val companyObj = companyElement.asJsonObject
-                            companyList.add(
-                                CompanySelectionOption(
-                                    id = companyObj.get("id").asInt,
-                                    name = companyObj.get("name").asString,
-                                    email = companyObj.get("email").asString,
-                                    role = companyObj.get("role").asString
-                                )
-                            )
-                        }
-                        
-                        // Return a response with companies but without authentication (to trigger selector)
-                        val multiCompanyResponse = LoginResponse(
-                            token = "",
-                            user = User(0, email, null, role = "", companyId = null, requirePasswordChange = false, isTemporaryPassword = false),
-                            companies = companyList,
-                            message = "Please select your company"
-                        )
-                        Result.Success(multiCompanyResponse)
+                    if (errorBody.isNullOrEmpty()) {
+                        Log.w(TAG, "Error body is null or empty")
                     } else {
-                        // Regular 400 error
-                        val errorMsg = jsonObject.get("message")?.asString ?: parseErrorMessage(errorBody)
-                        Log.e(TAG, "Login failed: $errorMsg")
-                        Result.Error(errorMsg)
+                        val gson = Gson()
+                        val jsonObject = gson.fromJson(errorBody, JsonObject::class.java)
+                        Log.d(TAG, "Parsed JSON object: $jsonObject")
+                        
+                        if (jsonObject != null && jsonObject.has("companies")) {
+                            val companiesArray = jsonObject.getAsJsonArray("companies")
+                            Log.d(TAG, "Companies array found: size = ${companiesArray?.size()}")
+                            
+                            if (companiesArray != null && companiesArray.size() > 0) {
+                                Log.d(TAG, "Multiple companies found in error response, returning company selector")
+                                val companyList = mutableListOf<CompanySelectionOption>()
+                                for (i in 0 until companiesArray.size()) {
+                                    val companyElement = companiesArray[i]
+                                    val companyObj = companyElement.asJsonObject
+                                    Log.d(TAG, "Company $i: $companyObj")
+                                    companyList.add(
+                                        CompanySelectionOption(
+                                            id = companyObj.get("id").asInt,
+                                            name = companyObj.get("name").asString,
+                                            email = companyObj.get("email").asString,
+                                            role = companyObj.get("role").asString
+                                        )
+                                    )
+                                }
+                                
+                                // Return a response with companies to trigger selector in ViewModel
+                                val multiCompanyResponse = LoginResponse(
+                                    token = "",
+                                    user = User(0, email, null, role = "", companyId = null, requirePasswordChange = false, isTemporaryPassword = false),
+                                    companies = companyList,
+                                    message = "Please select your company"
+                                )
+                                Log.d(TAG, "Returning multi-company response with ${companyList.size} companies")
+                                return Result.Success(multiCompanyResponse)
+                            } else {
+                                Log.w(TAG, "Companies array is null or empty")
+                            }
+                        } else {
+                            Log.d(TAG, "Response does not contain 'companies' field")
+                        }
                     }
                 } catch (e: Exception) {
-                    // If parsing fails, treat as regular error
-                    val errorMsg = parseErrorMessage(errorBody)
-                    Log.e(TAG, "Login failed: $errorMsg")
-                    Result.Error(errorMsg)
+                    Log.e(TAG, "Error parsing multi-company response: ${e.javaClass.simpleName} - ${e.message}", e)
+                    e.printStackTrace()
                 }
-            } else {
-                val errorMsg = parseErrorMessage(response.errorBody()?.string())
+                
+                val errorMsg = parseErrorMessage(errorBody)
                 Log.e(TAG, "Login failed: $errorMsg")
                 Result.Error(errorMsg)
             }
@@ -154,6 +169,19 @@ class WorkFlexRepository @Inject constructor(
                 ChangePasswordRequest(email, oldPassword, newPassword)
             )
             
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+
+    suspend fun forgotPassword(email: String): Result<ApiResponse> {
+        return try {
+            val response = apiService.forgotPassword(ForgotPasswordRequest(email))
             if (response.isSuccessful && response.body() != null) {
                 Result.Success(response.body()!!)
             } else {
@@ -741,15 +769,15 @@ class WorkFlexRepository @Inject constructor(
         }
     }
     
-    suspend fun checkIn(latitude: Double, longitude: Double): Result<ApiResponse> {
-        Log.d(TAG, "Repository.checkIn called with lat=$latitude, lng=$longitude")
+    suspend fun checkIn(latitude: Double, longitude: Double, shiftStart: String? = null, shiftEnd: String? = null): Result<ApiResponse> {
+        Log.d(TAG, "Repository.checkIn called with lat=$latitude, lng=$longitude, shiftStart=$shiftStart, shiftEnd=$shiftEnd")
         return try {
             val token = preferencesManager.token.first()
             if (token.isNullOrEmpty()) {
                 return Result.Error("Not authenticated")
             }
             
-            val request = CheckInRequest(latitude, longitude)
+            val request = CheckInRequest(latitude, longitude, shiftStart, shiftEnd)
             Log.d(TAG, "Sending checkIn request: $request")
             val response = apiService.checkIn("Bearer $token", request)
             Log.d(TAG, "CheckIn response code: ${response.code()}")

@@ -137,19 +137,19 @@ export default function LeaveRequestsPage() {
 
   return (
     <div>
-      <div className="mb-8 mt-8 grid grid-cols-3 items-center">
+      <div className="mb-8 mt-8 flex flex-col gap-4 text-center md:grid md:grid-cols-3 md:items-center">
         <div></div>
         <div className="text-center">
-          <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-gray-900 via-[#9d6a0d] to-gray-900 bg-clip-text text-transparent">
             Leave Requests
           </h1>
-          <p className="text-gray-600 mt-2">Review and manage leave applications</p>
+          <p className="text-gray-600 mt-2 text-sm sm:text-base">Review and manage leave applications</p>
         </div>
-        <div className="flex justify-end"></div>
+        <div className="flex justify-center md:justify-end"></div>
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
         <div
           className={`bg-white rounded-lg shadow p-6 cursor-pointer transition-all ${
             filter === "all" ? "ring-2 ring-[#e6b42b]" : "hover:shadow-lg"
@@ -196,6 +196,7 @@ export default function LeaveRequestsPage() {
 
       {/* Leave Requests Table */}
       <div className="bg-white rounded-lg shadow overflow-hidden border border-gray-200">
+        <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
             <tr>
@@ -290,13 +291,14 @@ export default function LeaveRequestsPage() {
             ))}
           </tbody>
         </table>
-
-        {filteredRequests.length === 0 && (
-          <div className="text-center py-12 text-gray-500">
-            No {filter !== "all" ? filter : ""} leave requests found.
-          </div>
-        )}
       </div>
+
+      {filteredRequests.length === 0 && (
+        <div className="text-center py-12 text-gray-500">
+          No {filter !== "all" ? filter : ""} leave requests found.
+        </div>
+      )}
+    </div>
 
       {/* Rejection Dialog */}
       {showRejectDialog && (

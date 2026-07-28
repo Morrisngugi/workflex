@@ -25,8 +25,10 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
   managing_director: [
     { name: "Executive Dashboard", href: "/dashboard", icon: "📊", description: "Executive summary" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee directory" },
-    { name: "Payroll Overview", href: "/dashboard/payroll", icon: "💰", description: "Payroll status" },
+    { name: "Attendance", href: "/dashboard/attendance", icon: "📅", description: "Attendance tracking" },
     { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️", description: "Leave approvals" },
+    { name: "CEO Reports", href: "/dashboard/reports/ceo", icon: "📈", description: "CEO analytics & trends" },
+    { name: "Payroll Overview", href: "/dashboard/payroll", icon: "💰", description: "Payroll status" },
     { name: "Settings", href: "/dashboard/settings", icon: "⚙️", description: "Company settings" },
   ],
 

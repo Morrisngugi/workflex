@@ -22,6 +22,8 @@ import com.workflex.app.data.model.CompanySelectionOption
 fun OrganizationSelectionScreen(
     companies: List<CompanySelectionOption>,
     isLoading: Boolean,
+    errorMessage: String? = null,
+    selectingCompanyId: Int? = null,
     onSelectCompany: (companyId: Int) -> Unit,
     onBack: () -> Unit
 ) {
@@ -61,18 +63,30 @@ fun OrganizationSelectionScreen(
             }
         }
 
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
         // Companies List
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(16.dp),
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(companies) { company ->
                 CompanySelectionCard(
                     company = company,
-                    isLoading = isLoading,
+                    isLoading = isLoading && selectingCompanyId == company.id,
+                    enabled = !isLoading,
                     onSelect = { onSelectCompany(company.id) }
                 )
             }
@@ -101,6 +115,7 @@ fun OrganizationSelectionScreen(
 fun CompanySelectionCard(
     company: CompanySelectionOption,
     isLoading: Boolean,
+    enabled: Boolean = true,
     onSelect: () -> Unit
 ) {
     Surface(
@@ -112,7 +127,7 @@ fun CompanySelectionCard(
                 shape = RoundedCornerShape(12.dp)
             )
             .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = !isLoading) { onSelect() },
+            .clickable(enabled = enabled) { onSelect() },
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(12.dp)
     ) {

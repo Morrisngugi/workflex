@@ -79,7 +79,10 @@ fun WorkFlexTheme(
             val window = (view.context as Activity).window
             // Use WindowCompat for edge-to-edge compatibility (Android 15+)
             WindowCompat.setDecorFitsSystemWindows(window, false)
-            WindowCompat.getInsetsController(window, view)?.isAppearanceLightStatusBars = true
+            val insetsController = WindowCompat.getInsetsController(window, view)
+            if (insetsController != null) {
+                insetsController.isAppearanceLightStatusBars = true
+            }
         }
     }
 

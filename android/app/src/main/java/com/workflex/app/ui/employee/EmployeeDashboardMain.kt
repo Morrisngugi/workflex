@@ -26,13 +26,19 @@ import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import com.workflex.app.ui.employee.attendance.EmployeeAttendanceScreen
 import com.workflex.app.ui.employee.attendance.getCurrentLocation
+import com.workflex.app.ui.employee.attendance.hasLocationPermission
 import com.workflex.app.ui.employee.home.HomeScreen
 import com.workflex.app.ui.employee.leaves.EmployeeLeavesScreen
 import com.workflex.app.ui.employee.leaves.LeaveApprovalsScreen
 import com.workflex.app.ui.employee.payslips.PayslipsScreen
 import com.workflex.app.ui.employee.notifications.EmployeeNotificationsScreen
 import com.workflex.app.ui.employee.profile.ProfileScreen
+import com.workflex.app.ui.employee.dialogs.CheckInDialog
 import com.workflex.app.utils.UrlBuilder
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.util.Log
 
 sealed class EmployeeTab(
     val title: String, 
@@ -87,9 +93,47 @@ fun EmployeeDashboardMain(
     var selectedTab by remember { mutableStateOf<EmployeeTab>(EmployeeTab.Home) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
-    var showCheckInConfirmation by remember { mutableStateOf(false) }
+    var showCheckInDialog by remember { mutableStateOf(false) }
     var showCheckOutConfirmation by remember { mutableStateOf(false) }
+    var pendingCheckInShift by remember { mutableStateOf<Pair<String?, String?>?>(null) }
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    
+    // Permission request launcher
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        Log.d("CheckInDialog", "Location permission result (Home): $isGranted")
+        if (isGranted) {
+            Log.d("CheckInDialog", "Permission granted")
+            
+            // If there's a pending check-in shift from dialog confirmation, proceed with location retrieval
+            if (pendingCheckInShift != null) {
+                Log.d("CheckInDialog", "Permission granted, proceeding with location retrieval for pending shift")
+                val (shiftStart, shiftEnd) = pendingCheckInShift!!
+                getCurrentLocation(context) { location ->
+                    if (location != null) {
+                        viewModel.checkIn(location.latitude, location.longitude, shiftStart, shiftEnd)
+                    } else {
+                        viewModel.setError("❌ Unable to get your location\n\n" +
+                            "Please ensure:\n" +
+                            "✓ Location is ON (Settings → Location)\n" +
+                            "✓ Set to 'High accuracy' mode\n" +
+                            "✓ You're outdoors or near a window\n" +
+                            "✓ Wait 10-60 seconds for GPS signal\n\n" +
+                            "Check your device's location settings and try again.")
+                    }
+                }
+                pendingCheckInShift = null
+            } else {
+                Log.d("CheckInDialog", "Permission granted from shortcut, ready for check-in")
+            }
+        } else {
+            Log.w("CheckInDialog", "Location permission denied")
+            viewModel.setError("Location permission is required for check-in. Please enable it in Settings.")
+            pendingCheckInShift = null
+        }
+    }
     
     // Load company info for logo
     LaunchedEffect(Unit) {
@@ -244,7 +288,24 @@ fun EmployeeDashboardMain(
                     EmployeeTab.Home -> HomeScreen(
                         viewModel = viewModel,
                         onNavigateToLeaves = { selectedTab = EmployeeTab.Leaves },
-                        onCheckIn = { showCheckInConfirmation = true },
+                        onCheckIn = {
+                            // Request location permission first when shortcut is clicked
+                            if (!hasLocationPermission(context)) {
+                                Log.d("CheckInDialog", "Home shortcut: Requesting location permission")
+                                locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                            } else {
+                                Log.d("CheckInDialog", "Home shortcut: Permission already granted")
+                            }
+                            
+                            // Then check if clock-in is allowed
+                            viewModel.checkIfClockInAllowed { allowed, reason ->
+                                if (allowed) {
+                                    showCheckInDialog = true
+                                } else {
+                                    viewModel.setError(reason ?: "Unable to check in at this time")
+                                }
+                            }
+                        },
                         onCheckOut = { showCheckOutConfirmation = true }
                     )
                     EmployeeTab.Attendance -> EmployeeAttendanceScreen(viewModel)
@@ -261,30 +322,36 @@ fun EmployeeDashboardMain(
         }
     }
     
-    val context = LocalContext.current
-    
-    if (showCheckInConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showCheckInConfirmation = false },
-            title = { Text("Confirm Check-In") },
-            text = { Text("Are you sure you want to check in?") },
-            confirmButton = {
-                Button(onClick = {
-                    showCheckInConfirmation = false
+    // Shared Check-In Dialog for Home tab
+    if (showCheckInDialog) {
+        CheckInDialog(
+            onDismissRequest = { showCheckInDialog = false },
+            availableShifts = uiState.availableShifts,
+            openShifts = uiState.openShifts,
+            requiresShiftSelection = uiState.requiresShiftSelection,
+            onCheckInConfirmed = { shiftStart, shiftEnd ->
+                showCheckInDialog = false
+                
+                // Request permission if needed
+                if (!hasLocationPermission(context)) {
+                    Log.d("CheckInDialog", "Home: Requesting location permission")
+                    pendingCheckInShift = shiftStart to shiftEnd
+                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                } else {
+                    Log.d("CheckInDialog", "Home: Permission already granted, proceeding with location retrieval")
                     getCurrentLocation(context) { location ->
                         if (location != null) {
-                            viewModel.checkIn(location.latitude, location.longitude)
+                            viewModel.checkIn(location.latitude, location.longitude, shiftStart, shiftEnd)
                         } else {
-                            viewModel.setError("Unable to get current location. Please ensure:\n1. Location permission is granted\n2. Location services are enabled\n3. You have GPS signal")
+                            viewModel.setError("❌ Unable to get your location\n\n" +
+                                "Please ensure:\n" +
+                                "✓ Location is ON (Settings → Location)\n" +
+                                "✓ Set to 'High accuracy' mode\n" +
+                                "✓ You're outdoors or near a window\n" +
+                                "✓ Wait 10-60 seconds for GPS signal\n\n" +
+                                "Check your device's location settings and try again.")
                         }
                     }
-                }) {
-                    Text("Check In")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCheckInConfirmation = false }) {
-                    Text("Cancel")
                 }
             }
         )
@@ -433,7 +500,16 @@ fun EmployeeDashboardMain(
                         EmployeeTab.Home -> HomeScreen(
                             viewModel = viewModel,
                             onNavigateToLeaves = { selectedTab = EmployeeTab.Leaves },
-                            onCheckIn = { showCheckInConfirmation = true },
+                            onCheckIn = {
+                            // Check if clock-in is allowed before showing dialog
+                            viewModel.checkIfClockInAllowed { allowed, reason ->
+                                if (allowed) {
+                                    showCheckInDialog = true
+                                } else {
+                                    viewModel.setError(reason ?: "Unable to check in at this time")
+                                }
+                            }
+                        },
                             onCheckOut = { showCheckOutConfirmation = true }
                         )
                         EmployeeTab.Attendance -> EmployeeAttendanceScreen(viewModel)

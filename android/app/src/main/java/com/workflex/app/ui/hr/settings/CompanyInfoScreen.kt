@@ -26,6 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import com.workflex.app.BuildConfig
 import com.workflex.app.ui.hr.HRViewModel
 import com.workflex.app.utils.UrlBuilder
@@ -524,6 +525,7 @@ fun getCurrentLocation(context: android.content.Context, onLocationReceived: (Do
             } else {
                 Log.d(TAG, "Last location is null, requesting fresh location updates...")
                 // If lastLocation is null, request location updates
+                @Suppress("DEPRECATION")
                 val locationRequest = com.google.android.gms.location.LocationRequest.create().apply {
                     priority = com.google.android.gms.location.LocationRequest.PRIORITY_HIGH_ACCURACY
                     numUpdates = 1
@@ -533,10 +535,10 @@ fun getCurrentLocation(context: android.content.Context, onLocationReceived: (Do
                 
                 val locationCallback = object : com.google.android.gms.location.LocationCallback() {
                     override fun onLocationResult(locationResult: com.google.android.gms.location.LocationResult) {
-                        val location = locationResult.lastLocation
-                        if (location != null) {
-                            Log.d(TAG, "Got new location from callback: ${location.latitude}, ${location.longitude}")
-                            onLocationReceived(location.latitude, location.longitude)
+                        val gpsLocation = locationResult.lastLocation
+                        if (gpsLocation != null) {
+                            Log.d(TAG, "Got new location from callback: ${gpsLocation.latitude}, ${gpsLocation.longitude}")
+                            onLocationReceived(gpsLocation.latitude, gpsLocation.longitude)
                             // Remove updates to stop listening
                             try {
                                 fusedLocationClient.removeLocationUpdates(this)
