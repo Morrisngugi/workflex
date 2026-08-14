@@ -241,6 +241,40 @@ class ManagementViewModel @Inject constructor(
             }
         }
     }
+
+    fun editLeaveApproval(leaveId: Int, action: String, newApprovedDays: Int? = null, editReason: String? = null) {
+        viewModelScope.launch {
+            try {
+                val response = apiService.editLeaveApproval(
+                    authToken,
+                    leaveId,
+                    mapOf(
+                        "action" to action,
+                        "newApprovedDays" to newApprovedDays,
+                        "editReason" to editReason
+                    )
+                )
+
+                if (response.isSuccessful) {
+                    val message = if (action == "recall") {
+                        "Leave recalled successfully"
+                    } else {
+                        "Leave approval updated successfully"
+                    }
+                    _uiState.update { it.copy(successMessage = message) }
+                    // Reload leaves
+                    loadPendingLeaves()
+                    // Clear message after 3 seconds
+                    kotlinx.coroutines.delay(3000)
+                    _uiState.update { it.copy(successMessage = null) }
+                } else {
+                    _uiState.update { it.copy(error = "Failed to update leave") }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = "Failed to update leave: ${e.message}") }
+            }
+        }
+    }
     
     fun rejectLeave(leaveId: Int, reason: String) {
         viewModelScope.launch {

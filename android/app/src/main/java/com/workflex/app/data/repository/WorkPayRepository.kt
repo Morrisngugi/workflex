@@ -796,6 +796,41 @@ class WorkFlexRepository @Inject constructor(
             Result.Error(e.message ?: "Network error")
         }
     }
+
+    suspend fun editLeaveApproval(
+        leaveId: Int,
+        action: String,
+        newApprovedDays: Int? = null,
+        editReason: String? = null
+    ): Result<UpdateLeaveStatusResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+
+            val requestBody = mapOf(
+                "action" to action,
+                "newApprovedDays" to newApprovedDays,
+                "editReason" to editReason
+            )
+
+            @Suppress("UNCHECKED_CAST")
+            val response = apiService.editLeaveApproval(
+                "Bearer $token",
+                leaveId,
+                requestBody as Map<String, Any?>
+            )
+
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
     
     suspend fun checkIn(latitude: Double, longitude: Double, shiftStart: String? = null, shiftEnd: String? = null): Result<ApiResponse> {
         Log.d(TAG, "Repository.checkIn called with lat=$latitude, lng=$longitude, shiftStart=$shiftStart, shiftEnd=$shiftEnd")

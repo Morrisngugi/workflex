@@ -28,6 +28,8 @@ import {
 import {
   sendLeaveApprovedEmail,
   sendLeaveRejectedEmail,
+  sendLeaveRecalledEmail,
+  sendLeaveEditedEmail,
   sendLoginCredentialsEmail
 } from '../services/emailService';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
@@ -1547,6 +1549,175 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     });
   } catch (error) {
     console.error('Error updating leave request:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Edit or recall approved leave - HR and Management roles
+router.patch('/leave-requests/:id/edit-approval', authenticateJWT, async (req, res) => {
+  try {
+    let { id } = req.params;
+    if (Array.isArray(id)) id = id[0];
+    const { action, newApprovedDays, editReason } = req.body; // action: 'edit' or 'recall'
+    
+    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
+    
+    if (!requestUser) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    
+    if (!requestUser.companyId) {
+      return res.status(400).json({ message: 'User not associated with any company' });
+    }
+    
+    if (!['edit', 'recall'].includes(action)) {
+      return res.status(400).json({ message: 'Invalid action. Must be edit or recall.' });
+    }
+    
+    const leaveRequestRepo = getRepository(LeaveRequest);
+    const leaveRequest = await leaveRequestRepo.findOne({
+      where: { id: parseInt(id) },
+      relations: ['employee']
+    });
+    
+    if (!leaveRequest) {
+      return res.status(404).json({ message: 'Leave request not found' });
+    }
+    
+    if (leaveRequest.employee.companyId !== requestUser.companyId) {
+      return res.status(403).json({ message: 'Access denied to this leave request' });
+    }
+    
+    // Only allow editing approved leaves
+    if (leaveRequest.status !== 'Approved') {
+      return res.status(400).json({ message: 'Can only edit approved leave requests' });
+    }
+    
+    // Check permissions
+    const canApprove = hasPermission(requestUser.role, Permission.APPROVE_LEAVE);
+    const canApproveDeptLeave = hasPermission(requestUser.role, Permission.APPROVE_DEPARTMENT_LEAVE);
+    
+    if (!canApprove && !canApproveDeptLeave) {
+      return res.status(403).json({ message: 'Access denied. Insufficient permissions to edit leave.' });
+    }
+    
+    // Similar role-based permission checks as approval
+    if (requestUser.role === 'department_head') {
+      if (leaveRequest.employee.departmentId !== requestUser.departmentId) {
+        return res.status(403).json({ message: 'Access denied. You can only edit leave requests from your department employees.' });
+      }
+      if (['ceo', 'managing_director', 'cfo', 'finance_manager', 'hr_manager', 'hr_officer', 'department_head'].includes(leaveRequest.employee.role)) {
+        return res.status(403).json({ message: 'Access denied. Only CEO can edit leave requests from management.' });
+      }
+    }
+    
+    const isSickLeave = leaveRequest.type.toLowerCase().includes('sick');
+    const totalRequestedDays = Math.ceil((new Date(leaveRequest.end_date).getTime() - new Date(leaveRequest.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    const currentApprovedDays = leaveRequest.approvedDays || totalRequestedDays;
+    const userRepo = getRepository(User);
+    const employee = await userRepo.findOne({ where: { id: leaveRequest.employee.id } });
+    
+    if (!employee) {
+      return res.status(404).json({ message: 'Employee not found' });
+    }
+    
+    if (action === 'recall') {
+      // Terminate/recall the leave - refund all approved days
+      const daysToRefund = currentApprovedDays;
+      if (isSickLeave) {
+        employee.sickLeaveTaken = Math.max(0, (employee.sickLeaveTaken || 0) - daysToRefund);
+      } else {
+        employee.annualLeaveTaken = Math.max(0, (employee.annualLeaveTaken || 0) - daysToRefund);
+      }
+      leaveRequest.status = 'Recalled';
+      leaveRequest.approvalReason = editReason || 'Leave terminated by HR';
+    } else if (action === 'edit') {
+      // Edit approved days
+      if (!newApprovedDays || newApprovedDays <= 0 || newApprovedDays > totalRequestedDays) {
+        return res.status(400).json({ message: 'Invalid approved days. Must be between 1 and ' + totalRequestedDays });
+      }
+      
+      const daysDifference = currentApprovedDays - newApprovedDays;
+      
+      if (daysDifference > 0) {
+        // Refund the difference
+        if (isSickLeave) {
+          employee.sickLeaveTaken = Math.max(0, (employee.sickLeaveTaken || 0) - daysDifference);
+        } else {
+          employee.annualLeaveTaken = Math.max(0, (employee.annualLeaveTaken || 0) - daysDifference);
+        }
+      } else if (daysDifference < 0) {
+        // Deduct additional days
+        if (isSickLeave) {
+          employee.sickLeaveTaken = (employee.sickLeaveTaken || 0) - daysDifference;
+        } else {
+          employee.annualLeaveTaken = (employee.annualLeaveTaken || 0) - daysDifference;
+        }
+      }
+      
+      leaveRequest.approvedDays = newApprovedDays;
+      if (editReason) {
+        leaveRequest.approvalReason = editReason;
+      }
+    }
+    
+    await userRepo.save(employee);
+    await leaveRequestRepo.save(leaveRequest);
+    
+    // Send notifications
+    const startDateFormatted = new Date(leaveRequest.start_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const endDateFormatted = new Date(leaveRequest.end_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    
+    // Send email notification
+    if (action === 'recall') {
+      const sent = await sendLeaveRecalledEmail(
+        leaveRequest.employee.name,
+        leaveRequest.employee.email,
+        leaveRequest.type,
+        startDateFormatted,
+        endDateFormatted,
+        editReason || 'Leave terminated'
+      );
+      if (!sent) console.warn(`[LEAVE_EDIT] Failed to send recall email to ${leaveRequest.employee.email}`);
+    } else if (action === 'edit') {
+      const sent = await sendLeaveEditedEmail(
+        leaveRequest.employee.name,
+        leaveRequest.employee.email,
+        leaveRequest.type,
+        startDateFormatted,
+        endDateFormatted,
+        currentApprovedDays,
+        newApprovedDays,
+        editReason
+      );
+      if (!sent) console.warn(`[LEAVE_EDIT] Failed to send edit email to ${leaveRequest.employee.email}`);
+    }
+    
+    // Create in-app notification
+    const notificationRepo = getRepository(Notification);
+    const notification = notificationRepo.create({
+      userId: leaveRequest.employee.id,
+      title: action === 'recall' ? 'Leave Request Recalled' : 'Leave Request Updated',
+      message: action === 'recall'
+        ? `Your ${leaveRequest.type} leave for ${startDateFormatted} to ${endDateFormatted} has been recalled. Reason: ${editReason || 'Leave terminated'}`
+        : `Your ${leaveRequest.type} leave has been updated. Approved days changed from ${currentApprovedDays} to ${newApprovedDays}. ${editReason ? 'Reason: ' + editReason : ''}`,
+      type: 'info',
+      isRead: false,
+      relatedId: leaveRequest.id,
+      relatedType: 'leave_request'
+    });
+    await notificationRepo.save(notification);
+    
+    res.json({ 
+      message: action === 'recall' ? 'Leave recalled successfully' : 'Leave approval updated successfully',
+      leaveRequest: {
+        id: leaveRequest.id,
+        status: leaveRequest.status,
+        approvedDays: leaveRequest.approvedDays
+      }
+    });
+  } catch (error) {
+    console.error('Error editing leave request:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });

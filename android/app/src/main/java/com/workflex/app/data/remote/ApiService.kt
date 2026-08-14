@@ -134,6 +134,13 @@ interface ApiService {
         @Path("id") leaveId: Int,
         @Body request: UpdateLeaveStatusRequest
     ): Response<UpdateLeaveStatusResponse>
+
+    @PATCH("hr/leave-requests/{id}/edit-approval")
+    suspend fun editLeaveApproval(
+        @Header("Authorization") token: String,
+        @Path("id") leaveId: Int,
+        @Body request: Map<String, Any?>
+    ): Response<UpdateLeaveStatusResponse>
     
     // HR Attendance endpoint
     @GET("hr/attendance")

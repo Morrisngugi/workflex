@@ -803,3 +803,110 @@ export const sendPayslipNotificationEmail = async (
 
   return sendEmail(employeeEmail, subject, html);
 };
+
+export const sendLeaveRecalledEmail = async (
+  employeeName: string,
+  employeeEmail: string,
+  leaveType: string,
+  startDate: string,
+  endDate: string,
+  reason?: string
+) => {
+  console.log(`[LEAVE_EMAIL] Sending leave RECALLED notification to ${employeeName} (${employeeEmail}) - ${leaveType}${reason ? ` - Reason: ${reason}` : ''}`);
+  const subject = `⚠️ Leave Request Recalled - ${leaveType}`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2 style="color: #ff9800;">Leave Request Recalled</h2>
+      <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>Your approved leave request has been <strong>recalled</strong> and terminated.</p>
+      <table style="width: 100%; margin: 20px 0; border-collapse: collapse;">
+        <tr style="background-color: #f5f5f5;">
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>Leave Type:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${leaveType}</td>
+        </tr>
+        <tr>
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>From Date:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${startDate}</td>
+        </tr>
+        <tr style="background-color: #f5f5f5;">
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>To Date:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${endDate}</td>
+        </tr>
+        ${reason ? `
+        <tr>
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>Reason:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${reason}</td>
+        </tr>
+        ` : ''}
+      </table>
+      <p style="background-color: #ffe0b2; padding: 10px; border-left: 4px solid #ff9800;">
+        Your approved leave days have been refunded to your leave balance. Please contact your HR department if you have any questions.
+      </p>
+      <p style="color: #666; font-size: 12px; margin-top: 20px;">
+        This is an automated notification from WorkFlex
+      </p>
+    </div>
+  `;
+
+  return sendEmail(employeeEmail, subject, html);
+};
+
+export const sendLeaveEditedEmail = async (
+  employeeName: string,
+  employeeEmail: string,
+  leaveType: string,
+  startDate: string,
+  endDate: string,
+  originalDays: number,
+  newDays: number,
+  reason?: string
+) => {
+  console.log(`[LEAVE_EMAIL] Sending leave EDITED notification to ${employeeName} (${employeeEmail}) - ${leaveType}${reason ? ` - Reason: ${reason}` : ''}`);
+  const subject = `📝 Leave Request Updated - ${leaveType}`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2 style="color: #2196f3;">Leave Request Updated</h2>
+      <p>Hi <strong>${employeeName}</strong>,</p>
+      <p>Your approved leave request has been <strong>modified</strong>.</p>
+      <table style="width: 100%; margin: 20px 0; border-collapse: collapse;">
+        <tr style="background-color: #f5f5f5;">
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>Leave Type:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${leaveType}</td>
+        </tr>
+        <tr>
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>From Date:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${startDate}</td>
+        </tr>
+        <tr style="background-color: #f5f5f5;">
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>To Date:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${endDate}</td>
+        </tr>
+        <tr>
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>Originally Approved:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${originalDays} days</td>
+        </tr>
+        <tr style="background-color: #f5f5f5;">
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>Updated Approval:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd; color: #2196f3; font-weight: bold;">${newDays} days</td>
+        </tr>
+        ${reason ? `
+        <tr>
+          <td style="padding: 10px; border: 1px solid #ddd;"><strong>Reason:</strong></td>
+          <td style="padding: 10px; border: 1px solid #ddd;">${reason}</td>
+        </tr>
+        ` : ''}
+      </table>
+      <p style="background-color: #e3f2fd; padding: 10px; border-left: 4px solid #2196f3;">
+        ${newDays > originalDays 
+          ? `Your leave approval has been increased by ${newDays - originalDays} day(s).`
+          : `Your leave approval has been reduced by ${originalDays - newDays} day(s). The difference has been refunded to your leave balance.`
+        }
+      </p>
+      <p style="color: #666; font-size: 12px; margin-top: 20px;">
+        This is an automated notification from WorkFlex
+      </p>
+    </div>
+  `;
+
+  return sendEmail(employeeEmail, subject, html);
+};

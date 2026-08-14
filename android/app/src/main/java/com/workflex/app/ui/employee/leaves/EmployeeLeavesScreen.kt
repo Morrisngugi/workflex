@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workflex.app.ui.employee.EmployeeViewModel
@@ -417,20 +418,20 @@ fun LeaveRequestItem(leave: com.workflex.app.data.model.LeaveRequest) {
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    // Show indicator if days were reduced
-                    if (leave.approvedDays != null && leave.approvedDays!! < leave.days) {
+                    // Show indicator if approved days exist
+                    if (leave.approvedDays != null) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFFFFF3CD),
+                            color = if (leave.approvedDays!! < leave.days) Color(0xFFFFF3CD) else Color(0xFFD4EDDA),
                             modifier = Modifier.size(20.dp)
                         ) {
                             Text(
-                                text = "ⓘ",
+                                text = "✓",
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .wrapContentSize(Alignment.Center),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFF57F17),
+                                color = if (leave.approvedDays!! < leave.days) Color(0xFFF57F17) else Color(0xFF155724),
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -438,13 +439,13 @@ fun LeaveRequestItem(leave: com.workflex.app.data.model.LeaveRequest) {
                 }
             }
             
-            // Show approval details if days were reduced
-            if (leave.approvedDays != null && leave.approvedDays!! < leave.days) {
+            // Show approval details if approved days exist
+            if (leave.approvedDays != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFFFF3CD)
+                    color = if (leave.approvedDays!! < leave.days) Color(0xFFFFF3CD) else Color(0xFFD4EDDA)
                 ) {
                     Column(
                         modifier = Modifier.padding(8.dp)
@@ -452,14 +453,14 @@ fun LeaveRequestItem(leave: com.workflex.app.data.model.LeaveRequest) {
                         Text(
                             text = "Requested: ${leave.days} days → Approved: ${leave.approvedDays} days",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFF57F17)
+                            color = if (leave.approvedDays!! < leave.days) Color(0xFFF57F17) else Color(0xFF155724)
                         )
                         if (!leave.approvalReason.isNullOrEmpty()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Reason: ${leave.approvalReason}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFF57F17).copy(alpha = 0.7f)
+                                color = if (leave.approvedDays!! < leave.days) Color(0xFFF57F17).copy(alpha = 0.7f) else Color(0xFF155724).copy(alpha = 0.7f)
                             )
                         }
                     }

@@ -25,12 +25,16 @@ export default function LeaveRequestsPage() {
   const [filter, setFilter] = useState<string>("all");
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [showApprovalDialog, setShowApprovalDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
   const [selectedLeaveId, setSelectedLeaveId] = useState<number | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [selectedLeaveName, setSelectedLeaveName] = useState("");
   const [approvedDays, setApprovedDays] = useState<number | null>(null);
   const [approvalReason, setApprovalReason] = useState("");
   const [originalDays, setOriginalDays] = useState<number>(0);
+  const [editAction, setEditAction] = useState<"edit" | "recall">("edit");
+  const [editReason, setEditReason] = useState("");
+  const [newApprovedDays, setNewApprovedDays] = useState<number | null>(null);
 
   useEffect(() => {
     loadLeaveRequests();
@@ -110,6 +114,44 @@ export default function LeaveRequestsPage() {
       await loadLeaveRequests();
     } catch (error: any) {
       alert(error.message || "Failed to reject leave request");
+    }
+  };
+
+  const handleEditLeave = (id: number, action: "edit" | "recall") => {
+    const request = leaveRequests.find(r => r.id === id);
+    if (!request) return;
+
+    setSelectedLeaveId(id);
+    setSelectedLeaveName(request.employeeName);
+    setOriginalDays(request.approvedDays || request.days);
+    setNewApprovedDays(request.approvedDays || request.days);
+    setEditAction(action);
+    setEditReason("");
+    setShowEditDialog(true);
+  };
+
+  const handleConfirmEdit = async () => {
+    if (!selectedLeaveId) return;
+
+    if (editAction === "edit" && (newApprovedDays === null || newApprovedDays <= 0 || newApprovedDays > originalDays)) {
+      alert("Please provide valid approved days");
+      return;
+    }
+
+    if (editAction === "recall" && !editReason.trim()) {
+      alert("Please provide a reason for recalling the leave");
+      return;
+    }
+
+    try {
+      await apiClient.editLeaveApproval(selectedLeaveId, editAction, newApprovedDays || 0, editReason);
+      setShowEditDialog(false);
+      setSelectedLeaveId(null);
+      setEditReason("");
+      setNewApprovedDays(null);
+      await loadLeaveRequests();
+    } catch (error: any) {
+      alert(error.message || "Failed to update leave request");
     }
   };
 
@@ -292,10 +334,14 @@ export default function LeaveRequestsPage() {
                         request.days === 1 ? " day" : " days"
                       )}
                     </span>
-                    {request.approvedDays !== undefined && request.approvedDays < request.days && (
+                    {request.approvedDays !== undefined && (
                       <div className="group relative">
-                        <span className="inline-flex items-center justify-center w-5 h-5 bg-yellow-100 text-yellow-700 rounded-full text-xs font-semibold cursor-help">
-                          ⓘ
+                        <span className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-semibold cursor-help ${
+                          request.approvedDays < request.days 
+                            ? 'bg-yellow-100 text-yellow-700' 
+                            : 'bg-green-100 text-green-700'
+                        }`}>
+                          ✓
                         </span>
                         <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded py-2 px-3 whitespace-nowrap z-10">
                           Requested: {request.days} days
@@ -344,7 +390,25 @@ export default function LeaveRequestsPage() {
                       </button>
                     </div>
                   )}
-                  {request.status.toLowerCase() !== "pending" && (
+                  {request.status.toLowerCase() === "approved" && (
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleEditLeave(request.id, "edit")}
+                        className="text-blue-600 hover:text-blue-900"
+                        title="Edit approved days"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleEditLeave(request.id, "recall")}
+                        className="text-orange-600 hover:text-orange-900"
+                        title="Recall leave"
+                      >
+                        Recall
+                      </button>
+                    </div>
+                  )}
+                  {request.status.toLowerCase() !== "pending" && request.status.toLowerCase() !== "approved" && (
                     <span className="text-gray-400">-</span>
                   )}
                 </td>
@@ -470,6 +534,99 @@ export default function LeaveRequestsPage() {
                 className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
               >
                 Approve
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit/Recall Dialog */}
+      {showEditDialog && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+            <h3 className="text-xl font-semibold text-gray-900 mb-4">
+              {editAction === "recall" ? "Recall Leave Request" : "Edit Leave Approval"}
+            </h3>
+            
+            <div className="space-y-4">
+              {editAction === "edit" ? (
+                <>
+                  <p className="text-gray-600">
+                    Modify {selectedLeaveName}'s approved leave days:
+                  </p>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Current Approved Days: <span className="font-bold text-lg">{originalDays}</span>
+                    </label>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      New Approved Days
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={originalDays}
+                      value={newApprovedDays || ""}
+                      onChange={(e) => setNewApprovedDays(e.target.value ? parseInt(e.target.value) : null)}
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Reason for Change (Optional)
+                    </label>
+                    <textarea
+                      value={editReason}
+                      onChange={(e) => setEditReason(e.target.value)}
+                      placeholder="E.g., Employee request, operational needs, etc."
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 min-h-[80px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-gray-600 mb-4">
+                    This will recall the approved leave, refund all {originalDays} day(s) to {selectedLeaveName}'s balance, and send a notification.
+                  </p>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Reason for Recall
+                    </label>
+                    <textarea
+                      value={editReason}
+                      onChange={(e) => setEditReason(e.target.value)}
+                      placeholder="E.g., Business requirement, resource needs, etc."
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 min-h-[80px] focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={() => {
+                  setShowEditDialog(false);
+                  setSelectedLeaveId(null);
+                  setEditReason("");
+                  setNewApprovedDays(null);
+                  setSelectedLeaveName("");
+                }}
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmEdit}
+                disabled={editAction === "edit" && (newApprovedDays === null || newApprovedDays <= 0)}
+                className={`flex-1 px-4 py-2 text-white rounded-lg ${
+                  editAction === "recall"
+                    ? "bg-orange-600 hover:bg-orange-700"
+                    : "bg-blue-600 hover:bg-blue-700"
+                } disabled:bg-gray-300 disabled:cursor-not-allowed`}
+              >
+                {editAction === "recall" ? "Recall Leave" : "Update Approval"}
               </button>
             </div>
           </div>

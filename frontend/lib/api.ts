@@ -593,6 +593,25 @@ class ApiClient {
     });
   }
 
+  async editLeaveApproval(
+    id: number,
+    action: "edit" | "recall",
+    newApprovedDays?: number,
+    editReason?: string
+  ): Promise<LeaveRequest> {
+    const body: any = { action };
+    if (action === "edit" && newApprovedDays !== undefined) {
+      body.newApprovedDays = newApprovedDays;
+    }
+    if (editReason) {
+      body.editReason = editReason;
+    }
+    return this.fetch<LeaveRequest>(`/hr/leave-requests/${id}/edit-approval`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+  }
+
   // Holiday endpoints
   async getHolidays(): Promise<{ holidays: Holiday[] }> {
     return this.fetch<{ holidays: Holiday[] }>("/hr/holidays");
