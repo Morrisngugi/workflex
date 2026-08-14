@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api";
 
 interface Notification {
@@ -8,6 +9,8 @@ interface Notification {
   type: string;
   isRead: boolean;
   createdAt: string;
+  relatedId?: number;
+  relatedType?: string;
 }
 
 export default function NotificationBell({ userRole }: { userRole: string }) {
@@ -15,6 +18,7 @@ export default function NotificationBell({ userRole }: { userRole: string }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
   const bellRef = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
 
   useEffect(() => {
     fetchNotifications();
@@ -53,10 +57,51 @@ export default function NotificationBell({ userRole }: { userRole: string }) {
     }
   };
 
+  const getNotificationDestination = (notification: Notification) => {
+    const normalizedRole = userRole?.toLowerCase();
+    const target = notification.relatedType;
+
+    if (target === "leave_request") {
+      return normalizedRole === "employee" || normalizedRole === "department_head" || normalizedRole === "manager"
+        ? "/employee/leave"
+        : "/dashboard/leave";
+    }
+
+    if (target === "payslip") {
+      return normalizedRole === "employee" || normalizedRole === "department_head" ? "/employee" : "/dashboard/payroll";
+    }
+
+    return normalizedRole === "employee" || normalizedRole === "department_head" ? "/employee" : "/dashboard";
+  };
+
+  const handleNotificationClick = async (notification: Notification) => {
+    const destination = getNotificationDestination(notification);
+
+    if (!notification.isRead) {
+      try {
+        await apiClient.markNotificationRead(notification.id);
+        setNotifications((prev) =>
+          prev.map((item) => item.id === notification.id ? { ...item, isRead: true } : item)
+        );
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      } catch (error) {
+        console.error("Failed to mark notification as read", error);
+      }
+    }
+
+    setOpen(false);
+    router.push(destination);
+  };
+
+  const sortedNotifications = [...notifications].sort((a, b) => {
+    if (a.isRead !== b.isRead) {
+      return Number(a.isRead) - Number(b.isRead);
+    }
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+
   const handleBellClick = () => {
     setOpen((prev) => !prev);
-    // Optionally, mark all as read when opening
-    // apiClient.markAllNotificationsRead();
   };
 
   // Close dropdown on outside click
@@ -95,18 +140,25 @@ export default function NotificationBell({ userRole }: { userRole: string }) {
             Notifications
           </div>
           <div className="max-h-96 overflow-y-auto divide-y divide-gray-100">
-            {notifications.length === 0 ? (
+            {sortedNotifications.length === 0 ? (
               <div className="p-6 text-center text-gray-500 text-sm">No notifications</div>
             ) : (
-              notifications.slice(0, 10).map((n) => (
-                <div key={n.id} className={`p-4 flex flex-col gap-1 ${n.isRead ? "bg-white" : "bg-yellow-50"}`}>
+              sortedNotifications.slice(0, 10).map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => handleNotificationClick(n)}
+                  className={`w-full p-4 flex flex-col gap-1 text-left transition ${n.isRead ? "bg-gray-50 hover:bg-gray-100" : "bg-yellow-50 hover:bg-yellow-100"}`}
+                >
                   <div className="flex items-center gap-2">
                     <span className={`w-2 h-2 rounded-full ${n.isRead ? "bg-gray-300" : "bg-yellow-400"}`}></span>
-                    <span className="font-medium text-gray-900 text-sm">{n.title}</span>
-                    <span className="ml-auto text-xs text-gray-400">{new Date(n.createdAt).toLocaleString()}</span>
+                    <span className={`font-medium text-sm ${n.isRead ? "text-gray-600" : "text-gray-900"}`}>{n.title}</span>
+                    <span className={`ml-auto text-xs ${n.isRead ? "text-gray-400" : "text-gray-500"}`}>
+                      {new Date(n.createdAt).toLocaleString()}
+                    </span>
                   </div>
-                  <div className="text-xs text-gray-700">{n.message}</div>
-                </div>
+                  <div className={`text-xs ${n.isRead ? "text-gray-500" : "text-gray-700"}`}>{n.message}</div>
+                </button>
               ))
             )}
           </div>
