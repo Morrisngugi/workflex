@@ -67,7 +67,7 @@ export default function EmployeeLeavePage() {
     <div className="space-y-6">
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
         <h2 className="text-2xl font-bold text-gray-900 mb-4">Leave Balance</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
           <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
             <p className="text-sm text-blue-700">Annual Available</p>
             <p className="text-2xl font-bold text-blue-900">{balance?.annualLeavesAvailable ?? 0}</p>
@@ -85,7 +85,7 @@ export default function EmployeeLeavePage() {
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
         <h3 className="text-xl font-semibold text-gray-900 mb-4">Submit Leave Request</h3>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label className="block text-sm text-gray-600 mb-1">Type</label>
             <select value={type} onChange={(e) => setType(e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2">

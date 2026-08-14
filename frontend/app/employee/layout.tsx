@@ -3,7 +3,10 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { apiClient, getLogoUrl, getProfileImageUrl, getCompanyLogoFromUser } from "@/lib/api";
+
+const NotificationBell = dynamic(() => import("@/components/NotificationBell"), { ssr: false });
 
 interface MenuItem {
   name: string;
@@ -170,7 +173,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
         </>
       )}
 
-      <main className="md:ml-64 min-h-screen w-full max-w-full overflow-x-hidden overflow-y-auto">
+      <main className="md:ml-64 min-h-screen">
         {/* Top Navigation Bar */}
         <div className="fixed top-0 right-0 md:left-64 left-0 z-[90] h-[56px] md:h-[88px] flex items-center">
           <div className="absolute inset-0 bg-gradient-to-r from-white via-[#ffe55c]/5 to-white"></div>
@@ -186,7 +189,13 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
               </svg>
             </button>
             <div className="flex-1" />
-            <div className="relative" ref={menuRef}>
+            <div className="flex items-center gap-4">
+              {/* Notification Bell */}
+              {user?.role && (
+                <NotificationBell userRole={user.role} />
+              )}
+              {/* User Menu */}
+              <div className="relative" ref={menuRef}>
               <button
                 onClick={() => setShowUserMenu(!showUserMenu)}
                 className="flex items-center gap-2.5 hover:bg-white/80 rounded-lg px-3 py-2 transition-all duration-200 border border-transparent hover:border-gray-200 hover:shadow-md relative z-[91]"
@@ -217,6 +226,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
                 </svg>
               </button>
             </div>
+            </div>
           </div>
         </div>
 
@@ -239,7 +249,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
           </>
         )}
 
-        <div className="pt-[56px] md:pt-[88px] p-3 sm:p-4 md:p-8 mt-0 w-full max-w-full min-w-0">{children}</div>
+        <div className="pt-[56px] md:pt-[88px] p-4 md:p-8">{children}</div>
       </main>
     </div>
   );
