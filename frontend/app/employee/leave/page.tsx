@@ -133,7 +133,32 @@ export default function EmployeeLeavePage() {
                   <tr key={r.id} className="border-t">
                     <td className="px-4 py-3 text-sm text-gray-700">{r.leaveType}</td>
                     <td className="px-4 py-3 text-sm text-gray-700">{r.startDate} — {r.endDate}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{r.days}</td>
+                    <td className="px-4 py-3 text-sm text-gray-700">
+                      <div className="flex items-center gap-2">
+                        <span>
+                          {r.approvedDays !== undefined ? r.approvedDays : r.days}
+                        </span>
+                        {r.approvedDays !== undefined && r.approvedDays < r.days && (
+                          <div className="group relative">
+                            <span className="inline-flex items-center justify-center w-4 h-4 bg-yellow-100 text-yellow-700 rounded-full text-xs cursor-help">
+                              ⓘ
+                            </span>
+                            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded py-2 px-3 whitespace-nowrap z-10">
+                              Requested: {r.days} days
+                              <br />
+                              Approved: {r.approvedDays} days
+                              {r.approvalReason && (
+                                <>
+                                  <br />
+                                  Reason: {r.approvalReason}
+                                </>
+                              )}
+                              <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-2 h-2 bg-gray-900"></div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </td>
                     <td className="px-4 py-3 text-sm">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
                         r.status.toLowerCase() === 'approved' ? 'bg-green-100 text-green-800' :

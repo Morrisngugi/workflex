@@ -407,15 +407,64 @@ fun LeaveRequestItem(leave: com.workflex.app.data.model.LeaveRequest) {
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
-                Text(
-                    text = "${leave.days}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${leave.approvedDays ?: leave.days}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    // Show indicator if days were reduced
+                    if (leave.approvedDays != null && leave.approvedDays!! < leave.days) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xFFFFF3CD),
+                            modifier = Modifier.size(20.dp)
+                        ) {
+                            Text(
+                                text = "ⓘ",
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .wrapContentSize(Alignment.Center),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFF57F17),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
             }
             
-            Spacer(modifier = Modifier.height(12.dp))
+            // Show approval details if days were reduced
+            if (leave.approvedDays != null && leave.approvedDays!! < leave.days) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFFFF3CD)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp)
+                    ) {
+                        Text(
+                            text = "Requested: ${leave.days} days → Approved: ${leave.approvedDays} days",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFF57F17)
+                        )
+                        if (!leave.approvalReason.isNullOrEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Reason: ${leave.approvalReason}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFF57F17).copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                }
+            }
             
             Text(
                 text = "Reason: ${leave.reason}",

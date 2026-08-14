@@ -186,6 +186,8 @@ router.get('/leave-requests', authenticateJWT, async (req, res) => {
       days: Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1,
       reason: leave.reason,
       status: leave.status,
+      approvedDays: leave.approvedDays,
+      approvalReason: leave.approvalReason,
       createdAt: leave.createdAt
     }));
     

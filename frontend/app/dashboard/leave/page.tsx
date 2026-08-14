@@ -12,6 +12,8 @@ interface LeaveRequestData {
   startDate: string;
   endDate: string;
   days: number;
+  approvedDays?: number;
+  approvalReason?: string;
   reason: string;
   status: string;
   createdAt: string;
@@ -61,8 +63,9 @@ export default function LeaveRequestsPage() {
       setSelectedLeaveId(id);
       setSelectedLeaveName(request?.employeeName || "Employee");
       setOriginalDays(request?.days || 0);
-      setApprovedDays(request?.days || 0);
-      setApprovalReason("");
+      // Use existing approved days if available, otherwise use requested days
+      setApprovedDays(request?.approvedDays || request?.days || 0);
+      setApprovalReason(request?.approvalReason || "");
       setShowApprovalDialog(true);
       return;
     }
@@ -280,7 +283,35 @@ export default function LeaveRequestsPage() {
                   {formatDate(request.endDate)}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {request.days} {request.days === 1 ? "day" : "days"}
+                  <div className="flex items-center gap-2">
+                    <span>
+                      {request.approvedDays !== undefined ? request.approvedDays : request.days}
+                      {request.approvedDays !== undefined ? (
+                        request.approvedDays === 1 ? " day" : " days"
+                      ) : (
+                        request.days === 1 ? " day" : " days"
+                      )}
+                    </span>
+                    {request.approvedDays !== undefined && request.approvedDays < request.days && (
+                      <div className="group relative">
+                        <span className="inline-flex items-center justify-center w-5 h-5 bg-yellow-100 text-yellow-700 rounded-full text-xs font-semibold cursor-help">
+                          ⓘ
+                        </span>
+                        <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded py-2 px-3 whitespace-nowrap z-10">
+                          Requested: {request.days} days
+                          <br />
+                          Approved: {request.approvedDays} days
+                          {request.approvalReason && (
+                            <>
+                              <br />
+                              Reason: {request.approvalReason}
+                            </>
+                          )}
+                          <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-2 h-2 bg-gray-900"></div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </td>
                 <td className="px-6 py-4 text-sm text-gray-900 max-w-xs">
                   <div className="truncate" title={request.reason}>
