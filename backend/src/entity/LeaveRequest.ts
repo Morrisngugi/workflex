@@ -19,7 +19,7 @@ export class LeaveRequest {
   end_date!: Date;
 
   @Column({ default: 'Pending' })
-  status!: 'Pending' | 'Approved' | 'Rejected';
+  status!: 'Pending' | 'Approved' | 'Rejected' | 'Recalled';
 
   @Column({ nullable: true })
   reason!: string;
