@@ -129,49 +129,52 @@ export default function EmployeeLeavePage() {
                 </tr>
               </thead>
               <tbody>
-                {requests.map((r: any) => (
-                  <tr key={r.id} className="border-t">
-                    <td className="px-4 py-3 text-sm text-gray-700">{r.leaveType}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{r.startDate} — {r.endDate}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">
-                      <div className="flex items-center gap-2">
-                        <span>
-                          {r.approvedDays !== undefined ? r.approvedDays : r.days}
-                        </span>
-                        {r.approvedDays !== undefined && (
-                          <div className="group relative">
-                            <span className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-xs cursor-help ${
-                              r.approvedDays < r.days 
-                                ? 'bg-yellow-100 text-yellow-700' 
-                                : 'bg-green-100 text-green-700'
-                            }`}>
-                              ✓
-                            </span>
-                            <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded py-2 px-3 whitespace-nowrap z-10">
-                              Requested: {r.days} days
-                              <br />
-                              Approved: {r.approvedDays} days
-                              {r.approvalReason && (
-                                <>
-                                  <br />
-                                  Reason: {r.approvalReason}
-                                </>
-                              )}
-                              <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-2 h-2 bg-gray-900"></div>
+                {requests.map((r: any) => {
+                  const effectiveApprovedDays = r.approvedDays ?? r.days;
+                  return (
+                    <tr key={r.id} className="border-t">
+                      <td className="px-4 py-3 text-sm text-gray-700">{r.leaveType}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">{r.startDate} — {r.endDate}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">
+                        <div className="flex items-center gap-2">
+                          <span>
+                            {effectiveApprovedDays}
+                          </span>
+                          {(r.approvedDays != null || r.status.toLowerCase() === 'approved') && (
+                            <div className="group relative">
+                              <span className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-xs cursor-help ${
+                                effectiveApprovedDays < r.days 
+                                  ? 'bg-yellow-100 text-yellow-700' 
+                                  : 'bg-green-100 text-green-700'
+                              }`}>
+                                ✓
+                              </span>
+                              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded py-2 px-3 whitespace-nowrap z-10">
+                                Requested: {r.days} days
+                                <br />
+                                Approved: {effectiveApprovedDays} days
+                                {r.approvalReason && (
+                                  <>
+                                    <br />
+                                    Reason: {r.approvalReason}
+                                  </>
+                                )}
+                                <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-2 h-2 bg-gray-900"></div>
+                              </div>
                             </div>
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-sm">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        r.status.toLowerCase() === 'approved' ? 'bg-green-100 text-green-800' :
-                        r.status.toLowerCase() === 'pending' ? 'bg-blue-100 text-blue-800' :
-                        'bg-red-100 text-red-800'
-                      }`}>{r.status}</span>
-                    </td>
-                  </tr>
-                ))}
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-sm">
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                          r.status.toLowerCase() === 'approved' ? 'bg-green-100 text-green-800' :
+                          r.status.toLowerCase() === 'pending' ? 'bg-blue-100 text-blue-800' :
+                          'bg-red-100 text-red-800'
+                        }`}>{r.status}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -178,18 +178,21 @@ router.get('/leave-requests', authenticateJWT, async (req, res) => {
       .orderBy('leave.createdAt', 'DESC')
       .getMany();
     
-    const formattedRequests = leaveRequests.map(leave => ({
-      id: leave.id,
-      leaveType: leave.type,
-      startDate: leave.start_date.toISOString().split('T')[0],
-      endDate: leave.end_date.toISOString().split('T')[0],
-      days: Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1,
-      reason: leave.reason,
-      status: leave.status,
-      approvedDays: leave.approvedDays,
-      approvalReason: leave.approvalReason,
-      createdAt: leave.createdAt
-    }));
+    const formattedRequests = leaveRequests.map(leave => {
+      const requestedDays = Math.ceil((new Date(leave.end_date).getTime() - new Date(leave.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+      return {
+        id: leave.id,
+        leaveType: leave.type,
+        startDate: leave.start_date.toISOString().split('T')[0],
+        endDate: leave.end_date.toISOString().split('T')[0],
+        days: requestedDays,
+        reason: leave.reason,
+        status: leave.status,
+        approvedDays: leave.approvedDays ?? requestedDays,
+        approvalReason: leave.approvalReason,
+        createdAt: leave.createdAt
+      };
+    });
     
     res.json({ leaveRequests: formattedRequests });
   } catch (error) {

@@ -68,7 +68,7 @@ export default function LeaveRequestsPage() {
       setSelectedLeaveName(request?.employeeName || "Employee");
       setOriginalDays(request?.days || 0);
       // Use existing approved days if available, otherwise use requested days
-      setApprovedDays(request?.approvedDays || request?.days || 0);
+      setApprovedDays(request?.approvedDays ?? request?.days ?? 0);
       setApprovalReason(request?.approvalReason || "");
       setShowApprovalDialog(true);
       return;
@@ -123,8 +123,8 @@ export default function LeaveRequestsPage() {
 
     setSelectedLeaveId(id);
     setSelectedLeaveName(request.employeeName);
-    setOriginalDays(request.approvedDays || request.days);
-    setNewApprovedDays(request.approvedDays || request.days);
+    setOriginalDays(request.approvedDays ?? request.days);
+    setNewApprovedDays(request.approvedDays ?? request.days);
     setEditAction(action);
     setEditReason("");
     setShowEditDialog(true);
@@ -302,63 +302,61 @@ export default function LeaveRequestsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
-            {filteredRequests.map((request, index) => (
-              <tr key={request.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-purple-50/50 transition duration-200`}>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div className="text-sm font-medium text-gray-900">
-                    {request.employeeName}
-                  </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span
-                    className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getLeaveTypeColor(
-                      request.leaveType
-                    )}`}
-                  >
-                    {request.leaveType}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {formatDate(request.startDate)}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  {formatDate(request.endDate)}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  <div className="flex items-center gap-2">
-                    <span>
-                      {request.approvedDays !== undefined ? request.approvedDays : request.days}
-                      {request.approvedDays !== undefined ? (
-                        request.approvedDays === 1 ? " day" : " days"
-                      ) : (
-                        request.days === 1 ? " day" : " days"
-                      )}
+            {filteredRequests.map((request, index) => {
+              const effectiveApprovedDays = request.approvedDays ?? request.days;
+              return (
+                <tr key={request.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-purple-50/50 transition duration-200`}>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div className="text-sm font-medium text-gray-900">
+                      {request.employeeName}
+                    </div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <span
+                      className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getLeaveTypeColor(
+                        request.leaveType
+                      )}`}
+                    >
+                      {request.leaveType}
                     </span>
-                    {request.approvedDays !== undefined && (
-                      <div className="group relative">
-                        <span className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-semibold cursor-help ${
-                          request.approvedDays < request.days 
-                            ? 'bg-yellow-100 text-yellow-700' 
-                            : 'bg-green-100 text-green-700'
-                        }`}>
-                          ✓
-                        </span>
-                        <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded py-2 px-3 whitespace-nowrap z-10">
-                          Requested: {request.days} days
-                          <br />
-                          Approved: {request.approvedDays} days
-                          {request.approvalReason && (
-                            <>
-                              <br />
-                              Reason: {request.approvalReason}
-                            </>
-                          )}
-                          <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-2 h-2 bg-gray-900"></div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {formatDate(request.startDate)}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {formatDate(request.endDate)}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    <div className="flex items-center gap-2">
+                      <span>
+                        {effectiveApprovedDays}
+                        {effectiveApprovedDays === 1 ? " day" : " days"}
+                      </span>
+                      {(request.approvedDays != null || request.status.toLowerCase() === 'approved') && (
+                        <div className="group relative">
+                          <span className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-semibold cursor-help ${
+                            effectiveApprovedDays < request.days 
+                              ? 'bg-yellow-100 text-yellow-700' 
+                              : 'bg-green-100 text-green-700'
+                          }`}>
+                            ✓
+                          </span>
+                          <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900 text-white text-xs rounded py-2 px-3 whitespace-nowrap z-10">
+                            Requested: {request.days} days
+                            <br />
+                            Approved: {effectiveApprovedDays} days
+                            {request.approvalReason && (
+                              <>
+                                <br />
+                                Reason: {request.approvalReason}
+                              </>
+                            )}
+                            <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-2 h-2 bg-gray-900"></div>
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                </td>
+                      )}
+                    </div>
+                  </td>
                 <td className="px-6 py-4 text-sm text-gray-900 max-w-xs">
                   <div className="truncate" title={request.reason}>
                     {request.reason}
@@ -413,7 +411,8 @@ export default function LeaveRequestsPage() {
                   )}
                 </td>
               </tr>
-            ))}
+            );
+          })}
           </tbody>
         </table>
       </div>
