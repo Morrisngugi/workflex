@@ -249,7 +249,11 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
           </>
         )}
 
-        <div className="pt-[56px] md:pt-[88px] p-4 md:p-8">{children}</div>
+        <div className="pt-[56px] md:pt-[88px] p-4 md:p-8">
+          <div className="border-t border-gray-200/80 pt-4 md:pt-6">
+            {children}
+          </div>
+        </div>
       </main>
     </div>
   );
