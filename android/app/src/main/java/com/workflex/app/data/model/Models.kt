@@ -221,6 +221,8 @@ data class LeaveRequest(
     val days: Int,
     val reason: String,
     val status: String,
+    val approvedDays: Int? = null,
+    val approvalReason: String? = null,
     val createdAt: String? = null
 )
 
@@ -242,7 +244,9 @@ data class LeaveRequestsResponse(
 
 data class UpdateLeaveStatusRequest(
     val status: String,
-    val rejectionReason: String? = null
+    val rejectionReason: String? = null,
+    val approvedDays: Int? = null,
+    val approvalReason: String? = null
 )
 
 data class UpdateLeaveStatusResponse(

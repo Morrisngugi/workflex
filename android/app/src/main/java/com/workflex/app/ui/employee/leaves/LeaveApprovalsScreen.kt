@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -15,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workflex.app.data.model.LeaveRequest
@@ -29,8 +31,13 @@ fun LeaveApprovalsScreen(viewModel: EmployeeViewModel) {
     val pendingLeaves = uiState.pendingApprovalsLeaves
     var expandedLeaveId by remember { mutableStateOf<Int?>(null) }
     var showRejectDialog by remember { mutableStateOf(false) }
+    var showApprovalDialog by remember { mutableStateOf(false) }
     var rejectLeaveId by remember { mutableStateOf<Int?>(null) }
+    var approveLeaveId by remember { mutableStateOf<Int?>(null) }
     var rejectionReason by remember { mutableStateOf("") }
+    var approvedDays by remember { mutableStateOf("") }
+    var approvalReason by remember { mutableStateOf("") }
+    var selectedLeave by remember { mutableStateOf<LeaveRequest?>(null) }
 
     LaunchedEffect(uiState.successMessage, uiState.error) {
         if (uiState.successMessage != null || uiState.error != null) {
@@ -105,7 +112,13 @@ fun LeaveApprovalsScreen(viewModel: EmployeeViewModel) {
                         onExpandChange = { 
                             expandedLeaveId = if (expandedLeaveId == leave.id) null else leave.id 
                         },
-                        onApprove = { viewModel.approveLeave(leave.id) },
+                        onApprove = { 
+                            selectedLeave = leave
+                            approvedDays = leave.days.toString()
+                            approveLeaveId = leave.id
+                            approvalReason = ""
+                            showApprovalDialog = true
+                        },
                         onReject = { 
                             rejectLeaveId = leave.id
                             showRejectDialog = true
@@ -148,6 +161,96 @@ fun LeaveApprovalsScreen(viewModel: EmployeeViewModel) {
                         showRejectDialog = false
                         rejectionReason = ""
                         rejectLeaveId = null
+                    }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        // Approval Dialog - Allow reducing leave days
+        if (showApprovalDialog && approveLeaveId != null && selectedLeave != null) {
+            AlertDialog(
+                onDismissRequest = { 
+                    showApprovalDialog = false
+                    approveLeaveId = null
+                    selectedLeave = null
+                    approvedDays = ""
+                    approvalReason = ""
+                },
+                title = { Text("Approve Leave Request") },
+                text = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Requested Days: ${selectedLeave!!.days}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(bottom = 16.dp)
+                        )
+                        
+                        OutlinedTextField(
+                            value = approvedDays,
+                            onValueChange = { 
+                                if (it.isEmpty() || it.toIntOrNull() != null) {
+                                    approvedDays = it
+                                }
+                            },
+                            label = { Text("Approved Days") },
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            placeholder = { Text("Leave blank to approve all") }
+                        )
+                        
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Leave blank or enter same as requested to approve all days",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+
+                        val approvedDaysInt = approvedDays.toIntOrNull() ?: selectedLeave!!.days
+                        if (approvedDaysInt < selectedLeave!!.days) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = approvalReason,
+                                onValueChange = { approvalReason = it },
+                                label = { Text("Reason for Reducing Days") },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 80.dp),
+                                placeholder = { Text("E.g., Employee requested partial approval") },
+                                maxLines = 3
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val approvedDaysInt = approvedDays.toIntOrNull() ?: selectedLeave!!.days
+                            if (approvedDaysInt > 0 && approvedDaysInt <= selectedLeave!!.days) {
+                                viewModel.approveLeaveWithDays(
+                                    approveLeaveId!!,
+                                    approvedDaysInt,
+                                    if (approvalReason.isNotEmpty()) approvalReason else null
+                                )
+                                showApprovalDialog = false
+                                approveLeaveId = null
+                                selectedLeave = null
+                                approvedDays = ""
+                                approvalReason = ""
+                            }
+                        }
+                    ) {
+                        Text("Approve")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { 
+                        showApprovalDialog = false
+                        approveLeaveId = null
+                        selectedLeave = null
+                        approvedDays = ""
+                        approvalReason = ""
                     }) {
                         Text("Cancel")
                     }

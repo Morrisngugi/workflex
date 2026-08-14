@@ -769,6 +769,34 @@ class WorkFlexRepository @Inject constructor(
         }
     }
     
+    suspend fun updateLeaveStatusWithDays(
+        leaveId: Int,
+        status: String,
+        approvedDays: Int? = null,
+        approvalReason: String? = null
+    ): Result<UpdateLeaveStatusResponse> {
+        return try {
+            val token = preferencesManager.token.first()
+            if (token.isNullOrEmpty()) {
+                return Result.Error("Not authenticated")
+            }
+            
+            val response = apiService.updateLeaveStatus(
+                "Bearer $token",
+                leaveId,
+                UpdateLeaveStatusRequest(status, null, approvedDays, approvalReason)
+            )
+            
+            if (response.isSuccessful && response.body() != null) {
+                Result.Success(response.body()!!)
+            } else {
+                Result.Error(parseErrorMessage(response.errorBody()?.string()))
+            }
+        } catch (e: Exception) {
+            Result.Error(e.message ?: "Network error")
+        }
+    }
+    
     suspend fun checkIn(latitude: Double, longitude: Double, shiftStart: String? = null, shiftEnd: String? = null): Result<ApiResponse> {
         Log.d(TAG, "Repository.checkIn called with lat=$latitude, lng=$longitude, shiftStart=$shiftStart, shiftEnd=$shiftEnd")
         return try {

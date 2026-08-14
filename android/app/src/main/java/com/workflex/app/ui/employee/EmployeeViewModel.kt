@@ -594,6 +594,34 @@ class EmployeeViewModel @Inject constructor(
         }
     }
     
+    fun approveLeaveWithDays(leaveId: Int, approvedDays: Int, approvalReason: String? = null) {
+        viewModelScope.launch {
+            try {
+                when (val result = repository.updateLeaveStatusWithDays(leaveId, "Approved", approvedDays, approvalReason)) {
+                    is Result.Success -> {
+                        val message = if (approvalReason != null) {
+                            "Leave approved for $approvedDays days"
+                        } else {
+                            "Leave request approved successfully"
+                        }
+                        _uiState.value = _uiState.value.copy(
+                            successMessage = message,
+                            pendingApprovalsLeaves = _uiState.value.pendingApprovalsLeaves.filter { it.id != leaveId }
+                        )
+                        kotlinx.coroutines.delay(3000)
+                        _uiState.value = _uiState.value.copy(successMessage = null)
+                    }
+                    is Result.Error -> {
+                        _uiState.value = _uiState.value.copy(error = result.message)
+                    }
+                    else -> {}
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(error = "Failed to approve leave: ${e.message}")
+            }
+        }
+    }
+    
     fun rejectLeave(leaveId: Int, reason: String) {
         viewModelScope.launch {
             try {

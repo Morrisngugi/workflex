@@ -1380,8 +1380,8 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
   try {
     let { id } = req.params;
     if (Array.isArray(id)) id = id[0];
-    const { status, rejectionReason } = req.body;
-    console.log(`[LEAVE_APPROVAL] User processing leave request ID ${id} - Status: ${status}`);
+    const { status, rejectionReason, approvedDays, approvalReason } = req.body;
+    console.log(`[LEAVE_APPROVAL] User processing leave request ID ${id} - Status: ${status}, ApprovedDays: ${approvedDays}`);
     
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     
@@ -1451,9 +1451,24 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
       leaveRequest.reason = `${leaveRequest.reason} | Rejection: ${rejectionReason}`;
     }
     
+    // Calculate total requested days
+    const totalRequestedDays = Math.ceil((new Date(leaveRequest.end_date).getTime() - new Date(leaveRequest.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    
     // Deduct from employee's leave balance if approved
     if (status === 'Approved') {
-      const days = Math.ceil((new Date(leaveRequest.end_date).getTime() - new Date(leaveRequest.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+      // Use approvedDays if provided, otherwise use total requested days
+      const daysToDeduct = approvedDays || totalRequestedDays;
+      
+      // Validate approvedDays is not greater than requested days
+      if (approvedDays && approvedDays > totalRequestedDays) {
+        return res.status(400).json({ message: 'Approved days cannot exceed requested days' });
+      }
+      
+      leaveRequest.approvedDays = daysToDeduct;
+      if (approvalReason) {
+        leaveRequest.approvalReason = approvalReason;
+      }
+      
       const isSickLeave = leaveRequest.type.toLowerCase().includes('sick');
       
       const userRepo = getRepository(User);
@@ -1461,9 +1476,9 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
       
       if (employee) {
         if (isSickLeave) {
-          employee.sickLeaveTaken = (employee.sickLeaveTaken || 0) + days;
+          employee.sickLeaveTaken = (employee.sickLeaveTaken || 0) + daysToDeduct;
         } else {
-          employee.annualLeaveTaken = (employee.annualLeaveTaken || 0) + days;
+          employee.annualLeaveTaken = (employee.annualLeaveTaken || 0) + daysToDeduct;
         }
         await userRepo.save(employee);
       }
@@ -1472,7 +1487,7 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
     await leaveRequestRepo.save(leaveRequest);
     
     // Send email notifications
-    const days = Math.ceil((new Date(leaveRequest.end_date).getTime() - new Date(leaveRequest.start_date).getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    const days = leaveRequest.approvedDays || totalRequestedDays;
     const startDateFormatted = new Date(leaveRequest.start_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     const endDateFormatted = new Date(leaveRequest.end_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     

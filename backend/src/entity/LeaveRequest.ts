@@ -24,6 +24,12 @@ export class LeaveRequest {
   @Column({ nullable: true })
   reason!: string;
 
+  @Column({ nullable: true, type: 'int' })
+  approvedDays?: number; // Number of days approved by HR (may differ from requested)
+
+  @Column({ nullable: true })
+  approvalReason?: string; // Reason for reducing days during approval
+
   @CreateDateColumn()
   createdAt!: Date;
 }

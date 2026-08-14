@@ -571,11 +571,21 @@ class ApiClient {
   async reviewLeaveRequest(
     id: number,
     status: "approved" | "rejected",
-    rejectionReason?: string
+    rejectionReason?: string,
+    approvedDays?: number,
+    approvalReason?: string
   ): Promise<LeaveRequest> {
     const body: any = { status: status === "approved" ? "Approved" : "Rejected" };
     if (rejectionReason) {
       body.rejectionReason = rejectionReason;
+    }
+    if (status === "approved") {
+      if (approvedDays !== undefined) {
+        body.approvedDays = approvedDays;
+      }
+      if (approvalReason) {
+        body.approvalReason = approvalReason;
+      }
     }
     return this.fetch<LeaveRequest>(`/hr/leave-requests/${id}`, {
       method: "PATCH",

@@ -22,9 +22,13 @@ export default function LeaveRequestsPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>("all");
   const [showRejectDialog, setShowRejectDialog] = useState(false);
+  const [showApprovalDialog, setShowApprovalDialog] = useState(false);
   const [selectedLeaveId, setSelectedLeaveId] = useState<number | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [selectedLeaveName, setSelectedLeaveName] = useState("");
+  const [approvedDays, setApprovedDays] = useState<number | null>(null);
+  const [approvalReason, setApprovalReason] = useState("");
+  const [originalDays, setOriginalDays] = useState<number>(0);
 
   useEffect(() => {
     loadLeaveRequests();
@@ -51,14 +55,40 @@ export default function LeaveRequestsPage() {
       return;
     }
 
-    // For approval, show confirmation
-    if (!confirm("Are you sure you want to approve this leave request?")) return;
+    // For approval, show approval dialog to allow reducing days
+    if (status === "approved") {
+      const request = leaveRequests.find(r => r.id === id);
+      setSelectedLeaveId(id);
+      setSelectedLeaveName(request?.employeeName || "Employee");
+      setOriginalDays(request?.days || 0);
+      setApprovedDays(request?.days || 0);
+      setApprovalReason("");
+      setShowApprovalDialog(true);
+      return;
+    }
+  };
+
+  const handleConfirmApproval = async () => {
+    if (!selectedLeaveId || approvedDays === null || approvedDays <= 0) {
+      alert("Please provide valid approved days");
+      return;
+    }
+
+    if (approvedDays > originalDays) {
+      alert("Approved days cannot exceed requested days");
+      return;
+    }
 
     try {
-      await apiClient.reviewLeaveRequest(id, status);
+      await apiClient.reviewLeaveRequest(selectedLeaveId, "approved", undefined, approvedDays, approvalReason);
+      setShowApprovalDialog(false);
+      setSelectedLeaveId(null);
+      setApprovedDays(null);
+      setApprovalReason("");
+      setSelectedLeaveName("");
       await loadLeaveRequests();
     } catch (error: any) {
-      alert(error.message || "Failed to update leave request");
+      alert(error.message || "Failed to approve leave request");
     }
   };
 
@@ -334,6 +364,81 @@ export default function LeaveRequestsPage() {
                 className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
               >
                 Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Approval Dialog - Allow reducing leave days */}
+      {showApprovalDialog && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+            <h3 className="text-xl font-semibold text-gray-900 mb-4">
+              Approve Leave Request
+            </h3>
+            <p className="text-gray-600 mb-4">
+              Review and approve {selectedLeaveName}'s leave request:
+            </p>
+            
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Requested Days: <span className="font-bold text-lg">{originalDays}</span>
+                </label>
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Approved Days
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max={originalDays}
+                  value={approvedDays || ""}
+                  onChange={(e) => setApprovedDays(e.target.value ? parseInt(e.target.value) : null)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Leave blank or enter same as requested to approve all days
+                </p>
+              </div>
+
+              {approvedDays !== null && approvedDays < originalDays && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Reason for Reducing Days
+                  </label>
+                  <textarea
+                    value={approvalReason}
+                    onChange={(e) => setApprovalReason(e.target.value)}
+                    placeholder="E.g., Employee requested partial approval, etc."
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 min-h-[80px] focus:outline-none focus:ring-2 focus:ring-green-500"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={() => {
+                  setShowApprovalDialog(false);
+                  setSelectedLeaveId(null);
+                  setApprovedDays(null);
+                  setApprovalReason("");
+                  setSelectedLeaveName("");
+                }}
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmApproval}
+                disabled={approvedDays === null || approvedDays <= 0}
+                className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+              >
+                Approve
               </button>
             </div>
           </div>

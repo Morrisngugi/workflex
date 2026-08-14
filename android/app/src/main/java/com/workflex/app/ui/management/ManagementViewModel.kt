@@ -188,15 +188,56 @@ class ManagementViewModel @Inject constructor(
                 val response = apiService.updateLeaveStatus(authToken, leaveId, request)
                 
                 if (response.isSuccessful) {
+                    _uiState.update { it.copy(successMessage = "Leave approved successfully") }
                     // Remove from pending list
                     _uiState.update {
                         it.copy(
                             pendingLeaves = it.pendingLeaves.filter { leave -> leave.id != leaveId }
                         )
                     }
+                    // Clear message after 3 seconds
+                    kotlinx.coroutines.delay(3000)
+                    _uiState.update { it.copy(successMessage = null) }
+                } else {
+                    _uiState.update { it.copy(error = "Failed to approve leave") }
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(error = "Failed to approve leave") }
+                _uiState.update { it.copy(error = "Failed to approve leave: ${e.message}") }
+            }
+        }
+    }
+    
+    fun approveLeaveWithDays(leaveId: Int, approvedDays: Int, approvalReason: String? = null) {
+        viewModelScope.launch {
+            try {
+                val request = UpdateLeaveStatusRequest(
+                    status = "approved",
+                    approvedDays = approvedDays,
+                    approvalReason = approvalReason
+                )
+                val response = apiService.updateLeaveStatus(authToken, leaveId, request)
+                
+                if (response.isSuccessful) {
+                    val message = if (approvalReason != null) {
+                        "Leave approved for $approvedDays days"
+                    } else {
+                        "Leave approved successfully"
+                    }
+                    _uiState.update { it.copy(successMessage = message) }
+                    // Remove from pending list
+                    _uiState.update {
+                        it.copy(
+                            pendingLeaves = it.pendingLeaves.filter { leave -> leave.id != leaveId }
+                        )
+                    }
+                    // Clear message after 3 seconds
+                    kotlinx.coroutines.delay(3000)
+                    _uiState.update { it.copy(successMessage = null) }
+                } else {
+                    _uiState.update { it.copy(error = "Failed to approve leave") }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = "Failed to approve leave: ${e.message}") }
             }
         }
     }
