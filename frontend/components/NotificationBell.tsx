@@ -17,7 +17,7 @@ export default function NotificationBell({ userRole }: { userRole: string }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
-  const bellRef = useRef<HTMLButtonElement>(null);
+  const bellRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -118,9 +118,8 @@ export default function NotificationBell({ userRole }: { userRole: string }) {
   }, [open]);
 
   return (
-    <div className="relative">
+    <div ref={bellRef} className="relative">
       <button
-        ref={bellRef}
         onClick={handleBellClick}
         className="relative flex items-center justify-center w-10 h-10 rounded-full hover:bg-yellow-50 transition"
         aria-label="Notifications"
