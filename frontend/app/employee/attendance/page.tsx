@@ -8,7 +8,6 @@ export default function EmployeeAttendancePage() {
   const [weekly, setWeekly] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isMobileOrTablet, setIsMobileOrTablet] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [now, setNow] = useState<number>(Date.now());
@@ -48,15 +47,6 @@ export default function EmployeeAttendancePage() {
   };
 
   useEffect(() => {
-    const detectDevice = () => {
-      if (typeof window === "undefined") return;
-      const smallScreen = window.innerWidth < 1024;
-      const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
-      setIsMobileOrTablet(smallScreen && coarsePointer);
-    };
-
-    detectDevice();
-    window.addEventListener("resize", detectDevice);
     const timer = setInterval(() => setNow(Date.now()), 30000);
 
     (async () => {
@@ -69,7 +59,6 @@ export default function EmployeeAttendancePage() {
     })();
 
     return () => {
-      window.removeEventListener("resize", detectDevice);
       clearInterval(timer);
     };
   }, []);
@@ -123,8 +112,6 @@ export default function EmployeeAttendancePage() {
   };
 
   const handleClockAction = async () => {
-    if (!isMobileOrTablet) return;
-
     setIsChecking(true);
     setStatusMessage(null);
     setShiftSelectionError(null);
@@ -178,11 +165,6 @@ export default function EmployeeAttendancePage() {
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
         <div className="mb-4">
           <h2 className="text-2xl font-bold text-gray-900">Attendance</h2>
-          <div className="mt-2 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-900">
-            {isMobileOrTablet
-              ? "Use this web page to clock in or out from your phone or tablet."
-              : "Clock-in/out is available on mobile and tablet browsers only. Desktop and laptop access is not supported for this action."}
-          </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
@@ -199,8 +181,7 @@ export default function EmployeeAttendancePage() {
           </div>
         </div>
 
-        {isMobileOrTablet ? (
-          <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50 p-4">
+        <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50 p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-3">
                 <div>
@@ -256,12 +237,7 @@ export default function EmployeeAttendancePage() {
               </div>
             )}
           </div>
-        ) : (
-          <div className="mt-6 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800">
-            Clock-in/out is only available from mobile or tablet devices using this web app.
-          </div>
-        )}
-      </div>
+        </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
         <h3 className="text-xl font-semibold text-gray-900 mb-4">Recent History</h3>
