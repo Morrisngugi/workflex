@@ -9,6 +9,7 @@ export default function EmployeeAttendancePage() {
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isChecking, setIsChecking] = useState(false);
+  
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [now, setNow] = useState<number>(Date.now());
   const [isCheckedIn, setIsCheckedIn] = useState(false);
