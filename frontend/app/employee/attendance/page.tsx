@@ -64,6 +64,15 @@ export default function EmployeeAttendancePage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!statusMessage) {
+      return;
+    }
+
+    const timer = setTimeout(() => setStatusMessage(null), 3000);
+    return () => clearTimeout(timer);
+  }, [statusMessage]);
+
   const requestLocation = async (): Promise<{ latitude: number; longitude: number }> => {
     if (typeof window === "undefined" || !navigator.geolocation) {
       throw new Error("Location access is not supported in this browser.");
