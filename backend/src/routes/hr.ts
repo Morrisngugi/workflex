@@ -1426,8 +1426,8 @@ router.patch('/leave-requests/:id', authenticateJWT, async (req, res) => {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions to approve leave.' });
     }
     
-    // CEO and system admins can approve anyone's leave
-    if (requestUser.role === 'ceo' || requestUser.role === 'system_admin') {
+    // CEO, managing directors, and system admins can approve anyone's leave
+    if (requestUser.role === 'ceo' || requestUser.role === 'managing_director' || requestUser.role === 'system_admin') {
       // Full approval rights
     } 
     // Department heads can only approve leaves from their department employees
