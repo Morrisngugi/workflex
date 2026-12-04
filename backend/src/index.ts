@@ -13,7 +13,6 @@ import payrollRoutes from './routes/payroll';
 import imagingRoutes from './routes/imaging';
 import { authenticateJWT } from './middleware/auth';
 import { validateJwtSecret } from './middleware/jwtConfig';
-import { seedDefaultAdmin } from './services/seedAdmin';
 import { seedDefaultHolidays } from './services/seedHolidays';
 import { seedDefaultPayrollDeductions } from './services/seedDeductions';
 import { seedMissingPayrollDeductions } from './services/seedMissingPayrollDeductions';
@@ -207,8 +206,6 @@ else {
 }
 
 createConnection(connectionOptions).then(async () => {
-  // Seed default admin on startup
-  await seedDefaultAdmin();
   await seedDefaultHolidays();
   await seedDefaultPayrollDeductions();
   await seedMissingPayrollDeductions().catch((error) => {

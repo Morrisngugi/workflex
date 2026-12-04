@@ -16,6 +16,36 @@ import {
   getRoleName
 } from "@/lib/permissions";
 
+type AssignableCompanyRole = Exclude<UserRole, "system_admin">;
+
+const employeeRoleOptions: { value: AssignableCompanyRole; label: string }[] = [
+  { value: "employee", label: "Employee (General Staff)" },
+  { value: "department_head", label: "Department Head" },
+  { value: "hr_officer", label: "HR Officer" },
+  { value: "hr_manager", label: "HR Manager" },
+  { value: "payroll_officer", label: "Payroll Officer" },
+  { value: "accountant", label: "Accountant" },
+  { value: "finance_manager", label: "Finance Manager" },
+  { value: "cfo", label: "CFO (Chief Financial Officer)" },
+  { value: "ceo", label: "CEO" },
+  { value: "managing_director", label: "Managing Director" }
+];
+
+const getAssignableEmployeeRoles = (actorRole?: UserRole) => {
+  if (actorRole === "ceo" || actorRole === "managing_director") {
+    return employeeRoleOptions;
+  }
+  if (actorRole === "hr_manager") {
+    return employeeRoleOptions.filter(({ value }) =>
+      ["employee", "department_head", "hr_officer", "payroll_officer", "accountant"].includes(value)
+    );
+  }
+  if (actorRole === "hr_officer") {
+    return employeeRoleOptions.filter(({ value }) => ["employee", "department_head"].includes(value));
+  }
+  return [];
+};
+
 // Helper function to determine role badge color
 const getRoleBadgeColor = (role: string): string => {
   const executiveRoles = ['ceo', 'managing_director', 'cfo'];
@@ -441,6 +471,7 @@ export default function EmployeesPage() {
           onCreate={handleCreateEmployee}
           showNewEmployeePassword={showNewEmployeePassword}
           setShowNewEmployeePassword={setShowNewEmployeePassword}
+          actorRole={currentUserRole}
         />
       )}
 
@@ -454,6 +485,7 @@ export default function EmployeesPage() {
           onUpdate={handleUpdateEmployee}
           editMode={editMode}
           setEditMode={setEditMode}
+          actorRole={currentUserRole}
         />
       )}
     </div>
@@ -465,11 +497,13 @@ function CreateEmployeeModal({
   onCreate,
   showNewEmployeePassword,
   setShowNewEmployeePassword,
+  actorRole,
 }: {
   onClose: () => void;
   onCreate: (data: CreateEmployeeRequest) => Promise<void>;
   showNewEmployeePassword: boolean;
   setShowNewEmployeePassword: (value: boolean) => void;
+  actorRole?: UserRole;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -829,16 +863,9 @@ function CreateEmployeeModal({
                   {...register("role", { required: "Role is required" })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
                 >
-                  <option value="employee">Employee (General Staff)</option>
-                  <option value="department_head">Department Head</option>
-                  <option value="hr_officer">HR Officer</option>
-                  <option value="hr_manager">HR Manager</option>
-                  <option value="payroll_officer">Payroll Officer</option>
-                  <option value="accountant">Accountant</option>
-                  <option value="finance_manager">Finance Manager</option>
-                  <option value="cfo">CFO (Chief Financial Officer)</option>
-                  <option value="ceo">CEO</option>
-                  <option value="managing_director">Managing Director</option>
+                  {getAssignableEmployeeRoles(actorRole).map(({ value, label }) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
                 </select>
                 {errors.role && (
                   <p className="mt-1 text-sm text-red-600">{errors.role.message}</p>
@@ -1009,12 +1036,14 @@ function EmployeeDetailModal({
   onUpdate,
   editMode,
   setEditMode,
+  actorRole,
 }: {
   employee: User;
   onClose: () => void;
   onUpdate: (id: number, data: any) => Promise<void>;
   editMode: boolean;
   setEditMode: (mode: boolean) => void;
+  actorRole?: UserRole;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -1285,16 +1314,9 @@ function EmployeeDetailModal({
                     {...register("role", { required: "Role is required" })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent text-gray-900"
                   >
-                    <option value="employee">Employee (General Staff)</option>
-                    <option value="department_head">Department Head</option>
-                    <option value="hr_officer">HR Officer</option>
-                    <option value="hr_manager">HR Manager</option>
-                    <option value="payroll_officer">Payroll Officer</option>
-                    <option value="accountant">Accountant</option>
-                    <option value="finance_manager">Finance Manager</option>
-                    <option value="cfo">CFO (Chief Financial Officer)</option>
-                    <option value="ceo">CEO</option>
-                    <option value="managing_director">Managing Director</option>
+                    {getAssignableEmployeeRoles(actorRole).map(({ value, label }) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
                   </select>
                   {errors.role && (
                     <p className="mt-1 text-sm text-red-600">{errors.role.message as string}</p>

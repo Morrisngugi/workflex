@@ -14,6 +14,31 @@ export type UserRole =
   | 'department_head'
   | 'employee';
 
+const ASSIGNABLE_COMPANY_ROLES: readonly UserRole[] = [
+  'ceo',
+  'managing_director',
+  'cfo',
+  'finance_manager',
+  'hr_manager',
+  'hr_officer',
+  'accountant',
+  'payroll_officer',
+  'department_head',
+  'employee'
+];
+
+const ROLE_ASSIGNMENTS: Partial<Record<UserRole, readonly UserRole[]>> = {
+  ceo: ASSIGNABLE_COMPANY_ROLES,
+  managing_director: ASSIGNABLE_COMPANY_ROLES,
+  hr_manager: ['employee', 'department_head', 'hr_officer', 'payroll_officer', 'accountant'],
+  hr_officer: ['employee', 'department_head']
+};
+
+export function canAssignUserRole(actorRole: UserRole, targetRole: unknown): targetRole is UserRole {
+  return typeof targetRole === 'string' &&
+    (ROLE_ASSIGNMENTS[actorRole] || []).includes(targetRole as UserRole);
+}
+
 // Define permission categories
 export enum Permission {
   // Employee Management

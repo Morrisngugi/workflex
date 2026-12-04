@@ -18,6 +18,7 @@ import { EmployeeAllowance, AllowanceType } from '../entity/EmployeeAllowance';
 import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
 import { authenticateJWT } from '../middleware/auth';
 import { 
+  canAssignUserRole,
   requirePermission, 
   requireRole, 
   Permission,
@@ -614,6 +615,11 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     if (!hasPermission(requestUser.role, Permission.CREATE_EMPLOYEE)) {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
+
+    const assignedRole = role || 'employee';
+    if (!canAssignUserRole(requestUser.role, assignedRole)) {
+      return res.status(403).json({ message: 'Access denied. You cannot assign this role.' });
+    }
     
     if (!requestUser.companyId) {
       return res.status(400).json({ message: 'User not associated with any company' });
@@ -676,7 +682,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       position,
       departmentId,
       grossSalary,
-      role: role || 'employee', // Use role from request or default to 'employee'
+      role: assignedRole,
       companyId: requestUser.companyId,
       isTemporaryPassword: true,
       requirePasswordChange: true,
@@ -958,6 +964,10 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     
     if (!employee) {
       return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (role !== undefined && role !== employee.role && !canAssignUserRole(requestUser.role, role)) {
+      return res.status(403).json({ message: 'Access denied. You cannot assign this role.' });
     }
     
     // Check if email is being changed and if new email already exists

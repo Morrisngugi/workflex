@@ -16,25 +16,10 @@ router.get('/login', (req, res) => {
   res.status(200).json({ message: 'Use POST to login with email and password.' });
 });
 
-router.post('/register', async (req, res) => {
-  const { email, password, name, role, companyId } = req.body;
-  const userRepo = getRepository(User);
-  // Note: Auth registration doesn't require company context, but per-company uniqueness is enforced at database level
-  // This allows same email across different companies
-  // const existing = await userRepo.findOne({ where: { email: ILike(email.trim()) } });
-  // if (existing) return res.status(409).json({ message: 'Email already exists' });
-  const hashed = await bcrypt.hash(password, 10);
-  const user = userRepo.create({ 
-    email: email.trim(), 
-    password: hashed, 
-    name, 
-    role,
-    companyId,
-    isTemporaryPassword: true,
-    requirePasswordChange: true
+router.post('/register', (_req, res) => {
+  res.status(403).json({
+    message: 'Public registration is disabled. Contact your organization administrator.'
   });
-  await userRepo.save(user);
-  res.status(201).json({ message: 'User registered' });
 });
 
 router.post('/login', async (req, res) => {

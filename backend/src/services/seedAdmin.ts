@@ -1,36 +1,94 @@
 import bcrypt from 'bcrypt';
-import { getRepository } from 'typeorm';
+import { Connection, EntityManager, ILike } from 'typeorm';
 import { User } from '../entity/User';
 
-export async function seedDefaultAdmin() {
+const SYSTEM_ADMIN_LOCK_KEY = [1463897172, 1];
+const BCRYPT_MIN_PASSWORD_BYTES = 14;
+const BCRYPT_MAX_PASSWORD_BYTES = 72;
+
+export interface SystemAdminCredentials {
+  email: string;
+  name: string;
+  password: string;
+}
+
+export type SystemAdminProvisioningResult =
+  | { status: 'created' }
+  | { status: 'administrator_exists' }
+  | { status: 'email_in_use' };
+
+function validateCredentials(credentials: SystemAdminCredentials): SystemAdminCredentials {
+  if (!credentials || typeof credentials !== 'object') {
+    throw new Error('Invalid system administrator provisioning credentials');
+  }
+
+  const email = typeof credentials.email === 'string' ? credentials.email.trim().toLowerCase() : '';
+  const name = typeof credentials.name === 'string' ? credentials.name.trim() : '';
+  const password = typeof credentials.password === 'string' ? credentials.password : '';
+
+  if (
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    name.length === 0 ||
+    name.length > 100 ||
+    /[\u0000-\u001f\u007f]/.test(name) ||
+    Buffer.byteLength(password, 'utf8') < BCRYPT_MIN_PASSWORD_BYTES ||
+    Buffer.byteLength(password, 'utf8') > BCRYPT_MAX_PASSWORD_BYTES ||
+    /[\u0000-\u001f\u007f]/.test(password)
+  ) {
+    throw new Error('Invalid system administrator provisioning credentials');
+  }
+
+  return { email, name, password };
+}
+
+async function provisionWithinTransaction(
+  manager: EntityManager,
+  credentials: SystemAdminCredentials
+): Promise<SystemAdminProvisioningResult> {
+  // Serialize all bootstrap attempts until the transaction commits or rolls back.
+  await manager.query('SELECT pg_advisory_xact_lock($1, $2)', SYSTEM_ADMIN_LOCK_KEY);
+
+  const users = manager.getRepository(User);
+  const administrator = await users.findOne({ where: { role: 'system_admin' } });
+  if (administrator) {
+    return { status: 'administrator_exists' };
+  }
+
+  const emailInUse = await users.findOne({ where: { email: ILike(credentials.email) } });
+  if (emailInUse) {
+    return { status: 'email_in_use' };
+  }
+
+  const passwordHash = await bcrypt.hash(credentials.password, 10);
+  const user = users.create({
+    email: credentials.email,
+    name: credentials.name,
+    password: passwordHash,
+    role: 'system_admin',
+    isActive: true,
+    isTemporaryPassword: false,
+    requirePasswordChange: false,
+    forcePasswordChange: false
+  });
+
+  await users.save(user);
+  return { status: 'created' };
+}
+
+/**
+ * Provision the first system administrator. Must be called explicitly with a
+ * connected TypeORM connection; the database advisory lock serializes attempts.
+ */
+export async function provisionSystemAdmin(
+  connection: Pick<Connection, 'manager'>,
+  input: SystemAdminCredentials
+): Promise<SystemAdminProvisioningResult> {
+  const credentials = validateCredentials(input);
+
   try {
-    const userRepo = getRepository(User);
-    
-    // Check if any system admin exists
-    const adminExists = await userRepo.findOne({ where: { role: 'system_admin' } });
-    
-    if (!adminExists) {
-      // Create default system admin user (not tied to any company)
-      const defaultPassword = 'Admin@123';
-      const hashedPassword = await bcrypt.hash(defaultPassword, 10);
-      
-      const admin = userRepo.create({
-        email: 'admin@workflex.com',
-        password: hashedPassword,
-        name: 'System Administrator',
-        role: 'system_admin',
-        requirePasswordChange: false,
-        isTemporaryPassword: false
-      });
-      
-      await userRepo.save(admin);
-      console.log('✅ Default system admin created successfully');
-      console.log('📧 Email: admin@workflex.com');
-      console.log('🔑 Password: Admin@123');
-    } else {
-      console.log('ℹ️  System admin user already exists');
-    }
-  } catch (error) {
-    console.error('❌ Error seeding admin:', error);
+    return await connection.manager.transaction((manager) => provisionWithinTransaction(manager, credentials));
+  } catch {
+    throw new Error('System administrator provisioning failed');
   }
 }
