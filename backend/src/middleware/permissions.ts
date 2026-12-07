@@ -34,7 +34,10 @@ const ROLE_ASSIGNMENTS: Partial<Record<UserRole, readonly UserRole[]>> = {
   hr_officer: ['employee', 'department_head']
 };
 
-export function canAssignUserRole(actorRole: UserRole, targetRole: unknown): targetRole is UserRole {
+export function canAssignUserRole(
+  actorRole: UserRole,
+  targetRole: unknown
+): targetRole is Exclude<UserRole, 'system_admin'> {
   return typeof targetRole === 'string' &&
     (ROLE_ASSIGNMENTS[actorRole] || []).includes(targetRole as UserRole);
 }
