@@ -22,14 +22,12 @@ function getLastNMonths(n: number) {
 }
 
 export async function getCEOOverview(req: AuthRequest, res: Response) {
-  let companyId: number | undefined;
-  if (req.user?.companyId) {
-    companyId = req.user.companyId;
-  } else if (req.query.companyId) {
-    companyId = parseInt(req.query.companyId as string, 10);
+  const companyId = req.user?.companyId;
+  if (!companyId) {
+    return res.status(403).json({ error: "Company context is required" });
   }
-  if (!companyId || isNaN(companyId)) {
-    return res.status(400).json({ error: "No companyId found in user context or query" });
+  if (req.query.companyId && Number(req.query.companyId) !== companyId) {
+    return res.status(403).json({ error: "Access denied to another company" });
   }
   // Attendance breakdown for today
   const today = new Date();

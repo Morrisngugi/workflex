@@ -362,6 +362,29 @@ export function requireRole(...roles: UserRole[]) {
   };
 }
 
+export function requireCompanyPermission(...permissions: Permission[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const user = (req as any).user;
+
+    if (!user) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+
+    if (user.role === 'system_admin' || !user.companyId) {
+      return res.status(403).json({ message: 'Company access is required.' });
+    }
+
+    if (!hasAnyPermission(user.role as UserRole, permissions)) {
+      return res.status(403).json({
+        message: 'Access denied. Insufficient permissions.',
+        required: permissions
+      });
+    }
+
+    next();
+  };
+}
+
 // Combined middleware: requires authentication + permission check
 export function requireAuth(...permissions: Permission[]) {
   return requirePermission(...permissions);

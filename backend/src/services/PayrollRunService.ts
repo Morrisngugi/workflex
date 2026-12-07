@@ -381,18 +381,19 @@ export class PayrollRunService {
    */
   static async updatePayrollItem(
     payrollItemId: number,
-    updates: Partial<PayrollItem>
+    updates: Partial<PayrollItem>,
+    companyId: number
   ): Promise<PayrollItem> {
     const payrollItemRepo = getRepository(PayrollItem);
     const payrollRunRepo = getRepository(PayrollRun);
 
-    const item = await payrollItemRepo.findOne({ where: { id: payrollItemId } });
+    const item = await payrollItemRepo.findOne({ where: { id: payrollItemId, companyId } });
     if (!item) {
       throw new Error(`Payroll item ${payrollItemId} not found`);
     }
 
     // Check if payroll run is still in DRAFT
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: item.payrollRunId } });
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: item.payrollRunId, companyId } });
     if (!payrollRun) {
       throw new Error(`Payroll run not found`);
     }
@@ -401,8 +402,31 @@ export class PayrollRunService {
       throw new Error(`Cannot edit payroll items when run is not in DRAFT status`);
     }
 
-    // Apply updates
-    Object.assign(item, updates);
+    const editableFields: Array<keyof PayrollItem> = [
+      'basicSalary',
+      'grossSalary',
+      'netSalary',
+      'totalAllowances',
+      'allowanceBreakdown',
+      'totalDeductions',
+      'deductionBreakdown',
+      'employerContributions',
+      'workingDaysInPeriod',
+      'daysPresent',
+      'daysAbsent',
+      'unpaidLeaveDays',
+      'proratedSalary',
+      'loanDeductions',
+      'advanceDeductions',
+      'otherDeductions',
+      'otherDeductionsDescription',
+      'notes'
+    ];
+    for (const field of editableFields) {
+      if (Object.prototype.hasOwnProperty.call(updates, field)) {
+        Object.assign(item, { [field]: updates[field] });
+      }
+    }
     const updatedItem = await payrollItemRepo.save(item);
 
     // Recalculate totals
@@ -414,10 +438,10 @@ export class PayrollRunService {
   /**
    * Delete a payroll run (only if in DRAFT)
    */
-  static async deletePayrollRun(payrollRunId: number): Promise<void> {
+  static async deletePayrollRun(payrollRunId: number, companyId: number): Promise<void> {
     const payrollRunRepo = getRepository(PayrollRun);
 
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
+    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId, companyId } });
     if (!payrollRun) {
       throw new Error(`Payroll run ${payrollRunId} not found`);
     }

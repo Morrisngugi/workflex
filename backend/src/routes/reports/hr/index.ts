@@ -1,9 +1,13 @@
 import { Router } from 'express';
 import { getHeadcount, getDepartmentList, getGenderDiversity, getAttendanceSummary, getAbsenteeismTrends, getLeaveBalances, getTurnover } from '../../../controllers/reports/hr/hrController';
+import { authenticateJWT } from '../../../middleware/auth';
+import { requireCompanyPermission, Permission } from '../../../middleware/permissions';
 
 const router = Router();
 
-// HR Reports Endpoints
+router.use(authenticateJWT);
+router.use(requireCompanyPermission(Permission.VIEW_HR_REPORTS));
+
 router.get('/headcount', getHeadcount);
 router.get('/department-list', getDepartmentList);
 router.get('/gender-diversity', getGenderDiversity);

@@ -334,7 +334,7 @@ export default function LoginPage() {
             {/* Forgot Password Form - shows when user clicks the button */}
             {showForgotPasswordMessage && (
               <div className="space-y-3">
-                <p className="text-sm text-gray-700">Enter your account email to receive a temporary password.</p>
+                <p className="text-sm text-gray-700">Enter your account email to receive a password reset link.</p>
                 <input
                   type="email"
                   value={forgotEmail}
@@ -358,7 +358,7 @@ export default function LoginPage() {
                       setForgotLoading(true);
                       try {
                         await apiClient.forgotPassword(emailToUse);
-                        setForgotMessage("If the email exists, a temporary password has been sent.");
+                        setForgotMessage("If an eligible account matches that email, reset instructions will be sent.");
                       } catch (err: any) {
                         setForgotError(err.message || "Failed to send reset email. Please try again later.");
                       } finally {

@@ -1,4 +1,4 @@
-﻿import { getRepository } from 'typeorm';
+import { EntityManager, getRepository } from 'typeorm';
 import { Department } from '../entity/Department';
 import { Company } from '../entity/Company';
 
@@ -110,9 +110,11 @@ export const COMMON_DEPARTMENTS = [
  * Seed default departments for newly created companies
  * This should be called when a new company is created
  */
-export async function seedDefaultDepartments(companyId: number) {
+export async function seedDefaultDepartments(companyId: number, manager?: EntityManager) {
   try {
-    const departmentRepository = getRepository(Department);
+    const departmentRepository = manager
+      ? manager.getRepository(Department)
+      : getRepository(Department);
     
     // Check if departments already exist for this company
     const existingCount = await departmentRepository.count({
@@ -137,6 +139,7 @@ export async function seedDefaultDepartments(companyId: number) {
 
   } catch (error) {
     console.error('[SEED] Error seeding departments:', error);
+    if (manager) throw error;
   }
 }
 

@@ -1,4 +1,4 @@
-﻿import { getRepository } from 'typeorm';
+import { EntityManager, getRepository } from 'typeorm';
 import { LeavePolicy } from '../entity/LeavePolicy';
 import { Company } from '../entity/Company';
 
@@ -39,9 +39,11 @@ export const DEFAULT_LEAVE_POLICIES = [
  * Seed default leave policies for newly created companies
  * This should be called when a new company is created
  */
-export async function seedDefaultLeavePolicies(companyId: number) {
+export async function seedDefaultLeavePolicies(companyId: number, manager?: EntityManager) {
   try {
-    const policyRepository = getRepository(LeavePolicy);
+    const policyRepository = manager
+      ? manager.getRepository(LeavePolicy)
+      : getRepository(LeavePolicy);
     
     // Check if policies already exist for this company
     const existingCount = await policyRepository.count({
@@ -66,6 +68,7 @@ export async function seedDefaultLeavePolicies(companyId: number) {
 
   } catch (error) {
     console.error('[SEED] Error seeding leave policies:', error);
+    if (manager) throw error;
   }
 }
 

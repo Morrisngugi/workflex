@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
-import { getRepository, In } from 'typeorm';
+import { getConnection, getRepository, In } from 'typeorm';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { Company } from '../entity/Company';
+import { PayrollSetting } from '../entity/PayrollSetting';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
-import { PayrollSetting } from '../entity/PayrollSetting';
+import { hasPermission, Permission } from '../middleware/permissions';
 import { Holiday } from '../entity/Holiday';
 import { PayrollDeductionConfig } from '../entity/PayrollDeductionConfig';
 import { PayrollItem } from '../entity/PayrollItem';
@@ -18,10 +19,8 @@ import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
 import { EmployeeAllowance } from '../entity/EmployeeAllowance';
 import { Notification } from '../entity/Notification';
 import { CompanyBackup } from '../entity/CompanyBackup';
-import { seedDefaultDepartments } from '../services/seedDepartments';
-import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
 import { runAll2025Migrations } from '../services/migration2025Service';
-import { PayrollDeductionService } from '../services/PayrollDeductionService';
+import { createCompanyWithInitialLeadership, inviteCompanyUser } from '../services/companyOnboarding';
 
 const router = Router();
 
@@ -55,210 +54,58 @@ const logoUpload = multer({
   }
 });
 
-// Create a new company and its HR Manager (System Admin only)
+// Create a company and its initial leadership (System Admin only)
 router.post('/companies', authenticateJWT, async (req, res) => {
   try {
-    const { companyName, name, kraPin, email, phone, address, city, postalCode, hrName, hrEmail, hrPassword } = req.body;
-    
-    // Support both old format (name) and new format (companyName) for compatibility
-    const actualCompanyName = companyName || name;
-    
-    // Verify system admin role
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'system_admin') {
       return res.status(403).json({ message: 'Access denied. System admin only.' });
     }
-    
-    const companyRepo = getRepository(Company);
-    const userRepo = getRepository(User);
-    
-    // Check if company name already exists
-    const existingByName = await companyRepo.findOne({ where: { name: actualCompanyName } });
-    if (existingByName) {
-      return res.status(409).json({ 
-        message: `Company name "${actualCompanyName}" already exists (used by ${existingByName.name})`,
-        field: 'name'
-      });
+    const body = req.body || {};
+    if (Object.prototype.hasOwnProperty.call(body, 'hrPassword')) {
+      return res.status(400).json({ message: 'Initial accounts must use secure invitation links.' });
     }
-    
-    // Check if email already exists
-    if (email) {
-      const existingByEmail = await companyRepo.findOne({ where: { email } });
-      if (existingByEmail) {
-        return res.status(409).json({ 
-          message: `Email "${email}" is already registered to ${existingByEmail.name}`,
-          field: 'email'
-        });
-      }
-    }
-    
-    // Check if phone already exists
-    if (phone) {
-      const existingByPhone = await companyRepo.findOne({ where: { phone } });
-      if (existingByPhone) {
-        return res.status(409).json({ 
-          message: `Phone number "${phone}" is already registered to ${existingByPhone.name}`,
-          field: 'phone'
-        });
-      }
-    }
-    
-    // Check if KRA PIN already exists
-    if (kraPin) {
-      const existingByKraPin = await companyRepo.findOne({ where: { kraPin } });
-      if (existingByKraPin) {
-        return res.status(409).json({ 
-          message: `KRA PIN "${kraPin}" is already registered to ${existingByKraPin.name}`,
-          field: 'kraPin'
-        });
-      }
-    }
-    
-    // If HR details provided, validate HR email is acceptable
-    // Note: Per-company uniqueness handled by database constraint
-    if (hrEmail) {
-      // Validate email format
-      if (!hrEmail.includes('@')) {
-        return res.status(400).json({ 
-          message: `Invalid HR email format`,
-          field: 'hrEmail'
-        });
-      }
-    }
-    
-    // Create company with default working hours (Mon-Fri, 8am-5pm, active)
-    const company = companyRepo.create({ 
-      name: actualCompanyName,
-      kraPin,
-      email,
-      phone,
-      address,
-      city,
-      postalCode,
-      workingHours: {
-        monday: { start: '08:00', end: '17:00', enabled: true },
-        tuesday: { start: '08:00', end: '17:00', enabled: true },
-        wednesday: { start: '08:00', end: '17:00', enabled: true },
-        thursday: { start: '08:00', end: '17:00', enabled: true },
-        friday: { start: '08:00', end: '17:00', enabled: true },
-        saturday: { start: '08:00', end: '17:00', enabled: false },
-        sunday: { start: '08:00', end: '17:00', enabled: false }
-      }
-    });
-    await companyRepo.save(company);
-    
-    // Create default payroll settings for the new company
-    const payrollSettingRepo = getRepository(PayrollSetting);
-    const defaultPayrollSetting = payrollSettingRepo.create({
-      companyId: company.id,
-      payPeriod: 'MONTHLY',
-      payDay: 25,
-      currency: 'KES',
-      taxYearStart: '01-01',
-      payePersonalRelief: 2400,
-      payeInsuranceReliefRate: 15,
-      payeInsuranceReliefCap: 5000,
-      nssfLowerEarningsLimit: 7000,
-      nssfUpperEarningsLimit: 72000,
-      nssfEmployeeRate: 6,
-      nssfEmployerRate: 6,
-      nssfMaxEmployeeDeduction: 4320,
-      nssfMaxEmployerDeduction: 4320,
-      shifRate: 2.75,
-      housingLevyEmployeeRate: 1.5,
-      housingLevyEmployerRate: 1.5
-    });
-    await payrollSettingRepo.save(defaultPayrollSetting);
-    
-    // Seed default departments for the new company
-    await seedDefaultDepartments(company.id);
-    
-    // Seed default leave policies for the new company
-    await seedDefaultLeavePolicies(company.id);
-    
-    let hrManager = null;
-    
-    // If HR details provided, create HR manager automatically
-    if (hrName && hrEmail && hrPassword) {
-      const hashedPassword = await bcrypt.hash(hrPassword, 10);
-      
-      hrManager = userRepo.create({
-        name: hrName,
-        email: hrEmail,
-        password: hashedPassword,
-        role: 'hr_manager',
-        company,
-        requirePasswordChange: false,
-        isTemporaryPassword: false,
-        forcePasswordChange: false,
-        grossSalary: req.body.hrSalary ? Number(req.body.hrSalary) : undefined
-      });
-      await userRepo.save(hrManager);
 
-      // Create salary structure for unified employee directory
-      // Every salaried leadership (including HR) must be in the Employee directory
-      if (req.body.hrSalary && Number(req.body.hrSalary) > 0) {
-        const deductionResult = await PayrollDeductionService.calculateDeductions(
-          Number(req.body.hrSalary),
-          company.id
-        );
-
-        const salaryStructure = new EmployeeSalaryStructure();
-        salaryStructure.employeeId = hrManager.id;
-        salaryStructure.companyId = company.id;
-        salaryStructure.basicSalary = Number(req.body.hrSalary);
-        salaryStructure.grossSalary = Number(req.body.hrSalary);
-        salaryStructure.netSalary = Number(req.body.hrSalary) - deductionResult.totalEmployeeDeductions;
-        salaryStructure.salaryType = 'GROSS';
-        salaryStructure.totalAllowances = 0;
-        salaryStructure.totalDeductions = deductionResult.totalEmployeeDeductions;
-        salaryStructure.deductionBreakdown = deductionResult.breakdown.map((d) => ({
-          name: d.name,
-          type: d.deductionType,
-          amount: d.totalDeduction,
-          employeeAmount: d.employeeDeduction,
-          employerAmount: d.employerDeduction,
-          appliedTo: d.appliedTo,
-          rate: undefined
-        }));
-        salaryStructure.effectiveFrom = new Date();
-        salaryStructure.isActive = true;
-
-        const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
-        await salaryStructureRepo.save(salaryStructure);
-
-        // Update HR Manager with calculated net salary
-        hrManager.basicSalary = Number(req.body.hrSalary);
-        hrManager.netSalary = Number(req.body.hrSalary) - deductionResult.totalEmployeeDeductions;
-        hrManager.salaryType = 'GROSS';
-        await userRepo.save(hrManager);
+    const initialUsers = body.initialUsers || {
+      ceo: body.ceo,
+      managing_director: body.managing_director,
+      hr_manager: body.hr_manager || {
+        name: body.hrName,
+        email: body.hrEmail,
+        phone: body.hrPhone
       }
-    }
-    
-    res.status(201).json({ 
-      message: 'Company created successfully',
+    };
+    const result = await createCompanyWithInitialLeadership(getConnection(), {
       company: {
-        id: company.id,
-        name: company.name,
-        kraPin: company.kraPin,
-        email: company.email,
-        phone: company.phone,
-        address: company.address,
-        city: company.city,
-        postalCode: company.postalCode,
-        createdAt: company.createdAt
+        name: body.companyName || body.name,
+        email: body.email,
+        phone: body.phone,
+        kraPin: body.kraPin,
+        address: body.address,
+        city: body.city,
+        postalCode: body.postalCode
       },
-      ...(hrManager && {
-        hrManager: {
-          id: hrManager.id,
-          name: hrManager.name,
-          email: hrManager.email,
-          role: hrManager.role
-        }
-      })
+      initialUsers
+    });
+
+    return res.status(201).json({
+      message: 'Company created and initial leadership invitations sent.',
+      company: {
+        id: result.company.id,
+        name: result.company.name,
+        kraPin: result.company.kraPin,
+        email: result.company.email,
+        phone: result.company.phone,
+        address: result.company.address,
+        city: result.company.city,
+        postalCode: result.company.postalCode,
+        createdAt: result.company.createdAt
+      },
+      users: result.users,
+      invitationsSent: true
     });
   } catch (error) {
-    console.error('Error creating company:', error);
+    console.error('Error creating company onboarding records:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -266,103 +113,28 @@ router.post('/companies', authenticateJWT, async (req, res) => {
 // Create HR Manager for a company (System Admin only)
 router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
   try {
-    const { name, email, phone, grossSalary } = req.body;
+    const { name, email, phone, grossSalary } = req.body || {};
     const companyIdParam = req.params.companyId;
     const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
-    
-    // Verify system admin role
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
     if (!requestUser || requestUser.role !== 'system_admin') {
       return res.status(403).json({ message: 'Access denied. System admin only.' });
     }
-    
-    const companyRepo = getRepository(Company);
-    const userRepo = getRepository(User);
-    
-    // Check if company exists
-    const company = await companyRepo.findOne({ where: { id: companyId } });
-    if (!company) {
-      return res.status(404).json({ message: 'Company not found' });
-    }
-    
-    // Check if email already exists in this company
-    const existingUser = await userRepo.findOne({ where: { email, companyId } });
-    if (existingUser) {
-      return res.status(409).json({ message: 'Email already exists in this company' });
-    }
-    
-    // Generate temporary password
-    const tempPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-8).toUpperCase();
-    const hashedPassword = await bcrypt.hash(tempPassword, 10);
-    
-    // Create HR Manager user
-    const hrManager = userRepo.create({
-      name,
-      email,
-      phone,
-      password: hashedPassword,
-      role: 'hr_manager',
-      company,
-      requirePasswordChange: true,
-      isTemporaryPassword: true,
-      forcePasswordChange: true,
-      grossSalary: grossSalary ? Number(grossSalary) : undefined
-    });
-    await userRepo.save(hrManager);
-
-    // Create salary structure for unified employee directory
-    // Every salaried leadership (including HR) must be in the Employee directory
-    if (grossSalary && Number(grossSalary) > 0) {
-      const deductionResult = await PayrollDeductionService.calculateDeductions(
-        Number(grossSalary),
-        companyId
-      );
-
-      // Create salary structure with basic salary = gross salary (no allowances for now)
-      const salaryStructure = new EmployeeSalaryStructure();
-      salaryStructure.employeeId = hrManager.id;
-      salaryStructure.companyId = companyId;
-      salaryStructure.basicSalary = Number(grossSalary);
-      salaryStructure.grossSalary = Number(grossSalary);
-      salaryStructure.netSalary = Number(grossSalary) - deductionResult.totalEmployeeDeductions;
-      salaryStructure.salaryType = 'GROSS';
-      salaryStructure.totalAllowances = 0;
-      salaryStructure.totalDeductions = deductionResult.totalEmployeeDeductions;
-      salaryStructure.deductionBreakdown = deductionResult.breakdown.map((d) => ({
-        name: d.name,
-        type: d.deductionType,
-        amount: d.totalDeduction,
-        employeeAmount: d.employeeDeduction,
-        employerAmount: d.employerDeduction,
-        appliedTo: d.appliedTo,
-        rate: undefined
-      }));
-      salaryStructure.effectiveFrom = new Date();
-      salaryStructure.isActive = true;
-
-      const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
-      await salaryStructureRepo.save(salaryStructure);
-
-      // Update HR Manager with calculated net salary
-      hrManager.basicSalary = Number(grossSalary);
-      hrManager.netSalary = Number(grossSalary) - deductionResult.totalEmployeeDeductions;
-      hrManager.salaryType = 'GROSS';
-      await userRepo.save(hrManager);
-    }
-    
-    res.status(201).json({ 
-      message: 'HR Manager created successfully',
-      user: {
-        id: hrManager.id,
-        name: hrManager.name,
-        email: hrManager.email,
-        phone: hrManager.phone,
-        role: hrManager.role,
-        temporaryPassword: tempPassword
-      }
+    const user = await inviteCompanyUser(
+      getConnection(),
+      companyId,
+      { name, email, phone },
+      'hr_manager',
+      undefined,
+      grossSalary === undefined ? undefined : Number(grossSalary)
+    );
+    res.status(201).json({
+      message: 'HR Manager invitation sent.',
+      user,
+      invitationSent: true
     });
   } catch (error) {
-    console.error('Error creating HR Manager:', error);
+    console.error('Error sending HR Manager invitation:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -379,7 +151,6 @@ router.get('/companies', authenticateJWT, async (req, res) => {
     const companyRepo = getRepository(Company);
     
     const query = companyRepo.createQueryBuilder('company')
-      .leftJoinAndSelect('company.users', 'users')
       .orderBy('company.createdAt', 'DESC');
     
     // By default, filter out soft-deleted companies
@@ -411,14 +182,15 @@ router.get('/companies/:id', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
     
-    // Allow system admin or HR manager of the specific company
-    if (requestUser.role !== 'system_admin' && requestUser.companyId !== companyId) {
+    const isPlatformAdmin = requestUser.role === 'system_admin';
+    const hasCompanyScope = requestUser.companyId === companyId &&
+      hasPermission(requestUser.role, Permission.VIEW_COMPANY_INFO);
+    if (!isPlatformAdmin && !hasCompanyScope) {
       return res.status(403).json({ message: 'Access denied' });
     }
     
     const company = await getRepository(Company).findOne({ 
-      where: { id: companyId },
-      relations: ['users']
+      where: { id: companyId }
     });
     
     if (!company) {

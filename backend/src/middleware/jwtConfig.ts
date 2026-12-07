@@ -1,3 +1,5 @@
+import type { SignOptions, VerifyOptions } from 'jsonwebtoken';
+
 /**
  * Centralized JWT Secret management
  * Uses environment-specific JWT_SECRET configured in each environment
@@ -21,6 +23,21 @@ export const getJwtSecret = (): string => {
   throw new Error('JWT_SECRET environment variable is required in production');
 };
 
+
+export function getJwtSignOptions(): SignOptions {
+  const options: SignOptions = {};
+  if (process.env.JWT_ISSUER) options.issuer = process.env.JWT_ISSUER;
+  if (process.env.JWT_AUDIENCE) options.audience = process.env.JWT_AUDIENCE;
+  return options;
+}
+
+export function getJwtVerifyOptions(): VerifyOptions {
+  const options: VerifyOptions = { algorithms: ['HS256'] };
+  if (process.env.JWT_ISSUER) options.issuer = process.env.JWT_ISSUER;
+  if (process.env.JWT_AUDIENCE) options.audience = process.env.JWT_AUDIENCE;
+  return options;
+}
+
 /**
  * Validate JWT_SECRET on application startup
  * Ensures production has JWT_SECRET configured
@@ -35,3 +52,6 @@ export const validateJwtSecret = (): void => {
     console.log('✅ JWT_SECRET is configured for production');
   }
 };
+
+
+

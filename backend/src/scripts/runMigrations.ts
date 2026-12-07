@@ -110,7 +110,7 @@ async function runMigrations() {
   let dbConfig: any = {
     type: 'postgres',
     synchronize: false,
-    logging: true,
+    logging: false,
     entities: [join(__dirname, '../entity/**/*.{ts,js}')],
     migrations: [join(__dirname, '../../migrations/*.sql')],
     subscribers: [],
@@ -139,11 +139,21 @@ async function runMigrations() {
   try {
     console.log(`[MIGRATIONS] Starting migration runner...`);
     console.log(`[MIGRATIONS] Database: ${dbConfig.host}:${dbConfig.port}/${dbConfig.database}`);
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS migrations_run (
+        id SERIAL PRIMARY KEY,
+        filename VARCHAR(255) UNIQUE NOT NULL,
+        run_at TIMESTAMP NOT NULL DEFAULT now()
+      )
+    `);
+    const appliedRows = await connection.query('SELECT filename FROM migrations_run');
+    const applied = new Set<string>(appliedRows.map((row: { filename: string }) => row.filename));
     
     // Get all SQL migration files, sorted by name
     const files = await readdir(migrationsDir);
     const sqlFiles = files
-      .filter(f => f.endsWith('.sql'))
+      .filter(f => f.endsWith('.sql') && !f.endsWith('.rollback.sql'))
       .sort();
 
     if (sqlFiles.length === 0) {
@@ -158,33 +168,28 @@ async function runMigrations() {
     let migrationsRun = 0;
 
     for (const file of sqlFiles) {
+      if (applied.has(file)) {
+        console.log(`[MIGRATIONS] Already applied: ${file}`);
+        continue;
+      }
+
       const filePath = join(migrationsDir, file);
       console.log(`\n[MIGRATIONS] Running: ${file}`);
-      
-      try {
-        const sql = await readFile(filePath, 'utf-8');
-        
-        const statements = splitSqlStatements(sql);
-
-        console.log(`[MIGRATIONS] Found ${statements.length} SQL statement(s)`);
-
-        for (let i = 0; i < statements.length; i++) {
-          const statement = statements[i];
-          try {
-            await connection.query(statement);
-            console.log(`[MIGRATIONS] ✓ Statement ${i + 1}/${statements.length} executed`);
-          } catch (error: any) {
-            console.error(`[MIGRATIONS] ✗ Statement ${i + 1}/${statements.length} failed:`, error.message);
-            // Continue with next statement - some may be idempotent checks
-          }
-        }
-        
-        migrationsRun++;
-        console.log(`[MIGRATIONS] ✓ Completed: ${file}`);
-      } catch (error) {
-        console.error(`[MIGRATIONS] ✗ Fatal error in ${file}:`, error);
-        throw error;
+      const sql = await readFile(filePath, 'utf-8');
+      const statements = splitSqlStatements(sql);
+      if (statements.length === 0) {
+        throw new Error(`Migration ${file} contains no SQL statements`);
       }
+
+      await connection.transaction(async manager => {
+        for (const statement of statements) {
+          await manager.query(statement);
+        }
+        await manager.query('INSERT INTO migrations_run (filename) VALUES ($1)', [file]);
+      });
+
+      migrationsRun++;
+      console.log(`[MIGRATIONS] Applied: ${file}`);
     }
 
     console.log(`\n[MIGRATIONS] Successfully completed ${migrationsRun}/${sqlFiles.length} migration file(s)!`);

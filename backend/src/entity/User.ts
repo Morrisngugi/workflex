@@ -1,9 +1,14 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Unique } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Unique, Index, Check } from 'typeorm';
 import { Company } from './Company';
 import { Department } from './Department';
 
 @Entity()
 @Unique(['email', 'companyId']) // Email unique per company
+@Index('UQ_user_single_system_admin', ['role'], { unique: true, where: `"role" = 'system_admin'` })
+@Check(
+  'CHK_user_role_company_scope',
+  `("role" = 'system_admin' AND "companyId" IS NULL) OR ("role" <> 'system_admin' AND "companyId" IS NOT NULL)`
+)
 export class User {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -83,6 +88,15 @@ export class User {
   @Column({ default: true })
   requirePasswordChange!: boolean;
 
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+  accountTokenHash?: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  accountTokenExpiresAt?: Date | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  accountTokenPurpose?: 'activation' | 'password_reset' | null;
+
   @Column({ default: false })
   forcePasswordChange!: boolean; // Set by HR forced password reset
 
@@ -114,6 +128,9 @@ export class User {
 
   @Column({ default: true })
   isActive!: boolean; // Soft delete: false = deactivated employee
+
+  @Column({ default: true })
+  isActivated!: boolean;
 
   @CreateDateColumn()
   createdAt!: Date;

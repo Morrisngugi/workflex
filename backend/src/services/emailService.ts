@@ -99,8 +99,6 @@ export const initializeEmailService = async () => {
     brevoAPIKey = brevoKey;
     brevoProxyUrl = process.env.BREVO_PROXY_URL || process.env.PROXY_URL || '';
     emailServiceReady = true;
-    const keyPreview = brevoKey ? `${brevoKey.substring(0, 20)}...${brevoKey.substring(brevoKey.length - 10)}` : 'EMPTY';
-    console.log(`[EMAIL_SERVICE] Brevo API Key (preview): ${keyPreview}`);
     if (brevoProxyUrl) {
       console.log(`[EMAIL_SERVICE] Brevo outbound proxy configured: ${brevoProxyUrl}`);
     }
@@ -178,8 +176,6 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
       return false;
     }
 
-    const keyPreview = brevoAPIKey ? `${brevoAPIKey.substring(0, 10)}...${brevoAPIKey.substring(brevoAPIKey.length - 5)}` : 'EMPTY';
-    console.log(`[BREVO] Sending email with key preview: ${keyPreview}`);
     console.log(`[BREVO] From: ${process.env.FROM_EMAIL}, To: ${to}`);
     console.log(`[BREVO] Subject: ${subject}`);
 
@@ -732,6 +728,41 @@ export const sendLoginCredentialsEmail = async (
   `;
 
   return sendEmail(employeeEmail, subject, html);
+};
+
+export const sendAccountActivationEmail = async (
+  name: string,
+  email: string,
+  actionUrl: string,
+  purpose: 'activation' | 'password_reset'
+) => {
+  const safeName = name.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[character] || character));
+  const safeActionUrl = actionUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const activation = purpose === 'activation';
+  const subject = activation
+    ? 'Activate your WorkFlex account'
+    : 'Reset your WorkFlex password';
+  const actionLabel = activation ? 'Activate account' : 'Set a new password';
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2>${actionLabel}</h2>
+      <p>Hello ${safeName},</p>
+      <p>${activation
+        ? 'Your WorkFlex account is ready. Use the secure link below to activate it and create your password.'
+        : 'A password reset was requested for your WorkFlex account. Use the secure link below to choose a new password.'}</p>
+      <p><a href="${safeActionUrl}">${actionLabel}</a></p>
+      <p>This link expires in one hour and can only be used once. If you did not request this, you can ignore this message.</p>
+    </div>
+  `;
+
+  return sendEmail(email, subject, html);
 };
 
 export const sendPasswordChangedEmail = async (

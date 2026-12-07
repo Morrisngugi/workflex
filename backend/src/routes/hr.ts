@@ -5,7 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
-import { getRepository } from 'typeorm';
+import { getConnection, getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
@@ -27,12 +27,14 @@ import {
   isManagement
 } from '../middleware/permissions';
 import {
+  sendAccountActivationEmail,
   sendLeaveApprovedEmail,
   sendLeaveRejectedEmail,
   sendLeaveRecalledEmail,
   sendLeaveEditedEmail,
-  sendLoginCredentialsEmail
 } from '../services/emailService';
+import { inviteEmployee } from '../services/companyOnboarding';
+import { createAccountActionUrl, createAccountToken } from '../services/accountTokens';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
@@ -638,150 +640,47 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     if (!department) {
       return res.status(404).json({ message: 'Department not found or does not belong to your company' });
     }
-    
-    // Check if employee email already exists in this company
-    const userRepo = getRepository(User);
-    const existing = await userRepo.findOne({ where: { email, companyId: requestUser.companyId } });
-    if (existing) {
-      return res.status(409).json({ message: 'Email already exists in this company' });
-    }
-    
-    // Check if employee number already exists
-    if (employeeNumber) {
-      const existingEmployeeNumber = await userRepo.findOne({ where: { employeeNumber } });
-      if (existingEmployeeNumber) {
-        return res.status(409).json({ message: 'Employee number already exists' });
-      }
-    }
-    
-    // Create employee
-    const hashedPassword = await bcrypt.hash(password, 10);
-    
-    // Handle dateOfJoining - use provided date or default to today
-    let joinDate = new Date();
-    if (dateOfJoining) {
-      const parsedDate = new Date(dateOfJoining);
-      if (!isNaN(parsedDate.getTime())) {
-        joinDate = parsedDate;
-      }
-    }
-    
-    const employee = userRepo.create({
-      email,
-      password: hashedPassword,
-      name,
-      phone,
-      employeeNumber,
-      nationalId,
-      kraPin,
-      nssfNumber,
-      nhifNumber,
-      bankAccountNumber,
-      bankAccountName,
-      bankName,
-      position,
-      departmentId,
-      grossSalary,
-      role: assignedRole,
-      companyId: requestUser.companyId,
-      isTemporaryPassword: true,
-      requirePasswordChange: true,
-      dateOfJoining: joinDate
-    });
-    await userRepo.save(employee);
 
-    // Save allowances if provided from frontend
-    const { allowances: frontendAllowances } = req.body;
-    if (frontendAllowances && Array.isArray(frontendAllowances) && frontendAllowances.length > 0) {
-      const allowanceRepo = getRepository(EmployeeAllowance);
-      for (const allowance of frontendAllowances) {
-        const newAllowance = allowanceRepo.create({
-          employeeId: employee.id,
-          companyId: requestUser.companyId!,
-          allowanceType: allowance.allowanceType,
-          amount: Number(allowance.amount),
-          customAllowanceName: allowance.customAllowanceName,
-          description: allowance.description,
-          isActive: true
-        });
-        await allowanceRepo.save(newAllowance);
-      }
+    const salaryInput = {
+      grossSalary: grossSalary === undefined || grossSalary === null || grossSalary === ''
+        ? undefined
+        : Number(grossSalary),
+      basicSalary: req.body.basicSalary === undefined ? undefined : Number(req.body.basicSalary),
+      netSalary: req.body.netSalary === undefined ? undefined : Number(req.body.netSalary),
+      salaryType: req.body.salaryType
+    };
+    const joinedAt = dateOfJoining ? new Date(dateOfJoining) : new Date();
+    if (Number.isNaN(joinedAt.getTime())) {
+      return res.status(400).json({ message: 'Invalid date of joining' });
     }
 
-    // If salary data provided, use the calculated values from frontend
-    const { basicSalary: calcBasic, netSalary: calcNet, salaryType } = req.body;
-    if (grossSalary && calcBasic !== undefined && calcNet !== undefined && salaryType) {
-      const allowanceRepo = getRepository(EmployeeAllowance);
-      const employeeAllowances = await allowanceRepo.find({
-        where: { 
-          employeeId: employee.id,
-          companyId: requestUser.companyId,
-          isActive: true
-        }
-      });
-      
-      const totalAllowances = employeeAllowances.reduce((sum, a) => sum + Number(a.amount), 0);
-      
-      const deductionResult = await PayrollDeductionService.calculateDeductions(
-        Number(grossSalary),
-        requestUser.companyId
-      );
-      
-      // Save salary structure
-      const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
-      
-      // Deactivate any previous salary structures
-      await salaryStructureRepo
-        .createQueryBuilder()
-        .update(EmployeeSalaryStructure)
-        .set({ isActive: false })
-        .where('employeeId = :employeeId', { employeeId: employee.id })
-        .execute();
-      
-      const salaryStructure = salaryStructureRepo.create({
-        employeeId: employee.id,
-        companyId: requestUser.companyId,
-        basicSalary: Number(calcBasic),
-        grossSalary: Number(grossSalary),
-        netSalary: Number(calcNet),
-        salaryType: salaryType,
-        totalAllowances,
-        allowanceBreakdown: employeeAllowances.map(a => ({
-          allowanceType: a.allowanceType,
-          amount: Number(a.amount),
-          customAllowanceName: a.customAllowanceName
-        })),
-        totalDeductions: deductionResult.totalEmployeeDeductions,
-        deductionBreakdown: deductionResult.breakdown,
-        effectiveFrom: new Date(),
-        isActive: true
-      });
-      await salaryStructureRepo.save(salaryStructure);
-      
-      // Update employee with calculated values
-      employee.basicSalary = Number(calcBasic);
-      employee.grossSalary = Number(grossSalary);
-      employee.netSalary = Number(calcNet);
-      employee.salaryType = salaryType;
-      await userRepo.save(employee);
-    }
-    
-    // Send login credentials email to employee
-    await sendLoginCredentialsEmail(employee.name, employee.email, password, false, employee.role);
-    
-    res.status(201).json({ 
-      message: 'Employee created successfully',
-      employee: {
-        id: employee.id,
-        email: employee.email,
-        name: employee.name,
-        departmentId: employee.departmentId,
-        phone: employee.phone,
-        employeeNumber: employee.employeeNumber,
-        dateOfJoining: employee.dateOfJoining,
-        role: employee.role,
-        grossSalary: employee.grossSalary
-      }
+    const invitedEmployee = await inviteEmployee(
+      getConnection(),
+      requestUser.companyId,
+      {
+        name,
+        email,
+        phone,
+        employeeNumber,
+        nationalId,
+        kraPin,
+        nssfNumber,
+        nhifNumber,
+        bankAccountNumber,
+        bankAccountName,
+        bankName,
+        position,
+        departmentId: Number(departmentId),
+        dateOfJoining: joinedAt,
+        ...salaryInput,
+        allowances: req.body.allowances
+      },
+      assignedRole
+    );
+    return res.status(201).json({
+      message: 'Employee invitation sent. The employee must activate their account before signing in.',
+      employee: invitedEmployee,
+      invitationSent: true
     });
   } catch (error) {
     console.error('Error creating employee:', error);
@@ -1153,25 +1052,31 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
     if (!employee) {
       return res.status(404).json({ message: 'User not found' });
     }
-    
-    // Generate default password (employee's name + 123)
-    const defaultPassword = `${employee.name.replace(/\s+/g, '')}123`;
-    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
-    
-    employee.password = hashedPassword;
-    employee.isTemporaryPassword = true;
-    employee.requirePasswordChange = true;
-    employee.forcePasswordChange = true; // Set flag for mandatory password change
-    
-    await userRepo.save(employee);
-    
-    // Send password reset credentials email to employee
-    await sendLoginCredentialsEmail(employee.name, employee.email, defaultPassword, true, employee.role);
-    
-    res.json({ 
-      message: 'Password reset successfully',
-      temporaryPassword: defaultPassword
+
+    const resetToken = createAccountToken();
+    await getConnection().manager.transaction(async manager => {
+      const currentEmployee = await manager.getRepository(User).findOne({
+        where: { id: employee.id, companyId: requestUser.companyId, isActive: true, isActivated: true }
+      });
+      if (!currentEmployee) {
+        throw new Error('Employee is not eligible for password reset');
+      }
+      currentEmployee.accountTokenHash = resetToken.tokenHash;
+      currentEmployee.accountTokenExpiresAt = resetToken.expiresAt;
+      currentEmployee.accountTokenPurpose = 'password_reset';
+      await manager.getRepository(User).save(currentEmployee);
+      const sent = await sendAccountActivationEmail(
+        currentEmployee.name,
+        currentEmployee.email,
+        createAccountActionUrl(resetToken.token, 'password_reset'),
+        'password_reset'
+      );
+      if (!sent) {
+        throw new Error('Password reset delivery failed');
+      }
     });
+
+    return res.status(202).json({ message: 'A password reset link was sent if the account is eligible.' });
   } catch (error) {
     console.error('Error resetting password:', error);
     res.status(500).json({ message: 'Server error' });

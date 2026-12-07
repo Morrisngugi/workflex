@@ -199,6 +199,20 @@ class ApiClient {
     });
   }
 
+  async activateAccount(token: string, password: string): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>("/auth/activate-account", {
+      method: "POST",
+      body: JSON.stringify({ token, password }),
+    });
+  }
+
+  async resetPassword(token: string, password: string): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, password }),
+    });
+  }
+
   async getProfile(): Promise<User> {
     return this.fetch<User>("/auth/profile");
   }
