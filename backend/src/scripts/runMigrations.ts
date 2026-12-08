@@ -1,9 +1,64 @@
-import { ConnectionOptions, createConnection } from 'typeorm';
+import { ConnectionOptions, createConnection, QueryRunner } from 'typeorm';
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
+import { createHash } from 'crypto';
 
 // Get migrations directory - handle both src/ (dev) and dist/ (prod) paths
 const migrationsDir = join(__dirname, '../../migrations');
+const baselinePath = join(migrationsDir, 'baseline/initial-schema.sql');
+const baselineFilename = 'BASELINE:2026-12-08-platform-first-schema';
+const baselineVersionDate = '2026-12-08';
+
+function sha256(contents: string): string {
+  return createHash('sha256').update(contents).digest('hex');
+}
+
+async function hasApplicationSchema(queryRunner: QueryRunner): Promise<boolean> {
+  const rows = await queryRunner.query(`
+    SELECT
+      EXISTS (
+        SELECT 1
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public'
+          AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+          AND c.relname NOT IN ('migrations_run', 'migrations_run_id_seq')
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM pg_type t
+        JOIN pg_namespace n ON n.oid = t.typnamespace
+        WHERE n.nspname = 'public'
+          AND t.typtype IN ('e', 'd', 'r')
+          AND t.typname <> 'migrations_run'
+      ) AS has_objects
+  `);
+  return rows[0].has_objects;
+}
+
+async function ensureMigrationLedger(queryRunner: QueryRunner): Promise<void> {
+  await queryRunner.query(`
+    CREATE TABLE IF NOT EXISTS migrations_run (
+      id SERIAL PRIMARY KEY,
+      filename VARCHAR(255) UNIQUE NOT NULL,
+      checksum VARCHAR(64),
+      run_at TIMESTAMP NOT NULL DEFAULT now()
+    )
+  `);
+  await queryRunner.query(
+    'ALTER TABLE migrations_run ADD COLUMN IF NOT EXISTS checksum VARCHAR(64)'
+  );
+}
+
+async function executeStatements(queryRunner: QueryRunner, sql: string): Promise<void> {
+  const statements = splitSqlStatements(sql);
+  if (statements.length === 0) {
+    throw new Error('Migration SQL contains no executable statements');
+  }
+  for (const statement of statements) {
+    await queryRunner.query(statement);
+  }
+}
 
 function splitSqlStatements(sql: string): string[] {
   const statements: string[] = [];
@@ -196,15 +251,74 @@ async function runMigrations(options: MigrationRunnerOptions = {}) {
     await queryRunner.query('SELECT pg_advisory_lock($1, $2)', advisoryLockKeys);
     advisoryLockAcquired = true;
 
-    await queryRunner.query(`
-      CREATE TABLE IF NOT EXISTS migrations_run (
-        id SERIAL PRIMARY KEY,
-        filename VARCHAR(255) UNIQUE NOT NULL,
-        run_at TIMESTAMP NOT NULL DEFAULT now()
-      )
-    `);
-    const appliedRows = await queryRunner.query('SELECT filename FROM migrations_run');
-    const applied = new Set<string>(appliedRows.map((row: { filename: string }) => row.filename));
+    const ledgerRows = await queryRunner.query(
+      "SELECT to_regclass('public.migrations_run') AS ledger"
+    );
+    const ledgerExists = ledgerRows[0].ledger !== null;
+    const applicationSchemaExists = await hasApplicationSchema(queryRunner);
+    const rowsBeforeBaseline = ledgerExists
+      ? await queryRunner.query('SELECT filename FROM migrations_run')
+      : [];
+    const baselineWasRecorded = rowsBeforeBaseline.some(
+      (row: { filename: string }) => row.filename === baselineFilename
+    );
+    const isFreshDatabase = !applicationSchemaExists &&
+      (!ledgerExists || rowsBeforeBaseline.length === 0);
+
+    if (!isFreshDatabase && !ledgerExists) {
+      throw new Error(
+        'Application schema exists without a migration ledger; refusing automatic migration. Reconcile this database explicitly.'
+      );
+    }
+    if (applicationSchemaExists && ledgerExists && rowsBeforeBaseline.length === 0) {
+      throw new Error(
+        'Application schema exists with an empty migration ledger; refusing automatic migration. Reconcile this database explicitly.'
+      );
+    }
+    if (!applicationSchemaExists && ledgerExists && rowsBeforeBaseline.length > 0 && !baselineWasRecorded) {
+      throw new Error(
+        'Migration history exists without an application schema; refusing automatic baseline initialization.'
+      );
+    }
+
+    if (isFreshDatabase) {
+      const baselineSql = await readFile(baselinePath, 'utf-8');
+      const baselineChecksum = sha256(baselineSql);
+      await queryRunner.startTransaction();
+      try {
+        await executeStatements(queryRunner, baselineSql);
+        await ensureMigrationLedger(queryRunner);
+        await queryRunner.query(
+          'INSERT INTO migrations_run (filename, checksum) VALUES ($1, $2)',
+          [baselineFilename, baselineChecksum]
+        );
+        await queryRunner.commitTransaction();
+      } catch (error) {
+        if (queryRunner.isTransactionActive) {
+          await queryRunner.rollbackTransaction();
+        }
+        throw error;
+      }
+      console.log(`[MIGRATIONS] Initialized fresh schema baseline: ${baselineFilename}`);
+    } else {
+      await ensureMigrationLedger(queryRunner);
+    }
+
+    const appliedRows = await queryRunner.query(
+      'SELECT filename, checksum FROM migrations_run'
+    );
+    const applied = new Map<string, string | null>(
+      appliedRows.map((row: { filename: string; checksum: string | null }) => [
+        row.filename,
+        row.checksum
+      ])
+    );
+    if (applied.has(baselineFilename)) {
+      const baselineSql = await readFile(baselinePath, 'utf-8');
+      if (applied.get(baselineFilename) !== sha256(baselineSql)) {
+        throw new Error('The applied initial schema baseline has changed; refusing to continue');
+      }
+    }
     
     // Get all SQL migration files, sorted by name
     const files = await readdir(migrationDirectory, { withFileTypes: true });
@@ -224,14 +338,29 @@ async function runMigrations(options: MigrationRunnerOptions = {}) {
     let migrationsRun = 0;
 
     for (const file of sqlFiles) {
-      if (applied.has(file)) {
-        console.log(`[MIGRATIONS] Already applied: ${file}`);
+      const fileDate = file.match(/^(\d{4}-\d{2}-\d{2})-/)?.[1];
+      if (
+        applied.has(baselineFilename) &&
+        fileDate &&
+        fileDate < baselineVersionDate
+      ) {
+        console.log(`[MIGRATIONS] Superseded by fresh baseline: ${file}`);
         continue;
       }
 
       const filePath = join(migrationDirectory, file);
-      console.log(`\n[MIGRATIONS] Running: ${file}`);
       const sql = await readFile(filePath, 'utf-8');
+      const checksum = sha256(sql);
+      if (applied.has(file)) {
+        const appliedChecksum = applied.get(file);
+        if (appliedChecksum && appliedChecksum !== checksum) {
+          throw new Error(`Applied migration ${file} has changed; refusing to continue`);
+        }
+        console.log(`[MIGRATIONS] Already applied: ${file}`);
+        continue;
+      }
+
+      console.log(`\n[MIGRATIONS] Running: ${file}`);
       const statements = splitSqlStatements(sql);
       if (statements.length === 0) {
         throw new Error(`Migration ${file} contains no executable SQL statements after comments are removed`);
@@ -242,7 +371,10 @@ async function runMigrations(options: MigrationRunnerOptions = {}) {
         for (const statement of statements) {
           await queryRunner.query(statement);
         }
-        await queryRunner.query('INSERT INTO migrations_run (filename) VALUES ($1)', [file]);
+        await queryRunner.query(
+          'INSERT INTO migrations_run (filename, checksum) VALUES ($1, $2)',
+          [file, checksum]
+        );
         await queryRunner.commitTransaction();
       } catch (error) {
         if (queryRunner.isTransactionActive) {
@@ -251,6 +383,7 @@ async function runMigrations(options: MigrationRunnerOptions = {}) {
         throw error;
       }
 
+      applied.set(file, checksum);
       migrationsRun++;
       console.log(`[MIGRATIONS] Applied: ${file}`);
     }
@@ -278,3 +411,10 @@ async function runMigrations(options: MigrationRunnerOptions = {}) {
 
 // Export for use in startup.ts
 export { runMigrations, splitSqlStatements };
+
+if (require.main === module) {
+  runMigrations().catch((error) => {
+    console.error('[MIGRATIONS] Migration command failed:', error);
+    process.exitCode = 1;
+  });
+}

@@ -9,6 +9,10 @@ import { Department } from './Department';
   'CHK_user_role_company_scope',
   `("role" = 'system_admin' AND "companyId" IS NULL) OR ("role" <> 'system_admin' AND "companyId" IS NOT NULL)`
 )
+@Check(
+  'CHK_user_system_admin_active',
+  `"role" <> 'system_admin' OR "isActive" = true`
+)
 export class User {
   @PrimaryGeneratedColumn()
   id!: number;

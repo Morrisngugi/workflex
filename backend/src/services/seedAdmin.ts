@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt';
 import { Connection, EntityManager, ILike } from 'typeorm';
+import { Company } from '../entity/Company';
 import { User } from '../entity/User';
 
 const SYSTEM_ADMIN_LOCK_KEY = [1463897172, 1];
@@ -15,7 +16,8 @@ export interface SystemAdminCredentials {
 export type SystemAdminProvisioningResult =
   | { status: 'created' }
   | { status: 'administrator_exists' }
-  | { status: 'email_in_use' };
+  | { status: 'email_in_use' }
+  | { status: 'database_not_pristine' };
 
 function validateCredentials(credentials: SystemAdminCredentials): SystemAdminCredentials {
   if (!credentials || typeof credentials !== 'object') {
@@ -58,6 +60,14 @@ async function provisionWithinTransaction(
   const emailInUse = await users.findOne({ where: { email: ILike(credentials.email) } });
   if (emailInUse) {
     return { status: 'email_in_use' };
+  }
+
+  const [userCount, companyCount] = await Promise.all([
+    users.count(),
+    manager.getRepository(Company).count()
+  ]);
+  if (userCount > 0 || companyCount > 0) {
+    return { status: 'database_not_pristine' };
   }
 
   const passwordHash = await bcrypt.hash(credentials.password, 10);

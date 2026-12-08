@@ -56,7 +56,7 @@ async function main(): Promise<void> {
     if (result.status === 'created') {
       process.stdout.write('Initial system administrator provisioned.\n');
     } else {
-      process.stdout.write('Provisioning refused: an administrator or account already exists.\n');
+      process.stdout.write('Provisioning refused: an administrator, account, or organization already exists.\n');
       process.exitCode = 1;
     }
   } finally {

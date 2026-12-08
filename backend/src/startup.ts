@@ -4,6 +4,13 @@
  */
 
 import { runMigrations } from './scripts/runMigrations';
+import dotenv from 'dotenv';
+import fs from 'fs';
+
+const envFile = process.env.NODE_ENV === 'production'
+  ? '.env'
+  : (fs.existsSync('.env.development') ? '.env.development' : '.env');
+dotenv.config({ path: envFile });
 
 async function startApp() {
   console.log('[STARTUP] WorkFlex Backend - Initializing...');

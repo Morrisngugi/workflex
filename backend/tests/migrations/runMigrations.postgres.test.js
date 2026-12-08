@@ -46,7 +46,7 @@ function connectionOptions(details, name) {
   };
 }
 
-test('runs the complete migration set and verifies runner safety on disposable PostgreSQL', {
+test('initializes an empty PostgreSQL database from the platform-first baseline', {
   skip: migrationTestUrl ? false : 'Set MIGRATION_TEST_DATABASE_URL to a disposable loopback *_test database.'
 }, async () => {
   const details = getSafeDatabaseDetails();
@@ -55,64 +55,64 @@ test('runs the complete migration set and verifies runner safety on disposable P
   let cleanupConnection;
 
   try {
+    await setupConnection.query('DROP SCHEMA public CASCADE');
+    await setupConnection.query('CREATE SCHEMA public');
     const initialTables = await setupConnection.query(
       "SELECT count(*)::int AS count FROM pg_tables WHERE schemaname = 'public'"
     );
     assert.equal(initialTables[0].count, 0, 'test database must be empty before baseline DDL');
 
-    await assert.rejects(
-      runMigrations({
-        migrationsDirectory,
-        connectionOptions: connectionOptions(details, `migration-empty-${process.pid}`)
-      }),
-      /relation "payslip" does not exist/
-    );
-    const emptyLedger = await setupConnection.query(
-      'SELECT filename FROM migrations_run'
-    );
-    assert.equal(emptyLedger.length, 0, 'failed first migration must not be recorded');
-
-    await setupConnection.query(`
-      CREATE TABLE company (
-        id SERIAL PRIMARY KEY,
-        name character varying NOT NULL
-      );
-      CREATE TABLE department (
-        id SERIAL PRIMARY KEY,
-        name character varying NOT NULL,
-        description character varying,
-        "companyId" integer NOT NULL REFERENCES company(id),
-        "createdAt" timestamp NOT NULL DEFAULT now()
-      );
-      CREATE TABLE "user" (
-        id SERIAL PRIMARY KEY,
-        email character varying NOT NULL,
-        role character varying NOT NULL,
-        "companyId" integer REFERENCES company(id),
-        "departmentId" integer REFERENCES department(id),
-        CONSTRAINT "UQ_USER_EMAIL" UNIQUE (email)
-      );
-      CREATE TABLE payslip (id SERIAL PRIMARY KEY);
-      CREATE TABLE leave_request (id SERIAL PRIMARY KEY);
-    `);
-    await setupConnection.close();
-
     const migrationFiles = (await fs.readdir(migrationsDirectory, { withFileTypes: true }))
       .filter(file => file.isFile() && file.name.endsWith('.sql') && !file.name.endsWith('.rollback.sql'))
       .map(file => file.name)
       .sort();
-    assert.equal(migrationFiles.length, 8);
+    assert.equal(migrationFiles.length, 9);
 
     await runMigrations({
       migrationsDirectory,
-      connectionOptions: connectionOptions(details, `migration-actual-${process.pid}`)
+      connectionOptions: connectionOptions(details, `migration-empty-${process.pid}`)
     });
 
     cleanupConnection = await createConnection(connectionOptions(details, `migration-verify-${process.pid}`));
     const ledgerRows = await cleanupConnection.query(
+      'SELECT filename, checksum FROM migrations_run ORDER BY id'
+    );
+    assert.deepEqual(ledgerRows.map(row => row.filename), [
+      'BASELINE:2026-12-08-platform-first-schema',
+      '2026-12-08-platform-first-initialization.sql'
+    ]);
+    assert.ok(ledgerRows.every(row => row.checksum && row.checksum.length === 64));
+
+    const initializedTables = await cleanupConnection.query(`
+      SELECT tablename FROM pg_tables
+      WHERE schemaname = 'public' AND tablename <> 'migrations_run'
+    `);
+    assert.equal(initializedTables.length, 20, 'baseline creates all TypeORM entity tables');
+    const emptyOrganizations = await cleanupConnection.query(
+      'SELECT count(*)::int AS count FROM company'
+    );
+    const emptyUsers = await cleanupConnection.query(
+      'SELECT count(*)::int AS count FROM "user"'
+    );
+    assert.equal(emptyOrganizations[0].count, 0);
+    assert.equal(emptyUsers[0].count, 0);
+
+    await runMigrations({
+      migrationsDirectory,
+      connectionOptions: connectionOptions(details, `migration-restart-${process.pid}`)
+    });
+    const organizationsAfterRestart = await cleanupConnection.query(
+      'SELECT count(*)::int AS count FROM company'
+    );
+    const usersAfterRestart = await cleanupConnection.query(
+      'SELECT count(*)::int AS count FROM "user"'
+    );
+    assert.equal(organizationsAfterRestart[0].count, 0);
+    assert.equal(usersAfterRestart[0].count, 0);
+    const ledgerAfterRestart = await cleanupConnection.query(
       'SELECT filename FROM migrations_run ORDER BY id'
     );
-    assert.deepEqual(ledgerRows.map(row => row.filename), migrationFiles);
+    assert.deepEqual(ledgerAfterRestart.map(row => row.filename), ledgerRows.map(row => row.filename));
 
     const columns = await cleanupConnection.query(`
       SELECT table_name, column_name
@@ -166,7 +166,8 @@ test('runs the complete migration set and verifies runner safety on disposable P
     for (const constraint of [
       'FK_company_backup_companyId',
       'CHK_user_role_company_scope',
-      'CHK_user_account_token_purpose'
+      'CHK_user_account_token_purpose',
+      'CHK_user_system_admin_active'
     ]) {
       assert.ok(constraintSet.has(constraint), `expected migrated constraint ${constraint}`);
     }

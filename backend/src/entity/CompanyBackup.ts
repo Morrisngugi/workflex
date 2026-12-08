@@ -6,8 +6,8 @@ export class CompanyBackup {
   @PrimaryGeneratedColumn()
   id!: number;
 
-  @ManyToOne(() => Company)
-  @JoinColumn({ name: 'companyId' })
+  @ManyToOne(() => Company, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'companyId', foreignKeyConstraintName: 'FK_company_backup_companyId' })
   company!: Company;
 
   @Column({ type: 'int' })

@@ -3,8 +3,8 @@
   "version": "1.0.1",
   "main": "dist/index.js",
   "scripts": {
-    "start": "node dist/index.js",
-    "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
+    "start": "node dist/startup.js",
+    "dev": "ts-node-dev --respawn --transpile-only src/startup.ts",
     "build": "tsc",
     "provision:system-admin": "node dist/scripts/provisionSystemAdmin.js",
     "test": "npm run build && node --test tests/auth/authMiddleware.test.js tests/services/seedAdmin.test.js tests/services/accountTokens.test.js tests/integration/systemAdminProvisioning.postgres.test.js tests/migrations/runMigrations.test.js",
@@ -12,7 +12,7 @@
     "test:migrations:postgres": "npm run build && node --test tests/migrations/runMigrations.postgres.test.js",
     "migrate": "ts-node src/scripts/runMigrations.ts",
     "migrate:build": "npm run build && node dist/scripts/runMigrations.js",
-    "start:with-migrations": "npm run migrate:build && npm start"
+    "start:with-migrations": "npm run build && node dist/startup.js"
   },
   "dependencies": {
     "@types/multer": "^2.0.0",

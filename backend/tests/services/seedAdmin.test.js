@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const bcrypt = require('bcrypt');
+const { Company } = require('../../dist/entity/Company');
 const { provisionSystemAdmin } = require('../../dist/services/seedAdmin');
 const authRouter = require('../../dist/routes/auth').default;
 const hrRouter = require('../../dist/routes/hr').default;
@@ -33,6 +34,7 @@ class AdvisoryLock {
 class MemoryConnection {
   constructor(users = [], options = {}) {
     this.users = users;
+    this.companies = options.companies || [];
     this.failSave = options.failSave || false;
     this.lock = new AdvisoryLock();
     this.manager = {
@@ -50,6 +52,7 @@ class MemoryConnection {
             }
             return null;
           },
+          count: async () => stagedUsers.length,
           create: (user) => ({ ...user }),
           save: async (user) => {
             if (this.failSave) {
@@ -66,7 +69,9 @@ class MemoryConnection {
             releaseLock = await this.lock.acquire();
             stagedUsers = this.users.slice();
           },
-          getRepository: () => repository
+          getRepository: (entity) => entity === Company
+            ? { count: async () => this.companies.length }
+            : repository
         };
 
         try {
@@ -229,6 +234,27 @@ test('refuses to reuse an email address belonging to another account', async () 
 
   assert.deepEqual(result, { status: 'email_in_use' });
   assert.deepEqual(connection.users, [existingUser]);
+});
+
+test('refuses provisioning when organizations or unrelated accounts already exist', async () => {
+  const existingUser = {
+    id: 11,
+    email: 'employee@example.com',
+    name: 'Existing User',
+    password: 'existing-hash',
+    role: 'employee',
+    isActive: true
+  };
+  const existingCompany = { id: 3, name: 'Existing organization' };
+
+  assert.deepEqual(
+    await provisionSystemAdmin(new MemoryConnection([existingUser]), credentials),
+    { status: 'database_not_pristine' }
+  );
+  assert.deepEqual(
+    await provisionSystemAdmin(new MemoryConnection([], { companies: [existingCompany] }), credentials),
+    { status: 'database_not_pristine' }
+  );
 });
 
 test('public registration cannot create accounts or assign privileged roles', async () => {

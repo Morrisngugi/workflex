@@ -5,7 +5,7 @@
   "username": "workflex",
   "password": "workflexpass",
   "database": "workflex",
-  "synchronize": true,
+  "synchronize": false,
   "logging": false,
   "entities": ["src/entity/**/*.ts", "dist/entity/**/*.js"],
   "migrations": ["src/migration/**/*.ts", "dist/migration/**/*.js"],

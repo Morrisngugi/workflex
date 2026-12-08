@@ -73,7 +73,7 @@ export class Company {
   clockInTime!: string; // Expected clock-in time (HH:mm format, e.g., "08:00")
 
   // HR-set allowed clock-in geolocations (for clock-in/clock-out)
-  @Column('simple-json', { nullable: true })
+  @Column('jsonb', { nullable: true })
   clockInLocations?: Array<{
     id?: string | number;
     name?: string;

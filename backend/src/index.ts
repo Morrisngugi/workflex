@@ -158,7 +158,7 @@ const isCompiledMode = __filename.includes('dist');
 
 let connectionOptions: any = {
   type: 'postgres' as const,
-  synchronize: true,
+  synchronize: false,
   logging: !isProd, // Enable logging in development, disable in production
   entities: isCompiledMode ? [
     'dist/entity/**/*.js'
@@ -231,4 +231,5 @@ createConnection(connectionOptions).then(async () => {
   });
 }).catch((error) => {
   console.error('Database connection error:', error);
+  process.exit(1);
 });
