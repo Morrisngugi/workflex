@@ -40,7 +40,7 @@ function connectionOptions(details, name) {
     ...details,
     synchronize: false,
     logging: false,
-    entities: [],
+    entities: [path.join(backendRoot, 'dist/entity/**/*.js')],
     migrations: [],
     subscribers: []
   };
@@ -172,48 +172,184 @@ test('initializes an empty PostgreSQL database from the platform-first baseline'
       assert.ok(constraintSet.has(constraint), `expected migrated constraint ${constraint}`);
     }
 
+    const snapshotDatabase = async () => {
+      const objects = await cleanupConnection.query(`
+        SELECT n.nspname, c.relname, c.relkind
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+          AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+        ORDER BY n.nspname, c.relname
+      `);
+      const columns = await cleanupConnection.query(`
+        SELECT table_name, column_name, udt_name, is_nullable
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+        ORDER BY table_name, ordinal_position
+      `);
+      const ledgerExists = await cleanupConnection.query(
+        "SELECT to_regclass('public.migrations_run') AS ledger"
+      );
+      const ledger = ledgerExists[0].ledger
+        ? await cleanupConnection.query('SELECT id, filename, checksum FROM migrations_run ORDER BY id')
+        : [];
+      const companyCount = await cleanupConnection.query('SELECT count(*)::int AS count FROM company');
+      const userCount = await cleanupConnection.query('SELECT count(*)::int AS count FROM "user"');
+      const constraints = await cleanupConnection.query(`
+        SELECT conname, pg_get_constraintdef(oid) AS definition
+        FROM pg_constraint
+        WHERE connamespace = 'public'::regnamespace
+        ORDER BY conname
+      `);
+      return {
+        objects,
+        columns,
+        ledger,
+        companyCount: companyCount[0].count,
+        userCount: userCount[0].count,
+        constraints
+      };
+    };
+    let preflightRun = 0;
+    const runCurrentMigrations = () => runMigrations({
+      migrationsDirectory,
+      connectionOptions: connectionOptions(details, `migration-preflight-${process.pid}-${preflightRun++}`)
+    });
+    const resetSchemaAndRunBaseline = async (name) => {
+      if (cleanupConnection && cleanupConnection.isConnected) {
+        await cleanupConnection.close();
+      }
+      await setupConnection.query('DROP SCHEMA public CASCADE');
+      await setupConnection.query('CREATE SCHEMA public');
+      await runMigrations({
+        migrationsDirectory,
+        connectionOptions: connectionOptions(details, name)
+      });
+      cleanupConnection = await createConnection(connectionOptions(details, `${name}-verify`));
+    };
+    const assertRejectedWithoutChanges = async (expectedError, runner = runCurrentMigrations) => {
+      const before = await snapshotDatabase();
+      await assert.rejects(runner(), expectedError);
+      assert.deepEqual(await snapshotDatabase(), before, 'failed preflight must not alter schema, ledger, or business rows');
+    };
+
+    await cleanupConnection.query('INSERT INTO company (name) VALUES ($1)', ['Preflight sentinel']);
+    await cleanupConnection.query('DROP TABLE migrations_run CASCADE');
+    await assertRejectedWithoutChanges(/without a migration ledger.*explicit legacy reconciliation/i);
+    await resetSchemaAndRunBaseline(`migration-reset-${process.pid}`);
+
+    await cleanupConnection.query(
+      "DELETE FROM migrations_run WHERE filename = 'BASELINE:2026-12-08-platform-first-schema'"
+    );
+    await assertRejectedWithoutChanges(/incomplete or out of order/i);
+    await resetSchemaAndRunBaseline(`migration-reset-${process.pid + 1}`);
+
+    await cleanupConnection.query(
+      'INSERT INTO migrations_run (filename, checksum) VALUES ($1, $2)',
+      ['unknown-migration.sql', 'a'.repeat(64)]
+    );
+    await assertRejectedWithoutChanges(/unknown or superseded entries/i);
+    await resetSchemaAndRunBaseline(`migration-reset-${process.pid + 2}`);
+
+    await cleanupConnection.query('ALTER TABLE migrations_run ALTER COLUMN checksum DROP NOT NULL');
+    await cleanupConnection.query(
+      `UPDATE migrations_run SET checksum = NULL
+       WHERE filename = 'BASELINE:2026-12-08-platform-first-schema'`
+    );
+    await assertRejectedWithoutChanges(/NULL checksums.*explicit legacy reconciliation/i);
+    await resetSchemaAndRunBaseline(`migration-reset-${process.pid + 3}`);
+
+    await cleanupConnection.query('ALTER TABLE company DROP COLUMN "clockInLocations"');
+    await assertRejectedWithoutChanges(/Schema compatibility preflight failed/i);
+    await resetSchemaAndRunBaseline(`migration-reset-${process.pid + 4}`);
+
+    await cleanupConnection.query('DROP INDEX "UQ_user_single_system_admin"');
+    await assertRejectedWithoutChanges(/missing or incompatible index UQ_user_single_system_admin/i);
+    await resetSchemaAndRunBaseline(`migration-reset-${process.pid + 5}`);
+
+    await cleanupConnection.query('ALTER TABLE "user" DROP CONSTRAINT "CHK_user_role_company_scope"');
+    await assertRejectedWithoutChanges(/missing or incompatible constraint CHK_user_role_company_scope/i);
+    await resetSchemaAndRunBaseline(`migration-reset-${process.pid + 6}`);
+
     temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'workflex-migration-test-'));
-    const runnerOptions = name => ({
+    for (const filename of migrationFiles) {
+      await fs.copyFile(path.join(migrationsDirectory, filename), path.join(temporaryDirectory, filename));
+    }
+    const runnerOptions = async (name, expectedMigrationFiles) => ({
       migrationsDirectory: temporaryDirectory,
+      expectedMigrationFiles: expectedMigrationFiles || [
+        ...migrationFiles,
+        ...(await fs.readdir(temporaryDirectory)).filter(file => !migrationFiles.includes(file))
+      ],
       connectionOptions: connectionOptions(details, name)
     });
 
     await fs.writeFile(
-      path.join(temporaryDirectory, '00-comment-only.sql'),
+      path.join(temporaryDirectory, '2027-01-01-comment-only.sql'),
       '-- comments are not executable migrations;\n/* another comment; */\n'
     );
     await assert.rejects(
-      runMigrations(runnerOptions(`migration-empty-${process.pid}`)),
+      runMigrations(await runnerOptions(`migration-empty-${process.pid}`)),
       /contains no executable SQL statements/
     );
     let rows = await cleanupConnection.query(
-      "SELECT filename FROM migrations_run WHERE filename = '00-comment-only.sql'"
+      "SELECT filename FROM migrations_run WHERE filename = '2027-01-01-comment-only.sql'"
     );
     assert.equal(rows.length, 0, 'comment-only migration must not be recorded');
-    await fs.unlink(path.join(temporaryDirectory, '00-comment-only.sql'));
+    await fs.unlink(path.join(temporaryDirectory, '2027-01-01-comment-only.sql'));
+
+    const missingFile = path.join(temporaryDirectory, '2026-12-04-platform-admin-and-account-tokens.sql');
+    const missingFileBackup = `${missingFile}.held`;
+    await fs.rename(missingFile, missingFileBackup);
+    await assertRejectedWithoutChanges(
+      /missing migration files/i,
+      async () => runMigrations(await runnerOptions(`migration-missing-file-${process.pid}`, migrationFiles))
+    );
+    await fs.rename(missingFileBackup, missingFile);
+
+    const unknownFile = path.join(temporaryDirectory, '2099-01-01-unknown.sql');
+    await fs.writeFile(unknownFile, 'SELECT 1;');
+    await assertRejectedWithoutChanges(
+      /unknown migration files/i,
+      async () => runMigrations(await runnerOptions(`migration-unknown-file-${process.pid}`, migrationFiles))
+    );
+    await fs.unlink(unknownFile);
+
+    const appliedFile = path.join(temporaryDirectory, '2026-12-08-platform-first-initialization.sql');
+    const appliedFileSql = await fs.readFile(appliedFile, 'utf-8');
+    await fs.writeFile(appliedFile, `${appliedFileSql}\n-- modified after application\n`);
+    await assertRejectedWithoutChanges(
+      /Checksum mismatch for applied migration/i,
+      async () => runMigrations(await runnerOptions(`migration-modified-file-${process.pid}`, migrationFiles))
+    );
+    await fs.writeFile(appliedFile, appliedFileSql);
 
     await fs.writeFile(
-      path.join(temporaryDirectory, '01-create-and-insert.sql'),
+      path.join(temporaryDirectory, '2027-01-02-create-and-insert.sql'),
       `CREATE TABLE migration_runner_test_rows (id integer PRIMARY KEY, note text);
        INSERT INTO migration_runner_test_rows VALUES (1, 'first; value');`
     );
     await fs.writeFile(
-      path.join(temporaryDirectory, '02-failing.sql'),
+      path.join(temporaryDirectory, '2027-01-03-failing.sql'),
       `ALTER TABLE migration_runner_test_rows ADD COLUMN rolled_back text;
        INSERT INTO migration_runner_missing_table VALUES (2);`
     );
     await fs.writeFile(
-      path.join(temporaryDirectory, '03-after-failure.sql'),
+      path.join(temporaryDirectory, '2027-01-04-after-failure.sql'),
       `INSERT INTO migration_runner_test_rows (id, note) VALUES (3, 'must wait');`
     );
 
-    await assert.rejects(runMigrations(runnerOptions(`migration-failure-${process.pid}`)));
+    await assert.rejects(runMigrations(await runnerOptions(`migration-failure-${process.pid}`)));
     rows = await cleanupConnection.query(
       `SELECT filename FROM migrations_run
-       WHERE filename IN ('01-create-and-insert.sql', '02-failing.sql', '03-after-failure.sql')
+       WHERE filename IN (
+         '2027-01-02-create-and-insert.sql',
+         '2027-01-03-failing.sql',
+         '2027-01-04-after-failure.sql'
+       )
        ORDER BY filename`
     );
-    assert.deepEqual(rows.map(row => row.filename), ['01-create-and-insert.sql']);
+    assert.deepEqual(rows.map(row => row.filename), ['2027-01-02-create-and-insert.sql']);
     const rolledBackColumn = await cleanupConnection.query(`
       SELECT column_name FROM information_schema.columns
       WHERE table_schema = 'public' AND table_name = 'migration_runner_test_rows'
@@ -226,37 +362,37 @@ test('initializes an empty PostgreSQL database from the platform-first baseline'
     assert.deepEqual(insertedRows.map(row => row.id), [1], 'failed and later migrations must not run');
 
     await fs.writeFile(
-      path.join(temporaryDirectory, '02-failing.sql'),
+      path.join(temporaryDirectory, '2027-01-03-failing.sql'),
       `ALTER TABLE migration_runner_test_rows ADD COLUMN recovered text;
        INSERT INTO migration_runner_test_rows (id, note) VALUES (2, 'recovered');`
     );
-    await runMigrations(runnerOptions(`migration-retry-${process.pid}`));
-    await runMigrations(runnerOptions(`migration-duplicate-${process.pid}`));
+    await runMigrations(await runnerOptions(`migration-retry-${process.pid}`));
+    await runMigrations(await runnerOptions(`migration-duplicate-${process.pid}`));
     insertedRows = await cleanupConnection.query(
       'SELECT id, note FROM migration_runner_test_rows ORDER BY id'
     );
     assert.deepEqual(insertedRows.map(row => row.id), [1, 2, 3]);
 
     await fs.writeFile(
-      path.join(temporaryDirectory, '04-concurrent.sql'),
+      path.join(temporaryDirectory, '2027-01-05-concurrent.sql'),
       `CREATE TABLE migration_runner_concurrent_rows (id integer PRIMARY KEY);
        SELECT pg_sleep(0.5);
        INSERT INTO migration_runner_concurrent_rows VALUES (1);`
     );
     await Promise.all([
-      runMigrations(runnerOptions(`migration-concurrent-a-${process.pid}`)),
-      runMigrations(runnerOptions(`migration-concurrent-b-${process.pid}`))
-    ]);
+      runnerOptions(`migration-concurrent-a-${process.pid}`),
+      runnerOptions(`migration-concurrent-b-${process.pid}`)
+    ].map(optionsPromise => optionsPromise.then(options => runMigrations(options))));
     const concurrentRows = await cleanupConnection.query(
       'SELECT id FROM migration_runner_concurrent_rows'
     );
     assert.deepEqual(concurrentRows.map(row => row.id), [1]);
 
     const testFilenames = [
-      '01-create-and-insert.sql',
-      '02-failing.sql',
-      '03-after-failure.sql',
-      '04-concurrent.sql'
+      '2027-01-02-create-and-insert.sql',
+      '2027-01-03-failing.sql',
+      '2027-01-04-after-failure.sql',
+      '2027-01-05-concurrent.sql'
     ];
     await cleanupConnection.query(
       'DELETE FROM migrations_run WHERE filename = ANY($1)',

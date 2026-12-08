@@ -72,4 +72,4 @@ USER node
 
 EXPOSE 4000
 
-CMD ["dist/startup.js"]
+CMD ["node", "dist/startup.js"]

@@ -1,4 +1,4 @@
-import { ConnectionOptions, createConnection, QueryRunner } from 'typeorm';
+import { Connection, ConnectionOptions, createConnection, QueryRunner } from 'typeorm';
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
 import { createHash } from 'crypto';
@@ -7,47 +7,249 @@ import { createHash } from 'crypto';
 const migrationsDir = join(__dirname, '../../migrations');
 const baselinePath = join(migrationsDir, 'baseline/initial-schema.sql');
 const baselineFilename = 'BASELINE:2026-12-08-platform-first-schema';
-const baselineVersionDate = '2026-12-08';
+const requiredMigrationFiles = [
+  '2026-03-02-add-pdf-password-column.sql',
+  '2026-03-11-add-force-password-change-flag.sql',
+  '2026-03-12-add-soft-delete-and-backups.sql',
+  '2026-03-12-allow-same-email-across-companies.sql',
+  '2026-03-14-add-clockinlocations-to-company.sql',
+  '2026-03-24-make-department-required.sql',
+  '2026-08-14-add-approved-days-to-leave-request.sql',
+  '2026-12-04-platform-admin-and-account-tokens.sql',
+  '2026-12-08-platform-first-initialization.sql'
+];
+const baselineCoveredMigrations = new Set(requiredMigrationFiles.slice(0, -1));
 
 function sha256(contents: string): string {
   return createHash('sha256').update(contents).digest('hex');
 }
 
-async function hasApplicationSchema(queryRunner: QueryRunner): Promise<boolean> {
+async function findDatabaseObjects(
+  queryRunner: QueryRunner,
+  ledgerExists: boolean
+): Promise<string[]> {
   const rows = await queryRunner.query(`
-    SELECT
-      EXISTS (
-        SELECT 1
-        FROM pg_class c
-        JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public'
-          AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-          AND c.relname NOT IN ('migrations_run', 'migrations_run_id_seq')
+    SELECT object_type, schema_name, object_name
+    FROM (
+      SELECT
+        CASE c.relkind
+          WHEN 'r' THEN 'table'
+          WHEN 'p' THEN 'partitioned table'
+          WHEN 'v' THEN 'view'
+          WHEN 'm' THEN 'materialized view'
+          WHEN 'S' THEN 'sequence'
+          WHEN 'f' THEN 'foreign table'
+        END AS object_type,
+        n.nspname AS schema_name,
+        c.relname AS object_name
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+        AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+
+      UNION ALL
+
+      SELECT 'type', n.nspname, t.typname
+      FROM pg_type t
+      JOIN pg_namespace n ON n.oid = t.typnamespace
+      WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+        AND t.typtype IN ('e', 'd', 'r', 'm')
+
+      UNION ALL
+
+      SELECT 'routine', n.nspname, p.proname
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+        AND p.prokind IN ('f', 'p', 'w')
+
+      UNION ALL
+
+      SELECT 'schema', n.nspname, n.nspname
+      FROM pg_namespace n
+      WHERE n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema', 'public')
+    ) objects
+    WHERE NOT (
+      $1
+      AND schema_name = 'public'
+      AND (
+        (object_type = 'table' AND object_name = 'migrations_run')
+        OR (object_type = 'sequence' AND object_name = 'migrations_run_id_seq')
       )
-      OR EXISTS (
-        SELECT 1
-        FROM pg_type t
-        JOIN pg_namespace n ON n.oid = t.typnamespace
-        WHERE n.nspname = 'public'
-          AND t.typtype IN ('e', 'd', 'r')
-          AND t.typname <> 'migrations_run'
-      ) AS has_objects
-  `);
-  return rows[0].has_objects;
+    )
+    ORDER BY schema_name, object_type, object_name
+  `, [ledgerExists]);
+  return rows.map((row: { object_type: string; schema_name: string; object_name: string }) =>
+    `${row.schema_name}.${row.object_name} (${row.object_type})`
+  );
 }
 
-async function ensureMigrationLedger(queryRunner: QueryRunner): Promise<void> {
-  await queryRunner.query(`
-    CREATE TABLE IF NOT EXISTS migrations_run (
-      id SERIAL PRIMARY KEY,
-      filename VARCHAR(255) UNIQUE NOT NULL,
-      checksum VARCHAR(64),
-      run_at TIMESTAMP NOT NULL DEFAULT now()
-    )
+async function validateMigrationFiles(
+  migrationDirectory: string,
+  expectedFiles: readonly string[]
+): Promise<Array<{ filename: string; sql: string; checksum: string }>> {
+  const entries = await readdir(migrationDirectory, { withFileTypes: true });
+  const actualFiles = entries
+    .filter(file => file.isFile() && file.name.endsWith('.sql') && !file.name.endsWith('.rollback.sql'))
+    .map(file => file.name)
+    .sort();
+  const expected = [...expectedFiles].sort();
+  const missing = expected.filter(file => !actualFiles.includes(file));
+  const unknown = actualFiles.filter(file => !expected.includes(file));
+  if (missing.length || unknown.length) {
+    const details = [
+      missing.length ? `missing migration files: ${missing.join(', ')}` : '',
+      unknown.length ? `unknown migration files: ${unknown.join(', ')}` : ''
+    ].filter(Boolean).join('; ');
+    throw new Error(`Migration file preflight failed (${details}). Update the reviewed migration manifest explicitly.`);
+  }
+
+  return Promise.all(actualFiles.map(async filename => {
+    const sql = await readFile(join(migrationDirectory, filename), 'utf-8');
+    return { filename, sql, checksum: sha256(sql) };
+  }));
+}
+
+async function validateLedgerTable(queryRunner: QueryRunner): Promise<void> {
+  const rows = await queryRunner.query(`
+    SELECT column_name
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'migrations_run'
   `);
-  await queryRunner.query(
-    'ALTER TABLE migrations_run ADD COLUMN IF NOT EXISTS checksum VARCHAR(64)'
+  const columns = new Set(rows.map((row: { column_name: string }) => row.column_name));
+  const required = ['id', 'filename', 'checksum', 'run_at'];
+  const missing = required.filter(column => !columns.has(column));
+  if (missing.length) {
+    throw new Error(
+      `Legacy migration ledger is missing ${missing.join(', ')}; explicit legacy reconciliation is required.`
+    );
+  }
+}
+
+async function validateRequiredMigrationObjects(queryRunner: QueryRunner): Promise<string[]> {
+  const errors: string[] = [];
+  const expectedIndexes: Array<{
+    name: string;
+    table: string;
+    column?: string;
+    requiredFragments?: string[];
+  }> = [
+    { name: 'IDX_company_backup_companyId', table: 'company_backup', column: 'companyId' },
+    { name: 'IDX_company_backup_backupType', table: 'company_backup', column: 'backupType' },
+    { name: 'IDX_company_isDeleted', table: 'company', column: 'isDeleted' },
+    { name: 'IDX_leave_request_approvedDays', table: 'leave_request', column: 'approvedDays' },
+    {
+      name: 'UQ_user_single_system_admin',
+      table: 'user',
+      requiredFragments: ['unique', 'where', '(role)', 'system_admin']
+    }
+  ];
+  const indexRows = await queryRunner.query(`
+    SELECT tablename, indexname, indexdef
+    FROM pg_indexes
+    WHERE schemaname = 'public'
+  `);
+  for (const expected of expectedIndexes) {
+    const found = indexRows.find((row: { tablename: string; indexname: string; indexdef: string }) =>
+      row.tablename === expected.table &&
+      row.indexname === expected.name &&
+      (
+        expected.column
+          ? row.indexdef.includes(`"${expected.column}"`)
+          : expected.requiredFragments?.every(fragment =>
+            row.indexdef.toLowerCase().replace(/["\s]/g, '').includes(fragment.replace(/["\s]/g, '').toLowerCase())
+          )
+      )
+    );
+    if (!found) {
+      errors.push(`missing or incompatible index ${expected.name} on ${expected.table}`);
+    }
+  }
+
+  const namedChecks = await queryRunner.query(`
+    SELECT conname, pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint
+    WHERE conrelid = 'public."user"'::regclass AND contype = 'c'
+  `);
+  const requiredChecks = [
+    {
+      name: 'CHK_user_account_token_purpose',
+      fragments: ['"accountTokenPurpose"', 'activation', 'password_reset']
+    },
+    {
+      name: 'CHK_user_role_company_scope',
+      fragments: ['role', 'system_admin', '"companyId"']
+    },
+    {
+      name: 'CHK_user_system_admin_active',
+      fragments: ['role', 'system_admin', '"isActive"']
+    }
+  ];
+  const definitionsByName = new Map<string, string>(
+    namedChecks.map((row: { conname: string; definition: string }): [string, string] => [
+      row.conname,
+      row.definition.replace(/["\s]/g, '').toLowerCase()
+    ])
   );
+  for (const expected of requiredChecks) {
+    const definition = definitionsByName.get(expected.name);
+    if (!definition || !expected.fragments.every(fragment =>
+      definition.includes(fragment.replace(/["\s]/g, '').toLowerCase())
+    )) {
+      errors.push(`missing or incompatible constraint ${expected.name} on public."user"`);
+    }
+  }
+  return errors;
+}
+
+async function validateSchemaCompatibility(connection: Connection): Promise<void> {
+  if (connection.entityMetadatas.length === 0) {
+    throw new Error('Schema compatibility preflight requires registered TypeORM entity metadata.');
+  }
+
+  const queryRunner = connection.createQueryRunner();
+  try {
+    const requiredObjectErrors = await validateRequiredMigrationObjects(queryRunner);
+    if (requiredObjectErrors.length) {
+      throw new Error(`Schema compatibility preflight failed:\n- ${requiredObjectErrors.join('\n- ')}`);
+    }
+
+    const uniqueRows = await queryRunner.query(`
+      SELECT pg_get_constraintdef(oid) AS definition
+      FROM pg_constraint
+      WHERE conrelid = 'public."user"'::regclass AND contype = 'u'
+    `);
+    const hasEmailCompanyUnique = uniqueRows.some((row: { definition: string }) =>
+      row.definition.replace(/["\s]/g, '').toLowerCase() === 'unique(email,companyid)'
+    );
+    const schemaDiff = await connection.driver.createSchemaBuilder().log();
+    const actionable = schemaDiff.upQueries
+      .map(query => query.query.trim())
+      .filter(query => {
+        if (/^DROP INDEX\b/i.test(query)) return false;
+        if (/^ALTER TABLE\b.*DROP CONSTRAINT\b/i.test(query)) return false;
+        if (/^ALTER TABLE\b.*DROP COLUMN\b/i.test(query)) return false;
+        if (/^ALTER TABLE\b.*ALTER COLUMN\b.*(?:SET DEFAULT|DROP DEFAULT)\b/i.test(query)) {
+          return false;
+        }
+        if (
+          hasEmailCompanyUnique &&
+          /^ALTER TABLE\s+"user"\s+ADD CONSTRAINT\s+"UQ_[^"]+"\s+UNIQUE\s*\("email",\s*"companyId"\)/i.test(query)
+        ) {
+          return false;
+        }
+        return true;
+      });
+
+    if (actionable.length) {
+      throw new Error(
+        `Schema compatibility preflight failed; no automatic repair was attempted. ` +
+        `Detected differences:\n- ${actionable.join('\n- ')}`
+      );
+    }
+  } finally {
+    await queryRunner.release();
+  }
 }
 
 async function executeStatements(queryRunner: QueryRunner, sql: string): Promise<void> {
@@ -195,11 +397,23 @@ function splitSqlStatements(sql: string): string[] {
 
 interface MigrationRunnerOptions {
   migrationsDirectory?: string;
+  expectedMigrationFiles?: readonly string[];
   connectionOptions?: Extract<ConnectionOptions, { type: 'postgres' }>;
 }
 
 async function runMigrations(options: MigrationRunnerOptions = {}) {
   const migrationDirectory = options.migrationsDirectory || migrationsDir;
+  const migrationFiles = await validateMigrationFiles(
+    migrationDirectory,
+    options.expectedMigrationFiles || requiredMigrationFiles
+  );
+  const migrationsByName = new Map(migrationFiles.map(file => [file.filename, file]));
+  const migrationChain = [
+    baselineFilename,
+    ...migrationFiles
+      .map(file => file.filename)
+      .filter(filename => !baselineCoveredMigrations.has(filename))
+  ];
   const defaultOptions = {
     type: 'postgres' as const,
     synchronize: false,
@@ -251,45 +465,114 @@ async function runMigrations(options: MigrationRunnerOptions = {}) {
     await queryRunner.query('SELECT pg_advisory_lock($1, $2)', advisoryLockKeys);
     advisoryLockAcquired = true;
 
-    const ledgerRows = await queryRunner.query(
+    const ledgerResult = await queryRunner.query(
       "SELECT to_regclass('public.migrations_run') AS ledger"
     );
-    const ledgerExists = ledgerRows[0].ledger !== null;
-    const applicationSchemaExists = await hasApplicationSchema(queryRunner);
-    const rowsBeforeBaseline = ledgerExists
-      ? await queryRunner.query('SELECT filename FROM migrations_run')
-      : [];
-    const baselineWasRecorded = rowsBeforeBaseline.some(
-      (row: { filename: string }) => row.filename === baselineFilename
-    );
-    const isFreshDatabase = !applicationSchemaExists &&
-      (!ledgerExists || rowsBeforeBaseline.length === 0);
+    const ledgerExists = ledgerResult[0].ledger !== null;
+    const databaseObjects = await findDatabaseObjects(queryRunner, ledgerExists);
+    let isFreshDatabase = false;
+    let appliedRows: Array<{ id: number; filename: string; checksum: string | null }> = [];
+    const baselineSql = await readFile(baselinePath, 'utf-8');
+    const baselineChecksum = sha256(baselineSql);
 
-    if (!isFreshDatabase && !ledgerExists) {
-      throw new Error(
-        'Application schema exists without a migration ledger; refusing automatic migration. Reconcile this database explicitly.'
+    if (!ledgerExists) {
+      if (databaseObjects.length) {
+        throw new Error(
+          `Application database objects exist without a migration ledger; refusing automatic migration. ` +
+          `Objects found: ${databaseObjects.join(', ')}. Explicit legacy reconciliation is required.`
+        );
+      }
+      isFreshDatabase = true;
+    } else {
+      const ledgerKind = await queryRunner.query(`
+        SELECT c.relkind
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = 'migrations_run'
+      `);
+      if (ledgerKind[0]?.relkind !== 'r') {
+        throw new Error('Migration ledger is not a regular table; explicit reconciliation is required.');
+      }
+      await validateLedgerTable(queryRunner);
+      appliedRows = await queryRunner.query(
+        'SELECT id, filename, checksum FROM public.migrations_run ORDER BY id'
       );
-    }
-    if (applicationSchemaExists && ledgerExists && rowsBeforeBaseline.length === 0) {
-      throw new Error(
-        'Application schema exists with an empty migration ledger; refusing automatic migration. Reconcile this database explicitly.'
-      );
-    }
-    if (!applicationSchemaExists && ledgerExists && rowsBeforeBaseline.length > 0 && !baselineWasRecorded) {
-      throw new Error(
-        'Migration history exists without an application schema; refusing automatic baseline initialization.'
-      );
+      if (!appliedRows.length) {
+        throw new Error(
+          'An empty migration ledger is not a fresh database; explicit reconciliation is required.'
+        );
+      }
+
+      const nullChecksumRows = appliedRows.filter(row => row.checksum === null);
+      if (nullChecksumRows.length) {
+        throw new Error(
+          `Legacy migration ledger entries have NULL checksums: ` +
+          `${nullChecksumRows.map(row => row.filename).join(', ')}. ` +
+          `No checksums were inferred; explicit legacy reconciliation is required.`
+        );
+      }
+
+      const knownFiles = new Set(migrationChain);
+      const unknownRows = appliedRows.filter(row => !knownFiles.has(row.filename));
+      if (unknownRows.length) {
+        throw new Error(
+          `Migration ledger contains unknown or superseded entries: ` +
+          `${unknownRows.map(row => row.filename).join(', ')}. Explicit reconciliation is required.`
+        );
+      }
+      for (let index = 0; index < appliedRows.length; index++) {
+        if (appliedRows[index].filename !== migrationChain[index]) {
+          throw new Error(
+            `Migration ledger is incomplete or out of order at row ${appliedRows[index].id}: ` +
+            `expected ${migrationChain[index] || 'no further entry'}, found ${appliedRows[index].filename}.`
+          );
+        }
+      }
+
+      const baselineRow = appliedRows.find(row => row.filename === baselineFilename);
+      if (!baselineRow) {
+        throw new Error(
+          'Existing migration history has no platform-first baseline marker; refusing automatic legacy adoption. ' +
+          'Preserve the ledger and perform explicit reconciliation.'
+        );
+      }
+      if (!databaseObjects.length) {
+        throw new Error(
+          'Migration history exists but the application schema is absent; refusing automatic baseline initialization.'
+        );
+      }
+
+      for (const row of appliedRows) {
+        const expectedChecksum = row.filename === baselineFilename
+          ? baselineChecksum
+          : migrationsByName.get(row.filename)?.checksum;
+        if (!expectedChecksum) {
+          throw new Error(`Applied migration file ${row.filename} is missing; explicit reconciliation is required.`);
+        }
+        if (row.checksum !== expectedChecksum) {
+          throw new Error(
+            `Checksum mismatch for applied migration ${row.filename}; refusing to continue.`
+          );
+        }
+      }
+
+      await validateSchemaCompatibility(connection);
     }
 
     if (isFreshDatabase) {
-      const baselineSql = await readFile(baselinePath, 'utf-8');
-      const baselineChecksum = sha256(baselineSql);
       await queryRunner.startTransaction();
       try {
         await executeStatements(queryRunner, baselineSql);
-        await ensureMigrationLedger(queryRunner);
+        await queryRunner.query(`
+          CREATE TABLE public.migrations_run (
+            id SERIAL PRIMARY KEY,
+            filename VARCHAR(255) UNIQUE NOT NULL,
+            checksum VARCHAR(64) NOT NULL,
+            run_at TIMESTAMP NOT NULL DEFAULT now()
+          )
+        `);
         await queryRunner.query(
-          'INSERT INTO migrations_run (filename, checksum) VALUES ($1, $2)',
+          'INSERT INTO public.migrations_run (filename, checksum) VALUES ($1, $2)',
           [baselineFilename, baselineChecksum]
         );
         await queryRunner.commitTransaction();
@@ -300,68 +583,30 @@ async function runMigrations(options: MigrationRunnerOptions = {}) {
         throw error;
       }
       console.log(`[MIGRATIONS] Initialized fresh schema baseline: ${baselineFilename}`);
-    } else {
-      await ensureMigrationLedger(queryRunner);
     }
 
-    const appliedRows = await queryRunner.query(
-      'SELECT filename, checksum FROM migrations_run'
-    );
-    const applied = new Map<string, string | null>(
-      appliedRows.map((row: { filename: string; checksum: string | null }) => [
-        row.filename,
-        row.checksum
-      ])
-    );
-    if (applied.has(baselineFilename)) {
-      const baselineSql = await readFile(baselinePath, 'utf-8');
-      if (applied.get(baselineFilename) !== sha256(baselineSql)) {
-        throw new Error('The applied initial schema baseline has changed; refusing to continue');
-      }
-    }
-    
-    // Get all SQL migration files, sorted by name
-    const files = await readdir(migrationDirectory, { withFileTypes: true });
-    const sqlFiles = files
-      .filter(file => file.isFile() && file.name.endsWith('.sql') && !file.name.endsWith('.rollback.sql'))
-      .map(file => file.name)
-      .sort();
-
-    if (sqlFiles.length === 0) {
-      console.log('[MIGRATIONS] No migration files found');
-      return;
+    if (isFreshDatabase) {
+      await validateSchemaCompatibility(connection);
+      appliedRows = [{
+        id: 1,
+        filename: baselineFilename,
+        checksum: baselineChecksum
+      }];
     }
 
-    console.log(`[MIGRATIONS] Found ${sqlFiles.length} migration file(s):`);
-    sqlFiles.forEach(f => console.log(`  - ${f}`));
+    const applied = new Set(appliedRows.map(row => row.filename));
+    const pendingFiles = migrationChain.filter(filename => !applied.has(filename) && filename !== baselineFilename);
+    console.log(`[MIGRATIONS] Found ${migrationFiles.length} migration file(s):`);
+    migrationFiles.forEach(file => console.log(`  - ${file.filename}`));
 
     let migrationsRun = 0;
-
-    for (const file of sqlFiles) {
-      const fileDate = file.match(/^(\d{4}-\d{2}-\d{2})-/)?.[1];
-      if (
-        applied.has(baselineFilename) &&
-        fileDate &&
-        fileDate < baselineVersionDate
-      ) {
-        console.log(`[MIGRATIONS] Superseded by fresh baseline: ${file}`);
-        continue;
+    for (const file of pendingFiles) {
+      const migration = migrationsByName.get(file);
+      if (!migration) {
+        throw new Error(`Pending migration file ${file} is missing; refusing to continue.`);
       }
-
-      const filePath = join(migrationDirectory, file);
-      const sql = await readFile(filePath, 'utf-8');
-      const checksum = sha256(sql);
-      if (applied.has(file)) {
-        const appliedChecksum = applied.get(file);
-        if (appliedChecksum && appliedChecksum !== checksum) {
-          throw new Error(`Applied migration ${file} has changed; refusing to continue`);
-        }
-        console.log(`[MIGRATIONS] Already applied: ${file}`);
-        continue;
-      }
-
       console.log(`\n[MIGRATIONS] Running: ${file}`);
-      const statements = splitSqlStatements(sql);
+      const statements = splitSqlStatements(migration.sql);
       if (statements.length === 0) {
         throw new Error(`Migration ${file} contains no executable SQL statements after comments are removed`);
       }
@@ -372,8 +617,8 @@ async function runMigrations(options: MigrationRunnerOptions = {}) {
           await queryRunner.query(statement);
         }
         await queryRunner.query(
-          'INSERT INTO migrations_run (filename, checksum) VALUES ($1, $2)',
-          [file, checksum]
+          'INSERT INTO public.migrations_run (filename, checksum) VALUES ($1, $2)',
+          [file, migration.checksum]
         );
         await queryRunner.commitTransaction();
       } catch (error) {
@@ -383,12 +628,13 @@ async function runMigrations(options: MigrationRunnerOptions = {}) {
         throw error;
       }
 
-      applied.set(file, checksum);
+      applied.add(file);
       migrationsRun++;
       console.log(`[MIGRATIONS] Applied: ${file}`);
     }
 
-    console.log(`\n[MIGRATIONS] Successfully completed ${migrationsRun}/${sqlFiles.length} migration file(s)!`);
+    await validateSchemaCompatibility(connection);
+    console.log(`\n[MIGRATIONS] Successfully completed ${migrationsRun}/${pendingFiles.length} pending migration(s)!`);
   } catch (error) {
     console.error('[MIGRATIONS] Fatal error:', error);
     throw error;

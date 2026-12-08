@@ -55,7 +55,7 @@ test('PostgreSQL serializes concurrent provisioning and rolls back failed insert
         url: databaseUrl,
         synchronize: false,
         logging: false,
-        entities: [],
+        entities: [path.join(__dirname, '../../dist/entity/**/*.js')],
         migrations: [],
         subscribers: []
       }
