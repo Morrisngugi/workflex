@@ -2,6 +2,7 @@ import { Connection, ConnectionOptions, createConnection, QueryRunner } from 'ty
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
 import { createHash } from 'crypto';
+import { getTypeOrmPostgresOptions } from '../config/postgres';
 
 // Get migrations directory - handle both src/ (dev) and dist/ (prod) paths
 const migrationsDir = join(__dirname, '../../migrations');
@@ -414,41 +415,13 @@ async function runMigrations(options: MigrationRunnerOptions = {}) {
       .map(file => file.filename)
       .filter(filename => !baselineCoveredMigrations.has(filename))
   ];
-  const defaultOptions = {
-    type: 'postgres' as const,
+  const dbConfig = options.connectionOptions || getTypeOrmPostgresOptions({
     synchronize: false,
     logging: false,
     entities: [join(__dirname, '../entity/**/*.{ts,js}')],
     migrations: [join(__dirname, '../../migrations/*.sql')],
-    subscribers: [],
-  };
-  let dbConfig: Extract<ConnectionOptions, { type: 'postgres' }>;
-
-  if (options.connectionOptions) {
-    dbConfig = options.connectionOptions;
-  } else if (process.env.DATABASE_URL) {
-    // Priority 1: Use DATABASE_URL if provided (Railway format)
-    const url = new URL(process.env.DATABASE_URL);
-    dbConfig = {
-      ...defaultOptions,
-      host: url.hostname,
-      port: parseInt(url.port || '5432'),
-      username: url.username,
-      password: url.password,
-      database: url.pathname.slice(1), // Remove leading slash
-    };
-    console.log(`[MIGRATIONS] Using DATABASE_URL: ${url.hostname}:${url.port}/${url.pathname.slice(1)}`);
-  } else {
-    // Priority 2: Use individual environment variables
-    dbConfig = {
-      ...defaultOptions,
-      host: process.env.DB_HOST || 'localhost',
-      port: parseInt(process.env.DB_PORT || '5432'),
-      username: process.env.DB_USERNAME || 'workflex',
-      password: process.env.DB_PASSWORD || 'workflexpass',
-      database: process.env.DB_NAME || 'workflex',
-    };
-  }
+    subscribers: []
+  });
 
   const connection = await createConnection(dbConfig);
   const queryRunner = connection.createQueryRunner();

@@ -17,7 +17,6 @@ RUN apt-get update && \
 # Build backend TypeScript
 COPY tsconfig.json ./
 COPY src ./src
-COPY ormconfig.json ./
 COPY migrations ./migrations
 RUN npm run build
 
@@ -55,7 +54,6 @@ RUN apt-get update && \
 # Copy production dependencies
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules/
 COPY --from=prod-deps --chown=node:node /app/package*.json ./
-COPY --from=builder --chown=node:node /app/ormconfig.json ./
 
 
 

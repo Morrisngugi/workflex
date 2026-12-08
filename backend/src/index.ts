@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { createConnection } from 'typeorm';
+import { getTypeOrmPostgresOptions } from './config/postgres';
 import authRoutes from './routes/auth';
 import adminRoutes from './routes/admin';
 import appRoutes from './routes/app';
@@ -148,18 +149,14 @@ app.get('*', (req, res) => {
   });
 });
 
-// Use environment variables for database connection
-const isProd = process.env.NODE_ENV === 'production';
-
-// Parse DATABASE_URL if provided (Railway format)
+// Use the shared PostgreSQL configuration for every backend connection.
 // When running compiled code (dist/), only load from dist/ folder
 // When running with ts-node (src/), load from src/
 const isCompiledMode = __filename.includes('dist');
 
-let connectionOptions: any = {
-  type: 'postgres' as const,
+const connectionOptions = getTypeOrmPostgresOptions({
   synchronize: false,
-  logging: !isProd, // Enable logging in development, disable in production
+  logging: !isProduction,
   entities: isCompiledMode ? [
     'dist/entity/**/*.js'
   ] : [
@@ -178,32 +175,7 @@ let connectionOptions: any = {
     'src/subscriber/**/*.ts',
     'dist/subscriber/**/*.js'
   ]
-};
-
-// Priority 1: Use DATABASE_URL if provided (Railway deployment)
-if (process.env.DATABASE_URL) {
-  const url = new URL(process.env.DATABASE_URL);
-  connectionOptions = {
-    ...connectionOptions,
-    host: url.hostname,
-    port: parseInt(url.port),
-    username: url.username,
-    password: url.password,
-    database: url.pathname.slice(1), // Remove leading '/'
-    ssl: isProd ? { rejectUnauthorized: false } : false, // Enable SSL for production Railway
-  };
-} 
-// Priority 2: Use individual environment variables (local development)
-else {
-  connectionOptions = {
-    ...connectionOptions,
-    host: process.env.DB_HOST || 'localhost',
-    port: parseInt(process.env.DB_PORT || '5432'),
-    username: process.env.DB_USERNAME || 'workflex',
-    password: process.env.DB_PASSWORD || 'workflexpass',
-    database: process.env.DB_NAME || (isProd ? 'workflex' : 'workflex_dev'),
-  };
-}
+});
 
 createConnection(connectionOptions).then(async () => {
   await seedDefaultHolidays();

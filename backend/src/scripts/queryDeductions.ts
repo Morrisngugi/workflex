@@ -2,41 +2,18 @@ import { createConnection, getRepository } from 'typeorm';
 import { PayrollSetting } from '../entity/PayrollSetting';
 import { PayrollDeductionConfig, DeductionType } from '../entity/PayrollDeductionConfig';
 import { DeductionTier } from '../entity/DeductionTier';
+import { getTypeOrmPostgresOptions } from '../config/postgres';
 import * as dotenv from 'dotenv';
 
 dotenv.config();
 
 async function queryDatabase() {
   try {
-    const isProd = process.env.NODE_ENV === 'production';
-    let connectionOptions: any = {
-      type: 'postgres' as const,
+    const connectionOptions = getTypeOrmPostgresOptions({
       synchronize: false,
       logging: false,
       entities: ['src/entity/**/*.ts', 'dist/entity/**/*.js'],
-    };
-
-    if (process.env.DATABASE_URL) {
-      const url = new URL(process.env.DATABASE_URL);
-      connectionOptions = {
-        ...connectionOptions,
-        host: url.hostname,
-        port: parseInt(url.port),
-        username: url.username,
-        password: url.password,
-        database: url.pathname.slice(1),
-        ssl: isProd ? { rejectUnauthorized: false } : false,
-      };
-    } else {
-      connectionOptions = {
-        ...connectionOptions,
-        host: process.env.DB_HOST || 'localhost',
-        port: parseInt(process.env.DB_PORT || '5432'),
-        username: process.env.DB_USERNAME || 'workflex',
-        password: process.env.DB_PASSWORD || 'workflexpass',
-        database: process.env.DB_NAME || 'workflex',
-      };
-    }
+    });
 
     const connection = await createConnection(connectionOptions);
     console.log('✅ Database connected\n');

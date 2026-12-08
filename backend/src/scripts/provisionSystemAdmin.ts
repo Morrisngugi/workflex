@@ -1,40 +1,16 @@
 import 'reflect-metadata';
 import dotenv from 'dotenv';
 import { join } from 'path';
-import { createConnection, ConnectionOptions } from 'typeorm';
+import { createConnection } from 'typeorm';
+import { getTypeOrmPostgresOptions } from '../config/postgres';
 import { provisionSystemAdmin } from '../services/seedAdmin';
 
-function getConnectionOptions(): ConnectionOptions {
-  const databaseUrl = process.env.DATABASE_URL;
-  const commonOptions: ConnectionOptions = {
-    type: 'postgres',
+function getConnectionOptions() {
+  return getTypeOrmPostgresOptions({
     synchronize: false,
     logging: false,
     entities: [join(__dirname, '../entity/**/*.js')]
-  };
-
-  if (databaseUrl) {
-    const parsedUrl = new URL(databaseUrl);
-    if (!['postgres:', 'postgresql:'].includes(parsedUrl.protocol) || !parsedUrl.hostname) {
-      throw new Error('Invalid database configuration');
-    }
-    return { ...commonOptions, url: databaseUrl } as ConnectionOptions;
-  }
-
-  const { DB_HOST, DB_USERNAME, DB_PASSWORD, DB_NAME } = process.env;
-  const port = process.env.DB_PORT ? Number(process.env.DB_PORT) : 5432;
-  if (!DB_HOST || !DB_USERNAME || !DB_PASSWORD || !DB_NAME || !Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('Invalid database configuration');
-  }
-
-  return {
-    ...commonOptions,
-    host: DB_HOST,
-    port,
-    username: DB_USERNAME,
-    password: DB_PASSWORD,
-    database: DB_NAME
-  };
+  });
 }
 
 async function main(): Promise<void> {
