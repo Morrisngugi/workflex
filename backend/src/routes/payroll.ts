@@ -15,8 +15,7 @@ import { PayslipService } from '../services/PayslipService';
 import { PayrollRunService } from '../services/PayrollRunService';
 import { PayrollApprovalService } from '../services/PayrollApprovalService';
 import { CSVExportService } from '../services/CSVExportService';
-import path from 'path';
-import fs from 'fs';
+import { resolvePrivateUploadFile } from '../utils/privateUploadFiles';
 
 const router = Router();
 
@@ -608,6 +607,9 @@ router.post('/process-single/:employeeId', authenticateJWT, async (req, res) => 
 router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) => {
   try {
     const { payslipId } = req.params;
+    if (!/^[1-9]\d*$/.test(payslipId) || !Number.isSafeInteger(Number(payslipId))) {
+      return res.status(400).json({ message: 'Invalid payslip identifier' });
+    }
     const userId = (req as any).user.id;
 
     const user = await getRepository(User).findOne({ where: { id: userId } });
@@ -635,12 +637,17 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       return res.status(404).json({ message: 'PDF not generated yet' });
     }
 
-    const filePath = path.join(process.cwd(), payslip.pdfPath);
-    if (!fs.existsSync(filePath)) {
+    const filePath = await resolvePrivateUploadFile(payslip.pdfPath, 'payslips');
+    if (!filePath) {
       return res.status(404).json({ message: 'PDF file not found' });
     }
 
-    res.download(filePath, `payslip_${payslip.id}.pdf`);
+    res.download(filePath, `payslip_${payslip.id}.pdf`, error => {
+      if (error && !res.headersSent) {
+        console.error('[PAYSLIP] Download failed');
+        res.status(500).json({ message: 'Unable to download payslip' });
+      }
+    });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -1300,6 +1307,9 @@ router.post('/runs/:id/mark-paid', authenticateJWT, requirePermission(Permission
 router.get('/runs/:id/download-csv', authenticateJWT, requirePermission(Permission.APPROVE_PAYROLL_FINANCE), async (req, res) => {
   try {
     const { id } = req.params;
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+      return res.status(400).json({ message: 'Invalid payroll export identifier' });
+    }
     const userId = (req as any).user.id;
 
     console.log(`📥 CSV download request for payroll run ${id} by user ${userId}`);
@@ -1328,26 +1338,21 @@ router.get('/runs/:id/download-csv', authenticateJWT, requirePermission(Permissi
     res.download(filePath, fileName, (err) => {
       if (err) {
         if (!res.headersSent) {
-          console.error(`❌ CSV download error:`, err);
-          res.status(500).json({ message: 'Error downloading CSV file', error: err.message });
+          console.error('[PAYROLL] CSV download failed');
+          res.status(500).json({ message: 'Unable to download CSV export' });
         }
-      } else {
-        console.log(`✅ CSV downloaded successfully: ${fileName}`);
       }
     });
   } catch (error: any) {
-    console.error('❌ CSV download error:', {
-      message: error.message,
-      stack: error.stack
-    });
-
-    if (error.message.includes('not found')) {
-      return res.status(404).json({ message: error.message });
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('not found')) {
+      return res.status(404).json({ message: 'CSV export not found' });
     }
-    if (error.message.includes('not been generated')) {
-      return res.status(400).json({ message: error.message });
+    if (message.includes('not been generated')) {
+      return res.status(400).json({ message: 'CSV export has not been generated' });
     }
-    res.status(500).json({ message: 'Error downloading CSV', error: error.message });
+    console.error('[PAYROLL] CSV export request failed');
+    res.status(500).json({ message: 'Unable to download CSV export' });
   }
 });
 

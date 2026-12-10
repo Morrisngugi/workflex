@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { Transporter } from 'nodemailer';
 import axios, { AxiosRequestConfig } from 'axios';
 
 const httpsProxyAgentModule = require('https-proxy-agent');
@@ -19,7 +19,7 @@ const createHttpsProxyAgent = (proxyUrl: string) => {
   }
 };
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: Transporter | null = null;
 let emailServiceReady = false;
 let useBrevoAPI = false;
 let brevoAPIKey = '';

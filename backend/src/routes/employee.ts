@@ -22,7 +22,7 @@ import PDFDocument from 'pdfkit';
 import path from 'path';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
-import { CloudinaryStorage } from 'multer-storage-cloudinary';
+import { CloudinaryMulterStorage } from '../utils/cloudinaryMulterStorage';
 import { EARLY_OPEN_MINUTES, getOpenShifts, parseTimeToMinutes } from '../utils/shiftWindow';
 
 const router = Router();
@@ -35,17 +35,11 @@ cloudinary.config({
 });
 
 // Configure multer with Cloudinary storage
-const profileImageStorage = new CloudinaryStorage({
-  cloudinary: cloudinary,
-  params: (req: any, file: Express.Multer.File) => {
-    const userId = (req as any).user.id;
-    return {
-      folder: `workflex/profiles`,
-      public_id: `profile-${userId}-${Date.now()}`,
-      resource_type: 'auto'
-    };
-  }
-});
+const profileImageStorage = new CloudinaryMulterStorage(req => ({
+  folder: 'workflex/profiles',
+  public_id: `profile-${(req as any).user.id}-${Date.now()}`,
+  resource_type: 'image'
+}));
 
 const uploadProfileImage = multer({ 
   storage: profileImageStorage,

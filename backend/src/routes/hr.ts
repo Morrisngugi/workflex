@@ -4,7 +4,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { v2 as cloudinary } from 'cloudinary';
-import { CloudinaryStorage } from 'multer-storage-cloudinary';
+import { CloudinaryMulterStorage } from '../utils/cloudinaryMulterStorage';
 import { getConnection, getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { User } from '../entity/User';
@@ -204,17 +204,11 @@ router.post('/change-password', authenticateJWT, async (req, res) => {
 });
 
 // Configure multer for company logo upload with Cloudinary storage
-const logoStorage = new CloudinaryStorage({
-  cloudinary: cloudinary,
-  params: (req: any, file: Express.Multer.File) => {
-    const companyId = (req as any).user.companyId;
-    return {
-      folder: `workflex/logos`,
-      public_id: `logo-${companyId}-${Date.now()}`,
-      resource_type: 'auto'
-    };
-  }
-});
+const logoStorage = new CloudinaryMulterStorage(req => ({
+  folder: 'workflex/logos',
+  public_id: `logo-${(req as any).user.companyId}-${Date.now()}`,
+  resource_type: 'image'
+}));
 
 const upload = multer({ 
   storage: logoStorage,

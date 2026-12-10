@@ -5,6 +5,7 @@ import { PayrollRun, PayrollRunStatus } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
 import { Payslip, PayslipStatus } from '../entity/Payslip';
 import { User } from '../entity/User';
+import { resolvePrivateUploadFile } from '../utils/privateUploadFiles';
 
 export class CSVExportService {
   /**
@@ -254,13 +255,11 @@ export class CSVExportService {
       throw new Error('CSV file has not been generated yet');
     }
 
-    const fullPath = path.join(__dirname, '../..', payrollRun.csvFilePath);
-    const fileName = path.basename(payrollRun.csvFilePath);
-
-    if (!fs.existsSync(fullPath)) {
+    const fullPath = await resolvePrivateUploadFile(payrollRun.csvFilePath, 'exports');
+    if (!fullPath) {
       throw new Error('CSV file not found on disk');
     }
 
-    return { filePath: fullPath, fileName };
+    return { filePath: fullPath, fileName: path.basename(fullPath) };
   }
 }

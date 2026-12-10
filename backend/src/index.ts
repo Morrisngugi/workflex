@@ -12,6 +12,7 @@ import reportsRoutes from './routes/reports';
 import employeeRoutes from './routes/employee';
 import payrollRoutes from './routes/payroll';
 import imagingRoutes from './routes/imaging';
+import uploadsRoutes from './routes/uploads';
 import { authenticateJWT } from './middleware/auth';
 import { validateJwtSecret } from './middleware/jwtConfig';
 import { seedDefaultHolidays } from './services/seedHolidays';
@@ -109,9 +110,7 @@ app.use(cors(corsOptions));
 
 app.use(express.json());
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
-
-// Serve uploaded files
-app.use('/uploads', express.static('uploads'));
+app.use('/uploads', uploadsRoutes);
 
 // Serve frontend static files (Next.js build output)
 app.use('/frontend/.next', express.static('frontend/.next'));
