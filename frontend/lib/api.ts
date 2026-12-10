@@ -20,16 +20,16 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
 
 /**
  * URL STORAGE STRATEGY (Critical for multi-platform accessibility):
- * - Backend stores RELATIVE PATHS: /uploads/profiles/filename, /uploads/logos/filename
+ * - New profile uploads use Cloudinary URLs; legacy local paths remain supported.
  * - Web Frontend uses this helper to prepend the base URL
- * - Android uses UrlBuilder utility with same logic
+ * - Android uses the same Cloudinary image proxy.
  * - Result: Consistent image URLs accessible across all platforms and deployments
  * 
  * Example:
- * - Database stores: /uploads/profiles/profile-123-1234567890.jpg
+ * - Database stores the Cloudinary URL for a new profile image.
  * - API_URL: https://your-api.up.railway.app/api
  * - getImageBaseUrl(): https://your-api.up.railway.app
- * - Final URL: https://your-api.up.railway.app/uploads/profiles/profile-123-1234567890.jpg
+ * - Final URL: https://your-api.up.railway.app/api/images/proxy?url=...
  */
 
 // Get base URL for images/uploads (without /api suffix)

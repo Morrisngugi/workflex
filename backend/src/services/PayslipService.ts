@@ -7,8 +7,7 @@ import { PayrollDeductionService } from './PayrollDeductionService';
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
-import https from 'https';
-import http from 'http';
+import { loadCompanyLogoBuffer } from '../utils/cloudinaryImages';
 
 export class PayslipService {
   private payrollDeductionService: PayrollDeductionService;
@@ -222,52 +221,16 @@ export class PayslipService {
       const centerX = 20 + colWidth;
       if (company?.logo) {
         try {
-          let logoPath = company.logo;
-          let logoFileToUse: string | null = null;
-
-          // Check if it's a URL (http/https)
-          if (logoPath.startsWith('http://') || logoPath.startsWith('https://')) {
-            const tempLogoPath = path.join(process.cwd(), 'uploads', 'temp', `logo_${Date.now()}.png`);
-            const tempDir = path.dirname(tempLogoPath);
-            
-            if (!fs.existsSync(tempDir)) {
-              fs.mkdirSync(tempDir, { recursive: true });
-            }
-
-            try {
-              await this.downloadFile(logoPath, tempLogoPath);
-              if (fs.existsSync(tempLogoPath) && fs.statSync(tempLogoPath).size > 0) {
-                logoFileToUse = tempLogoPath;
-              }
-            } catch (downloadError) {
-              console.warn(`Failed to download logo from URL: ${downloadError}`);
-            }
-          } else {
-            // Handle local file path
-            let resolvedPath = logoPath;
-            
-            if (!path.isAbsolute(logoPath)) {
-              let candidatePath = path.join(process.cwd(), logoPath);
-              if (!fs.existsSync(candidatePath)) {
-                const cleanPath = logoPath.startsWith('/') ? logoPath.slice(1) : logoPath;
-                candidatePath = path.join(process.cwd(), cleanPath);
-              }
-              resolvedPath = candidatePath;
-            }
-
-            if (fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).size > 0) {
-              logoFileToUse = resolvedPath;
-            }
-          }
+          const logoBuffer = await loadCompanyLogoBuffer(company.logo);
 
           // Embed logo in center column, vertically centered
-          if (logoFileToUse && fs.existsSync(logoFileToUse)) {
+          if (logoBuffer) {
             try {
               const logoWidth = 100;
               const logoHeight = 100;
               const logoX = centerX + (colWidth - logoWidth) / 2;
               const logoY = headerY + (headerHeight - logoHeight) / 2;
-              doc.image(logoFileToUse, logoX, logoY, { width: logoWidth, height: logoHeight, fit: [logoWidth, logoHeight] });
+              doc.image(logoBuffer, logoX, logoY, { width: logoWidth, height: logoHeight, fit: [logoWidth, logoHeight] });
               logoEmbedded = true;
             } catch (imageError) {
               console.warn(`Error embedding logo image: ${imageError}`);
@@ -443,49 +406,6 @@ export class PayslipService {
     return Number(amount).toLocaleString('en-US', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    });
-  }
-
-  private downloadFile(url: string, filePath: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const protocol = url.startsWith('https') ? https : http;
-      const file = fs.createWriteStream(filePath);
-
-      protocol.get(url, (response) => {
-        // Handle redirect
-        if (response.statusCode === 301 || response.statusCode === 302) {
-          const redirectUrl = response.headers.location;
-          if (redirectUrl) {
-            file.destroy();
-            this.downloadFile(redirectUrl, filePath).then(resolve).catch(reject);
-            return;
-          }
-        }
-
-        if (response.statusCode !== 200) {
-          file.destroy();
-          fs.unlink(filePath, () => {});
-          reject(new Error(`Failed to download file: ${response.statusCode}`));
-          return;
-        }
-
-        response.pipe(file);
-
-        file.on('finish', () => {
-          file.close();
-          resolve();
-        });
-
-        file.on('error', (err) => {
-          file.close();
-          fs.unlink(filePath, () => {});
-          reject(err);
-        });
-      }).on('error', (err) => {
-        file.destroy();
-        fs.unlink(filePath, () => {});
-        reject(err);
-      });
     });
   }
 

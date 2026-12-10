@@ -1,10 +1,10 @@
 ﻿import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import path from 'path';
-import axios from 'axios';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
 import { getRepository } from 'typeorm';
+import { loadCompanyLogoBuffer } from '../utils/cloudinaryImages';
 
 const execFileAsync = promisify(execFile);
 import { PayrollRun } from '../entity/PayrollRun';
@@ -298,101 +298,10 @@ export class PayslipGenerationService {
     let logoBuffer: Buffer | null = null;
     if (company?.logo && company.logo.trim() !== '') {
       try {
-
-
-
-
-
-
-        
-        if (company.logo.startsWith('http://') || company.logo.startsWith('https://')) {
-
-
-          
-          try {
-
-            const response = await axios.get(company.logo, { 
-              responseType: 'arraybuffer',
-              timeout: 10000,
-              headers: {
-                'User-Agent': 'Mozilla/5.0'
-              }
-            });
-            
-
-
-            
-            logoBuffer = Buffer.from(response.data, 'binary');
-
-
-
-            
-            if (logoBuffer.length === 0) {
-              console.warn('âš ï¸  WARNING: Logo buffer is empty (0 bytes)');
-            }
-          } catch (axiosErr: any) {
-            console.error('âœ— Axios request FAILED');
-            if (axiosErr.response) {
-              console.error('  Response status:', axiosErr.response.status);
-              console.error('  Response statusText:', axiosErr.response.statusText);
-              console.error('  Response data (first 200 chars):', String(axiosErr.response.data).substring(0, 200));
-            } else if (axiosErr.code) {
-              console.error('  Error code:', axiosErr.code);
-              console.error('  Error message:', axiosErr.message);
-            } else {
-              console.error('  Error:', axiosErr instanceof Error ? axiosErr.message : axiosErr);
-            }
-            throw axiosErr;
-          }
-        } else {
-
-          // Try multiple path resolution strategies
-          const possiblePaths = [
-            company.logo,  // As-is
-            path.join(__dirname, '..', '..', company.logo),  // Relative to src/
-            path.join(process.cwd(), company.logo),  // Relative to cwd
-            company.logo.startsWith('/') ? path.join(process.cwd(), company.logo.slice(1)) : null,  // Remove leading slash
-          ].filter(p => p !== null) as string[];
-          
-
-          
-          let logoFound = false;
-          for (const logoPath of possiblePaths) {
-
-            if (fs.existsSync(logoPath)) {
-              logoBuffer = fs.readFileSync(logoPath);
-
-
-              logoFound = true;
-              break;
-            }
-          }
-          
-          if (!logoFound) {
-            console.warn('âš ï¸  Logo file not found in any of the possible paths');
-          }
-        }
-
-      } catch (err: any) {
-        console.error('âœ— Error in logo loading catch block:');
-        console.error('Error type:', err?.constructor?.name);
-        if (err.response) {
-          console.error('Response status:', err.response.status);
-          console.error('Response statusText:', err.response.statusText);
-          console.error('Response headers:', err.response.headers);
-        } else if (err.code) {
-          console.error('Error code:', err.code);
-          console.error('Error message:', err.message);
-        } else {
-          console.error('Error:', err instanceof Error ? err.message : err);
-          console.error('Error stack:', err instanceof Error ? err.stack : 'No stack');
-        }
-
+        logoBuffer = await loadCompanyLogoBuffer(company.logo);
+      } catch {
+        console.warn('[PAYSLIP] Company logo could not be loaded');
       }
-    } else {
-
-
-
     }
 
     return new Promise((resolve, reject) => {

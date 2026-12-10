@@ -16,13 +16,12 @@ import {
 } from '../services/emailService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
-import axios from 'axios';
-import { existsSync, readFileSync } from 'fs';
 import PDFDocument from 'pdfkit';
 import path from 'path';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryMulterStorage } from '../utils/cloudinaryMulterStorage';
+import { loadCompanyLogoBuffer } from '../utils/cloudinaryImages';
 import { EARLY_OPEN_MINUTES, getOpenShifts, parseTimeToMinutes } from '../utils/shiftWindow';
 
 const router = Router();
@@ -1413,14 +1412,14 @@ router.put('/notifications/read-all', authenticateJWT, async (req, res) => {
  * Update employee profile with optional image upload
  * 
  * URL STORAGE STRATEGY (Critical for multi-platform accessibility):
- * - Images are stored as RELATIVE PATHS: /uploads/profiles/{filename}
+ * - New uploads use Cloudinary URLs; legacy local references remain supported.
  * - This ensures URLs are accessible from:
  *   1. Web Frontend: Uses getImageBaseUrl() to prepend the base URL
  *   2. Android App: Uses UrlBuilder.getProfileImageUrl() to construct full URL
  *   3. Different deployment environments (local dev, staging, production)
  * 
  * Full URL Construction:
- * - Backend serves: {BASE_URL}/uploads/profiles/{filename}
+ * - Cloudinary URLs are fetched through the backend's hostname allowlist.
  * - Web/Android builds URL dynamically based on environment config
  * - Relative path + (API_URL - /api suffix) = Full image URL
  */
@@ -1553,31 +1552,9 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
     let logoBuffer: Buffer | null = null;
     if (payslip.company?.logo) {
       try {
-        // Check if logo is a URL (Cloudinary or external)
-        if (payslip.company.logo.startsWith('http://') || payslip.company.logo.startsWith('https://')) {
-          // Fetch logo from URL
-          // axios already imported at top
-          const response = await axios.get(payslip.company.logo, { 
-            responseType: 'arraybuffer',
-            timeout: 10000,
-            headers: {
-              'User-Agent': 'Mozilla/5.0'
-            }
-          });
-          logoBuffer = Buffer.from(response.data);
-          console.log('✓ Logo fetched from URL for payslip download');
-        } else {
-          // Load logo from local file system
-          const logoPath = payslip.company.logo.startsWith('/') 
-            ? path.join(process.cwd(), payslip.company.logo.slice(1))
-            : path.join(process.cwd(), payslip.company.logo);
-          if (existsSync(logoPath)) {
-            logoBuffer = readFileSync(logoPath);
-            console.log('✓ Logo loaded from local file for payslip download');
-          }
-        }
+        logoBuffer = await loadCompanyLogoBuffer(payslip.company.logo);
       } catch (err) {
-        console.error('✗ Logo load failed:', err);
+        console.warn('[PAYSLIP] Company logo could not be loaded');
       }
     }
 

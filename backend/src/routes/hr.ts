@@ -5,6 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryMulterStorage } from '../utils/cloudinaryMulterStorage';
+import { loadCompanyLogoBuffer } from '../utils/cloudinaryImages';
 import { getConnection, getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { User } from '../entity/User';
@@ -39,7 +40,6 @@ import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
 import { Payslip } from '../entity/Payslip';
-import axios from 'axios';
 import PDFDocument from 'pdfkit';
 
 // Configure Cloudinary
@@ -2206,31 +2206,9 @@ router.get('/payslips/:employeeId/:payslipId/download', authenticateJWT, async (
     let logoBuffer: Buffer | null = null;
     if (payslip.company?.logo) {
       try {
-        // Check if logo is a URL (Cloudinary or external)
-        if (payslip.company.logo.startsWith('http://') || payslip.company.logo.startsWith('https://')) {
-          // Fetch logo from URL
-          // axios already imported at top
-          const response = await axios.get(payslip.company.logo, { 
-            responseType: 'arraybuffer',
-            timeout: 10000,
-            headers: {
-              'User-Agent': 'Mozilla/5.0'
-            }
-          });
-          logoBuffer = Buffer.from(response.data);
-          console.log('✓ Logo fetched from URL for payslip download');
-        } else {
-          // Load logo from local file system
-          const logoPath = payslip.company.logo.startsWith('/') 
-            ? path.join(process.cwd(), payslip.company.logo.slice(1))
-            : path.join(process.cwd(), payslip.company.logo);
-          if (fs.existsSync(logoPath)) {
-            logoBuffer = fs.readFileSync(logoPath);
-            console.log('✓ Logo loaded from local file for payslip download');
-          }
-        }
+        logoBuffer = await loadCompanyLogoBuffer(payslip.company.logo);
       } catch (err) {
-        console.error('✗ Logo load failed:', err);
+        console.warn('[PAYSLIP] Company logo could not be loaded');
       }
     }
 

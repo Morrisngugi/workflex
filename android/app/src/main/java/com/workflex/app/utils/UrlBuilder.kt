@@ -7,9 +7,9 @@ import java.net.URLEncoder
  * Centralized URL builder to ensure consistent image URLs across the app.
  * 
  * Strategy:
- * - Backend stores relative paths: /uploads/profiles/filename, /uploads/logos/filename
+ * - New profile uploads use Cloudinary URLs; legacy local paths remain supported
  * - BuildConfig.BASE_URL points to API endpoint (configured per environment)
- * - Cloudinary URLs are proxied through backend to avoid DNS resolution issues
+ * - Cloudinary URLs are proxied through the backend hostname allowlist
  * - Result: Consistent URLs accessible from both web and Android
  */
 object UrlBuilder {
