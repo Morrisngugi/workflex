@@ -23,8 +23,56 @@ export const formatBusinessDate = (value: string | Date): string =>
     ? value.slice(0, 10)
     : `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
 
-export const formatEATWallClockTimestamp = (value: Date): string =>
-  `${formatBusinessDate(value)}T${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}:${String(value.getSeconds()).padStart(2, '0')}Z`;
+export const countUniqueAttendanceBusinessDates = (
+  records: Array<{ attendanceBusinessDate?: string | Date | null; timestamp_in: string | Date }>
+): number => new Set(
+  records.map(record => formatBusinessDate(record.attendanceBusinessDate || record.timestamp_in))
+).size;
+
+export interface EmployeeAttendanceBusinessDateRecord {
+  employeeId: number;
+  attendanceBusinessDate?: string | Date | null;
+  timestamp_in: string | Date;
+}
+
+export const countUniqueEmployeesPerBusinessDate = (
+  records: EmployeeAttendanceBusinessDateRecord[]
+): Record<string, number> => {
+  const employeesByDate = new Map<string, Set<number>>();
+  for (const record of records) {
+    const businessDate = formatBusinessDate(record.attendanceBusinessDate || record.timestamp_in);
+    const employeeIds = employeesByDate.get(businessDate) || new Set<number>();
+    employeeIds.add(record.employeeId);
+    employeesByDate.set(businessDate, employeeIds);
+  }
+
+  const counts: Record<string, number> = {};
+  for (const [businessDate, employeeIds] of employeesByDate) {
+    counts[businessDate] = employeeIds.size;
+  }
+  return counts;
+};
+
+export const getNairobiBusinessDate = (value: Date): string => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(value);
+  const values = new Map(parts.map(part => [part.type, part.value]));
+  return `${values.get('year')}-${values.get('month')}-${values.get('day')}`;
+};
+
+export const formatEATWallClockTimestamp = (value: Date): string => {
+  const time = [
+    value.getHours(),
+    value.getMinutes(),
+    value.getSeconds()
+  ].map(part => String(part).padStart(2, '0')).join(':');
+  // API clients interpret these ISO digits as EAT wall time, not UTC.
+  return `${formatBusinessDate(value)}T${time}Z`;
+};
 
 export const toEATWallClockDate = (value: Date): Date =>
   new Date(Date.UTC(
@@ -123,3 +171,46 @@ export const calculateEarlyDepartureMinutes = (
 
 export const calculateActualHours = (checkIn: Date, checkOut: Date): number =>
   Math.max(0, (checkOut.getTime() - checkIn.getTime()) / 3600000);
+
+export const calculateCompletedSessionMinutes = (
+  checkIn: Date,
+  checkOut: Date,
+  recordedHoursWorked?: number | null,
+  maximumMinutes?: number
+): number => {
+  let minutes = recordedHoursWorked !== null && recordedHoursWorked !== undefined
+    ? recordedHoursWorked * 60
+    : (checkOut.getTime() - checkIn.getTime()) / 60000;
+
+  if ((recordedHoursWorked === null || recordedHoursWorked === undefined) && minutes < 0) {
+    minutes += 24 * 60;
+  }
+  if (maximumMinutes && maximumMinutes > 0) {
+    minutes = Math.min(minutes, maximumMinutes);
+  }
+
+  return Math.max(0, minutes);
+};
+
+export const getConfiguredWorkingMinutes = (dayConfig: unknown): number => {
+  if (!dayConfig || typeof dayConfig !== 'object' || !('enabled' in dayConfig) || !dayConfig.enabled) {
+    return 0;
+  }
+
+  const config = dayConfig as {
+    start?: unknown;
+    end?: unknown;
+    start2?: unknown;
+    end2?: unknown;
+  };
+  let totalMinutes = 0;
+
+  for (const [start, end] of [[config.start, config.end], [config.start2, config.end2]]) {
+    if (!isValidTime(start) || !isValidTime(end)) continue;
+    let duration = minutesOfDay(end) - minutesOfDay(start);
+    if (duration < 0) duration += 24 * 60;
+    totalMinutes += duration;
+  }
+
+  return totalMinutes;
+};

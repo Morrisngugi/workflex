@@ -4,6 +4,10 @@ import { User } from '../../../entity/User';
 import { Department } from '../../../entity/Department';
 import { AttendanceRecord } from '../../../entity/AttendanceRecord';
 import { LeaveRequest } from '../../../entity/LeaveRequest';
+import {
+  countUniqueEmployeesPerBusinessDate,
+  getNairobiBusinessDate
+} from '../../../services/shiftAttendance';
 
 // Extend Express Request type to include user
 interface AuthRequest extends Request {
@@ -42,41 +46,51 @@ export async function getGenderDiversity(req: Request, res: Response) {
 // 4. Attendance Summary
 export async function getAttendanceSummary(req: Request, res: Response) {
   const companyId = (req as AuthRequest).user.companyId;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  // Find all attendance records for today for users in this company
-  const users = await getRepository(User).find({ where: { companyId, isActive: true } });
-  const userIds = users.map(u => u.id);
-  const records = await getRepository(AttendanceRecord).find({
-    where: {
-      user: In(userIds.length > 0 ? userIds : [0]),
-      timestamp_in: MoreThanOrEqual(today)
-    },
-    relations: ['user'],
-  });
-  res.json({ attendanceToday: records.length });
+  const todayBusinessDate = getNairobiBusinessDate(new Date());
+  const records = await getRepository(AttendanceRecord)
+    .createQueryBuilder('attendance')
+    .innerJoinAndSelect('attendance.user', 'user')
+    .where('user.companyId = :companyId AND user.isActive = :isActive', {
+      companyId,
+      isActive: true
+    })
+    .andWhere(
+      '(attendance.attendanceBusinessDate = :businessDate OR (attendance.attendanceBusinessDate IS NULL AND DATE(attendance.timestamp_in) = :businessDate))',
+      { businessDate: todayBusinessDate }
+    )
+    .getMany();
+  const countsByBusinessDate = countUniqueEmployeesPerBusinessDate(records.map(record => ({
+    employeeId: record.user.id,
+    attendanceBusinessDate: record.attendanceBusinessDate,
+    timestamp_in: record.timestamp_in
+  })));
+  res.json({ attendanceToday: countsByBusinessDate[todayBusinessDate] || 0 });
 }
 
 // 5. Absenteeism Trends (last 30 days)
 export async function getAbsenteeismTrends(req: Request, res: Response) {
   const companyId = (req as AuthRequest).user.companyId;
-  const start = new Date();
-  start.setDate(start.getDate() - 30);
-  const users = await getRepository(User).find({ where: { companyId, isActive: true } });
-  const userIds = users.map(u => u.id);
-  const records = await getRepository(AttendanceRecord).find({
-    where: {
-      user: In(userIds.length > 0 ? userIds : [0]),
-      timestamp_in: MoreThanOrEqual(start)
-    },
-    relations: ['user'],
-  });
-  // Group by day
-  const trends: Record<string, number> = {};
-  records.forEach(r => {
-    const day = r.timestamp_in.toISOString().slice(0, 10);
-    trends[day] = (trends[day] || 0) + 1;
-  });
+  const endBusinessDate = getNairobiBusinessDate(new Date());
+  const end = new Date(`${endBusinessDate}T00:00:00.000Z`);
+  end.setUTCDate(end.getUTCDate() - 30);
+  const startBusinessDate = end.toISOString().slice(0, 10);
+  const records = await getRepository(AttendanceRecord)
+    .createQueryBuilder('attendance')
+    .innerJoinAndSelect('attendance.user', 'user')
+    .where('user.companyId = :companyId AND user.isActive = :isActive', {
+      companyId,
+      isActive: true
+    })
+    .andWhere(
+      'COALESCE(attendance.attendanceBusinessDate, DATE(attendance.timestamp_in)) BETWEEN :startBusinessDate AND :endBusinessDate',
+      { startBusinessDate, endBusinessDate }
+    )
+    .getMany();
+  const trends = countUniqueEmployeesPerBusinessDate(records.map(record => ({
+    employeeId: record.user.id,
+    attendanceBusinessDate: record.attendanceBusinessDate,
+    timestamp_in: record.timestamp_in
+  })));
   res.json({ absenteeismTrends: trends });
 }
 

@@ -7,6 +7,7 @@ import { AttendanceRecord } from '../entity/AttendanceRecord';
 import { LeaveRequest } from '../entity/LeaveRequest';
 import { PayrollDeductionService, DeductionBreakdown } from './PayrollDeductionService';
 import { Decimal } from 'decimal.js';
+import { countUniqueAttendanceBusinessDates, formatBusinessDate } from './shiftAttendance';
 
 export interface AttendanceSummary {
   totalWorkingDays: number;
@@ -221,18 +222,17 @@ export class PayrollCalculationService {
       .createQueryBuilder('attendance')
       .innerJoin('attendance.user', 'user')
       .where('user.id = :employeeId', { employeeId })
-      .andWhere('attendance.timestamp_in BETWEEN :start AND :end', {
-        start: payPeriodStart,
-        end: payPeriodEnd,
-      })
+      .andWhere(
+        'COALESCE(attendance.attendanceBusinessDate, DATE(attendance.timestamp_in)) BETWEEN :startBusinessDate AND :endBusinessDate',
+        {
+          startBusinessDate: formatBusinessDate(payPeriodStart),
+          endBusinessDate: formatBusinessDate(payPeriodEnd),
+        }
+      )
       .getMany();
 
     // Count unique days present (in case of multiple clock-ins per day)
-    const uniqueDaysPresent = new Set(
-      attendanceRecords.map(record => 
-        new Date(record.timestamp_in).toDateString()
-      )
-    ).size;
+    const uniqueDaysPresent = countUniqueAttendanceBusinessDates(attendanceRecords);
 
     const daysPresent = uniqueDaysPresent;
 

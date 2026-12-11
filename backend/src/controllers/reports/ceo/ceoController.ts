@@ -1,9 +1,13 @@
 import { Request, Response } from 'express';
-import { getRepository, In, MoreThanOrEqual } from 'typeorm';
+import { getRepository, In } from 'typeorm';
 import { User } from '../../../entity/User';
 import { AttendanceRecord } from '../../../entity/AttendanceRecord';
 import { PayrollRun } from '../../../entity/PayrollRun';
 import { Between } from 'typeorm';
+import {
+  countUniqueEmployeesPerBusinessDate,
+  getNairobiBusinessDate
+} from '../../../services/shiftAttendance';
 
 // Extend Express Request type to include user
 interface AuthRequest extends Request {
@@ -34,18 +38,28 @@ export async function getCEOOverview(req: AuthRequest, res: Response) {
   // Attendance breakdown for today
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const todayBusinessDate = getNairobiBusinessDate(new Date());
   const users = await getRepository(User).find({ where: { companyId, isActive: true } });
-  const userIds = users.map(u => u.id);
-  const attendanceRecords = await getRepository(AttendanceRecord).find({
-    where: {
-      user: In(userIds.length > 0 ? userIds : [0]),
-      timestamp_in: MoreThanOrEqual(today)
-    },
-    relations: ['user'],
-  });
-  const present = attendanceRecords.filter(r => userIds.includes(r.user.id)).length;
+  const attendanceRecords = await getRepository(AttendanceRecord)
+    .createQueryBuilder('attendance')
+    .innerJoinAndSelect('attendance.user', 'user')
+    .where('user.companyId = :companyId AND user.isActive = :isActive', {
+      companyId,
+      isActive: true
+    })
+    .andWhere(
+      '(attendance.attendanceBusinessDate = :businessDate OR (attendance.attendanceBusinessDate IS NULL AND DATE(attendance.timestamp_in) = :businessDate))',
+      { businessDate: todayBusinessDate }
+    )
+    .getMany();
+  const countsByBusinessDate = countUniqueEmployeesPerBusinessDate(attendanceRecords.map(record => ({
+    employeeId: record.user.id,
+    attendanceBusinessDate: record.attendanceBusinessDate,
+    timestamp_in: record.timestamp_in
+  })));
+  const present = countsByBusinessDate[todayBusinessDate] || 0;
   const onLeave = 0; // Add leave logic if available
-  const absent = users.length - present - onLeave;
+  const absent = Math.max(0, users.length - present - onLeave);
 
   // Payroll trend (last 6 months)
   const months = getLastNMonths(6);

@@ -35,7 +35,11 @@ import {
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
-import { formatEATWallClockTimestamp } from '../services/shiftAttendance';
+import {
+  calculateCompletedSessionMinutes,
+  formatEATWallClockTimestamp,
+  getConfiguredWorkingMinutes
+} from '../services/shiftAttendance';
 import { Payslip } from '../entity/Payslip';
 import axios from 'axios';
 import PDFDocument from 'pdfkit';
@@ -1880,12 +1884,24 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
           employeeEmail: record.user.email,
           firstCheckIn: record.timestamp_in,
           lastCheckOut: record.timestamp_out,
+          currentCheckIn: null,
+          hasActiveCheckIn: false,
           records: []
         });
       }
       
       const empData = attendanceMap.get(userId);
       empData.records.push(record);
+      if (!record.timestamp_out) {
+        empData.hasActiveCheckIn = true;
+        const currentCheckIn = parseEATTimestampString(record.timestamp_in as any);
+        const existingCurrentCheckIn = empData.currentCheckIn
+          ? parseEATTimestampString(empData.currentCheckIn as any)
+          : null;
+        if (!existingCurrentCheckIn || currentCheckIn > existingCurrentCheckIn) {
+          empData.currentCheckIn = record.timestamp_in;
+        }
+      }
       
       // Update first check-in if this is earlier
       const currentCheckIn = parseEATTimestampString(record.timestamp_in as any);
@@ -2006,30 +2022,20 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         if (record.timestamp_out) {
           const checkIn = parseEATTimestampString(record.timestamp_in as any);
           const checkOut = parseEATTimestampString(record.timestamp_out as any);
-          let diffMs = checkOut.getTime() - checkIn.getTime();
-          
-          // Handle overnight shifts: if negative, add 24 hours
-          if (diffMs < 0) {
-            diffMs += 24 * 60 * 60 * 1000;
-          }
-          
-          let recordMinutes = record.hoursWorked !== null && record.hoursWorked !== undefined
-            ? record.hoursWorked * 60
-            : diffMs / (1000 * 60);
-          
-          // Cap hours worked based on company's configured working hours for the day
+          let maximumMinutes: number | undefined;
           if (!record.workShiftId && company?.workingHours) {
             const dayOfWeek = checkIn.getDay(); // 0 = Sunday, 1 = Monday, etc.
             const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
             const dayKey = dayNames[dayOfWeek];
-            const dayConfig = (company.workingHours as any)[dayKey];
-            const maxMinutes = getShiftMinutes(dayConfig);
-            
-            if (maxMinutes > 0 && recordMinutes > maxMinutes) {
-              recordMinutes = maxMinutes;
-            }
+            maximumMinutes = getConfiguredWorkingMinutes((company.workingHours as any)[dayKey]);
           }
-          
+
+          const recordMinutes = calculateCompletedSessionMinutes(
+            checkIn,
+            checkOut,
+            record.hoursWorked,
+            maximumMinutes
+          );
           totalMinutes += recordMinutes;
         }
       });
@@ -2115,11 +2121,9 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
           statusDisplay = hours > 0 ? `${hours}h ${mins}m early` : `${mins}m early`;
         }
         
-        // If checked out, use the hoursWorked from the last record
-        if (empData.lastCheckOut && empData.records[empData.records.length - 1].hoursWorked) {
-          hoursWorked = empData.records[empData.records.length - 1].hoursWorked;
-        }
       }
+
+      hoursWorked = totalMinutes / 60;
       
       const totalHours = Math.floor(totalMinutes / 60);
       const remainingMinutes = Math.round(totalMinutes % 60);
@@ -2155,12 +2159,16 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         lastCheckOut: empData.lastCheckOut
           ? formatEATWallClockTimestamp(empData.lastCheckOut)
           : null,
+        currentCheckIn: empData.currentCheckIn
+          ? formatEATWallClockTimestamp(empData.currentCheckIn)
+          : null,
+        isCurrentlyCheckedIn: empData.hasActiveCheckIn,
         totalHours: `${totalHours}h ${remainingMinutes}m`,
         totalMinutes: Math.floor(totalMinutes),
         hoursLateOrEarly: hoursLateOrEarly,
         hoursWorked: hoursWorked,
         statusDisplay: statusDisplay,
-        status: empData.lastCheckOut ? 'Checked Out' : 'Checked In',
+        status: empData.hasActiveCheckIn ? 'Checked In' : 'Checked Out',
         dailyEarning: dailyEarning,
         shift: empData.records.length > 0 && empData.records[0].shiftStart && empData.records[0].shiftEnd 
           ? `${empData.records[0].shiftStart} - ${empData.records[0].shiftEnd}`
@@ -2183,6 +2191,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         employeeEmail: emp.email,
         firstCheckIn: null,
         lastCheckOut: null,
+        currentCheckIn: null,
+        isCurrentlyCheckedIn: false,
         totalHours: '0h 0m',
         totalMinutes: 0,
         hoursLateOrEarly: null,

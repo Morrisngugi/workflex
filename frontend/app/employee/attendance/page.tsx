@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
-import { calculateDurationMinutes, formatAttendanceTime, formatDuration } from "@/lib/timeUtils";
+import { formatAttendanceTime, formatDuration } from "@/lib/timeUtils";
 
 type AvailableShift = {
   id?: number;
@@ -20,7 +20,6 @@ export default function EmployeeAttendancePage() {
   const [isChecking, setIsChecking] = useState(false);
   
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [now, setNow] = useState<number>(Date.now());
   const [isCheckedIn, setIsCheckedIn] = useState(false);
   const [locationStatus, setLocationStatus] = useState<'idle' | 'prompt' | 'denied'>('idle');
   const [availableShifts, setAvailableShifts] = useState<AvailableShift[]>([]);
@@ -60,9 +59,12 @@ export default function EmployeeAttendancePage() {
     return formatAttendanceTime(timestamp, baseDate);
   };
 
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30000);
+  const getWorkedMinutes = (record: any): number => {
+    if (Number.isFinite(record.totalWorkedMinutes)) return record.totalWorkedMinutes;
+    return (Number(record.totalHours) || 0) * 60 + (Number(record.totalMinutes) || 0);
+  };
 
+  useEffect(() => {
     (async () => {
       try {
         await refresh();
@@ -71,10 +73,6 @@ export default function EmployeeAttendancePage() {
         setLoading(false);
       }
     })();
-
-    return () => {
-      clearInterval(timer);
-    };
   }, []);
 
   useEffect(() => {
@@ -305,11 +303,15 @@ export default function EmployeeAttendancePage() {
                     </div>
                     <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 shadow-sm">
                       <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Clock Out</div>
-                      <div className="mt-1 font-medium text-slate-900">{h.checkOut ? formatCheckTime(h.checkOut, h.date) : '--'}</div>
+                      <div className="mt-1 font-medium text-slate-900">
+                        {h.isCurrentlyCheckedIn && h.currentCheckIn
+                          ? `Active since ${formatCheckTime(h.currentCheckIn, h.date)}`
+                          : h.checkOut ? formatCheckTime(h.checkOut, h.date) : '--'}
+                      </div>
                     </div>
                     <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 shadow-sm sm:col-span-2">
                       <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Worked</div>
-                      <div className="mt-1 font-medium text-slate-900">{formatDuration(calculateDurationMinutes(h.checkIn, h.checkOut ?? now, h.date))}</div>
+                      <div className="mt-1 font-medium text-slate-900">{formatDuration(getWorkedMinutes(h))}</div>
                     </div>
                     <div className="rounded-3xl bg-white p-3 text-sm text-slate-700 sm:col-span-2">
                       <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Late / Early</div>
@@ -341,7 +343,11 @@ export default function EmployeeAttendancePage() {
                     <tr key={h.id} className="border-t">
                       <td className="px-4 py-3 text-sm text-gray-700">{h.date}</td>
                       <td className="px-4 py-3 text-sm text-gray-700">{formatCheckTime(h.checkIn, h.date)}</td>
-                      <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? formatCheckTime(h.checkOut, h.date) : "--"}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">
+                        {h.isCurrentlyCheckedIn && h.currentCheckIn
+                          ? `Active since ${formatCheckTime(h.currentCheckIn, h.date)}`
+                          : h.checkOut ? formatCheckTime(h.checkOut, h.date) : "--"}
+                      </td>
                       <td className="px-4 py-3 text-sm text-gray-700">
                         {h.shift ? h.shift : "--"}
                         {h.shiftCategory && <div className="text-xs text-gray-500">{h.shiftCategory}{h.shiftName ? ` · ${h.shiftName}` : ""}</div>}
@@ -360,7 +366,7 @@ export default function EmployeeAttendancePage() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-700">
-                        {formatDuration(calculateDurationMinutes(h.checkIn, h.checkOut ?? now, h.date))}
+                        {formatDuration(getWorkedMinutes(h))}
                       </td>
                       <td className="px-4 py-3 text-sm">
                         <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${

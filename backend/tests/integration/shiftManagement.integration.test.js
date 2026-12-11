@@ -5,6 +5,7 @@ const http = require('node:http');
 const path = require('node:path');
 const jwt = require('jsonwebtoken');
 const { createConnection, getRepository } = require('typeorm');
+const { PayrollCalculationService } = require('../../dist/services/PayrollCalculationService');
 
 const host = process.env.SHIFT_TEST_PGHOST;
 const port = Number(process.env.SHIFT_TEST_PGPORT);
@@ -100,6 +101,11 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     const { ShiftCategory } = require('../../dist/entity/ShiftCategory');
     const { WorkShift } = require('../../dist/entity/WorkShift');
     const { seedDefaultShiftCategories } = require('../../dist/services/seedShiftCategories');
+    const {
+      getAttendanceSummary,
+      getAbsenteeismTrends
+    } = require('../../dist/controllers/reports/hr/hrController');
+    const { getCEOOverview } = require('../../dist/controllers/reports/ceo/ceoController');
 
     const companyRepo = getRepository(Company);
     const companyA = await companyRepo.save(companyRepo.create({
@@ -113,6 +119,7 @@ test('shift API enforces authorization and tenant scope and preserves attendance
       }]
     }));
     const companyB = await companyRepo.save(companyRepo.create({ name: 'Shift Test Company B' }));
+    const reportsCompany = await companyRepo.save(companyRepo.create({ name: 'Shift Reports Test Company' }));
 
     const userRepo = getRepository(User);
     const saveUser = async (company, role, email) => userRepo.save(userRepo.create({
@@ -125,8 +132,14 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     }));
     const managerA = await saveUser(companyA, 'hr_manager', 'manager-a@example.test');
     const managerB = await saveUser(companyB, 'hr_manager', 'manager-b@example.test');
+    const reportsManager = await saveUser(reportsCompany, 'hr_manager', 'reports-manager@example.test');
+    const reportsCeo = await saveUser(reportsCompany, 'ceo', 'reports-ceo@example.test');
+    const reportsEmployee = await saveUser(reportsCompany, 'employee', 'reports-employee@example.test');
     const employeeA = await saveUser(companyA, 'employee', 'employee-a@example.test');
     const employeeB = await saveUser(companyB, 'employee', 'employee-b@example.test');
+    const reportEmployee = await saveUser(companyA, 'employee', 'report-employee@example.test');
+    const singleSessionEmployee = await saveUser(companyA, 'employee', 'single-session@example.test');
+    const payrollBoundaryEmployee = await saveUser(companyA, 'employee', 'payroll-boundary@example.test');
     const tokens = {
       managerA: makeToken(managerA),
       managerB: makeToken(managerB),
@@ -211,6 +224,7 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     app.use(express.json());
     app.use('/api/shifts', require('../../dist/routes/shiftManagement').default);
     app.use('/api/employee', require('../../dist/routes/employee').default);
+    app.use('/api/hr', require('../../dist/routes/hr').default);
     server = http.createServer(app);
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -370,6 +384,40 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     assert.equal(attendanceHistory.body.attendanceRecords[0].shiftName, 'Flexible general');
     assert.equal(attendanceHistory.body.attendanceRecords[0].isFlexible, true);
     assert.equal(attendanceHistory.body.attendanceRecords[0].lateMinutes, null);
+    assert.equal(attendanceHistory.body.attendanceRecords[0].checkIn, flexibleCheckIn.body.checkInTime);
+    assert.equal(attendanceHistory.body.attendanceRecords[0].checkOut, flexibleCheckOut.body.timestamp);
+
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-11T07:30:00Z') });
+    const employeeBToken = makeToken(employeeB);
+    const legacyCheckIn = await makeRequest(
+      baseUrl,
+      'POST',
+      '/api/employee/check-in',
+      employeeBToken,
+      { latitude: 0, longitude: 0 }
+    );
+    assert.equal(legacyCheckIn.status, 200);
+    t.mock.timers.setTime(Date.parse('2026-12-11T07:31:00Z'));
+    const legacyCheckOut = await makeRequest(
+      baseUrl,
+      'POST',
+      '/api/employee/check-out',
+      employeeBToken,
+      { latitude: 0, longitude: 0 }
+    );
+    assert.equal(legacyCheckOut.status, 200);
+    assert.ok(legacyCheckOut.body.hoursWorked > 0);
+    assert.ok(legacyCheckOut.body.hoursWorked < 0.1);
+    const legacyHistory = await makeRequest(
+      baseUrl,
+      'GET',
+      '/api/employee/attendance/history',
+      employeeBToken
+    );
+    assert.equal(legacyHistory.status, 200);
+    assert.equal(legacyHistory.body.attendanceRecords[0].checkIn, legacyCheckIn.body.checkInTime);
+    assert.equal(legacyHistory.body.attendanceRecords[0].checkOut, legacyCheckOut.body.timestamp);
+    t.mock.timers.reset();
 
     const scheduleCategory = await categoryRepo.save(categoryRepo.create({
       companyId: companyA.id,
@@ -506,6 +554,297 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     const originalFlexibleAttendance = historyAfterReassignment.body.attendanceRecords
       .find(record => record.shiftName === 'Flexible general');
     assert.equal(originalFlexibleAttendance.shiftCategory, 'Custom A');
+
+    const earlyMorningCategory = await categoryRepo.save(categoryRepo.create({
+      companyId: companyA.id,
+      name: 'Early Morning A',
+      isActive: true
+    }));
+    const earlyMorningShift = await shiftRepo.save(shiftRepo.create({
+      categoryId: earlyMorningCategory.id,
+      name: 'Early Morning session',
+      startTime: '01:00',
+      endTime: '10:00',
+      isFlexible: false,
+      gracePeriodMinutes: 10,
+      isActive: true
+    }));
+    assert.equal((await makeRequest(
+      baseUrl,
+      'PUT',
+      `/api/shifts/employees/${employeeA.id}/shift-category`,
+      tokens.managerA,
+      { categoryId: earlyMorningCategory.id }
+    )).status, 200);
+    t.mock.timers.setTime(Date.parse('2026-12-11T23:00:00Z'));
+    const earlyEmployeeToken = makeToken(employeeA);
+    const earlyMorningCheckIn = await makeRequest(
+      baseUrl,
+      'POST',
+      '/api/employee/check-in',
+      earlyEmployeeToken,
+      { shiftId: earlyMorningShift.id, latitude: 0, longitude: 0 }
+    );
+    assert.equal(earlyMorningCheckIn.status, 200);
+    const activeAvailability = await makeRequest(
+      baseUrl,
+      'GET',
+      '/api/employee/check-in/is-allowed',
+      earlyEmployeeToken
+    );
+    assert.equal(activeAvailability.status, 200);
+    assert.equal(activeAvailability.body.showClockOutReminder, false);
+
+    const insertAttendanceSession = async ({
+      employee,
+      checkIn,
+      checkOut,
+      hoursWorked,
+      businessDate,
+      shift,
+      categoryName,
+      shiftName,
+      startTime,
+      endTime,
+      isFlexible
+    }) => connection.query(`
+      INSERT INTO attendance_record (
+        "userId", timestamp_in, timestamp_out, hoursworked,
+        attendance_business_date, shift_category_id, work_shift_id,
+        shift_category_name, work_shift_name, "shiftStart", "shiftEnd",
+        shift_is_flexible, shift_grace_period_minutes, status
+      ) VALUES (
+        $1, $2::timestamp, $3::timestamp, $4, $5::date, $6, $7,
+        $8, $9, $10, $11, $12, 0, 'present'
+      )
+    `, [
+      employee.id,
+      checkIn,
+      checkOut,
+      hoursWorked,
+      businessDate,
+      categoryName && shift ? shift.categoryId : null,
+      shift?.id ?? null,
+      categoryName,
+      shiftName,
+      startTime,
+      endTime,
+      isFlexible
+    ]);
+
+    await insertAttendanceSession({
+      employee: reportEmployee,
+      checkIn: '2026-12-10 08:00:00',
+      checkOut: '2026-12-10 10:00:00',
+      hoursWorked: 2,
+      businessDate: '2026-12-10',
+      shift: flexShift,
+      categoryName: 'Custom A snapshot',
+      shiftName: 'Flexible snapshot',
+      startTime: null,
+      endTime: null,
+      isFlexible: true
+    });
+    await insertAttendanceSession({
+      employee: reportEmployee,
+      checkIn: '2026-12-10 11:00:00',
+      checkOut: '2026-12-10 14:30:00',
+      hoursWorked: 3.5,
+      businessDate: '2026-12-10',
+      shift: flexShift,
+      categoryName: 'Custom A snapshot',
+      shiftName: 'Flexible snapshot',
+      startTime: null,
+      endTime: null,
+      isFlexible: true
+    });
+    await insertAttendanceSession({
+      employee: reportEmployee,
+      checkIn: '2026-12-10 15:00:00',
+      checkOut: null,
+      hoursWorked: null,
+      businessDate: '2026-12-10',
+      shift: flexShift,
+      categoryName: 'Custom A snapshot',
+      shiftName: 'Flexible snapshot',
+      startTime: null,
+      endTime: null,
+      isFlexible: true
+    });
+
+    await insertAttendanceSession({
+      employee: singleSessionEmployee,
+      checkIn: '2026-12-10 09:00:00',
+      checkOut: '2026-12-10 09:45:00',
+      hoursWorked: 0.75,
+      businessDate: '2026-12-10',
+      shift: flexShift,
+      categoryName: 'Custom A snapshot',
+      shiftName: 'Flexible snapshot',
+      startTime: null,
+      endTime: null,
+      isFlexible: true
+    });
+    await insertAttendanceSession({
+      employee: singleSessionEmployee,
+      checkIn: '2026-12-09 17:00:00',
+      checkOut: '2026-12-10 05:00:00',
+      hoursWorked: 12,
+      businessDate: '2026-12-09',
+      shift: overnightShift,
+      categoryName: 'Overnight snapshot',
+      shiftName: 'Night snapshot',
+      startTime: '17:00',
+      endTime: '05:00',
+      isFlexible: false
+    });
+    await insertAttendanceSession({
+      employee: payrollBoundaryEmployee,
+      checkIn: '2026-12-11 02:00:00',
+      checkOut: '2026-12-11 05:00:00',
+      hoursWorked: 3,
+      businessDate: '2026-12-10',
+      shift: overnightShift,
+      categoryName: 'Overnight snapshot',
+      shiftName: 'Night snapshot',
+      startTime: '17:00',
+      endTime: '05:00',
+      isFlexible: false
+    });
+
+    const payrollBoundarySummary = await PayrollCalculationService.calculateAttendanceSummary(
+      payrollBoundaryEmployee.id,
+      new Date(2026, 11, 10, 0, 0, 0),
+      new Date(2026, 11, 10, 23, 59, 59, 999),
+      true
+    );
+    assert.equal(payrollBoundarySummary.daysPresent, 1);
+
+    const todayBusinessDate = localDate();
+    const yesterday = new Date(`${todayBusinessDate}T00:00:00.000Z`);
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const yesterdayBusinessDate = yesterday.toISOString().slice(0, 10);
+    await insertAttendanceSession({
+      employee: reportsEmployee,
+      checkIn: `${todayBusinessDate} 08:00:00`,
+      checkOut: `${todayBusinessDate} 09:00:00`,
+      hoursWorked: 1,
+      businessDate: todayBusinessDate,
+      shift: null,
+      categoryName: null,
+      shiftName: null,
+      startTime: null,
+      endTime: null,
+      isFlexible: null
+    });
+    await insertAttendanceSession({
+      employee: reportsEmployee,
+      checkIn: `${todayBusinessDate} 11:00:00`,
+      checkOut: `${todayBusinessDate} 12:00:00`,
+      hoursWorked: 1,
+      businessDate: todayBusinessDate,
+      shift: null,
+      categoryName: null,
+      shiftName: null,
+      startTime: null,
+      endTime: null,
+      isFlexible: null
+    });
+    await insertAttendanceSession({
+      employee: reportsEmployee,
+      checkIn: `${todayBusinessDate} 02:00:00`,
+      checkOut: `${todayBusinessDate} 05:00:00`,
+      hoursWorked: 3,
+      businessDate: yesterdayBusinessDate,
+      shift: null,
+      categoryName: null,
+      shiftName: null,
+      startTime: null,
+      endTime: null,
+      isFlexible: null
+    });
+
+    const invokeReport = async (handler, companyId) => {
+      const response = {
+        statusCode: 200,
+        status(code) {
+          this.statusCode = code;
+          return this;
+        },
+        json(body) {
+          this.body = body;
+          return this;
+        }
+      };
+      await handler({ user: { companyId }, query: {} }, response);
+      return response.body;
+    };
+    const attendanceSummary = await invokeReport(getAttendanceSummary, reportsCompany.id);
+    assert.equal(attendanceSummary.attendanceToday, 1);
+    const absenteeismTrends = await invokeReport(getAbsenteeismTrends, reportsCompany.id);
+    assert.equal(absenteeismTrends.absenteeismTrends[todayBusinessDate], 1);
+    assert.equal(absenteeismTrends.absenteeismTrends[yesterdayBusinessDate], 1);
+    const ceoOverview = await invokeReport(getCEOOverview, reportsCompany.id);
+    assert.equal(ceoOverview.present, 1);
+    assert.equal(ceoOverview.absent, 2);
+
+    const reportHistory = await makeRequest(
+      baseUrl,
+      'GET',
+      '/api/employee/attendance/history',
+      makeToken(reportEmployee)
+    );
+    const multiSessionDay = reportHistory.body.attendanceRecords.find(
+      record => record.date === '2026-12-10'
+    );
+    assert.equal(multiSessionDay.totalWorkedMinutes, 330);
+    assert.equal(multiSessionDay.isCurrentlyCheckedIn, true);
+    assert.equal(multiSessionDay.currentCheckIn, '2026-12-10T15:00:00Z');
+    assert.equal(multiSessionDay.shiftCategory, 'Custom A snapshot');
+    assert.equal(multiSessionDay.shiftName, 'Flexible snapshot');
+
+    const managerReport = await makeRequest(
+      baseUrl,
+      'GET',
+      '/api/hr/attendance?date=2026-12-10',
+      makeToken(managerA)
+    );
+    assert.equal(managerReport.status, 200);
+    const managerMultiSessionDay = managerReport.body.attendance.find(
+      record => record.employeeId === reportEmployee.id
+    );
+    assert.equal(managerMultiSessionDay.totalMinutes, 330);
+    assert.equal(managerMultiSessionDay.hoursWorked, 5.5);
+    assert.equal(managerMultiSessionDay.status, 'Checked In');
+    assert.equal(managerMultiSessionDay.isCurrentlyCheckedIn, true);
+    assert.equal(managerMultiSessionDay.currentCheckIn, '2026-12-10T15:00:00Z');
+
+    const singleSessionHistory = await makeRequest(
+      baseUrl,
+      'GET',
+      '/api/employee/attendance/history',
+      makeToken(singleSessionEmployee)
+    );
+    assert.equal(
+      singleSessionHistory.body.attendanceRecords.find(record => record.date === '2026-12-10').totalWorkedMinutes,
+      45
+    );
+    const overnightHistory = singleSessionHistory.body.attendanceRecords.find(
+      record => record.date === '2026-12-09'
+    );
+    assert.equal(overnightHistory.totalWorkedMinutes, 720);
+    assert.equal(overnightHistory.shiftCategory, 'Overnight snapshot');
+    const managerOvernightReport = await makeRequest(
+      baseUrl,
+      'GET',
+      '/api/hr/attendance?date=2026-12-09',
+      makeToken(managerA)
+    );
+    const managerOvernightDay = managerOvernightReport.body.attendance.find(
+      record => record.employeeId === singleSessionEmployee.id
+    );
+    assert.equal(managerOvernightDay.totalMinutes, 720);
+    assert.equal(managerOvernightDay.status, 'Checked Out');
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     await connection.close();

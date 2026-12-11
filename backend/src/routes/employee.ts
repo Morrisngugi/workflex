@@ -29,9 +29,11 @@ import { EARLY_OPEN_MINUTES, getOpenShifts, parseTimeToMinutes } from '../utils/
 import {
   calculateActualHours,
   calculateCheckInMetrics,
+  calculateCompletedSessionMinutes,
   calculateEarlyDepartureMinutes,
   formatBusinessDate,
   formatEATWallClockTimestamp,
+  getConfiguredWorkingMinutes,
   isShiftOpenForCheckIn,
   toEATWallClockDate
 } from '../services/shiftAttendance';
@@ -304,9 +306,7 @@ const getCurrentTimeInEAT = (): Date => {
   );
 };
 
-// Helper function to get current time as EAT ISO string for storage
-// Format: "2026-02-17T07:30:45Z" - stored in database (treated as UTC representation of EAT time)
-// NO timezone offset - we store the EAT time value directly
+// The Z suffix is a legacy API convention; these digits represent EAT wall time.
 const getEATTimestampString = (): string => {
   const utcNow = new Date();
   
@@ -630,7 +630,7 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
               : 'Clock-in is available.';
       const activeShiftEnd = activeCheckIn?.shiftEnd;
       const shiftEndDate = activeCheckIn?.timestamp_in
-        ? parseEATTimestampString(activeCheckIn.timestamp_in as any)
+        ? toEATWallClockDate(activeCheckIn.timestamp_in)
         : currentEatTimestamp;
       if (activeShiftEnd) {
         const [endHour, endMinute] = activeShiftEnd.split(':').map(Number);
@@ -1397,6 +1397,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           status: record.status,
           firstCheckIn: checkInDateParsed,
           lastCheckOut: record.timestamp_out ? parseEATTimestampString(record.timestamp_out as any) : null,
+          currentCheckIn: null,
           hasActiveCheckIn: false,
           hoursLateOrEarly: record.hoursLateOrEarly, // Capture from first clock-in record
           shiftStart: record.shiftStart,
@@ -1419,37 +1420,28 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       // Track if there's an active check-in (no checkout)
       if (!record.timestamp_out) {
         dayData.hasActiveCheckIn = true;
+        if (!dayData.currentCheckIn || checkInDateParsed > dayData.currentCheckIn) {
+          dayData.currentCheckIn = checkInDateParsed;
+        }
       }
       
       // Calculate duration if checked out
       if (record.timestamp_out) {
         const checkOutParsed = parseEATTimestampString(record.timestamp_out as any);
-        let duration = record.hoursWorked !== null && record.hoursWorked !== undefined
-          ? record.hoursWorked * 60
-          : (checkOutParsed.getTime() - checkInDateParsed.getTime()) / (1000 * 60);
-        
-        // Cap duration based on company's configured working hours for the day
+        let maximumMinutes: number | undefined;
         if (!record.workShiftId && company?.workingHours) {
           const dayOfWeek = checkInDateParsed.getDay(); // 0 = Sunday, 1 = Monday, etc.
           const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
           const dayKey = dayNames[dayOfWeek];
-          const dayConfig = (company.workingHours as any)[dayKey];
-          
-          if (dayConfig && dayConfig.enabled && dayConfig.start && dayConfig.end) {
-            // Calculate maximum allowed minutes from start and end time
-            const [startHour, startMin] = dayConfig.start.split(':').map(Number);
-            const [endHour, endMin] = dayConfig.end.split(':').map(Number);
-            const startMinutes = startHour * 60 + startMin;
-            const endMinutes = endHour * 60 + endMin;
-            const maxMinutes = endMinutes - startMinutes;
-            
-            // Cap duration to maximum allowed minutes
-            if (duration > maxMinutes) {
-              duration = maxMinutes;
-            }
-          }
+          maximumMinutes = getConfiguredWorkingMinutes((company.workingHours as any)[dayKey]);
         }
-        
+
+        const duration = calculateCompletedSessionMinutes(
+          checkInDateParsed,
+          checkOutParsed,
+          record.hoursWorked,
+          maximumMinutes
+        );
         dayData.totalMinutes += duration;
         
         // Update last checkout if this is later
@@ -1551,8 +1543,12 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           date: dayData.date,
           checkIn: formatEATWallClockTimestamp(dayData.firstCheckIn),
           checkOut: dayData.lastCheckOut ? formatEATWallClockTimestamp(dayData.lastCheckOut) : null,
+          currentCheckIn: dayData.currentCheckIn
+            ? formatEATWallClockTimestamp(dayData.currentCheckIn)
+            : null,
           totalHours: Math.floor(dayData.totalMinutes / 60),
           totalMinutes: Math.round(dayData.totalMinutes % 60),
+          totalWorkedMinutes: Math.floor(dayData.totalMinutes),
           status: dayData.status,
           isCurrentlyCheckedIn: dayData.hasActiveCheckIn,
           hoursLateOrEarly,

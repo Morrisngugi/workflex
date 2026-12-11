@@ -1,0 +1,245 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { Pool } = require('pg');
+const { runMigrations } = require('../../dist/scripts/runMigrations');
+
+const host = process.env.MIGRATION_TEST_PGHOST;
+const port = Number(process.env.MIGRATION_TEST_PGPORT);
+const database = process.env.MIGRATION_TEST_PGDATABASE;
+const user = process.env.MIGRATION_TEST_PGUSER || 'postgres';
+
+if (!['127.0.0.1', '::1', 'localhost'].includes(host) ||
+    !Number.isInteger(port) ||
+    !/^workflex_shift_verify_migrations_[a-z0-9_]+$/.test(database || '')) {
+  throw new Error(
+    'Set MIGRATION_TEST_PGHOST to loopback, MIGRATION_TEST_PGPORT, and a disposable MIGRATION_TEST_PGDATABASE beginning with workflex_shift_verify_migrations_.'
+  );
+}
+
+test('migration runner is transactional, tracked, drift-safe, and concurrency-safe', async () => {
+  const pool = new Pool({
+    host,
+    port,
+    database,
+    user,
+    password: process.env.MIGRATION_TEST_PGPASSWORD,
+    ssl: false
+  });
+  const migrationsDirectory = await fs.mkdtemp(
+    path.join(os.tmpdir(), 'workflex-migration-runner-')
+  );
+  const options = {
+    migrationsDirectory,
+    connectionOptions: {
+      host,
+      port,
+      database,
+      username: user,
+      password: process.env.MIGRATION_TEST_PGPASSWORD,
+      ssl: false,
+      retryAttempts: 1,
+      retryDelay: 0
+    }
+  };
+  const writeMigration = (filename, sql) =>
+    fs.writeFile(path.join(migrationsDirectory, filename), sql, 'utf8');
+
+  try {
+    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+
+    await writeMigration(
+      '001-success-probe.sql',
+      'CREATE TABLE runner_success_probe (id integer PRIMARY KEY); INSERT INTO runner_success_probe VALUES (1);'
+    );
+    await runMigrations(options);
+    await runMigrations(options);
+    let result = await pool.query('SELECT count(*)::integer AS count FROM runner_success_probe');
+    assert.equal(result.rows[0].count, 1, 'already-applied migration must not be rerun');
+    result = await pool.query(
+      `SELECT checksum FROM migrations_run WHERE filename = '001-success-probe.sql'`
+    );
+    assert.match(result.rows[0].checksum, /^[a-f0-9]{64}$/);
+
+    await writeMigration(
+      '002-failure-probe.sql',
+      'CREATE TABLE runner_rollback_probe (id integer); SELECT 1 / 0; CREATE TABLE runner_after_failure_probe (id integer);'
+    );
+    await assert.rejects(runMigrations(options), /002-failure-probe\.sql, statement 2\/3 failed/);
+    result = await pool.query(`
+      SELECT to_regclass('runner_rollback_probe') AS before_failure,
+        to_regclass('runner_after_failure_probe') AS after_failure,
+        (SELECT count(*)::integer FROM migrations_run WHERE filename = '002-failure-probe.sql') AS recorded
+    `);
+    assert.deepEqual(result.rows[0], {
+      before_failure: null,
+      after_failure: null,
+      recorded: 0
+    });
+    await fs.unlink(path.join(migrationsDirectory, '002-failure-probe.sql'));
+
+    await writeMigration(
+      '003-partial-probe.sql',
+      'CREATE TABLE runner_partial_probe (id integer); INSERT INTO runner_partial_probe VALUES (1);'
+    );
+    await pool.query('CREATE TABLE runner_partial_probe (id integer)');
+    await assert.rejects(runMigrations(options), /003-partial-probe\.sql, statement 1\/2 failed/);
+    result = await pool.query(
+      `SELECT count(*)::integer AS count FROM migrations_run WHERE filename = '003-partial-probe.sql'`
+    );
+    assert.equal(result.rows[0].count, 0, 'untracked partial state must not be recorded as success');
+    await assert.rejects(runMigrations(options), /003-partial-probe\.sql, statement 1\/2 failed/);
+    await pool.query('DROP TABLE runner_partial_probe');
+    await runMigrations(options);
+    result = await pool.query('SELECT count(*)::integer AS count FROM runner_partial_probe');
+    assert.equal(result.rows[0].count, 1);
+
+    const shiftMigrationFilename = '2026-12-10-add-configurable-shift-attendance.sql';
+    await fs.copyFile(
+      path.resolve(__dirname, '../../migrations', shiftMigrationFilename),
+      path.join(migrationsDirectory, shiftMigrationFilename)
+    );
+    await pool.query('CREATE TABLE shift_categories (id integer)');
+    await assert.rejects(runMigrations(options), /partially applied schema/);
+    result = await pool.query(
+      `SELECT count(*)::integer AS count FROM migrations_run WHERE filename = $1`,
+      [shiftMigrationFilename]
+    );
+    assert.equal(result.rows[0].count, 0, 'legacy partial schema must not be baselined');
+    await pool.query('DROP TABLE shift_categories');
+    await fs.unlink(path.join(migrationsDirectory, shiftMigrationFilename));
+
+    await writeMigration(
+      '004-concurrent-probe.sql',
+      'CREATE TABLE runner_concurrent_probe (id integer PRIMARY KEY); INSERT INTO runner_concurrent_probe VALUES (1);'
+    );
+    await Promise.all([runMigrations(options), runMigrations(options)]);
+    result = await pool.query('SELECT count(*)::integer AS count FROM runner_concurrent_probe');
+    assert.equal(result.rows[0].count, 1, 'concurrent startup must apply a migration exactly once');
+
+    await writeMigration(
+      '001-success-probe.sql',
+      'CREATE TABLE runner_success_probe (id integer PRIMARY KEY); INSERT INTO runner_success_probe VALUES (2);'
+    );
+    await assert.rejects(runMigrations(options), /Migration checksum mismatch for 001-success-probe\.sql/);
+    result = await pool.query('SELECT id FROM runner_success_probe');
+    assert.deepEqual(result.rows, [{ id: 1 }], 'checksum drift must not rerun or mutate an applied migration');
+
+    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+    await pool.query(`
+      CREATE TABLE company (
+        id serial PRIMARY KEY,
+        name varchar(255) NOT NULL UNIQUE,
+        "deletedAt" timestamp NULL,
+        "deletedBy" integer NULL
+      );
+      CREATE TABLE company_backup (
+        "id" SERIAL NOT NULL PRIMARY KEY,
+        "companyId" integer NOT NULL,
+        "companyName" character varying NULL,
+        "sqlDump" text NULL,
+        "size" integer NULL,
+        "backupType" character varying DEFAULT 'manual' NOT NULL,
+        "description" character varying NULL,
+        "isCompressed" boolean DEFAULT false NOT NULL,
+        "createdByUserId" integer NULL,
+        "isRestored" boolean DEFAULT false NOT NULL,
+        "restoredAt" TIMESTAMP NULL,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT now(),
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT now(),
+        CONSTRAINT "FK_company_backup_companyId"
+          FOREIGN KEY ("companyId") REFERENCES company ("id") ON DELETE CASCADE
+      );
+      CREATE INDEX "IDX_company_backup_companyId" ON company_backup ("companyId");
+      CREATE INDEX "IDX_company_backup_backupType" ON company_backup ("backupType");
+      CREATE TABLE department (
+        id serial PRIMARY KEY,
+        name varchar(255) NOT NULL,
+        description text NULL,
+        "companyId" integer NOT NULL REFERENCES company(id),
+        "createdAt" timestamp NOT NULL DEFAULT now()
+      );
+      CREATE TABLE "user" (
+        id serial PRIMARY KEY,
+        "companyId" integer NULL REFERENCES company(id),
+        "departmentId" integer NULL,
+        email varchar(255) NOT NULL,
+        name varchar(255) NOT NULL,
+        CONSTRAINT "UQ_USER_EMAIL" UNIQUE (email),
+        CONSTRAINT "UQ_user_email_companyId" UNIQUE (email, "companyId")
+      );
+      CREATE TABLE payslip (id serial PRIMARY KEY);
+      CREATE TABLE "leave_request" (id serial PRIMARY KEY);
+      CREATE TABLE attendance_record (
+        id serial PRIMARY KEY,
+        "userId" integer NOT NULL REFERENCES "user"(id),
+        timestamp_in timestamp NOT NULL,
+        timestamp_out timestamp NULL,
+        status varchar(255) NOT NULL DEFAULT 'present',
+        "shiftStart" varchar(255) NULL,
+        "shiftEnd" varchar(255) NULL,
+        hoursworked double precision NULL,
+        hourslateorearly double precision NULL
+      );
+      INSERT INTO company (name) VALUES ('Migration baseline company');
+      INSERT INTO "user" ("companyId", email, name)
+        VALUES (1, 'baseline@example.test', 'Baseline employee');
+      INSERT INTO attendance_record ("userId", timestamp_in, status, "shiftStart", "shiftEnd")
+        VALUES (1, '2026-12-10 08:15:00', 'present', '08:00', '17:00');
+    `);
+
+    const repositoryMigrations = {
+      ...options,
+      migrationsDirectory: path.resolve(__dirname, '../../migrations')
+    };
+    await runMigrations(repositoryMigrations);
+    result = await pool.query(`
+      SELECT count(*)::integer AS count FROM migrations_run
+    `);
+    assert.equal(result.rows[0].count, 8, 'all repository migrations must be tracked atomically');
+    result = await pool.query(`
+      SELECT to_char(timestamp_in, 'YYYY-MM-DD HH24:MI:SS') AS timestamp_in,
+        shift_category_id
+      FROM attendance_record WHERE id = 1
+    `);
+    assert.deepEqual(result.rows[0], {
+      timestamp_in: '2026-12-10 08:15:00',
+      shift_category_id: null
+    });
+    result = await pool.query(`
+      SELECT
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'company' AND column_name = 'isDeleted'
+        ) AS company_soft_delete_repaired,
+        EXISTS (
+          SELECT 1 FROM pg_indexes
+          WHERE schemaname = 'public' AND indexname = 'IDX_company_isDeleted'
+        ) AS company_soft_delete_index_repaired,
+        EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE connamespace = 'public'::regnamespace
+            AND conname = 'UQ_user_email_companyId'
+        ) AS company_email_constraint_preserved,
+        EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE connamespace = 'public'::regnamespace
+            AND conname = 'UQ_USER_EMAIL'
+        ) AS legacy_global_email_constraint_remains
+    `);
+    assert.deepEqual(result.rows[0], {
+      company_soft_delete_repaired: true,
+      company_soft_delete_index_repaired: true,
+      company_email_constraint_preserved: true,
+      legacy_global_email_constraint_remains: false
+    });
+    await runMigrations(repositoryMigrations);
+    result = await pool.query('SELECT count(*)::integer AS count FROM migrations_run');
+    assert.equal(result.rows[0].count, 8, 'successful historical migrations must not be rerun');
+  } finally {
+    await pool.end();
+    await fs.rm(migrationsDirectory, { recursive: true, force: true });
+  }
+});

@@ -1,61 +1,244 @@
-import { createConnection } from 'typeorm';
+import { createHash, randomBytes } from 'crypto';
 import { readdir, readFile } from 'fs/promises';
-import { join, dirname } from 'path';
+import { join } from 'path';
+import { createConnection } from 'typeorm';
 
-// Get migrations directory - handle both src/ (dev) and dist/ (prod) paths
 const migrationsDir = join(__dirname, '../../migrations');
+const migrationTable = 'migrations_run';
+const advisoryLockKeys = [1464288344, 1];
 
-function splitSqlStatements(sql: string): string[] {
+type MigrationQueryRunner = {
+  query: (sql: string, parameters?: unknown[]) => Promise<any>;
+  startTransaction: () => Promise<void>;
+  commitTransaction: () => Promise<void>;
+  rollbackTransaction: () => Promise<void>;
+  isTransactionActive?: boolean;
+};
+
+export interface MigrationRunnerOptions {
+  migrationsDirectory?: string;
+  connectionOptions?: {
+    host?: string;
+    port?: number;
+    username?: string;
+    password?: string;
+    database?: string;
+    ssl?: boolean | object;
+    retryAttempts?: number;
+    retryDelay?: number;
+  };
+}
+
+const legacyBaselineQueries: Record<string, string[]> = {
+  '2026-03-02-add-pdf-password-column.sql': [
+    `SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'payslip' AND column_name = 'pdfPassword'
+    ) AS complete`
+  ],
+  '2026-03-11-add-force-password-change-flag.sql': [
+    `SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'user' AND column_name = 'forcePasswordChange'
+    ) AS complete`
+  ],
+  '2026-03-12-add-soft-delete-and-backups.sql': [
+    ...['isDeleted', 'deletedAt', 'deletedBy'].map(column => `SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'company' AND column_name = '${column}'
+    ) AS complete`),
+    `SELECT to_regclass('company_backup') IS NOT NULL AS complete`,
+    ...[
+      'id',
+      'companyId',
+      'companyName',
+      'sqlDump',
+      'size',
+      'backupType',
+      'description',
+      'isCompressed',
+      'createdByUserId',
+      'isRestored',
+      'restoredAt',
+      'createdAt',
+      'updatedAt'
+    ].map(column => `SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'company_backup' AND column_name = '${column}'
+    ) AS complete`),
+    `SELECT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE connamespace = current_schema()::regnamespace
+        AND conname = 'FK_company_backup_companyId'
+    ) AS complete`,
+    ...[
+      'IDX_company_backup_companyId',
+      'IDX_company_backup_backupType',
+      'IDX_company_isDeleted'
+    ].map(index => `SELECT EXISTS (
+      SELECT 1 FROM pg_indexes
+      WHERE schemaname = current_schema() AND indexname = '${index}'
+    ) AS complete`)
+  ],
+  '2026-03-14-add-clockinlocations-to-company.sql': [
+    `SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'company' AND column_name = 'clockInLocations'
+    ) AS complete`
+  ],
+  '2026-08-14-add-approved-days-to-leave-request.sql': [
+    ...['approvedDays', 'approvalReason'].map(column => `SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'leave_request' AND column_name = '${column}'
+    ) AS complete`),
+    `SELECT EXISTS (
+      SELECT 1 FROM pg_indexes
+      WHERE schemaname = current_schema() AND indexname = 'IDX_leave_request_approvedDays'
+    ) AS complete`
+  ],
+  '2026-12-10-add-configurable-shift-attendance.sql': [
+    `SELECT to_regclass('shift_categories') IS NOT NULL AS complete`,
+    `SELECT to_regclass('work_shifts') IS NOT NULL AS complete`,
+    `SELECT to_regclass('employee_shift_assignment_history') IS NOT NULL AS complete`,
+    ...[
+      ['user', 'shiftCategoryId'],
+      ['attendance_record', 'shift_category_id'],
+      ['attendance_record', 'work_shift_id'],
+      ['attendance_record', 'shift_category_name'],
+      ['attendance_record', 'work_shift_name'],
+      ['attendance_record', 'shift_is_flexible'],
+      ['attendance_record', 'shift_grace_period_minutes'],
+      ['attendance_record', 'attendance_business_date'],
+      ['attendance_record', 'late_minutes'],
+      ['attendance_record', 'early_departure_minutes']
+    ].map(([table, column]) => `SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = '${table}' AND column_name = '${column}'
+    ) AS complete`),
+    ...[
+      'uq_shift_categories_company_name',
+      'uq_shift_categories_id_company',
+      'uq_work_shifts_category_name',
+      'ck_work_shifts_grace_period',
+      'ck_work_shifts_schedule',
+      'fk_user_shift_category',
+      'fk_user_shift_category_company',
+      'uq_user_id_company',
+      'fk_shift_history_employee_company',
+      'fk_shift_history_actor_company',
+      'fk_shift_history_previous_category_company',
+      'fk_shift_history_new_category_company',
+      'fk_attendance_shift_category',
+      'fk_attendance_work_shift'
+    ].map(constraint => `SELECT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE connamespace = current_schema()::regnamespace AND conname = '${constraint}'
+    ) AS complete`),
+    ...[
+      'idx_shift_categories_company_active',
+      'idx_work_shifts_category_active',
+      'idx_shift_assignment_history_employee',
+      'idx_attendance_business_date'
+    ].map(index => `SELECT EXISTS (
+      SELECT 1 FROM pg_indexes
+      WHERE schemaname = current_schema() AND indexname = '${index}'
+    ) AS complete`)
+  ]
+};
+
+const emailMigrationStateQuery = `
+  SELECT
+    EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE connamespace = current_schema()::regnamespace
+        AND conname = 'UQ_user_email_companyId'
+    ) AS has_company_unique,
+    EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'user'
+        AND column_name = 'email' AND is_nullable = 'NO'
+    ) AS email_not_null,
+    EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE connamespace = current_schema()::regnamespace
+        AND conname IN ('UQ_USER_EMAIL', 'UQ_e12875dfb3b7d33f61b8985e9b', 'email')
+    ) AS has_legacy_unique
+`;
+
+const departmentMigrationStateQuery = `
+  SELECT
+    NOT EXISTS (
+      SELECT 1 FROM company c
+      WHERE NOT EXISTS (SELECT 1 FROM department d WHERE d."companyId" = c.id)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM "user" u
+      WHERE u."companyId" IS NOT NULL AND u."departmentId" IS NULL
+    ) AS complete
+`;
+
+export function splitSqlStatements(sql: string): string[] {
   const statements: string[] = [];
   let current = '';
+  let hasCode = false;
   let inSingleQuote = false;
   let inDoubleQuote = false;
   let inLineComment = false;
-  let inBlockComment = false;
+  let blockCommentDepth = 0;
   let dollarQuoteTag: string | null = null;
+
+  const pushStatement = () => {
+    const statement = current.trim();
+    if (hasCode && statement) statements.push(statement);
+    current = '';
+    hasCode = false;
+  };
 
   for (let i = 0; i < sql.length; i++) {
     const char = sql[i];
     const nextChar = sql[i + 1];
 
     if (inLineComment) {
-      if (char === '\n') {
-        inLineComment = false;
-      }
       current += char;
+      if (char === '\n') inLineComment = false;
       continue;
     }
 
-    if (inBlockComment) {
-      if (char === '*' && nextChar === '/') {
-        inBlockComment = false;
+    if (blockCommentDepth > 0) {
+      if (char === '/' && nextChar === '*') {
+        blockCommentDepth++;
+        current += '/*';
+        i++;
+      } else if (char === '*' && nextChar === '/') {
+        blockCommentDepth--;
         current += '*/';
         i++;
-        continue;
+      } else {
+        current += char;
       }
-      current += char;
       continue;
     }
 
     if (dollarQuoteTag) {
-      if (char === '$' && sql.substr(i, dollarQuoteTag.length) === dollarQuoteTag) {
+      if (char === '$' && sql.slice(i, i + dollarQuoteTag.length) === dollarQuoteTag) {
         current += dollarQuoteTag;
         i += dollarQuoteTag.length - 1;
         dollarQuoteTag = null;
-        continue;
+      } else {
+        current += char;
       }
-      current += char;
       continue;
     }
 
     if (!inSingleQuote && !inDoubleQuote && char === '-' && nextChar === '-') {
       inLineComment = true;
-      current += char;
+      current += '--';
+      i++;
       continue;
     }
 
     if (!inSingleQuote && !inDoubleQuote && char === '/' && nextChar === '*') {
-      inBlockComment = true;
+      blockCommentDepth = 1;
       current += '/*';
       i++;
       continue;
@@ -66,139 +249,338 @@ function splitSqlStatements(sql: string): string[] {
       if (match) {
         dollarQuoteTag = match[0];
         current += match[0];
+        hasCode = true;
         i += match[0].length - 1;
         continue;
       }
     }
 
     if (char === "'" && !inDoubleQuote) {
-      inSingleQuote = !inSingleQuote;
+      hasCode = true;
       current += char;
+      if (inSingleQuote && nextChar === "'") {
+        current += nextChar;
+        i++;
+      } else {
+        inSingleQuote = !inSingleQuote;
+      }
       continue;
     }
 
     if (char === '"' && !inSingleQuote) {
-      inDoubleQuote = !inDoubleQuote;
+      hasCode = true;
       current += char;
-      continue;
-    }
-
-    if (char === ';' && !inSingleQuote && !inDoubleQuote && !dollarQuoteTag) {
-      const trimmed = current.trim();
-      if (trimmed.length > 0) {
-        statements.push(trimmed);
+      if (inDoubleQuote && nextChar === '"') {
+        current += nextChar;
+        i++;
+      } else {
+        inDoubleQuote = !inDoubleQuote;
       }
-      current = '';
       continue;
     }
 
+    if (char === ';' && !inSingleQuote && !inDoubleQuote) {
+      pushStatement();
+      continue;
+    }
+
+    if (!/\s/.test(char)) hasCode = true;
     current += char;
   }
 
-  const trimmed = current.trim();
-  if (trimmed.length > 0) {
-    statements.push(trimmed);
+  if (inSingleQuote || inDoubleQuote || blockCommentDepth > 0 || dollarQuoteTag) {
+    throw new Error('Migration SQL contains an unterminated quoted string or comment.');
   }
-
-  return statements
-    .map(s => s.trim())
-    .filter(s => s.length > 0 && !s.startsWith('--'));
+  pushStatement();
+  return statements;
 }
 
-async function runMigrations() {
-  // Parse DATABASE_URL if provided (Railway format)
-  let dbConfig: any = {
-    type: 'postgres',
-    synchronize: false,
-    logging: true,
-    entities: [join(__dirname, '../entity/**/*.{ts,js}')],
-    migrations: [join(__dirname, '../../migrations/*.sql')],
-    subscribers: [],
-  };
+export const getMigrationChecksum = (sql: string): string =>
+  createHash('sha256').update(sql, 'utf8').digest('hex');
 
-  // Priority 1: Use DATABASE_URL if provided (Railway deployment)
-  if (process.env.DATABASE_URL) {
-    const url = new URL(process.env.DATABASE_URL);
-    dbConfig.host = url.hostname;
-    dbConfig.port = parseInt(url.port || '5432');
-    dbConfig.username = url.username;
-    dbConfig.password = url.password;
-    dbConfig.database = url.pathname.slice(1); // Remove leading slash
-    console.log(`[MIGRATIONS] Using DATABASE_URL: ${url.hostname}:${url.port}/${url.pathname.slice(1)}`);
-  } else {
-    // Priority 2: Use individual environment variables
-    dbConfig.host = process.env.DB_HOST || 'localhost';
-    dbConfig.port = parseInt(process.env.DB_PORT || '5432');
-    dbConfig.username = process.env.DB_USERNAME || 'workflex';
-    dbConfig.password = process.env.DB_PASSWORD || 'workflexpass';
-    dbConfig.database = process.env.DB_NAME || 'workflex';
-  }
-
-  const connection = await createConnection(dbConfig);
-
+async function applyLegacyRepair(
+  queryRunner: MigrationQueryRunner,
+  filename: string,
+  statements: string[]
+): Promise<void> {
+  console.warn(`[MIGRATIONS] Repairing verified legacy partial state for ${filename}`);
+  await queryRunner.startTransaction();
   try {
-    console.log(`[MIGRATIONS] Starting migration runner...`);
-    console.log(`[MIGRATIONS] Database: ${dbConfig.host}:${dbConfig.port}/${dbConfig.database}`);
-    
-    // Get all SQL migration files, sorted by name
-    const files = await readdir(migrationsDir);
-    const sqlFiles = files
-      .filter(f => f.endsWith('.sql'))
-      .sort();
+    for (const statement of statements) {
+      await queryRunner.query(statement);
+    }
+    await queryRunner.commitTransaction();
+  } catch (error) {
+    if (queryRunner.isTransactionActive !== false) {
+      await queryRunner.rollbackTransaction();
+    }
+    const pgError = error as { code?: string; message?: string };
+    throw new Error(
+      `Legacy repair for ${filename} failed` +
+      `${pgError.code ? ` (SQLSTATE ${pgError.code})` : ''}: ${pgError.message || 'database error'}`
+    );
+  }
+}
 
-    if (sqlFiles.length === 0) {
-      console.log('[MIGRATIONS] No migration files found');
-      await connection.close();
-      return;
+async function getLegacyMigrationState(
+  queryRunner: MigrationQueryRunner,
+  filename: string
+): Promise<'applied' | 'not-applied' | 'partial' | null> {
+  const verifier = legacyBaselineQueries[filename];
+  if (verifier) {
+    const results = [];
+    for (const query of verifier) {
+      results.push(await queryRunner.query(query));
+    }
+    const states = results.map(result => Boolean(result[0]?.complete));
+    const completeCount = states.filter(Boolean).length;
+    if (completeCount === results.length) return 'applied';
+    if (completeCount === 0) return 'not-applied';
+
+    if (
+      filename === '2026-03-12-add-soft-delete-and-backups.sql' &&
+      states[0] === false &&
+      states.slice(1, -1).every(Boolean) &&
+      states[states.length - 1] === false
+    ) {
+      await applyLegacyRepair(queryRunner, filename, [
+        'ALTER TABLE "company" ADD COLUMN IF NOT EXISTS "isDeleted" boolean DEFAULT false',
+        'CREATE INDEX IF NOT EXISTS "IDX_company_isDeleted" ON "company" ("isDeleted")'
+      ]);
+      return getLegacyMigrationState(queryRunner, filename);
     }
 
-    console.log(`[MIGRATIONS] Found ${sqlFiles.length} migration file(s):`);
-    sqlFiles.forEach(f => console.log(`  - ${f}`));
+    return 'partial';
+  }
 
-    let migrationsRun = 0;
+  if (filename === '2026-03-12-allow-same-email-across-companies.sql') {
+    let result = (await queryRunner.query(emailMigrationStateQuery))[0];
+    if (result?.has_company_unique && result?.email_not_null && !result?.has_legacy_unique) {
+      return 'applied';
+    }
+    if (!result?.has_company_unique && result?.email_not_null && result?.has_legacy_unique) {
+      return 'not-applied';
+    }
+    if (result?.has_company_unique && result?.email_not_null && result?.has_legacy_unique) {
+      await applyLegacyRepair(queryRunner, filename, [
+        'ALTER TABLE "user" DROP CONSTRAINT IF EXISTS "UQ_USER_EMAIL"',
+        'ALTER TABLE "user" DROP CONSTRAINT IF EXISTS "UQ_e12875dfb3b7d33f61b8985e9b"',
+        'ALTER TABLE "user" DROP CONSTRAINT IF EXISTS "email" CASCADE'
+      ]);
+      result = (await queryRunner.query(emailMigrationStateQuery))[0];
+      if (result?.has_company_unique && result?.email_not_null && !result?.has_legacy_unique) {
+        return 'applied';
+      }
+    }
+    return 'partial';
+  }
 
-    for (const file of sqlFiles) {
-      const filePath = join(migrationsDir, file);
-      console.log(`\n[MIGRATIONS] Running: ${file}`);
-      
+  if (filename === '2026-03-24-make-department-required.sql') {
+    const result = (await queryRunner.query(departmentMigrationStateQuery))[0];
+    return result?.complete ? 'applied' : 'not-applied';
+  }
+
+  return null;
+}
+
+function assertTransactionalStatements(filename: string, statements: string[]): void {
+  const unsupported = statements.find(statement =>
+    /\b(?:CREATE|DROP|REINDEX)\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\b|\bVACUUM\b|\bCREATE\s+DATABASE\b|\bALTER\s+SYSTEM\b/i.test(statement)
+  );
+  if (unsupported) {
+    throw new Error(
+      `Migration ${filename} contains a statement that cannot run inside a transaction; add an explicit non-transactional migration strategy before applying it.`
+    );
+  }
+}
+
+export async function applyMigrationStatements(
+  queryRunner: MigrationQueryRunner,
+  filename: string,
+  statements: string[],
+  checksum: string
+): Promise<void> {
+  assertTransactionalStatements(filename, statements);
+  if (!statements.length) {
+    throw new Error(`Migration ${filename} contains no SQL statements.`);
+  }
+
+  await queryRunner.startTransaction();
+  try {
+    for (let index = 0; index < statements.length; index++) {
       try {
-        const sql = await readFile(filePath, 'utf-8');
-        
-        const statements = splitSqlStatements(sql);
-
-        console.log(`[MIGRATIONS] Found ${statements.length} SQL statement(s)`);
-
-        for (let i = 0; i < statements.length; i++) {
-          const statement = statements[i];
-          try {
-            await connection.query(statement);
-            console.log(`[MIGRATIONS] ✓ Statement ${i + 1}/${statements.length} executed`);
-          } catch (error: any) {
-            console.error(`[MIGRATIONS] ✗ Statement ${i + 1}/${statements.length} failed:`, error.message);
-            // Continue with next statement - some may be idempotent checks
-          }
-        }
-        
-        migrationsRun++;
-        console.log(`[MIGRATIONS] ✓ Completed: ${file}`);
+        await queryRunner.query(statements[index]);
       } catch (error) {
-        console.error(`[MIGRATIONS] ✗ Fatal error in ${file}:`, error);
-        throw error;
+        const pgError = error as { code?: string; message?: string };
+        throw new Error(
+          `Migration ${filename}, statement ${index + 1}/${statements.length} failed` +
+          `${pgError.code ? ` (SQLSTATE ${pgError.code})` : ''}: ${pgError.message || 'database error'}`
+        );
       }
     }
 
-    console.log(`\n[MIGRATIONS] Successfully completed ${migrationsRun}/${sqlFiles.length} migration file(s)!`);
+    await queryRunner.query(
+      `INSERT INTO ${migrationTable} (filename, checksum) VALUES ($1, $2)`,
+      [filename, checksum]
+    );
+    await queryRunner.commitTransaction();
   } catch (error) {
-    console.error('[MIGRATIONS] Fatal error:', error);
-    throw error;
-  } finally {
-    try {
-      await connection.close();
-    } catch (e) {
-      console.error('[MIGRATIONS] Error closing database connection:', e);
+    if (queryRunner.isTransactionActive !== false) {
+      await queryRunner.rollbackTransaction();
     }
+    throw error;
   }
 }
 
-// Export for use in startup.ts
-export { runMigrations };
+async function recordVerifiedLegacyMigration(
+  queryRunner: MigrationQueryRunner,
+  filename: string,
+  checksum: string
+): Promise<void> {
+  await queryRunner.startTransaction();
+  try {
+    await queryRunner.query(
+      `INSERT INTO ${migrationTable} (filename, checksum) VALUES ($1, $2)`,
+      [filename, checksum]
+    );
+    await queryRunner.commitTransaction();
+  } catch (error) {
+    if (queryRunner.isTransactionActive !== false) {
+      await queryRunner.rollbackTransaction();
+    }
+    throw error;
+  }
+}
+
+export async function runMigrations(options: MigrationRunnerOptions = {}): Promise<void> {
+  const directory = options.migrationsDirectory || migrationsDir;
+  const databaseUrl = process.env.DATABASE_URL;
+  const dbConfig: any = {
+    type: 'postgres',
+    name: `migration-runner-${randomBytes(8).toString('hex')}`,
+    synchronize: false,
+    logging: false,
+    retryAttempts: options.connectionOptions?.retryAttempts ?? 10,
+    retryDelay: options.connectionOptions?.retryDelay ?? 3000,
+    ...options.connectionOptions
+  };
+
+  if (databaseUrl) {
+    const url = new URL(databaseUrl);
+    dbConfig.host = url.hostname;
+    dbConfig.port = parseInt(url.port || '5432', 10);
+    dbConfig.username = decodeURIComponent(url.username);
+    dbConfig.password = decodeURIComponent(url.password);
+    dbConfig.database = decodeURIComponent(url.pathname.slice(1));
+  } else {
+    dbConfig.host = dbConfig.host || process.env.DB_HOST || 'localhost';
+    dbConfig.port = dbConfig.port || parseInt(process.env.DB_PORT || '5432', 10);
+    dbConfig.username = dbConfig.username || process.env.DB_USERNAME || 'workflex';
+    dbConfig.password = dbConfig.password || process.env.DB_PASSWORD || 'workflexpass';
+    dbConfig.database = dbConfig.database || process.env.DB_NAME || 'workflex';
+  }
+
+  const connection = await createConnection(dbConfig);
+  const queryRunner = connection.createQueryRunner();
+  let lockAcquired = false;
+  let migrationError: unknown;
+
+  try {
+    await queryRunner.connect();
+    await queryRunner.query('SELECT pg_advisory_lock($1, $2)', advisoryLockKeys);
+    lockAcquired = true;
+
+    await queryRunner.query(`
+      CREATE TABLE IF NOT EXISTS ${migrationTable} (
+        id SERIAL PRIMARY KEY,
+        filename VARCHAR(255) UNIQUE NOT NULL,
+        run_at TIMESTAMP DEFAULT now()
+      )
+    `);
+    await queryRunner.query(
+      `ALTER TABLE ${migrationTable} ADD COLUMN IF NOT EXISTS checksum VARCHAR(64)`
+    );
+
+    const files = (await readdir(directory))
+      .filter(file => file.endsWith('.sql'))
+      .sort();
+    const appliedRows = await queryRunner.query(
+      `SELECT filename, checksum FROM ${migrationTable}`
+    ) as Array<{ filename: string; checksum: string | null }>;
+    const applied = new Map(appliedRows.map(row => [row.filename, row.checksum]));
+    const currentFiles = new Set(files);
+    const removedMigration = appliedRows.find(row => !currentFiles.has(row.filename));
+    if (removedMigration) {
+      throw new Error(
+        `Applied migration ${removedMigration.filename} is missing from ${directory}; refusing migration drift.`
+      );
+    }
+
+    console.log(`[MIGRATIONS] Processing ${files.length} SQL migration(s)`);
+    for (const filename of files) {
+      const sql = await readFile(join(directory, filename), 'utf8');
+      const checksum = getMigrationChecksum(sql);
+      const recordedChecksum = applied.get(filename);
+
+      if (recordedChecksum !== undefined) {
+        if (recordedChecksum && recordedChecksum !== checksum) {
+          throw new Error(
+            `Migration checksum mismatch for ${filename}; restore the applied migration or add a forward migration.`
+          );
+        }
+        if (!recordedChecksum) {
+          await queryRunner.query(
+            `UPDATE ${migrationTable} SET checksum = $1 WHERE filename = $2 AND checksum IS NULL`,
+            [checksum, filename]
+          );
+        }
+        console.log(`[MIGRATIONS] Already applied: ${filename}`);
+        continue;
+      }
+
+      const legacyState = await getLegacyMigrationState(queryRunner, filename);
+      if (legacyState === 'partial') {
+        throw new Error(
+          `Legacy migration ${filename} has a partially applied schema and no tracking record; refusing to mark it successful or rerun it blindly. Repair it with a reviewed forward migration.`
+        );
+      }
+      if (legacyState === 'applied') {
+        await recordVerifiedLegacyMigration(queryRunner, filename, checksum);
+        console.log(`[MIGRATIONS] Verified and baselined existing migration: ${filename}`);
+        continue;
+      }
+
+      const statements = splitSqlStatements(sql);
+      console.log(`[MIGRATIONS] Applying ${filename} (${statements.length} statements)`);
+      await applyMigrationStatements(queryRunner, filename, statements, checksum);
+      console.log(`[MIGRATIONS] Applied: ${filename}`);
+    }
+  } catch (error) {
+    migrationError = error;
+    console.error('[MIGRATIONS] Migration execution failed:', error);
+    throw error;
+  } finally {
+    let cleanupError: unknown;
+    if (lockAcquired) {
+      try {
+        await queryRunner.query('SELECT pg_advisory_unlock($1, $2)', advisoryLockKeys);
+      } catch (error) {
+        cleanupError = error;
+      }
+    }
+    try {
+      await queryRunner.release();
+    } catch (error) {
+      cleanupError = cleanupError || error;
+    }
+    try {
+      await connection.close();
+    } catch (error) {
+      cleanupError = cleanupError || error;
+    }
+    if (cleanupError) {
+      console.error('[MIGRATIONS] Failed to cleanly release the migration connection:', cleanupError);
+      if (!migrationError) throw cleanupError;
+    }
+  }
+}

@@ -2,10 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   calculateActualHours,
+  calculateCompletedSessionMinutes,
   calculateCheckInMetrics,
   calculateEarlyDepartureMinutes,
+  countUniqueEmployeesPerBusinessDate,
+  countUniqueAttendanceBusinessDates,
   formatBusinessDate,
   formatEATWallClockTimestamp,
+  getNairobiBusinessDate,
   isValidTime,
   isShiftOpenForCheckIn,
   toEATWallClockDate
@@ -75,6 +79,58 @@ test('actual hours and early departure use the next-day scheduled end', () => {
 
   assert.equal(calculateActualHours(checkIn, checkOut), 11.5);
   assert.equal(calculateEarlyDepartureMinutes(checkOut, metrics.scheduledEndTimestamp), 30);
+});
+
+test('completed-session totals add worked intervals without counting breaks', () => {
+  const first = calculateCompletedSessionMinutes(
+    eat('2026-12-10T08:00:00'),
+    eat('2026-12-10T10:00:00'),
+    2
+  );
+  const second = calculateCompletedSessionMinutes(
+    eat('2026-12-10T11:00:00'),
+    eat('2026-12-10T14:30:00'),
+    3.5
+  );
+
+  assert.equal(first + second, 330);
+});
+
+test('completed-session fallback handles overnight timestamps and configured caps', () => {
+  assert.equal(calculateCompletedSessionMinutes(
+    eat('2026-12-10T17:00:00'),
+    eat('2026-12-11T05:00:00')
+  ), 720);
+  assert.equal(calculateCompletedSessionMinutes(
+    eat('2026-12-10T08:00:00'),
+    eat('2026-12-10T18:00:00'),
+    null,
+    480
+  ), 480);
+});
+
+test('unique attendance days use the saved overnight business date', () => {
+  assert.equal(countUniqueAttendanceBusinessDates([
+    { attendanceBusinessDate: '2026-12-10', timestamp_in: '2026-12-10T17:00:00Z' },
+    { attendanceBusinessDate: '2026-12-10', timestamp_in: '2026-12-11T02:00:00Z' },
+    { timestamp_in: '2026-12-11T08:00:00Z' }
+  ]), 2);
+});
+
+test('attendance summaries count employees once per saved business date', () => {
+  assert.deepEqual(countUniqueEmployeesPerBusinessDate([
+    { employeeId: 7, attendanceBusinessDate: '2026-12-10', timestamp_in: '2026-12-10T08:00:00Z' },
+    { employeeId: 7, attendanceBusinessDate: '2026-12-10', timestamp_in: '2026-12-10T13:00:00Z' },
+    { employeeId: 8, attendanceBusinessDate: '2026-12-10', timestamp_in: '2026-12-11T02:00:00Z' },
+    { employeeId: 8, timestamp_in: '2026-12-11T08:00:00Z' }
+  ]), {
+    '2026-12-10': 2,
+    '2026-12-11': 1
+  });
+});
+
+test('Nairobi business date is used across the UTC date boundary', () => {
+  assert.equal(getNairobiBusinessDate(new Date('2026-12-10T21:30:00Z')), '2026-12-11');
 });
 
 test('time validation rejects malformed and out-of-range values', () => {

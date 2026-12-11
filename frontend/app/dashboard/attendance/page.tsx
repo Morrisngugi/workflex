@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "@/lib/api";
-import { calculateDurationMinutes, formatAttendanceTime, formatDuration, parseAttendanceTime } from "@/lib/timeUtils";
+import { formatAttendanceTime, formatDuration, parseAttendanceTime } from "@/lib/timeUtils";
 
 const NAIROBI_TIMEZONE = "Africa/Nairobi";
 
@@ -12,6 +12,8 @@ interface AttendanceData {
   employeeEmail: string;
   firstCheckIn: string | null;
   lastCheckOut: string | null;
+  currentCheckIn?: string | null;
+  isCurrentlyCheckedIn?: boolean;
   totalHours: string;
   totalMinutes: number;
   hoursLateOrEarly: number | null;
@@ -47,7 +49,6 @@ export default function AttendancePage() {
   const employeeInputRef = useRef<HTMLInputElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [dateRangeError, setDateRangeError] = useState<string | null>(null);
-  const [now, setNow] = useState<number>(Date.now());
 
   useEffect(() => {
     void loadEmployees();
@@ -56,11 +57,6 @@ export default function AttendancePage() {
   useEffect(() => {
     void loadAttendance();
   }, [startDate, endDate, selectedEmployeeId]);
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30000);
-    return () => clearInterval(id);
-  }, []);
 
   const loadEmployees = async () => {
     try {
@@ -376,16 +372,16 @@ export default function AttendancePage() {
                     {formatTime(record.firstCheckIn)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {formatTime(record.lastCheckOut)}
+                    {record.isCurrentlyCheckedIn
+                      ? `Active since ${formatTime(record.currentCheckIn ?? null)}`
+                      : formatTime(record.lastCheckOut)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                     <div>{record.shift ? record.shift : "-"}</div>
                     {record.shiftCategory && <div className="text-xs text-gray-500">{record.shiftCategory}{record.shiftName ? ` · ${record.shiftName}` : ""}</div>}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {record.lastCheckOut
-                      ? formatDuration(record.totalMinutes)
-                      : formatDuration(calculateDurationMinutes(record.firstCheckIn, now, record.date))}
+                    {formatDuration(record.totalMinutes)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm">
                     <span
@@ -431,7 +427,11 @@ export default function AttendancePage() {
                   <div className="mt-2 inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.15em] text-slate-600">{record.date}</div>
                 </div>
                 <div className="flex items-start gap-2 text-right text-sm text-slate-600 sm:flex-col sm:items-end">
-                  <div className="font-medium text-slate-900">{formatTime(record.firstCheckIn)} - {formatTime(record.lastCheckOut)}</div>
+                  <div className="font-medium text-slate-900">
+                    {formatTime(record.firstCheckIn)} - {record.isCurrentlyCheckedIn
+                      ? `Active since ${formatTime(record.currentCheckIn ?? null)}`
+                      : formatTime(record.lastCheckOut)}
+                  </div>
                   <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] ${getClockInStatusColor(record.statusDisplay, record.status)}`}>
                     {record.statusDisplay || record.status}
                   </span>
@@ -445,7 +445,7 @@ export default function AttendancePage() {
                 </div>
                 <div className="rounded-3xl bg-slate-50 p-3 text-sm text-slate-700">
                   <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Worked</div>
-                  <div className="mt-1 font-medium text-slate-900">{formatDuration(calculateDurationMinutes(record.firstCheckIn, record.lastCheckOut ?? now, record.date))}</div>
+                  <div className="mt-1 font-medium text-slate-900">{formatDuration(record.totalMinutes)}</div>
                 </div>
                 <div className="rounded-3xl bg-slate-50 p-3 text-sm text-slate-700 sm:col-span-2">
                   <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Late / Early</div>
