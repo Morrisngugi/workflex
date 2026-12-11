@@ -132,6 +132,8 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     }));
     const managerA = await saveUser(companyA, 'hr_manager', 'manager-a@example.test');
     const managerB = await saveUser(companyB, 'hr_manager', 'manager-b@example.test');
+    const hrOfficer = await saveUser(companyA, 'hr_officer', 'hr-officer-a@example.test');
+    const ceo = await saveUser(companyA, 'ceo', 'ceo-a@example.test');
     const reportsManager = await saveUser(reportsCompany, 'hr_manager', 'reports-manager@example.test');
     const reportsCeo = await saveUser(reportsCompany, 'ceo', 'reports-ceo@example.test');
     const reportsEmployee = await saveUser(reportsCompany, 'employee', 'reports-employee@example.test');
@@ -139,11 +141,14 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     const employeeB = await saveUser(companyB, 'employee', 'employee-b@example.test');
     const reportEmployee = await saveUser(companyA, 'employee', 'report-employee@example.test');
     const singleSessionEmployee = await saveUser(companyA, 'employee', 'single-session@example.test');
+    const legacyWeeklyEmployee = await saveUser(companyA, 'employee', 'legacy-weekly@example.test');
     const payrollBoundaryEmployee = await saveUser(companyA, 'employee', 'payroll-boundary@example.test');
     const tokens = {
       managerA: makeToken(managerA),
       managerB: makeToken(managerB),
-      employeeA: makeToken(employeeA)
+      employeeA: makeToken(employeeA),
+      hrOfficer: makeToken(hrOfficer),
+      ceo: makeToken(ceo)
     };
 
     await seedDefaultShiftCategories(companyA.id);
@@ -272,6 +277,57 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     assert.equal((await makeRequest(
       baseUrl, 'PUT', `/api/shifts/employees/${employeeA.id}/shift-category`, tokens.managerA, { categoryId: categoryA.id }
     )).status, 200);
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-11T07:30:00Z') });
+    for (const [person, token] of [[hrOfficer, tokens.hrOfficer], [ceo, tokens.ceo]]) {
+      assert.equal((await makeRequest(
+        baseUrl,
+        'PUT',
+        `/api/shifts/employees/${person.id}/shift-category`,
+        tokens.managerA,
+        { categoryId: categoryA.id }
+      )).status, 200);
+      const attendanceAvailability = await makeRequest(
+        baseUrl,
+        'GET',
+        '/api/employee/check-in/is-allowed',
+        token
+      );
+      assert.equal(attendanceAvailability.status, 200);
+      assert.equal(attendanceAvailability.body.isOptionalAttendance, true);
+      assert.equal(attendanceAvailability.body.assignedCategory.id, categoryA.id);
+      assert.deepEqual(
+        attendanceAvailability.body.availableShifts.map(shift => shift.id),
+        [flexShift.id]
+      );
+      assert.equal((await makeRequest(
+        baseUrl,
+        'POST',
+        '/api/employee/check-in',
+        token,
+        { latitude: 0, longitude: 0 }
+      )).status, 400);
+      const managerCheckIn = await makeRequest(
+        baseUrl,
+        'POST',
+        '/api/employee/check-in',
+        token,
+        { shiftId: flexShift.id, latitude: 0, longitude: 0 }
+      );
+      assert.equal(managerCheckIn.status, 200);
+      const managerAttendance = await getRepository(AttendanceRecord).findOne({
+        where: { user: { id: person.id } }
+      });
+      assert.equal(managerAttendance.workShiftId, flexShift.id);
+      t.mock.timers.setTime(Date.now() + 60 * 1000);
+      assert.equal((await makeRequest(
+        baseUrl,
+        'POST',
+        '/api/employee/check-out',
+        token,
+        { latitude: 0, longitude: 0 }
+      )).status, 200);
+    }
+    t.mock.timers.reset();
 
     const inactiveShiftResponse = await makeRequest(
       baseUrl, 'PATCH', `/api/shifts/shifts/${inactiveShift.id}`, tokens.managerA, { isActive: false }
@@ -711,6 +767,28 @@ test('shift API enforces authorization and tenant scope and preserves attendance
       endTime: '05:00',
       isFlexible: false
     });
+    await insertAttendanceSession({
+      employee: legacyWeeklyEmployee,
+      checkIn: '2026-12-10 18:00:00',
+      checkOut: '2026-12-11 05:00:00',
+      hoursWorked: 11,
+      businessDate: null,
+      shift: null,
+      categoryName: null,
+      shiftName: null,
+      startTime: null,
+      endTime: null,
+      isFlexible: null
+    });
+
+    const weeklyAttendance = await makeRequest(
+      baseUrl,
+      'GET',
+      '/api/employee/attendance/weekly',
+      makeToken(legacyWeeklyEmployee)
+    );
+    assert.equal(weeklyAttendance.status, 200);
+    assert.equal(weeklyAttendance.body.presentDays, 1);
 
     const payrollBoundarySummary = await PayrollCalculationService.calculateAttendanceSummary(
       payrollBoundaryEmployee.id,
@@ -800,6 +878,11 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     assert.equal(multiSessionDay.totalWorkedMinutes, 330);
     assert.equal(multiSessionDay.isCurrentlyCheckedIn, true);
     assert.equal(multiSessionDay.currentCheckIn, '2026-12-10T15:00:00Z');
+    assert.deepEqual(multiSessionDay.sessions, [
+      { checkIn: '2026-12-10T08:00:00Z', checkOut: '2026-12-10T10:00:00Z' },
+      { checkIn: '2026-12-10T11:00:00Z', checkOut: '2026-12-10T14:30:00Z' },
+      { checkIn: '2026-12-10T15:00:00Z', checkOut: null }
+    ]);
     assert.equal(multiSessionDay.shiftCategory, 'Custom A snapshot');
     assert.equal(multiSessionDay.shiftName, 'Flexible snapshot');
 

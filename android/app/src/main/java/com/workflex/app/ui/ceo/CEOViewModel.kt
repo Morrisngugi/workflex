@@ -35,6 +35,8 @@ data class CEOUiState(
     val successMessage: String? = null,
     val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
+    val assignedShiftCategory: String? = null,
+    val requiresShiftSelection: Boolean = false,
     val shiftStart: String? = null,
     val shiftEnd: String? = null,
     val showClockOutReminder: Boolean = false
@@ -265,6 +267,8 @@ class CEOViewModel @Inject constructor(
                         clockInTime = data.clockInTime,
                         openShifts = data.openShifts ?: emptyList(),
                         availableShifts = data.availableShifts ?: emptyList(),
+                        assignedShiftCategory = data.assignedCategory?.name,
+                        requiresShiftSelection = data.requiresShiftSelection,
                         showClockOutReminder = data.showClockOutReminder
                     )}
                 } else {
@@ -286,7 +290,13 @@ class CEOViewModel @Inject constructor(
         _uiState.update { it.copy(clockInError = message) }
     }
 
-    fun checkIn(latitude: Double = 0.0, longitude: Double = 0.0, shiftStart: String? = null, shiftEnd: String? = null) {
+    fun checkIn(
+        latitude: Double = 0.0,
+        longitude: Double = 0.0,
+        shiftStart: String? = null,
+        shiftEnd: String? = null,
+        shiftId: Int? = null
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isClockingIn = true, clockInError = null) }
             
@@ -294,7 +304,13 @@ class CEOViewModel @Inject constructor(
                 val resolvedShiftStart = shiftStart ?: _uiState.value.openShifts.firstOrNull()?.start ?: _uiState.value.availableShifts.firstOrNull()?.start ?: ""
                 val resolvedShiftEnd = shiftEnd ?: _uiState.value.openShifts.firstOrNull()?.end ?: _uiState.value.availableShifts.firstOrNull()?.end ?: ""
                 
-                val request = CheckInRequest(latitude = latitude, longitude = longitude, shiftStart = resolvedShiftStart, shiftEnd = resolvedShiftEnd)
+                val request = CheckInRequest(
+                    latitude = latitude,
+                    longitude = longitude,
+                    shiftStart = resolvedShiftStart,
+                    shiftEnd = resolvedShiftEnd,
+                    shiftId = shiftId
+                )
                 val response = apiService.checkIn(authToken, request)
                 if (response.isSuccessful && response.body() != null) {
                     val data = response.body()!!

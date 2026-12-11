@@ -39,7 +39,7 @@ fun CheckInDialog(
         text = {
             Column {
                 Text(
-                    text = if (availableShifts.size > 1)
+                    text = if (requiresShiftSelection || availableShifts.size > 1)
                         "Select a shift to check in for:"
                     else
                         "Are you sure you want to check in now?",
@@ -60,6 +60,7 @@ fun CheckInDialog(
                                     .height(56.dp)
                                     .selectable(
                                         selected = (shift == selectedShift),
+                                        enabled = isOpen,
                                         onClick = { selectedShift = shift },
                                         role = Role.RadioButton
                                     )
@@ -81,13 +82,12 @@ fun CheckInDialog(
                                         },
                                         style = MaterialTheme.typography.bodyLarge
                                     )
-                                    if (isOpen) {
-                                        Text(
-                                            text = "Currently open",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
+                                    Text(
+                                        text = if (isOpen) "Currently open" else "Not open right now",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isOpen) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
@@ -97,7 +97,10 @@ fun CheckInDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = selectedShift != null,
+                enabled = selectedShift != null && openShifts.any {
+                    if (selectedShift?.id != null) it.id == selectedShift?.id
+                    else it.start == selectedShift?.start && it.end == selectedShift?.end
+                },
                 onClick = {
                     onCheckInConfirmed(selectedShift?.id, selectedShift?.start, selectedShift?.end)
                 }

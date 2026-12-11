@@ -31,6 +31,7 @@ import {
   calculateCheckInMetrics,
   calculateCompletedSessionMinutes,
   calculateEarlyDepartureMinutes,
+  countUniqueAttendanceBusinessDates,
   formatBusinessDate,
   formatEATWallClockTimestamp,
   getConfiguredWorkingMinutes,
@@ -1325,22 +1326,7 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
       currentDate.setDate(currentDate.getDate() + 1);
     }
 
-    // Count unique dates for present days (account for both check-in and check-out dates)
-    // This handles overnight shifts where check-out is on a different day than check-in
-    const uniqueDates = new Set<string>();
-    attendanceRecords.forEach(record => {
-      if (record.attendanceBusinessDate) {
-        uniqueDates.add(formatBusinessDate(record.attendanceBusinessDate));
-      } else {
-        const checkInDate = parseEATTimestampString(record.timestamp_in as any);
-        uniqueDates.add(formatBusinessDate(checkInDate));
-      }
-      if (record.timestamp_out && !record.attendanceBusinessDate) {
-        const checkOutDate = parseEATTimestampString(record.timestamp_out as any);
-        uniqueDates.add(formatBusinessDate(checkOutDate));
-      }
-    });
-    const presentDays = uniqueDates.size;
+    const presentDays = countUniqueAttendanceBusinessDates(attendanceRecords);
     const absentDays = Math.max(0, totalWorkingDays - presentDays - leaveDays);
 
     res.json({
@@ -1546,6 +1532,17 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           currentCheckIn: dayData.currentCheckIn
             ? formatEATWallClockTimestamp(dayData.currentCheckIn)
             : null,
+          sessions: dayData.checkIns
+            .slice()
+            .sort((a: { checkIn: Date }, b: { checkIn: Date }) =>
+              a.checkIn.getTime() - b.checkIn.getTime()
+            )
+            .map((session: { checkIn: Date; checkOut: Date | null }) => ({
+              checkIn: formatEATWallClockTimestamp(session.checkIn),
+              checkOut: session.checkOut
+                ? formatEATWallClockTimestamp(session.checkOut)
+                : null
+            })),
           totalHours: Math.floor(dayData.totalMinutes / 60),
           totalMinutes: Math.round(dayData.totalMinutes % 60),
           totalWorkedMinutes: Math.floor(dayData.totalMinutes),

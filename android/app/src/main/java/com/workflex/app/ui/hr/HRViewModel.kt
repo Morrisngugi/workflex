@@ -51,6 +51,8 @@ data class HRUiState(
     val clockInTime: String? = null,
     val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
+    val assignedShiftCategory: String? = null,
+    val requiresShiftSelection: Boolean = false,
     val shiftStart: String? = null,
     val shiftEnd: String? = null,
     val showClockOutReminder: Boolean = false
@@ -908,6 +910,8 @@ class HRViewModel @Inject constructor(
                         clockInTime = data.clockInTime,
                         openShifts = data.openShifts ?: emptyList(),
                         availableShifts = data.availableShifts ?: emptyList(),
+                        assignedShiftCategory = data.assignedCategory?.name,
+                        requiresShiftSelection = data.requiresShiftSelection,
                         showClockOutReminder = data.showClockOutReminder
                     )
                 }
@@ -928,7 +932,14 @@ class HRViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(clockInError = message)
     }
 
-    fun checkIn(latitude: Double = 0.0, longitude: Double = 0.0, shiftStart: String? = null, shiftEnd: String? = null, refreshDate: String? = null) {
+    fun checkIn(
+        latitude: Double = 0.0,
+        longitude: Double = 0.0,
+        shiftStart: String? = null,
+        shiftEnd: String? = null,
+        shiftId: Int? = null,
+        refreshDate: String? = null
+    ) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isClockingIn = true, clockInError = null)
             
@@ -936,7 +947,13 @@ class HRViewModel @Inject constructor(
             val resolvedShiftStart = shiftStart ?: _uiState.value.openShifts.firstOrNull()?.start ?: _uiState.value.availableShifts.firstOrNull()?.start ?: ""
             val resolvedShiftEnd = shiftEnd ?: _uiState.value.openShifts.firstOrNull()?.end ?: _uiState.value.availableShifts.firstOrNull()?.end ?: ""
             
-            when (val result = repository.checkIn(latitude, longitude, resolvedShiftStart, resolvedShiftEnd)) {
+            when (val result = repository.checkIn(
+                latitude,
+                longitude,
+                resolvedShiftStart,
+                resolvedShiftEnd,
+                shiftId
+            )) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isClockingIn = false,

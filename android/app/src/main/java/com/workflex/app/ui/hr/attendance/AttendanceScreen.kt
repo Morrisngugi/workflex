@@ -18,6 +18,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import com.workflex.app.ui.hr.HRViewModel
+import com.workflex.app.ui.employee.dialogs.CheckInDialog
 import com.workflex.app.ui.employee.attendance.getCurrentLocation
 import com.workflex.app.ui.employee.attendance.hasLocationPermission
 import android.Manifest
@@ -47,8 +48,10 @@ fun AttendanceScreen(viewModel: HRViewModel) {
     val apiDateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
     val context = LocalContext.current
     var pendingClockAction by remember { mutableStateOf<String?>(null) }
+    var pendingShiftId by remember { mutableStateOf<Int?>(null) }
     var pendingShiftStart by remember { mutableStateOf<String?>(null) }
     var pendingShiftEnd by remember { mutableStateOf<String?>(null) }
+    var showCheckInDialog by remember { mutableStateOf(false) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -58,7 +61,14 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                 when (pendingClockAction) {
                     "check-in" -> {
                         if (location != null) {
-                            viewModel.checkIn(location.latitude, location.longitude, pendingShiftStart, pendingShiftEnd)
+                            viewModel.checkIn(
+                                location.latitude,
+                                location.longitude,
+                                pendingShiftStart,
+                                pendingShiftEnd,
+                                shiftId = pendingShiftId,
+                                refreshDate = apiDateFormat.format(selectedDate)
+                            )
                         } else {
                             viewModel.setClockInError("Unable to get your current location. Please try again.")
                         }
@@ -76,8 +86,48 @@ fun AttendanceScreen(viewModel: HRViewModel) {
             viewModel.setClockInError("Location permission is required for check-in/out. Please enable it in Settings.")
         }
         pendingClockAction = null
+        pendingShiftId = null
         pendingShiftStart = null
         pendingShiftEnd = null
+    }
+
+    val requestCheckIn: (Int?, String?, String?) -> Unit = { shiftId, shiftStart, shiftEnd ->
+        if (!hasLocationPermission(context)) {
+            pendingClockAction = "check-in"
+            pendingShiftId = shiftId
+            pendingShiftStart = shiftStart
+            pendingShiftEnd = shiftEnd
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        } else {
+            getCurrentLocation(context) { location ->
+                if (location != null) {
+                    viewModel.checkIn(
+                        location.latitude,
+                        location.longitude,
+                        shiftStart,
+                        shiftEnd,
+                        shiftId = shiftId,
+                        refreshDate = apiDateFormat.format(selectedDate)
+                    )
+                } else {
+                    viewModel.setClockInError("Unable to get your current location. Please try again.")
+                }
+            }
+        }
+    }
+
+    if (showCheckInDialog) {
+        CheckInDialog(
+            onDismissRequest = { showCheckInDialog = false },
+            availableShifts = uiState.availableShifts,
+            openShifts = uiState.openShifts,
+            requiresShiftSelection = uiState.requiresShiftSelection,
+            categoryName = uiState.assignedShiftCategory,
+            onCheckInConfirmed = { shiftId, shiftStart, shiftEnd ->
+                showCheckInDialog = false
+                requestCheckIn(shiftId, shiftStart, shiftEnd)
+            }
+        )
     }
     
     // Check if HR/CEO should see check-in button
@@ -222,26 +272,10 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                     ) {
                         Button(
                             onClick = {
-                                val shift = uiState.openShifts.firstOrNull() ?: uiState.availableShifts.firstOrNull()
-                                if (!hasLocationPermission(context)) {
-                                    pendingClockAction = "check-in"
-                                    pendingShiftStart = shift?.start
-                                    pendingShiftEnd = shift?.end
-                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                if (uiState.availableShifts.isNotEmpty()) {
+                                    showCheckInDialog = true
                                 } else {
-                                    getCurrentLocation(context) { location ->
-                                        if (location != null) {
-                                            viewModel.checkIn(
-                                                location.latitude,
-                                                location.longitude,
-                                                shift?.start,
-                                                shift?.end,
-                                                refreshDate = apiDateFormat.format(selectedDate)
-                                            )
-                                        } else {
-                                            viewModel.setClockInError("Unable to get your current location. Please try again.")
-                                        }
-                                    }
+                                    requestCheckIn(null, null, null)
                                 }
                             },
                             modifier = Modifier

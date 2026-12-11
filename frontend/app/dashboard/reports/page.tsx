@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 const NAIROBI_TIMEZONE = "Africa/Nairobi";
 import { apiClient } from "@/lib/api";
 import { formatCurrency } from "@/lib/currencyUtils";
+import { summarizeAttendanceForBusinessDate } from "@/lib/attendanceReportUtils";
 
 interface ReportStats {
   totalEmployees: number;
@@ -44,17 +45,10 @@ export default function ReportsPage() {
       // Extract data from API responses
       const employees = Array.isArray(employeesRes) ? employeesRes : (Array.isArray(employeesRes?.employees) ? employeesRes.employees : []);
       const leaves = Array.isArray(leavesRes?.leaveRequests) ? leavesRes.leaveRequests : [];
-      const attendance = Array.isArray(attendanceRes?.attendance) ? attendanceRes.attendance : [];
       const payrolls = Array.isArray(payrollRes) ? payrollRes : [];
 
       const today = new Date().toLocaleDateString("en-CA", { timeZone: NAIROBI_TIMEZONE });
-      
-      // Filter attendance for today using Nairobi time
-      const todayAttendance = attendance.filter((a: any) => {
-        if (!a.firstCheckIn) return false;
-        const firstCheckInDate = new Date(a.firstCheckIn);
-        return firstCheckInDate.toLocaleDateString("en-CA", { timeZone: NAIROBI_TIMEZONE }) === today;
-      });
+      const attendanceSummary = summarizeAttendanceForBusinessDate(attendanceRes, today);
 
       // Calculate total payroll for current month
       const currentMonth = new Date().getMonth() + 1;
@@ -106,11 +100,11 @@ export default function ReportsPage() {
           today <= l.endDate
         ).length,
         pendingLeaveRequests: leaves.filter((l: any) => l.status?.toLowerCase() === "pending").length,
-        presentToday: todayAttendance.length,
-        absentToday: Math.max(0, activeEmployees.length - todayAttendance.length),
-        lateToday: todayAttendance.filter((a: any) => a.isLate === true).length,
+        presentToday: attendanceSummary.present,
+        absentToday: Math.max(0, activeEmployees.length - attendanceSummary.present),
+        lateToday: attendanceSummary.late,
         avgAttendanceRate: activeEmployees.length > 0 
-          ? Math.round((todayAttendance.length / activeEmployees.length) * 100)
+          ? Math.round((attendanceSummary.present / activeEmployees.length) * 100)
           : 0,
         totalPayrollThisMonth: totalPayroll,
         avgSalary: avgSalary,

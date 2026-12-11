@@ -760,70 +760,8 @@ fun AttendanceHistoryItem(record: com.workflex.app.data.model.AttendanceRecord) 
                 }
             }
             
-            // Check-in time and lateness/earliness on same line
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Login,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = Color(0xFF4CAF50)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = formatTime(record.checkIn),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    )
-                }
-                
-                // Lateness/earliness status
-                record.lateEarlyStatusDisplay?.let { statusDisplay ->
-                    val isLate = statusDisplay.contains("late", ignoreCase = true)
-                    val textColor = when {
-                        statusDisplay.contains("On time", ignoreCase = true) -> Color(0xFF00897B) // Teal for on time
-                        isLate -> Color(0xFFD32F2F) // Red for late
-                        else -> Color(0xFF00897B) // Teal for early
-                    }
-                    
-                    Text(
-                        text = statusDisplay,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = textColor,
-                        fontWeight = FontWeight.Medium
-                    )
-                } ?: run {
-                    record.hoursLateOrEarly?.let { hours ->
-                        val absHours = kotlin.math.abs(hours)
-                        val hoursInt = absHours.toInt()
-                        val minutes = ((absHours - hoursInt) * 60).toInt()
-                        val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
-                        val statusText = if (hours > 0) "Late: $timeStr" else "Early: $timeStr"
-                        
-                        val isLate = hours > 0
-                        val textColor = when {
-                            !isLate -> Color(0xFF00897B)
-                            else -> Color(0xFFD32F2F)
-                        }
-                        
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = textColor,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-            }
-            
-            // Check-out time and hours worked on same line
-            if (record.checkOut != null) {
+            val sessions = record.sessions.orEmpty()
+            if (sessions.isEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -833,41 +771,164 @@ fun AttendanceHistoryItem(record: com.workflex.app.data.model.AttendanceRecord) 
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
+                            Icons.Default.Login,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = Color(0xFF4CAF50)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = formatTime(record.checkIn),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                    }
+                    AttendanceLatenessStatus(record)
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    sessions.forEachIndexed { index, session ->
+                        AttendanceSessionRow(index + 1, session)
+                    }
+                    AttendanceLatenessStatus(record)
+                }
+            }
+
+            if (record.isCurrentlyCheckedIn == true && sessions.isEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Login,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Active session since ${formatTime(record.currentCheckIn ?: record.checkIn)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            val lastCompletedCheckOut = if (sessions.isEmpty()) {
+                record.checkOut
+            } else {
+                null
+            }
+            if (lastCompletedCheckOut != null || sessions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (lastCompletedCheckOut != null) {
+                        Icon(
                             Icons.Default.Logout,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = Color(0xFFFF9800)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = formatTime(record.checkOut),
+                            text = if (record.isCurrentlyCheckedIn == true) {
+                                "Last completed checkout: ${formatTime(lastCompletedCheckOut)}"
+                            } else {
+                                formatTime(lastCompletedCheckOut)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         )
                     }
-                    
-                    // Hours worked
-                    record.hoursWorked?.let { hours ->
-                        val hoursInt = hours.toInt()
-                        val minutes = ((hours - hoursInt) * 60).toInt()
-                        Text(
-                            text = "Worked: ${hoursInt}h ${minutes}m",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    } ?: run {
-                        if ((record.totalHours ?: 0) > 0 || (record.totalMinutes ?: 0) > 0) {
-                            Text(
-                                text = formatWorkDuration(record.totalHours, record.totalMinutes),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
+                    WorkedTimeLabel(record)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AttendanceSessionRow(
+    sessionNumber: Int,
+    session: com.workflex.app.data.model.AttendanceSession
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Default.Login,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = Color(0xFF4CAF50)
+        )
+        Text(
+            text = if (session.checkOut == null) {
+                "Active session since ${formatTime(session.checkIn)}"
+            } else {
+                "Session $sessionNumber: ${formatTime(session.checkIn)} - ${formatTime(session.checkOut)}"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+        )
+    }
+}
+
+@Composable
+private fun AttendanceLatenessStatus(record: com.workflex.app.data.model.AttendanceRecord) {
+    val statusDisplay = record.lateEarlyStatusDisplay
+    if (statusDisplay != null) {
+        val textColor = when {
+            statusDisplay.contains("On time", ignoreCase = true) -> Color(0xFF00897B)
+            statusDisplay.contains("late", ignoreCase = true) -> Color(0xFFD32F2F)
+            else -> Color(0xFF00897B)
+        }
+        Text(
+            text = statusDisplay,
+            style = MaterialTheme.typography.labelMedium,
+            color = textColor,
+            fontWeight = FontWeight.Medium
+        )
+        return
+    }
+
+    record.hoursLateOrEarly?.let { hours ->
+        val absHours = kotlin.math.abs(hours)
+        val hoursInt = absHours.toInt()
+        val minutes = ((absHours - hoursInt) * 60).toInt()
+        val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
+        val statusText = if (hours > 0) "Late: $timeStr" else "Early: $timeStr"
+        Text(
+            text = statusText,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (hours > 0) Color(0xFFD32F2F) else Color(0xFF00897B),
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun WorkedTimeLabel(record: com.workflex.app.data.model.AttendanceRecord) {
+    record.hoursWorked?.let { hours ->
+        val hoursInt = hours.toInt()
+        val minutes = ((hours - hoursInt) * 60).toInt()
+        Text(
+            text = "Worked: ${hoursInt}h ${minutes}m",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Medium
+        )
+    } ?: run {
+        if ((record.totalHours ?: 0) > 0 || (record.totalMinutes ?: 0) > 0) {
+            Text(
+                text = formatWorkDuration(record.totalHours, record.totalMinutes),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }

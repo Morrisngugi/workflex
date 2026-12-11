@@ -318,7 +318,14 @@ data class AttendanceRecord(
     val shiftName: String? = null,
     val lateMinutes: Int? = null,
     val earlyDepartureMinutes: Int? = null,
-    val isFlexible: Boolean? = null
+    val isFlexible: Boolean? = null,
+    val currentCheckIn: String? = null,
+    val sessions: List<AttendanceSession>? = null
+)
+
+data class AttendanceSession(
+    val checkIn: String,
+    val checkOut: String? = null
 )
 
 data class AttendanceHistoryResponse(
