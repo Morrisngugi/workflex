@@ -63,6 +63,7 @@ export enum Permission {
   // Deduction Management
   MANAGE_DEDUCTIONS = 'MANAGE_DEDUCTIONS',
   VIEW_DEDUCTIONS = 'VIEW_DEDUCTIONS',
+  MANAGE_SHIFTS = 'MANAGE_SHIFTS',
 }
 
 // Role-Permission mapping
@@ -106,6 +107,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     
     // Company Management - Full Access
     Permission.MANAGE_COMPANY,
+    Permission.MANAGE_SHIFTS,
     Permission.VIEW_COMPANY_INFO,
     
     // Reports & Analytics - Full Access
@@ -163,6 +165,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     // Deduction Management - Full Access
     Permission.MANAGE_DEDUCTIONS,
     Permission.VIEW_DEDUCTIONS,
+    Permission.MANAGE_SHIFTS,
   ],
   
   cfo: [
@@ -214,6 +217,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     Permission.MANAGE_COMPANY,
     Permission.MANAGE_DEDUCTIONS,
     Permission.VIEW_DEDUCTIONS,
+    Permission.MANAGE_SHIFTS,
   ],
   
   hr_officer: [
@@ -226,6 +230,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     Permission.VIEW_DEPARTMENTS,
     Permission.VIEW_COMPANY_INFO,
     Permission.MANAGE_COMPANY,
+    Permission.MANAGE_SHIFTS,
   ],
   
   payroll_officer: [

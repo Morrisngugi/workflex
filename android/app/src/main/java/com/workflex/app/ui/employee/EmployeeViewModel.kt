@@ -70,7 +70,8 @@ data class EmployeeUiState(
     val isOptionalAttendance: Boolean = false,
     val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
-    val requiresShiftSelection: Boolean = false
+    val requiresShiftSelection: Boolean = false,
+    val assignedShiftCategory: String? = null
 )
 
 @HiltViewModel
@@ -175,12 +176,12 @@ class EmployeeViewModel @Inject constructor(
         }
     }
     
-    fun checkIn(latitude: Double, longitude: Double, shiftStart: String? = null, shiftEnd: String? = null) {
-        Log.d(TAG, "ViewModel.checkIn called with lat=$latitude, lng=$longitude, shiftStart=$shiftStart, shiftEnd=$shiftEnd")
+    fun checkIn(latitude: Double, longitude: Double, shiftStart: String? = null, shiftEnd: String? = null, shiftId: Int? = null) {
+        Log.d(TAG, "ViewModel.checkIn called with lat=$latitude, lng=$longitude, shiftId=$shiftId")
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null, successMessage = null)
             
-            when (val result = repository.checkIn(latitude, longitude, shiftStart, shiftEnd)) {
+            when (val result = repository.checkIn(latitude, longitude, shiftStart, shiftEnd, shiftId)) {
                 is Result.Success -> {
                     Log.d(TAG, "CheckIn success: ${result.data.message}")
                     _uiState.value = _uiState.value.copy(
@@ -513,7 +514,8 @@ class EmployeeViewModel @Inject constructor(
                             isOptionalAttendance = result.data.isOptionalAttendance,
                             availableShifts = result.data.availableShifts ?: emptyList(),
                             openShifts = result.data.openShifts ?: emptyList(),
-                            requiresShiftSelection = result.data.requiresShiftSelection
+                            requiresShiftSelection = result.data.requiresShiftSelection,
+                            assignedShiftCategory = result.data.assignedCategory?.name
                         )
                         callback(result.data.allowed, result.data.reason)
                     }

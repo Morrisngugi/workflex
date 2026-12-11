@@ -20,6 +20,10 @@ interface AttendanceData {
   status: string;
   dailyEarning: number | null;
   shift?: string | null;
+  shiftCategory?: string | null;
+  shiftName?: string | null;
+  lateMinutes?: number | null;
+  earlyDepartureMinutes?: number | null;
 }
 
 interface AttendanceRow extends AttendanceData {
@@ -375,10 +379,13 @@ export default function AttendancePage() {
                     {formatTime(record.lastCheckOut)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {record.shift ? record.shift : "-"}
+                    <div>{record.shift ? record.shift : "-"}</div>
+                    {record.shiftCategory && <div className="text-xs text-gray-500">{record.shiftCategory}{record.shiftName ? ` · ${record.shiftName}` : ""}</div>}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {formatDuration(calculateDurationMinutes(record.firstCheckIn, record.lastCheckOut ?? now, record.date))}
+                    {record.lastCheckOut
+                      ? formatDuration(record.totalMinutes)
+                      : formatDuration(calculateDurationMinutes(record.firstCheckIn, now, record.date))}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm">
                     <span
@@ -397,6 +404,7 @@ export default function AttendancePage() {
                       }
                     >
                       {record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}
+                      {record.earlyDepartureMinutes ? <div className="mt-1 text-xs text-gray-600">{record.earlyDepartureMinutes}m early departure</div> : null}
                     </span>
                   </td>
                   <td className="px-2 py-2 whitespace-nowrap">
@@ -433,6 +441,7 @@ export default function AttendancePage() {
                 <div className="rounded-3xl bg-slate-50 p-3 text-sm text-slate-700">
                   <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Shift</div>
                   <div className="mt-1 font-medium text-slate-900">{record.shift ?? '-'}</div>
+                  {record.shiftCategory && <div className="mt-1 text-xs text-slate-500">{record.shiftCategory}{record.shiftName ? ` · ${record.shiftName}` : ""}</div>}
                 </div>
                 <div className="rounded-3xl bg-slate-50 p-3 text-sm text-slate-700">
                   <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Worked</div>
@@ -441,6 +450,7 @@ export default function AttendancePage() {
                 <div className="rounded-3xl bg-slate-50 p-3 text-sm text-slate-700 sm:col-span-2">
                   <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Late / Early</div>
                   <div className="mt-1 font-medium text-slate-900">{record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}</div>
+                  {record.earlyDepartureMinutes ? <div className="mt-1 text-xs text-slate-600">{record.earlyDepartureMinutes}m early departure</div> : null}
                 </div>
               </div>
             </div>

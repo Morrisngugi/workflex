@@ -35,6 +35,7 @@ import {
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
+import { formatEATWallClockTimestamp } from '../services/shiftAttendance';
 import { Payslip } from '../entity/Payslip';
 import axios from 'axios';
 import PDFDocument from 'pdfkit';
@@ -559,13 +560,17 @@ router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date(eatNow);
     endOfDay.setHours(23, 59, 59, 999);
+    const todayBusinessDate = `${eatNow.getFullYear()}-${String(eatNow.getMonth() + 1).padStart(2, '0')}-${String(eatNow.getDate()).padStart(2, '0')}`;
 
     // Present today: distinct users with a check-in today in this company
     const presentRows = await attendanceRepo.createQueryBuilder('a')
       .leftJoin(User, 'u', 'a.userId = u.id')
       .where('u.companyId = :companyId', { companyId: requestUser.companyId })
-      .andWhere('a.timestamp_in >= :startOfDay', { startOfDay })
-      .andWhere('a.timestamp_in <= :endOfDay', { endOfDay })
+      .andWhere('(a.attendanceBusinessDate = :todayBusinessDate OR (a.attendanceBusinessDate IS NULL AND a.timestamp_in >= :startOfDay AND a.timestamp_in <= :endOfDay))', {
+        todayBusinessDate,
+        startOfDay,
+        endOfDay
+      })
       .select('DISTINCT a.userId', 'userId')
       .getRawMany();
     const present = presentRows.length;
@@ -1301,6 +1306,7 @@ router.get('/employees', authenticateJWT, async (req, res) => {
     
     let query = getRepository(User)
       .createQueryBuilder('user')
+      .leftJoinAndSelect('user.shiftCategory', 'shiftCategory')
       .where('user.companyId = :companyId', { companyId: requestUser.companyId })
       .andWhere('user.isActive = :isActive', { isActive: true });
     
@@ -1831,7 +1837,11 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
     const employeeMap = new Map(employees.map(emp => [emp.id, emp]));
     
     // Get attendance records for the specified date or today
-    const targetDate = date ? new Date(date as string) : new Date();
+    const targetDate = date ? new Date(`${date as string}T00:00:00`) : getCurrentTimeInEAT();
+    if (Number.isNaN(targetDate.getTime())) {
+      return res.status(400).json({ message: 'Invalid attendance date.' });
+    }
+    const targetBusinessDate = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}-${String(targetDate.getDate()).padStart(2, '0')}`;
     const startOfDay = new Date(targetDate);
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date(targetDate);
@@ -1841,8 +1851,11 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       .createQueryBuilder('attendance')
       .leftJoinAndSelect('attendance.user', 'user')
       .where('user.companyId = :companyId', { companyId: requestUser.companyId })
-      .andWhere('attendance.timestamp_in >= :startOfDay', { startOfDay })
-      .andWhere('attendance.timestamp_in <= :endOfDay', { endOfDay })
+      .andWhere('(attendance.attendanceBusinessDate = :targetBusinessDate OR (attendance.attendanceBusinessDate IS NULL AND attendance.timestamp_in >= :startOfDay AND attendance.timestamp_in <= :endOfDay))', {
+        targetBusinessDate,
+        startOfDay,
+        endOfDay
+      })
       .orderBy('attendance.timestamp_in', 'ASC')
       .getMany();
     
@@ -2000,10 +2013,12 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
             diffMs += 24 * 60 * 60 * 1000;
           }
           
-          let recordMinutes = diffMs / (1000 * 60);
+          let recordMinutes = record.hoursWorked !== null && record.hoursWorked !== undefined
+            ? record.hoursWorked * 60
+            : diffMs / (1000 * 60);
           
           // Cap hours worked based on company's configured working hours for the day
-          if (company?.workingHours) {
+          if (!record.workShiftId && company?.workingHours) {
             const dayOfWeek = checkIn.getDay(); // 0 = Sunday, 1 = Monday, etc.
             const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
             const dayKey = dayNames[dayOfWeek];
@@ -2020,8 +2035,20 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       });
       
       // Get hours late/early from the first check-in and calculate status display with grace period
+      let lateMinutes: number | null = null;
+      let earlyDepartureMinutes: number | null = null;
+      let shiftCategory: string | null = null;
+      let shiftName: string | null = null;
+      let isFlexible = false;
       if (empData.records.length > 0) {
         hoursLateOrEarly = empData.records[0].hoursLateOrEarly;
+        const firstRecord = empData.records[0] as AttendanceRecord;
+        lateMinutes = firstRecord.lateMinutes ?? null;
+        earlyDepartureMinutes = empData.records.reduce((sum: number, record: AttendanceRecord) =>
+          sum + (record.earlyDepartureMinutes || 0), 0);
+        shiftCategory = firstRecord.shiftCategoryName || null;
+        shiftName = firstRecord.workShiftName || null;
+        isFlexible = Boolean(firstRecord.shiftIsFlexible);
         
         // Calculate statusDisplay with grace period logic
         const checkInTime = parseEATTimestampString(empData.records[0].timestamp_in as any);
@@ -2064,10 +2091,16 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         
         // Apply grace period: treat check-ins within the first `gracePeriodMinutes` after shift start as On time
         // but display full lateness/earliness without subtracting the grace period.
-        const gracePeriodMinutes = 10;
+        const gracePeriodMinutes = firstRecord.workShiftId
+          ? (firstRecord.shiftGracePeriodMinutes || 0)
+          : 10;
         console.log(`[ATTENDANCE] ${empData.employeeName}: diffMinutes=${diffMinutes}, gracePeriod=${gracePeriodMinutes}`);
 
-        if (diffMinutes >= 0) {
+        if (firstRecord.shiftIsFlexible) {
+          statusDisplay = 'Flexible';
+        } else if (firstRecord.workShiftId && lateMinutes !== null) {
+          statusDisplay = lateMinutes > 0 ? `${lateMinutes}m late` : 'On time';
+        } else if (diffMinutes >= 0) {
           if (diffMinutes <= gracePeriodMinutes) {
             statusDisplay = 'On time';
           } else {
@@ -2116,8 +2149,12 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         employeeId: empData.employeeId,
         employeeName: empData.employeeName,
         employeeEmail: empData.employeeEmail,
-        firstCheckIn: empData.firstCheckIn,
-        lastCheckOut: empData.lastCheckOut,
+        firstCheckIn: empData.firstCheckIn
+          ? formatEATWallClockTimestamp(empData.firstCheckIn)
+          : null,
+        lastCheckOut: empData.lastCheckOut
+          ? formatEATWallClockTimestamp(empData.lastCheckOut)
+          : null,
         totalHours: `${totalHours}h ${remainingMinutes}m`,
         totalMinutes: Math.floor(totalMinutes),
         hoursLateOrEarly: hoursLateOrEarly,
@@ -2127,7 +2164,12 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         dailyEarning: dailyEarning,
         shift: empData.records.length > 0 && empData.records[0].shiftStart && empData.records[0].shiftEnd 
           ? `${empData.records[0].shiftStart} - ${empData.records[0].shiftEnd}`
-          : null
+          : (empData.records[0]?.shiftIsFlexible ? 'Flexible' : null),
+        shiftCategory,
+        shiftName,
+        isFlexible,
+        lateMinutes,
+        earlyDepartureMinutes
       };
     });
     
@@ -2153,7 +2195,7 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
     const allAttendance = [...attendanceData, ...absentEmployees];
     
     res.json({ 
-      date: targetDate.toISOString().split('T')[0],
+      date: targetBusinessDate,
       attendance: allAttendance,
       summary: {
         present: attendanceData.length,

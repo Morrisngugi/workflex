@@ -194,7 +194,8 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
             availableShifts = uiState.availableShifts,
             openShifts = uiState.openShifts,
             requiresShiftSelection = uiState.requiresShiftSelection,
-            onCheckInConfirmed = { shiftStart, shiftEnd ->
+            categoryName = uiState.assignedShiftCategory,
+            onCheckInConfirmed = { shiftId, shiftStart, shiftEnd ->
                 showCheckInDialog = false
                 
                 // Request permission if needed
@@ -211,7 +212,8 @@ fun EmployeeAttendanceScreen(viewModel: EmployeeViewModel) {
                                 latitude = location.latitude,
                                 longitude = location.longitude,
                                 shiftStart = shiftStart,
-                                shiftEnd = shiftEnd
+                                shiftEnd = shiftEnd,
+                                shiftId = shiftId
                             )
                         } else {
                             Log.e(TAG, "Location is null - check-in failed")

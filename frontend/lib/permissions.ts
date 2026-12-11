@@ -64,6 +64,7 @@ export enum Permission {
   // Deduction Management
   MANAGE_DEDUCTIONS = 'MANAGE_DEDUCTIONS',
   VIEW_DEDUCTIONS = 'VIEW_DEDUCTIONS',
+  MANAGE_SHIFTS = 'MANAGE_SHIFTS',
 }
 
 // Role-Permission mapping (must match backend)
@@ -79,6 +80,7 @@ const RolePermissions: Record<UserRole, Permission[]> = {
   ],
   
   ceo: [
+    Permission.MANAGE_SHIFTS,
     Permission.VIEW_ALL_EMPLOYEES,
     Permission.VIEW_EMPLOYEE,
     Permission.VIEW_SALARY,
@@ -94,6 +96,7 @@ const RolePermissions: Record<UserRole, Permission[]> = {
   ],
   
   managing_director: [
+    Permission.MANAGE_SHIFTS,
     Permission.CREATE_EMPLOYEE,
     Permission.EDIT_EMPLOYEE,
     Permission.VIEW_ALL_EMPLOYEES,
@@ -147,6 +150,7 @@ const RolePermissions: Record<UserRole, Permission[]> = {
   ],
   
   hr_manager: [
+    Permission.MANAGE_SHIFTS,
     Permission.CREATE_EMPLOYEE,
     Permission.EDIT_EMPLOYEE,
     Permission.VIEW_ALL_EMPLOYEES,
@@ -168,6 +172,7 @@ const RolePermissions: Record<UserRole, Permission[]> = {
   ],
   
   hr_officer: [
+    Permission.MANAGE_SHIFTS,
     Permission.CREATE_EMPLOYEE,
     Permission.EDIT_EMPLOYEE,
     Permission.VIEW_ALL_EMPLOYEES,

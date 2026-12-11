@@ -1,9 +1,11 @@
 import { Router } from 'express';
-import { getRepository } from 'typeorm';
+import { getConnection, getRepository } from 'typeorm';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
 import { LeavePolicy } from '../entity/LeavePolicy';
 import { AttendanceRecord } from '../entity/AttendanceRecord';
+import { ShiftCategory } from '../entity/ShiftCategory';
+import { WorkShift } from '../entity/WorkShift';
 import { Company } from '../entity/Company';
 import { Holiday } from '../entity/Holiday';
 import { Notification } from '../entity/Notification';
@@ -24,6 +26,15 @@ import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
 import { EARLY_OPEN_MINUTES, getOpenShifts, parseTimeToMinutes } from '../utils/shiftWindow';
+import {
+  calculateActualHours,
+  calculateCheckInMetrics,
+  calculateEarlyDepartureMinutes,
+  formatBusinessDate,
+  formatEATWallClockTimestamp,
+  isShiftOpenForCheckIn,
+  toEATWallClockDate
+} from '../services/shiftAttendance';
 
 const router = Router();
 
@@ -571,6 +582,81 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       .orderBy('attendance.timestamp_in', 'DESC')
       .getOne();
 
+    if (requestUser.shiftCategoryId) {
+      const category = await getRepository(ShiftCategory).findOne({
+        where: {
+          id: requestUser.shiftCategoryId,
+          companyId: requestUser.companyId,
+          isActive: true
+        }
+      });
+      const shifts = category
+        ? await getRepository(WorkShift).find({
+          where: { categoryId: category.id, isActive: true },
+          order: { startTime: 'ASC', name: 'ASC' }
+        })
+        : [];
+      const availableShifts = shifts.map(shift => ({
+        id: shift.id,
+        name: shift.name,
+        start: shift.startTime || null,
+        end: shift.endTime || null,
+        isFlexible: shift.isFlexible,
+        gracePeriodMinutes: shift.gracePeriodMinutes
+      }));
+      const currentEatTimestamp = parseEATTimestampString(getEATTimestampString());
+      const openShifts = shifts.filter(shift => isShiftOpenForCheckIn(currentEatTimestamp, {
+        startTime: shift.startTime,
+        endTime: shift.endTime,
+        isFlexible: shift.isFlexible,
+        gracePeriodMinutes: shift.gracePeriodMinutes
+      })).map(shift => ({
+        id: shift.id,
+        name: shift.name,
+        start: shift.startTime || null,
+        end: shift.endTime || null,
+        isFlexible: shift.isFlexible,
+        gracePeriodMinutes: shift.gracePeriodMinutes
+      }));
+      const allowed = !activeCheckIn && !!category && openShifts.length > 0;
+      const reason = activeCheckIn
+        ? 'Already checked in. Please check out first.'
+        : !category
+          ? 'Your assigned shift category is inactive. Please contact HR or your manager.'
+          : availableShifts.length === 0
+            ? 'No active shifts are configured for your category. Please contact HR or your manager.'
+            : openShifts.length === 0
+              ? 'No configured shift is currently open for clock-in.'
+              : 'Clock-in is available.';
+      const activeShiftEnd = activeCheckIn?.shiftEnd;
+      const shiftEndDate = activeCheckIn?.timestamp_in
+        ? parseEATTimestampString(activeCheckIn.timestamp_in as any)
+        : currentEatTimestamp;
+      if (activeShiftEnd) {
+        const [endHour, endMinute] = activeShiftEnd.split(':').map(Number);
+        shiftEndDate.setUTCHours(endHour, endMinute, 0, 0);
+        if (activeCheckIn?.shiftStart && activeShiftEnd && parseTimeToMinutes(activeShiftEnd) < parseTimeToMinutes(activeCheckIn.shiftStart)) {
+          shiftEndDate.setUTCDate(shiftEndDate.getUTCDate() + 1);
+        }
+      }
+      const showClockOutReminder = !!activeCheckIn?.shiftEnd &&
+        currentEatTimestamp.getTime() >= shiftEndDate.getTime() + 20 * 60 * 1000;
+
+      return res.json({
+        allowed,
+        reason,
+        clockInTime: company.clockInTime || '08:00',
+        clockOutTime: activeCheckIn?.shiftEnd || company.clockOutTime || '17:00',
+        workingDays,
+        assignedCategory: category ? { id: category.id, name: category.name } : null,
+        availableShifts,
+        openShifts,
+        requiresShiftSelection: !activeCheckIn && availableShifts.length > 0,
+        isOptionalAttendance: isOptional,
+        showClockOutReminder
+      });
+    }
+
     const clockInTime = activeCheckIn?.timestamp_in
       ? new Date(activeCheckIn.timestamp_in).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
       : null;
@@ -631,7 +717,7 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
 // CEO and HR attendance is optional. All other roles have mandatory or standard attendance.
 router.post('/check-in', authenticateJWT, async (req, res) => {
   try {
-    const { latitude, longitude, shiftStart, shiftEnd } = req.body;
+    const { latitude, longitude, shiftStart, shiftEnd, shiftId } = req.body;
     
     const requestUser = await getRepository(User).findOne({ 
       where: { id: (req as any).user.id },
@@ -684,6 +770,101 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
           allowedRadius: closest ? closest.radiusMeters : undefined
         });
       }
+    }
+
+    if (requestUser.shiftCategoryId) {
+      const selectedShiftId = Number(shiftId);
+      if (!Number.isSafeInteger(selectedShiftId) || selectedShiftId <= 0) {
+        return res.status(400).json({ message: 'Select an active shift from your assigned category.' });
+      }
+      const eatTimestampString = getEATTimestampString();
+      const checkInTime = parseEATTimestampString(eatTimestampString);
+      const result = await getConnection().transaction(async transaction => {
+        const lockedUser = await transaction.createQueryBuilder(User, 'user')
+          .setLock('pessimistic_write')
+          .where('user.id = :userId', { userId: requestUser.id })
+          .getOne();
+        if (!lockedUser || lockedUser.shiftCategoryId !== requestUser.shiftCategoryId) {
+          return { status: 409 as const };
+        }
+        const activeCheckIn = await transaction.getRepository(AttendanceRecord)
+          .createQueryBuilder('attendance')
+          .where('attendance.userId = :userId', { userId: lockedUser.id })
+          .andWhere('attendance.timestamp_out IS NULL')
+          .getOne();
+        if (activeCheckIn) return { status: 409 as const };
+
+        const category = await transaction.getRepository(ShiftCategory).findOne({
+          where: {
+            id: lockedUser.shiftCategoryId,
+            companyId: lockedUser.companyId,
+            isActive: true
+          }
+        });
+        const shift = category && await transaction.getRepository(WorkShift).findOne({
+          where: { id: selectedShiftId, categoryId: category.id, isActive: true }
+        });
+        if (!category || !shift) return { status: 400 as const };
+
+        const schedule = {
+          startTime: shift.startTime,
+          endTime: shift.endTime,
+          isFlexible: shift.isFlexible,
+          gracePeriodMinutes: shift.gracePeriodMinutes
+        };
+        if (!isShiftOpenForCheckIn(checkInTime, schedule)) return { status: 422 as const };
+        const metrics = calculateCheckInMetrics(checkInTime, {
+          ...schedule
+        });
+        const attendance = Object.assign(new AttendanceRecord(), {
+          user: lockedUser,
+          timestamp_in: eatTimestampString.replace(/Z$/, '') as any,
+          status: 'present',
+          shiftStart: shift.startTime || undefined,
+          shiftEnd: shift.endTime || undefined,
+          shiftCategoryId: category.id,
+          workShiftId: shift.id,
+          shiftCategoryName: category.name,
+          workShiftName: shift.name,
+          shiftIsFlexible: shift.isFlexible,
+          shiftGracePeriodMinutes: shift.gracePeriodMinutes,
+          attendanceBusinessDate: metrics.businessDate,
+          lateMinutes: metrics.lateMinutes,
+          hoursLateOrEarly: metrics.lateMinutes === null ? null : metrics.lateMinutes / 60
+        });
+        await transaction.getRepository(AttendanceRecord).save(attendance);
+        return { status: 200 as const, attendance, metrics };
+      });
+
+      if (result.status === 409) {
+        return res.status(409).json({ message: 'Your attendance or assigned shift changed. Refresh and try again.' });
+      }
+      if (result.status === 400) {
+        return res.status(400).json({ message: 'Selected shift is unavailable for your assigned category.' });
+      }
+      if (result.status === 422) {
+        return res.status(422).json({ message: 'Selected shift is outside the configured check-in window.' });
+      }
+      const lateMinutes = result.metrics.lateMinutes || 0;
+      const lateEarlyStatus = lateMinutes > 0
+        ? { type: 'late', minutes: lateMinutes, display: `${lateMinutes}m late` }
+        : { type: 'ontime', minutes: 0, display: 'On time' };
+      return res.json({
+        message: 'Checked in successfully',
+        checkInTime: eatTimestampString,
+        hoursLateOrEarly: result.attendance.hoursLateOrEarly,
+        lateMinutes: result.metrics.lateMinutes,
+        lateEarlyStatus,
+        shiftStart: result.attendance.shiftStart,
+        shiftEnd: result.attendance.shiftEnd,
+        shiftCategory: result.attendance.shiftCategoryName,
+        shiftName: result.attendance.workShiftName,
+        businessDate: result.metrics.businessDate
+      });
+    }
+
+    if (shiftId !== undefined) {
+      return res.status(400).json({ message: 'Shift selection is not available until HR assigns a shift category.' });
     }
 
     // Check if there's an active check-in (not checked out yet)
@@ -799,14 +980,32 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     const attendanceRepo = getRepository(AttendanceRecord);
     const attendance = attendanceRepo.create({
       user: requestUser,
-      timestamp_in: eatTimestampString as any,
+      timestamp_in: eatTimestampString.replace(/Z$/, '') as any,
       status: 'present',
       shiftStart: selectedShift?.start,
       shiftEnd: selectedShift?.end,
       ...(hoursLateOrEarly !== null && { hoursLateOrEarly })
     });
 
-    await attendanceRepo.save(attendance);
+    const legacySaveResult = await getConnection().transaction(async transaction => {
+      const lockedUser = await transaction.createQueryBuilder(User, 'user')
+        .setLock('pessimistic_write')
+        .where('user.id = :userId', { userId: requestUser.id })
+        .getOne();
+      if (!lockedUser || lockedUser.shiftCategoryId) return false;
+      const active = await transaction.getRepository(AttendanceRecord)
+        .createQueryBuilder('activeAttendance')
+        .where('activeAttendance.userId = :userId', { userId: requestUser.id })
+        .andWhere('activeAttendance.timestamp_out IS NULL')
+        .getOne();
+      if (active) return false;
+      attendance.user = lockedUser;
+      await transaction.getRepository(AttendanceRecord).save(attendance);
+      return true;
+    });
+    if (!legacySaveResult) {
+      return res.status(409).json({ message: 'Your attendance or assigned shift changed. Refresh and try again.' });
+    }
     
     res.json({ 
       message: 'Checked in successfully', 
@@ -892,13 +1091,58 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
       return res.status(400).json({ message: 'Not checked in. Please check in first before checking out' });
     }
 
+    if (attendanceRecord.workShiftId) {
+      const checkOutTimestampString = getEATTimestampString();
+      const checkOutTime = parseEATTimestampString(checkOutTimestampString);
+      const result = await getConnection().transaction(async transaction => {
+        const lockedUser = await transaction.createQueryBuilder(User, 'user')
+          .setLock('pessimistic_write')
+          .where('user.id = :userId', { userId: requestUser.id })
+          .getOne();
+        if (!lockedUser) return null;
+        const activeRecord = await transaction.getRepository(AttendanceRecord)
+          .createQueryBuilder('attendance')
+          .where('attendance.userId = :userId', { userId: lockedUser.id })
+          .andWhere('attendance.timestamp_out IS NULL')
+          .orderBy('attendance.timestamp_in', 'DESC')
+          .getOne();
+        if (!activeRecord || !activeRecord.workShiftId) return null;
+
+        const checkInTime = toEATWallClockDate(activeRecord.timestamp_in);
+        const metrics = calculateCheckInMetrics(checkInTime, {
+          startTime: activeRecord.shiftStart,
+          endTime: activeRecord.shiftEnd,
+          isFlexible: Boolean(activeRecord.shiftIsFlexible),
+          gracePeriodMinutes: activeRecord.shiftGracePeriodMinutes || 0
+        });
+        activeRecord.timestamp_out = checkOutTimestampString.replace(/Z$/, '') as any;
+        activeRecord.hoursWorked = calculateActualHours(checkInTime, checkOutTime);
+        activeRecord.earlyDepartureMinutes = calculateEarlyDepartureMinutes(
+          checkOutTime,
+          metrics.scheduledEndTimestamp
+        );
+        await transaction.getRepository(AttendanceRecord).save(activeRecord);
+        return activeRecord;
+      });
+
+      if (!result) {
+        return res.status(400).json({ message: 'Not checked in. Please check in first before checking out' });
+      }
+      return res.json({
+        message: 'Checked out successfully',
+        timestamp: checkOutTimestampString,
+        hoursWorked: result.hoursWorked,
+        earlyDepartureMinutes: result.earlyDepartureMinutes
+      });
+    }
+
     const checkOutTime = getCurrentTimeInEAT();
     const checkOutTimestampString = getEATTimestampString();
-    attendanceRecord.timestamp_out = checkOutTimestampString as any;
+    attendanceRecord.timestamp_out = checkOutTimestampString.replace(/Z$/, '') as any;
     
     // Calculate hours worked from the stored timestamps
     // Both times are stored in EAT format - parse WITHOUT conversion
-    const checkInTime = parseEATTimestampString(attendanceRecord.timestamp_in as any);
+    const checkInTime = toEATWallClockDate(attendanceRecord.timestamp_in);
     const checkOutTimeObj = parseEATTimestampString(checkOutTimestampString);
     
     let diffMs = checkOutTimeObj.getTime() - checkInTime.getTime();
@@ -1033,13 +1277,17 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekStart.getDate() + 6);
     weekEnd.setHours(23, 59, 59, 999);
+    const formatLocalDate = (date: Date) =>
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
     // Get attendance records for this week
     const attendanceRecords = await getRepository(AttendanceRecord)
       .createQueryBuilder('attendance')
       .where('attendance.userId = :userId', { userId: requestUser.id })
-      .andWhere('attendance.timestamp_in >= :weekStart', { weekStart })
-      .andWhere('attendance.timestamp_in <= :weekEnd', { weekEnd })
+      .andWhere('COALESCE(attendance.attendanceBusinessDate, DATE(attendance.timestamp_in)) BETWEEN :weekStartDate AND :weekEndDate', {
+        weekStartDate: formatLocalDate(weekStart),
+        weekEndDate: formatLocalDate(weekEnd)
+      })
       .getMany();
 
     // Get approved leaves for this week
@@ -1081,11 +1329,15 @@ router.get('/attendance/weekly', authenticateJWT, async (req, res) => {
     // This handles overnight shifts where check-out is on a different day than check-in
     const uniqueDates = new Set<string>();
     attendanceRecords.forEach(record => {
-      const checkInDate = parseEATTimestampString(record.timestamp_in as any);
-      uniqueDates.add(checkInDate.toISOString().split('T')[0]);
-      if (record.timestamp_out) {
+      if (record.attendanceBusinessDate) {
+        uniqueDates.add(formatBusinessDate(record.attendanceBusinessDate));
+      } else {
+        const checkInDate = parseEATTimestampString(record.timestamp_in as any);
+        uniqueDates.add(formatBusinessDate(checkInDate));
+      }
+      if (record.timestamp_out && !record.attendanceBusinessDate) {
         const checkOutDate = parseEATTimestampString(record.timestamp_out as any);
-        uniqueDates.add(checkOutDate.toISOString().split('T')[0]);
+        uniqueDates.add(formatBusinessDate(checkOutDate));
       }
     });
     const presentDays = uniqueDates.size;
@@ -1133,7 +1385,9 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
     
     attendanceRecords.forEach(record => {
       const checkInDateParsed = parseEATTimestampString(record.timestamp_in as any);
-      const date = checkInDateParsed.toISOString().split('T')[0];
+      const date = record.attendanceBusinessDate
+        ? formatBusinessDate(record.attendanceBusinessDate)
+        : formatBusinessDate(checkInDateParsed);
       
       if (!groupedByDate.has(date)) {
         groupedByDate.set(date, {
@@ -1146,7 +1400,13 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           hasActiveCheckIn: false,
           hoursLateOrEarly: record.hoursLateOrEarly, // Capture from first clock-in record
           shiftStart: record.shiftStart,
-          shiftEnd: record.shiftEnd
+          shiftEnd: record.shiftEnd,
+          shiftCategory: record.shiftCategoryName,
+          shiftName: record.workShiftName,
+          isFlexible: record.shiftIsFlexible,
+          lateMinutes: record.lateMinutes,
+          workShiftId: record.workShiftId,
+          earlyDepartureMinutes: 0
         });
       }
       
@@ -1164,10 +1424,12 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       // Calculate duration if checked out
       if (record.timestamp_out) {
         const checkOutParsed = parseEATTimestampString(record.timestamp_out as any);
-        let duration = (checkOutParsed.getTime() - checkInDateParsed.getTime()) / (1000 * 60);
+        let duration = record.hoursWorked !== null && record.hoursWorked !== undefined
+          ? record.hoursWorked * 60
+          : (checkOutParsed.getTime() - checkInDateParsed.getTime()) / (1000 * 60);
         
         // Cap duration based on company's configured working hours for the day
-        if (company?.workingHours) {
+        if (!record.workShiftId && company?.workingHours) {
           const dayOfWeek = checkInDateParsed.getDay(); // 0 = Sunday, 1 = Monday, etc.
           const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
           const dayKey = dayNames[dayOfWeek];
@@ -1201,7 +1463,13 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         dayData.firstCheckIn = checkInDateParsed;
         // Use the hoursLateOrEarly from the FIRST clock-in of the day
         dayData.hoursLateOrEarly = record.hoursLateOrEarly;
+        dayData.shiftCategory = record.shiftCategoryName;
+        dayData.shiftName = record.workShiftName;
+        dayData.isFlexible = record.shiftIsFlexible;
+        dayData.lateMinutes = record.lateMinutes;
+        dayData.workShiftId = record.workShiftId;
       }
+      dayData.earlyDepartureMinutes += record.earlyDepartureMinutes || 0;
     });
 
     // Convert to array and format
@@ -1213,7 +1481,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         const dayOfWeek = checkInTime.getDay();
         
         // Calculate lateness if not already calculated
-        if (hoursLateOrEarly === null) {
+        if (hoursLateOrEarly === null && !dayData.isFlexible && !dayData.workShiftId) {
           try {
             // Get day name from day of week (0 = Sunday, 1 = Monday, etc)
             const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -1246,7 +1514,11 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         
         // Format lateness display string with grace period consideration
         let lateEarlyStatusDisplay = null;
-        if (hoursLateOrEarly !== null && hoursLateOrEarly !== undefined) {
+        if (dayData.isFlexible) {
+          lateEarlyStatusDisplay = 'Flexible';
+        } else if (dayData.lateMinutes !== undefined && dayData.lateMinutes !== null) {
+          lateEarlyStatusDisplay = dayData.lateMinutes > 0 ? `${dayData.lateMinutes}m late` : 'On time';
+        } else if (hoursLateOrEarly !== null && hoursLateOrEarly !== undefined) {
           // Determine grace period for this day (10 minutes every day when there's a working shift)
           const gracePeriodMinutes = 10;
           const gracePeriodHours = gracePeriodMinutes / 60;
@@ -1277,8 +1549,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         return {
           id: index + 1,
           date: dayData.date,
-          checkIn: dayData.firstCheckIn.toISOString(),
-          checkOut: dayData.lastCheckOut ? dayData.lastCheckOut.toISOString() : null,
+          checkIn: formatEATWallClockTimestamp(dayData.firstCheckIn),
+          checkOut: dayData.lastCheckOut ? formatEATWallClockTimestamp(dayData.lastCheckOut) : null,
           totalHours: Math.floor(dayData.totalMinutes / 60),
           totalMinutes: Math.round(dayData.totalMinutes % 60),
           status: dayData.status,
@@ -1287,7 +1559,12 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           lateEarlyStatusDisplay,
           shift: dayData.shiftStart && dayData.shiftEnd 
             ? `${dayData.shiftStart} - ${dayData.shiftEnd}`
-            : null
+            : (dayData.isFlexible ? 'Flexible' : null),
+          shiftCategory: dayData.shiftCategory || null,
+          shiftName: dayData.shiftName || null,
+          isFlexible: Boolean(dayData.isFlexible),
+          lateMinutes: dayData.lateMinutes ?? null,
+          earlyDepartureMinutes: dayData.earlyDepartureMinutes
         };
       });
 

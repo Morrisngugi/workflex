@@ -463,7 +463,7 @@ class ApiClient {
   }
 
   // Employee endpoints (self-service)
-  async employeeCheckIn(data?: { shiftStart?: string; shiftEnd?: string; latitude?: number; longitude?: number }): Promise<{ message: string; checkInTime: string; hoursLateOrEarly?: number }> {
+  async employeeCheckIn(data?: { shiftId?: number; shiftStart?: string; shiftEnd?: string; latitude?: number; longitude?: number }): Promise<{ message: string; checkInTime: string; hoursLateOrEarly?: number }> {
     return this.fetch<{ message: string; checkInTime: string; hoursLateOrEarly?: number }>("/employee/check-in", {
       method: "POST",
       body: JSON.stringify(data || {})
@@ -476,9 +476,10 @@ class ApiClient {
     clockInTime: string;
     clockOutTime: string;
     workingDays: string[];
-    availableShifts: Array<{ start: string; end: string }>;
-    openShifts: Array<{ start: string; end: string }>;
+    availableShifts: Array<{ id?: number; name?: string; start: string | null; end: string | null; isFlexible?: boolean; gracePeriodMinutes?: number }>;
+    openShifts: Array<{ id?: number; name?: string; start: string | null; end: string | null; isFlexible?: boolean; gracePeriodMinutes?: number }>;
     requiresShiftSelection: boolean;
+    assignedCategory?: { id: number; name: string } | null;
   }> {
     return this.fetch<{
       allowed: boolean;
@@ -486,9 +487,10 @@ class ApiClient {
       clockInTime: string;
       clockOutTime: string;
       workingDays: string[];
-      availableShifts: Array<{ start: string; end: string }>;
-      openShifts: Array<{ start: string; end: string }>;
+      availableShifts: Array<{ id?: number; name?: string; start: string | null; end: string | null; isFlexible?: boolean; gracePeriodMinutes?: number }>;
+      openShifts: Array<{ id?: number; name?: string; start: string | null; end: string | null; isFlexible?: boolean; gracePeriodMinutes?: number }>;
       requiresShiftSelection: boolean;
+      assignedCategory?: { id: number; name: string } | null;
     }>("/employee/check-in/is-allowed");
   }
 
@@ -503,8 +505,39 @@ class ApiClient {
     return this.fetch<{ presentDays: number; absentDays: number; leaveDays: number; totalWorkingDays: number; workingDays: string[] }>("/employee/attendance/weekly");
   }
 
-  async getEmployeeAttendanceHistory(limit = 30): Promise<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean; lateEarlyStatusDisplay?: string; shift?: string | null }> }> {
-    return this.fetch<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean; lateEarlyStatusDisplay?: string; shift?: string | null }> }>(`/employee/attendance/history?limit=${limit}`);
+  async getEmployeeAttendanceHistory(limit = 30): Promise<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean; lateEarlyStatusDisplay?: string; shift?: string | null; shiftCategory?: string | null; shiftName?: string | null; isFlexible?: boolean; lateMinutes?: number | null; earlyDepartureMinutes?: number | null }> }> {
+    return this.fetch<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean; lateEarlyStatusDisplay?: string; shift?: string | null; shiftCategory?: string | null; shiftName?: string | null; isFlexible?: boolean; lateMinutes?: number | null; earlyDepartureMinutes?: number | null }> }>(`/employee/attendance/history?limit=${limit}`);
+  }
+
+  async getShiftCategories(): Promise<{ categories: Array<any> }> {
+    return this.fetch<{ categories: Array<any> }>("/shifts/categories");
+  }
+
+  async createShiftCategory(data: { name: string; description?: string }): Promise<any> {
+    return this.fetch<any>("/shifts/categories", { method: "POST", body: JSON.stringify(data) });
+  }
+
+  async updateShiftCategory(id: number, data: { name?: string; description?: string | null; isActive?: boolean }): Promise<any> {
+    return this.fetch<any>(`/shifts/categories/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  }
+
+  async createWorkShift(categoryId: number, data: { name: string; startTime: string | null; endTime: string | null; isFlexible: boolean; gracePeriodMinutes: number }): Promise<any> {
+    return this.fetch<any>(`/shifts/categories/${categoryId}/shifts`, { method: "POST", body: JSON.stringify(data) });
+  }
+
+  async updateWorkShift(id: number, data: { name?: string; startTime?: string | null; endTime?: string | null; isFlexible?: boolean; gracePeriodMinutes?: number; isActive?: boolean }): Promise<any> {
+    return this.fetch<any>(`/shifts/shifts/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  }
+
+  async assignEmployeeShiftCategory(employeeId: number, categoryId: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/shifts/employees/${employeeId}/shift-category`, {
+      method: "PUT",
+      body: JSON.stringify({ categoryId })
+    });
+  }
+
+  async getEmployeeShiftCategoryHistory(employeeId: number): Promise<{ history: Array<any> }> {
+    return this.fetch<{ history: Array<any> }>(`/shifts/employees/${employeeId}/shift-category/history`);
   }
 
   async getEmployeeLeaveBalance(): Promise<{ annualLeaveBalance: number; sickLeaveBalance: number; annualLeavesUsed: number; sickLeavesUsed: number; annualLeavesPending: number; sickLeavesPending: number; annualLeavesAvailable: number; sickLeavesAvailable: number }> {

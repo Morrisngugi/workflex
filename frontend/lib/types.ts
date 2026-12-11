@@ -21,6 +21,8 @@ export interface User {
   role: "system_admin" | "ceo" | "managing_director" | "cfo" | "finance_manager" | "hr_manager" | "hr_officer" | "accountant" | "payroll_officer" | "department_head" | "employee";
   companyId?: number;
   departmentId?: number;
+  shiftCategoryId?: number;
+  shiftCategory?: { id: number; name: string; isActive?: boolean } | null;
   department?: string;
   designation?: string;
   position?: string;

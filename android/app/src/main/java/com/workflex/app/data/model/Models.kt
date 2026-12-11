@@ -274,8 +274,17 @@ data class WeeklyAttendanceResponse(
 )
 
 data class ShiftWindow(
-    val start: String,
-    val end: String
+    val start: String? = null,
+    val end: String? = null,
+    val id: Int? = null,
+    val name: String? = null,
+    val isFlexible: Boolean? = null,
+    val gracePeriodMinutes: Int? = null
+)
+
+data class AssignedShiftCategory(
+    val id: Int,
+    val name: String
 )
 
 data class ClockInAllowedResponse(
@@ -287,6 +296,7 @@ data class ClockInAllowedResponse(
     val availableShifts: List<ShiftWindow>? = null,
     val openShifts: List<ShiftWindow>? = null,
     val requiresShiftSelection: Boolean = false,
+    val assignedCategory: AssignedShiftCategory? = null,
     val isOptionalAttendance: Boolean = false,
     val showClockOutReminder: Boolean = false
 )
@@ -303,7 +313,12 @@ data class AttendanceRecord(
     val hoursLateOrEarly: Double? = null,
     val hoursWorked: Double? = null,
     val lateEarlyStatusDisplay: String? = null,  // Display string like "2h 15m late" or "30m early"
-    val shift: String? = null  // Shift time range like "09:00 - 17:00"
+    val shift: String? = null,  // Shift time range like "09:00 - 17:00"
+    val shiftCategory: String? = null,
+    val shiftName: String? = null,
+    val lateMinutes: Int? = null,
+    val earlyDepartureMinutes: Int? = null,
+    val isFlexible: Boolean? = null
 )
 
 data class AttendanceHistoryResponse(
@@ -521,7 +536,8 @@ data class CheckInRequest(
     val latitude: Double,
     val longitude: Double,
     val shiftStart: String? = null,
-    val shiftEnd: String? = null
+    val shiftEnd: String? = null,
+    val shiftId: Int? = null
 )
 
 data class CheckOutRequest(

@@ -20,6 +20,7 @@ import { Notification } from '../entity/Notification';
 import { CompanyBackup } from '../entity/CompanyBackup';
 import { seedDefaultDepartments } from '../services/seedDepartments';
 import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
+import { seedDefaultShiftCategories } from '../services/seedShiftCategories';
 import { runAll2025Migrations } from '../services/migration2025Service';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 
@@ -175,6 +176,9 @@ router.post('/companies', authenticateJWT, async (req, res) => {
     
     // Seed default leave policies for the new company
     await seedDefaultLeavePolicies(company.id);
+
+    // Seed configurable shift templates without assigning employees to them.
+    await seedDefaultShiftCategories(company.id);
     
     let hrManager = null;
     

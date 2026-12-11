@@ -95,7 +95,7 @@ fun EmployeeDashboardMain(
     var showNotificationsDialog by remember { mutableStateOf(false) }
     var showCheckInDialog by remember { mutableStateOf(false) }
     var showCheckOutConfirmation by remember { mutableStateOf(false) }
-    var pendingCheckInShift by remember { mutableStateOf<Pair<String?, String?>?>(null) }
+    var pendingCheckInShift by remember { mutableStateOf<Triple<Int?, String?, String?>?>(null) }
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     
@@ -110,10 +110,10 @@ fun EmployeeDashboardMain(
             // If there's a pending check-in shift from dialog confirmation, proceed with location retrieval
             if (pendingCheckInShift != null) {
                 Log.d("CheckInDialog", "Permission granted, proceeding with location retrieval for pending shift")
-                val (shiftStart, shiftEnd) = pendingCheckInShift!!
+                val (shiftId, shiftStart, shiftEnd) = pendingCheckInShift!!
                 getCurrentLocation(context) { location ->
                     if (location != null) {
-                        viewModel.checkIn(location.latitude, location.longitude, shiftStart, shiftEnd)
+                        viewModel.checkIn(location.latitude, location.longitude, shiftStart, shiftEnd, shiftId)
                     } else {
                         viewModel.setError("❌ Unable to get your location\n\n" +
                             "Please ensure:\n" +
@@ -329,19 +329,20 @@ fun EmployeeDashboardMain(
             availableShifts = uiState.availableShifts,
             openShifts = uiState.openShifts,
             requiresShiftSelection = uiState.requiresShiftSelection,
-            onCheckInConfirmed = { shiftStart, shiftEnd ->
+            categoryName = uiState.assignedShiftCategory,
+            onCheckInConfirmed = { shiftId, shiftStart, shiftEnd ->
                 showCheckInDialog = false
                 
                 // Request permission if needed
                 if (!hasLocationPermission(context)) {
                     Log.d("CheckInDialog", "Home: Requesting location permission")
-                    pendingCheckInShift = shiftStart to shiftEnd
+                    pendingCheckInShift = Triple(shiftId, shiftStart, shiftEnd)
                     locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                 } else {
                     Log.d("CheckInDialog", "Home: Permission already granted, proceeding with location retrieval")
                     getCurrentLocation(context) { location ->
                         if (location != null) {
-                            viewModel.checkIn(location.latitude, location.longitude, shiftStart, shiftEnd)
+                            viewModel.checkIn(location.latitude, location.longitude, shiftStart, shiftEnd, shiftId)
                         } else {
                             viewModel.setError("❌ Unable to get your location\n\n" +
                                 "Please ensure:\n" +

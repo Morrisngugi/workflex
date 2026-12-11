@@ -1,6 +1,7 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Unique } from 'typeorm';
 import { Company } from './Company';
 import { Department } from './Department';
+import { ShiftCategory } from './ShiftCategory';
 
 @Entity()
 @Unique(['email', 'companyId']) // Email unique per company
@@ -104,6 +105,13 @@ export class User {
 
   @Column({ nullable: true })
   companyId?: number;
+
+  @ManyToOne(() => ShiftCategory, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'shiftCategoryId' })
+  shiftCategory?: ShiftCategory;
+
+  @Column({ nullable: true })
+  shiftCategoryId?: number;
 
   @ManyToOne(() => Department, { nullable: true, eager: true })
   @JoinColumn({ name: 'departmentId' })

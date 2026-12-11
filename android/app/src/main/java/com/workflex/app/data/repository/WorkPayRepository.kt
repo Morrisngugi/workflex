@@ -832,15 +832,15 @@ class WorkFlexRepository @Inject constructor(
         }
     }
     
-    suspend fun checkIn(latitude: Double, longitude: Double, shiftStart: String? = null, shiftEnd: String? = null): Result<ApiResponse> {
-        Log.d(TAG, "Repository.checkIn called with lat=$latitude, lng=$longitude, shiftStart=$shiftStart, shiftEnd=$shiftEnd")
+    suspend fun checkIn(latitude: Double, longitude: Double, shiftStart: String? = null, shiftEnd: String? = null, shiftId: Int? = null): Result<ApiResponse> {
+        Log.d(TAG, "Repository.checkIn called with lat=$latitude, lng=$longitude, shiftId=$shiftId")
         return try {
             val token = preferencesManager.token.first()
             if (token.isNullOrEmpty()) {
                 return Result.Error("Not authenticated")
             }
             
-            val request = CheckInRequest(latitude, longitude, shiftStart, shiftEnd)
+            val request = CheckInRequest(latitude, longitude, shiftStart, shiftEnd, shiftId)
             Log.d(TAG, "Sending checkIn request: $request")
             val response = apiService.checkIn("Bearer $token", request)
             Log.d(TAG, "CheckIn response code: ${response.code()}")

@@ -16,6 +16,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
   ceo: [
     { name: "Executive Dashboard", href: "/dashboard", icon: "📊", description: "Executive summary" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee directory" },
+    { name: "Shift Management", href: "/dashboard/shifts", icon: "🕒", description: "Configure employee shifts" },
     { name: "Payroll Overview", href: "/dashboard/payroll", icon: "💰", description: "Payroll status" },
     { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️", description: "Leave approvals" },
     { name: "CEO Reports", href: "/dashboard/reports/ceo", icon: "📈", description: "CEO analytics & trends" },
@@ -25,6 +26,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
   managing_director: [
     { name: "Executive Dashboard", href: "/dashboard", icon: "📊", description: "Executive summary" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee directory" },
+    { name: "Shift Management", href: "/dashboard/shifts", icon: "🕒", description: "Configure employee shifts" },
     { name: "Attendance", href: "/dashboard/attendance", icon: "📅", description: "Attendance tracking" },
     { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️", description: "Leave approvals" },
     { name: "CEO Reports", href: "/dashboard/reports/ceo", icon: "📈", description: "CEO analytics & trends" },
@@ -49,6 +51,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
   hr_manager: [
     { name: "HR Dashboard", href: "/dashboard", icon: "📊", description: "HR overview" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee management" },
+    { name: "Shift Management", href: "/dashboard/shifts", icon: "🕒", description: "Configure employee shifts" },
     { name: "Attendance", href: "/dashboard/attendance", icon: "📅", description: "Attendance tracking" },
     { name: "Leave Management", href: "/dashboard/leave", icon: "🏖️", description: "Leave approvals" },
     { name: "Payroll", href: "/dashboard/payroll", icon: "💰", description: "Payroll processing" },
@@ -60,6 +63,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
   hr_officer: [
     { name: "HR Dashboard", href: "/dashboard", icon: "📊", description: "HR overview" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee management" },
+    { name: "Shift Management", href: "/dashboard/shifts", icon: "🕒", description: "Configure employee shifts" },
     { name: "Attendance", href: "/dashboard/attendance", icon: "📅", description: "Attendance tracking" },
     { name: "Leave Requests", href: "/dashboard/leave", icon: "🏖️", description: "Leave requests" },
     { name: "Documents", href: "/dashboard/documents", icon: "📄", description: "HR documents" },

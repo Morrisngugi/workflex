@@ -19,7 +19,8 @@ fun CheckInDialog(
     availableShifts: List<ShiftWindow>,
     openShifts: List<ShiftWindow>,
     requiresShiftSelection: Boolean,
-    onCheckInConfirmed: (shiftStart: String?, shiftEnd: String?) -> Unit
+    categoryName: String? = null,
+    onCheckInConfirmed: (shiftId: Int?, shiftStart: String?, shiftEnd: String?) -> Unit
 ) {
     var selectedShift by remember { mutableStateOf<ShiftWindow?>(null) }
 
@@ -34,7 +35,7 @@ fun CheckInDialog(
             onDismissRequest()
             selectedShift = null
         },
-        title = { Text("Confirm Check-In") },
+        title = { Text(categoryName?.let { "Check-In · $it" } ?: "Confirm Check-In") },
         text = {
             Column {
                 Text(
@@ -49,7 +50,10 @@ fun CheckInDialog(
                 if (availableShifts.isNotEmpty()) {
                     Column(Modifier.selectableGroup()) {
                         availableShifts.forEach { shift ->
-                            val isOpen = openShifts.any { it.start == shift.start && it.end == shift.end }
+                            val isOpen = openShifts.any {
+                                if (shift.id != null) it.id == shift.id
+                                else it.start == shift.start && it.end == shift.end
+                            }
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -70,7 +74,11 @@ fun CheckInDialog(
                                     modifier = Modifier.padding(start = 16.dp)
                                 ) {
                                     Text(
-                                        text = "${formatTimeOnly(shift.start)} - ${formatTimeOnly(shift.end)}",
+                                        text = shift.name ?: if (shift.isFlexible == true) {
+                                            "Flexible shift"
+                                        } else {
+                                            "${formatTimeOnly(shift.start)} - ${formatTimeOnly(shift.end)}"
+                                        },
                                         style = MaterialTheme.typography.bodyLarge
                                     )
                                     if (isOpen) {
@@ -91,7 +99,7 @@ fun CheckInDialog(
             TextButton(
                 enabled = selectedShift != null,
                 onClick = {
-                    onCheckInConfirmed(selectedShift?.start, selectedShift?.end)
+                    onCheckInConfirmed(selectedShift?.id, selectedShift?.start, selectedShift?.end)
                 }
             ) {
                 Text("Confirm")
@@ -108,7 +116,8 @@ fun CheckInDialog(
     )
 }
 
-fun formatTimeOnly(time: String): String {
+fun formatTimeOnly(time: String?): String {
+    if (time.isNullOrBlank()) return "—"
     return try {
         val parts = time.split(":")
         if (parts.size >= 2) {

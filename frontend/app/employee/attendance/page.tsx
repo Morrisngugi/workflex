@@ -4,6 +4,15 @@ import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
 import { calculateDurationMinutes, formatAttendanceTime, formatDuration } from "@/lib/timeUtils";
 
+type AvailableShift = {
+  id?: number;
+  name?: string;
+  start: string | null;
+  end: string | null;
+  isFlexible?: boolean;
+  gracePeriodMinutes?: number;
+};
+
 export default function EmployeeAttendancePage() {
   const [weekly, setWeekly] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
@@ -14,9 +23,10 @@ export default function EmployeeAttendancePage() {
   const [now, setNow] = useState<number>(Date.now());
   const [isCheckedIn, setIsCheckedIn] = useState(false);
   const [locationStatus, setLocationStatus] = useState<'idle' | 'prompt' | 'denied'>('idle');
-  const [availableShifts, setAvailableShifts] = useState<Array<{ start: string; end: string }>>([]);
+  const [availableShifts, setAvailableShifts] = useState<AvailableShift[]>([]);
+  const [assignedCategory, setAssignedCategory] = useState<string | null>(null);
   const [requiresShiftSelection, setRequiresShiftSelection] = useState(false);
-  const [selectedShift, setSelectedShift] = useState<{ start: string; end: string } | null>(null);
+  const [selectedShift, setSelectedShift] = useState<AvailableShift | null>(null);
   const [shiftSelectionError, setShiftSelectionError] = useState<string | null>(null);
 
   const refresh = async () => {
@@ -34,11 +44,14 @@ export default function EmployeeAttendancePage() {
       ? availability.availableShifts
       : availability.openShifts || [];
     setAvailableShifts(shifts);
+    setAssignedCategory(availability.assignedCategory?.name || null);
     setRequiresShiftSelection(Boolean(availability.requiresShiftSelection));
 
     if (shifts.length === 1) {
       setSelectedShift(shifts[0]);
-    } else if (!shifts.some((shift) => shift.start === selectedShift?.start && shift.end === selectedShift?.end)) {
+    } else if (!shifts.some((shift: AvailableShift) =>
+      shift.id ? shift.id === selectedShift?.id : shift.start === selectedShift?.start && shift.end === selectedShift?.end
+    )) {
       setSelectedShift(null);
     }
   };
@@ -140,14 +153,18 @@ export default function EmployeeAttendancePage() {
         const response = await apiClient.employeeCheckOut(location);
         setStatusMessage(response.message || "You have been clocked out successfully.");
       } else {
-        const payload: { latitude: number; longitude: number; shiftStart?: string; shiftEnd?: string } = {
+        const payload: { latitude: number; longitude: number; shiftId?: number; shiftStart?: string; shiftEnd?: string } = {
           latitude: location.latitude,
           longitude: location.longitude,
         };
 
         if (selectedShift) {
-          payload.shiftStart = selectedShift.start;
-          payload.shiftEnd = selectedShift.end;
+          if (selectedShift.id) {
+            payload.shiftId = selectedShift.id;
+          } else if (selectedShift.start && selectedShift.end) {
+            payload.shiftStart = selectedShift.start;
+            payload.shiftEnd = selectedShift.end;
+          }
         }
 
         const response = await apiClient.employeeCheckIn(payload);
@@ -202,23 +219,33 @@ export default function EmployeeAttendancePage() {
                 </div>
                 {!isCheckedIn && (requiresShiftSelection || availableShifts.length > 1) && (
                   <div className="space-y-2">
+                    {assignedCategory && <p className="text-sm text-gray-600">Shift category: <span className="font-semibold">{assignedCategory}</span></p>}
                     <label htmlFor="shift-select" className="block text-sm font-medium text-gray-700">
                       Select shift
                     </label>
                     <select
                       id="shift-select"
-                      value={selectedShift ? `${selectedShift.start}|${selectedShift.end}` : ""}
+                      value={selectedShift ? (selectedShift.id ? `id:${selectedShift.id}` : `legacy:${selectedShift.start}|${selectedShift.end}`) : ""}
                       onChange={(e) => {
-                        const [start, end] = e.target.value.split("|");
-                        setSelectedShift(start && end ? { start, end } : null);
+                        const selected = availableShifts.find((shift) =>
+                          shift.id
+                            ? e.target.value === `id:${shift.id}`
+                            : e.target.value === `legacy:${shift.start}|${shift.end}`
+                        );
+                        setSelectedShift(selected || null);
                         setShiftSelectionError(null);
                       }}
                       className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 focus:border-transparent focus:ring-2 focus:ring-[#e6b42b]"
                     >
                       <option value="">Choose a shift</option>
                       {availableShifts.map((shift) => (
-                        <option key={`${shift.start}-${shift.end}`} value={`${shift.start}|${shift.end}`}>
-                          {`${shift.start} - ${shift.end}`}
+                        <option
+                          key={shift.id || `${shift.start}-${shift.end}`}
+                          value={shift.id ? `id:${shift.id}` : `legacy:${shift.start}|${shift.end}`}
+                        >
+                          {shift.name
+                            ? `${shift.name}${shift.isFlexible ? " (Flexible)" : ` (${shift.start} - ${shift.end})`}`
+                            : `${shift.start} - ${shift.end}`}
                         </option>
                       ))}
                     </select>
@@ -262,6 +289,7 @@ export default function EmployeeAttendancePage() {
                     <div>
                       <p className="text-sm font-semibold text-slate-900">{h.date}</p>
                       <p className="text-sm text-slate-600">{h.shift ? h.shift : 'No shift assigned'}</p>
+                      {h.shiftCategory && <p className="text-xs text-slate-500">{h.shiftCategory}{h.shiftName ? ` · ${h.shiftName}` : ""}</p>}
                     </div>
                     <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] ${
                       h.isCurrentlyCheckedIn ? 'bg-blue-100 text-blue-800' :
@@ -288,6 +316,7 @@ export default function EmployeeAttendancePage() {
                       <div className="mt-1 font-medium text-slate-900">
                         {h.lateEarlyStatusDisplay || '--'}
                       </div>
+                      {h.earlyDepartureMinutes ? <div className="mt-1 text-xs text-gray-600">{h.earlyDepartureMinutes}m early departure</div> : null}
                     </div>
                   </div>
                 </div>
@@ -313,7 +342,10 @@ export default function EmployeeAttendancePage() {
                       <td className="px-4 py-3 text-sm text-gray-700">{h.date}</td>
                       <td className="px-4 py-3 text-sm text-gray-700">{formatCheckTime(h.checkIn, h.date)}</td>
                       <td className="px-4 py-3 text-sm text-gray-700">{h.checkOut ? formatCheckTime(h.checkOut, h.date) : "--"}</td>
-                      <td className="px-4 py-3 text-sm text-gray-700">{h.shift ? h.shift : "--"}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">
+                        {h.shift ? h.shift : "--"}
+                        {h.shiftCategory && <div className="text-xs text-gray-500">{h.shiftCategory}{h.shiftName ? ` · ${h.shiftName}` : ""}</div>}
+                      </td>
                       <td className="px-4 py-3 text-sm">
                         {h.lateEarlyStatusDisplay ? (
                           <span className={`font-semibold ${

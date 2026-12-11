@@ -9,6 +9,7 @@ import appRoutes from './routes/app';
 import hrRoutes from './routes/hr';
 import reportsRoutes from './routes/reports';
 import employeeRoutes from './routes/employee';
+import shiftManagementRoutes from './routes/shiftManagement';
 import payrollRoutes from './routes/payroll';
 import imagingRoutes from './routes/imaging';
 import { authenticateJWT } from './middleware/auth';
@@ -19,6 +20,7 @@ import { seedDefaultPayrollDeductions } from './services/seedDeductions';
 import { seedMissingPayrollDeductions } from './services/seedMissingPayrollDeductions';
 import { seedMissingDepartments } from './services/seedDepartments';
 import { seedMissingLeavePolicies } from './services/seedLeavePolicies';
+import { seedMissingShiftCategories } from './services/seedShiftCategories';
 import { initializeEmailService } from './services/emailService';
 import { startAttendanceScheduler } from './services/attendanceNotificationService';
 
@@ -125,6 +127,7 @@ app.use('/api/app', appRoutes);
 app.use('/api/hr', hrRoutes);
 app.use('/api/reports', reportsRoutes);
 app.use('/api/employee', employeeRoutes);
+app.use('/api/shifts', shiftManagementRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/images', imagingRoutes);
 
@@ -219,6 +222,9 @@ createConnection(connectionOptions).then(async () => {
   });
   await seedMissingLeavePolicies().catch((error) => {
     console.error('[INIT] Error in seedMissingLeavePolicies:', error);
+  });
+  await seedMissingShiftCategories().catch((error) => {
+    console.error('[INIT] Error in seedMissingShiftCategories:', error);
   });
   
   // Initialize email service (non-blocking - won't delay startup)
