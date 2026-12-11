@@ -254,9 +254,23 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                                 )
                             }
                             // Display shift info
-                            if (!uiState.shiftStart.isNullOrEmpty() || !uiState.shiftEnd.isNullOrEmpty()) {
+                            val savedShiftName = listOfNotNull(
+                                uiState.activeShiftCategoryName,
+                                uiState.activeShiftName
+                            ).filter { it.isNotBlank() }.joinToString(" - ")
+                            val shiftTimeRange = listOfNotNull(
+                                uiState.shiftStart,
+                                uiState.shiftEnd
+                            ).filter { it.isNotBlank() }.joinToString(" - ")
+                            if (savedShiftName.isNotEmpty() || shiftTimeRange.isNotEmpty()) {
+                                val shiftDetails = when {
+                                    savedShiftName.isNotEmpty() && shiftTimeRange.isNotEmpty() ->
+                                        "$savedShiftName ($shiftTimeRange)"
+                                    savedShiftName.isNotEmpty() -> savedShiftName
+                                    else -> "${getShiftType(uiState.shiftStart)} ($shiftTimeRange)"
+                                }
                                 Text(
-                                    "${getShiftType(uiState.shiftStart)} (${uiState.shiftStart} - ${uiState.shiftEnd})",
+                                    shiftDetails,
                                     color = Color(0xFF7B1FA2),
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(start = 28.dp)

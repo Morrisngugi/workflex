@@ -3,8 +3,10 @@ package com.workflex.app.data.model
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AttendanceModelsTest {
@@ -32,15 +34,83 @@ class AttendanceModelsTest {
               "clockInTime": "08:00",
               "clockOutTime": "17:00",
               "workingDays": ["Monday"],
-              "hasActiveSession": true
+              "hasActiveSession": true,
+              "activeSession": {
+                "timestampIn": "2026-12-11T07:15:00Z",
+                "shiftCategoryId": 10,
+                "shiftCategoryName": "Customer Service",
+                "workShiftId": 42,
+                "workShiftName": "Day",
+                "shiftStart": "08:00",
+                "shiftEnd": "17:00",
+                "shiftIsFlexible": false,
+                "shiftGracePeriodMinutes": 10
+              }
             }
         """.trimIndent()
 
         val response = Gson().fromJson(json, ClockInAllowedResponse::class.java)
 
         assertEquals(true, response.hasActiveSession)
+        assertTrue(response.hasActiveAttendanceSession())
         assertEquals("08:00", response.clockInTime)
         assertEquals("17:00", response.clockOutTime)
+        assertEquals("2026-12-11T07:15:00Z", response.activeSession?.timestampIn)
+        assertEquals(42, response.activeSession?.workShiftId)
+        assertEquals("Day", response.activeSession?.workShiftName)
+        assertEquals("08:00", response.activeSession?.shiftStart)
+        assertEquals("17:00", response.activeSession?.shiftEnd)
+    }
+
+    @Test
+    fun explicitInactiveFlagOverridesLegacyActiveShape() {
+        val response = Gson().fromJson(
+            """
+                {
+                  "allowed": true,
+                  "reason": "",
+                  "clockInTime": "07:15",
+                  "clockOutTime": null,
+                  "workingDays": ["Monday"],
+                  "hasActiveSession": false
+                }
+            """.trimIndent(),
+            ClockInAllowedResponse::class.java
+        )
+
+        assertFalse(response.hasActiveAttendanceSession())
+    }
+
+    @Test
+    fun absentActiveFlagUsesLegacyClockOutSemantics() {
+        val activeLegacyResponse = Gson().fromJson(
+            """
+                {
+                  "allowed": false,
+                  "reason": "Already checked in.",
+                  "clockInTime": "07:15",
+                  "clockOutTime": null,
+                  "workingDays": ["Monday"]
+                }
+            """.trimIndent(),
+            ClockInAllowedResponse::class.java
+        )
+        val completedLegacyResponse = Gson().fromJson(
+            """
+                {
+                  "allowed": true,
+                  "reason": "",
+                  "clockInTime": null,
+                  "clockOutTime": "17:00",
+                  "workingDays": ["Monday"]
+                }
+            """.trimIndent(),
+            ClockInAllowedResponse::class.java
+        )
+
+        assertNull(activeLegacyResponse.hasActiveSession)
+        assertTrue(activeLegacyResponse.hasActiveAttendanceSession())
+        assertFalse(completedLegacyResponse.hasActiveAttendanceSession())
     }
 
     @Test

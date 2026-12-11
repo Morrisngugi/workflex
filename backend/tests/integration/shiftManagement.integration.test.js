@@ -187,6 +187,20 @@ test('shift API enforces authorization and tenant scope and preserves attendance
       name: 'Custom A',
       isActive: true
     }));
+    const optionalAttendanceCategory = await categoryRepo.save(categoryRepo.create({
+      companyId: companyA.id,
+      name: 'Optional attendance',
+      isActive: true
+    }));
+    const scheduledAttendanceShift = await shiftRepo.save(shiftRepo.create({
+      categoryId: optionalAttendanceCategory.id,
+      name: 'Day',
+      startTime: '08:00',
+      endTime: '17:00',
+      isFlexible: false,
+      gracePeriodMinutes: 10,
+      isActive: true
+    }));
     const categoryB = await categoryRepo.save(categoryRepo.create({
       companyId: companyB.id,
       name: 'Custom B',
@@ -233,6 +247,32 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     server = http.createServer(app);
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+    const legacyAttendanceRepo = getRepository(AttendanceRecord);
+    const legacyInactiveAvailability = await makeRequest(
+      baseUrl, 'GET', '/api/employee/check-in/is-allowed', tokens.managerA
+    );
+    assert.equal(legacyInactiveAvailability.body.hasActiveSession, false);
+    assert.equal(legacyInactiveAvailability.body.activeSession, null);
+    const legacyActiveRecord = await legacyAttendanceRepo.save(legacyAttendanceRepo.create({
+      user: managerA,
+      timestamp_in: new Date('2026-12-11T07:15:00Z'),
+      status: 'present'
+    }));
+    const legacyActiveAvailability = await makeRequest(
+      baseUrl, 'GET', '/api/employee/check-in/is-allowed', tokens.managerA
+    );
+    assert.equal(legacyActiveAvailability.body.hasActiveSession, true);
+    assert.equal(legacyActiveAvailability.body.clockOutTime, null);
+    assert.equal(legacyActiveAvailability.body.activeSession.shiftCategoryId, null);
+    legacyActiveRecord.timestamp_out = new Date('2026-12-11T08:15:00Z');
+    await legacyAttendanceRepo.save(legacyActiveRecord);
+    const legacyCompletedAvailability = await makeRequest(
+      baseUrl, 'GET', '/api/employee/check-in/is-allowed', tokens.managerA
+    );
+    assert.equal(legacyCompletedAvailability.body.hasActiveSession, false);
+    assert.equal(legacyCompletedAvailability.body.activeSession, null);
+    await legacyAttendanceRepo.remove(legacyActiveRecord);
 
     assert.equal((await makeRequest(baseUrl, 'GET', '/api/shifts/categories')).status, 401);
     assert.equal((await makeRequest(
@@ -284,7 +324,7 @@ test('shift API enforces authorization and tenant scope and preserves attendance
         'PUT',
         `/api/shifts/employees/${person.id}/shift-category`,
         tokens.managerA,
-        { categoryId: categoryA.id }
+        { categoryId: optionalAttendanceCategory.id }
       )).status, 200);
       const attendanceAvailability = await makeRequest(
         baseUrl,
@@ -295,10 +335,10 @@ test('shift API enforces authorization and tenant scope and preserves attendance
       assert.equal(attendanceAvailability.status, 200);
       assert.equal(attendanceAvailability.body.isOptionalAttendance, true);
       assert.equal(attendanceAvailability.body.hasActiveSession, false);
-      assert.equal(attendanceAvailability.body.assignedCategory.id, categoryA.id);
+      assert.equal(attendanceAvailability.body.assignedCategory.id, optionalAttendanceCategory.id);
       assert.deepEqual(
         attendanceAvailability.body.availableShifts.map(shift => shift.id),
-        [flexShift.id]
+        [scheduledAttendanceShift.id]
       );
       assert.equal((await makeRequest(
         baseUrl,
@@ -312,13 +352,13 @@ test('shift API enforces authorization and tenant scope and preserves attendance
         'POST',
         '/api/employee/check-in',
         token,
-        { shiftId: flexShift.id, latitude: 0, longitude: 0 }
+        { shiftId: scheduledAttendanceShift.id, latitude: 0, longitude: 0 }
       );
       assert.equal(managerCheckIn.status, 200);
       const managerAttendance = await getRepository(AttendanceRecord).findOne({
         where: { user: { id: person.id } }
       });
-      assert.equal(managerAttendance.workShiftId, flexShift.id);
+      assert.equal(managerAttendance.workShiftId, scheduledAttendanceShift.id);
       const activeAvailability = await makeRequest(
         baseUrl,
         'GET',
@@ -327,8 +367,23 @@ test('shift API enforces authorization and tenant scope and preserves attendance
       );
       assert.equal(activeAvailability.body.allowed, false);
       assert.equal(activeAvailability.body.hasActiveSession, true);
-      assert.ok(activeAvailability.body.clockInTime);
-      assert.ok(activeAvailability.body.clockOutTime);
+      assert.notEqual(activeAvailability.body.clockInTime, scheduledAttendanceShift.startTime);
+      assert.equal(
+        activeAvailability.body.activeSession.timestampIn,
+        managerCheckIn.body.checkInTime
+      );
+      assert.equal(
+        activeAvailability.body.clockInTime,
+        managerCheckIn.body.checkInTime.slice(11, 16)
+      );
+      assert.equal(activeAvailability.body.activeSession.shiftCategoryId, optionalAttendanceCategory.id);
+      assert.equal(activeAvailability.body.activeSession.shiftCategoryName, optionalAttendanceCategory.name);
+      assert.equal(activeAvailability.body.activeSession.workShiftId, scheduledAttendanceShift.id);
+      assert.equal(activeAvailability.body.activeSession.workShiftName, scheduledAttendanceShift.name);
+      assert.equal(activeAvailability.body.activeSession.shiftStart, scheduledAttendanceShift.startTime);
+      assert.equal(activeAvailability.body.activeSession.shiftEnd, scheduledAttendanceShift.endTime);
+      assert.equal(activeAvailability.body.activeSession.shiftIsFlexible, false);
+      assert.equal(activeAvailability.body.activeSession.shiftGracePeriodMinutes, 10);
       t.mock.timers.setTime(Date.now() + 60 * 1000);
       assert.equal((await makeRequest(
         baseUrl,
@@ -344,6 +399,7 @@ test('shift API enforces authorization and tenant scope and preserves attendance
         token
       );
       assert.equal(completedAvailability.body.hasActiveSession, false);
+      assert.equal(completedAvailability.body.activeSession, null);
       const completedAttendance = await getRepository(AttendanceRecord).findOne({
         where: { id: managerAttendance.id }
       });

@@ -136,6 +136,12 @@ test('migration then production database initialization preserves shift constrai
       'fk_attendance_shift_category',
       'fk_attendance_work_shift'
     ];
+    const indexNames = [
+      'idx_shift_categories_company_active',
+      'idx_work_shifts_category_active',
+      'idx_shift_assignment_history_employee',
+      'idx_attendance_business_date'
+    ];
     const queryRows = async (queryable, sql, parameters) => {
       const result = await queryable.query(sql, parameters);
       return Array.isArray(result) ? result : result.rows;
@@ -151,12 +157,25 @@ test('migration then production database initialization preserves shift constrai
         ORDER BY c.conname
       `, [constraintNames]);
     };
+    const readIndexes = async (queryable) => {
+      return queryRows(queryable, `
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND indexname = ANY($1)
+        ORDER BY indexname
+      `, [indexNames]);
+    };
     const before = await readConstraints(pool);
     assert.equal(before.length, constraintNames.length, 'all migration constraints must exist before app initialization');
+    const indexesBefore = await readIndexes(pool);
+    assert.equal(indexesBefore.length, indexNames.length, 'all migration indexes must exist before app initialization');
 
     applicationConnection = await initializeDatabase();
     const after = await readConstraints(applicationConnection);
     assert.deepEqual(after, before, 'application database initialization must preserve migration constraints');
+    const indexesAfter = await readIndexes(applicationConnection);
+    assert.deepEqual(indexesAfter, indexesBefore, 'application database initialization must preserve migration indexes');
 
     const [attendance] = await queryRows(applicationConnection, `
       SELECT "userId", to_char(timestamp_in, 'YYYY-MM-DD HH24:MI:SS') AS timestamp_in,

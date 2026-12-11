@@ -582,6 +582,17 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       .andWhere('attendance.timestamp_out IS NULL')
       .orderBy('attendance.timestamp_in', 'DESC')
       .getOne();
+    const activeSession = activeCheckIn ? {
+      timestampIn: formatEATWallClockTimestamp(activeCheckIn.timestamp_in),
+      shiftCategoryId: activeCheckIn.shiftCategoryId ?? null,
+      shiftCategoryName: activeCheckIn.shiftCategoryName ?? null,
+      workShiftId: activeCheckIn.workShiftId ?? null,
+      workShiftName: activeCheckIn.workShiftName ?? null,
+      shiftStart: activeCheckIn.shiftStart ?? null,
+      shiftEnd: activeCheckIn.shiftEnd ?? null,
+      shiftIsFlexible: activeCheckIn.shiftIsFlexible ?? null,
+      shiftGracePeriodMinutes: activeCheckIn.shiftGracePeriodMinutes ?? null
+    } : null;
 
     if (requestUser.shiftCategoryId) {
       const category = await getRepository(ShiftCategory).findOne({
@@ -647,7 +658,8 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
         allowed,
         reason,
         hasActiveSession: Boolean(activeCheckIn),
-        clockInTime: company.clockInTime || '08:00',
+        activeSession,
+        clockInTime: activeSession?.timestampIn.slice(11, 16) || company.clockInTime || '08:00',
         clockOutTime: activeCheckIn?.shiftEnd || company.clockOutTime || '17:00',
         workingDays,
         assignedCategory: category ? { id: category.id, name: category.name } : null,
@@ -701,6 +713,7 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       allowed: result.allowed,
       reason: result.reason,
       hasActiveSession: Boolean(activeCheckIn),
+      activeSession,
       clockInTime,
       clockOutTime,
       workingDays,

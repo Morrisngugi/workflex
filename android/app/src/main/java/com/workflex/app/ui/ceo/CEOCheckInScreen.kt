@@ -22,8 +22,6 @@ import com.workflex.app.ui.employee.dialogs.CheckInDialog
 import com.workflex.app.ui.employee.attendance.getCurrentLocation
 import com.workflex.app.ui.employee.attendance.hasLocationPermission
 import android.Manifest
-import java.text.SimpleDateFormat
-import java.util.*
 
 // Helper function to determine if shift is morning or night based on start time
 fun getShiftType(shiftStart: String?): String {
@@ -42,7 +40,6 @@ fun getShiftType(shiftStart: String?): String {
 @Composable
 fun CEOCheckInScreen(viewModel: CEOViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val dateTimeFormat = remember { SimpleDateFormat("MMM dd, yyyy 'at' hh:mm a", Locale.getDefault()) }
     val context = LocalContext.current
     var pendingClockAction by remember { mutableStateOf<String?>(null) }
     var pendingShiftId by remember { mutableStateOf<Int?>(null) }
@@ -220,9 +217,23 @@ fun CEOCheckInScreen(viewModel: CEOViewModel) {
                                     color = Color(0xFF7B1FA2).copy(alpha = 0.7f),
                                     style = MaterialTheme.typography.bodySmall
                                 )
-                                if (!uiState.shiftStart.isNullOrEmpty() || !uiState.shiftEnd.isNullOrEmpty()) {
+                                val savedShiftName = listOfNotNull(
+                                    uiState.activeShiftCategoryName,
+                                    uiState.activeShiftName
+                                ).filter { it.isNotBlank() }.joinToString(" - ")
+                                val shiftTimeRange = listOfNotNull(
+                                    uiState.shiftStart,
+                                    uiState.shiftEnd
+                                ).filter { it.isNotBlank() }.joinToString(" - ")
+                                if (savedShiftName.isNotEmpty() || shiftTimeRange.isNotEmpty()) {
+                                    val shiftDetails = when {
+                                        savedShiftName.isNotEmpty() && shiftTimeRange.isNotEmpty() ->
+                                            "$savedShiftName ($shiftTimeRange)"
+                                        savedShiftName.isNotEmpty() -> savedShiftName
+                                        else -> "${getShiftType(uiState.shiftStart)} ($shiftTimeRange)"
+                                    }
                                     Text(
-                                        "${getShiftType(uiState.shiftStart)} (${uiState.shiftStart} - ${uiState.shiftEnd})",
+                                        shiftDetails,
                                         color = Color(0xFF7B1FA2).copy(alpha = 0.7f),
                                         style = MaterialTheme.typography.bodySmall
                                     )

@@ -32,6 +32,10 @@ data class CEOUiState(
     val clockInError: String? = null,
     val isCurrentlyCheckedIn: Boolean = false,
     val clockInTime: String? = null,
+    val activeSessionTimestamp: String? = null,
+    val activeWorkShiftId: Int? = null,
+    val activeShiftName: String? = null,
+    val activeShiftCategoryName: String? = null,
     val successMessage: String? = null,
     val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
@@ -39,6 +43,8 @@ data class CEOUiState(
     val requiresShiftSelection: Boolean = false,
     val shiftStart: String? = null,
     val shiftEnd: String? = null,
+    val shiftIsFlexible: Boolean? = null,
+    val shiftGracePeriodMinutes: Int? = null,
     val showClockOutReminder: Boolean = false
 ) {
     val canCheckIn: Boolean
@@ -47,17 +53,29 @@ data class CEOUiState(
         get() = isCurrentlyCheckedIn && !isClockingIn
 }
 
-internal fun CEOUiState.withClockInAvailability(data: ClockInAllowedResponse): CEOUiState = copy(
-    isClockingIn = false,
-    isOptionalAttendance = data.isOptionalAttendance,
-    isCurrentlyCheckedIn = data.hasActiveSession,
-    clockInTime = data.clockInTime,
-    openShifts = data.openShifts ?: emptyList(),
-    availableShifts = data.availableShifts ?: emptyList(),
-    assignedShiftCategory = data.assignedCategory?.name,
-    requiresShiftSelection = data.requiresShiftSelection,
-    showClockOutReminder = data.showClockOutReminder
-)
+internal fun CEOUiState.withClockInAvailability(data: ClockInAllowedResponse): CEOUiState {
+    val hasActiveSession = data.hasActiveAttendanceSession()
+    val activeSession = data.activeSession.takeIf { hasActiveSession }
+    return copy(
+        isClockingIn = false,
+        isOptionalAttendance = data.isOptionalAttendance,
+        isCurrentlyCheckedIn = hasActiveSession,
+        clockInTime = activeSession?.displayCheckInTime() ?: data.clockInTime,
+        activeSessionTimestamp = activeSession?.timestampIn,
+        activeWorkShiftId = activeSession?.workShiftId,
+        activeShiftName = activeSession?.workShiftName,
+        activeShiftCategoryName = activeSession?.shiftCategoryName,
+        openShifts = data.openShifts ?: emptyList(),
+        availableShifts = data.availableShifts ?: emptyList(),
+        assignedShiftCategory = data.assignedCategory?.name,
+        requiresShiftSelection = data.requiresShiftSelection,
+        shiftStart = activeSession?.shiftStart,
+        shiftEnd = activeSession?.shiftEnd,
+        shiftIsFlexible = activeSession?.shiftIsFlexible,
+        shiftGracePeriodMinutes = activeSession?.shiftGracePeriodMinutes,
+        showClockOutReminder = data.showClockOutReminder
+    )
+}
 
 @HiltViewModel
 class CEOViewModel @Inject constructor(

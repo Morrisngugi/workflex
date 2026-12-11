@@ -287,13 +287,31 @@ data class AssignedShiftCategory(
     val name: String
 )
 
+data class ActiveAttendanceSession(
+    val timestampIn: String? = null,
+    val shiftCategoryId: Int? = null,
+    val shiftCategoryName: String? = null,
+    val workShiftId: Int? = null,
+    val workShiftName: String? = null,
+    val shiftStart: String? = null,
+    val shiftEnd: String? = null,
+    val shiftIsFlexible: Boolean? = null,
+    val shiftGracePeriodMinutes: Int? = null
+) {
+    fun displayCheckInTime(): String? {
+        val time = timestampIn?.substringAfter('T')?.take(5) ?: return null
+        return time.takeIf { it.matches(Regex("\\d{2}:\\d{2}")) }
+    }
+}
+
 data class ClockInAllowedResponse(
     val allowed: Boolean,
     val reason: String,
-    val clockInTime: String,
-    val clockOutTime: String,
+    val clockInTime: String?,
+    val clockOutTime: String?,
     val workingDays: List<String>,
-    val hasActiveSession: Boolean = false,
+    val hasActiveSession: Boolean? = null,
+    val activeSession: ActiveAttendanceSession? = null,
     val availableShifts: List<ShiftWindow>? = null,
     val openShifts: List<ShiftWindow>? = null,
     val requiresShiftSelection: Boolean = false,
@@ -301,6 +319,9 @@ data class ClockInAllowedResponse(
     val isOptionalAttendance: Boolean = false,
     val showClockOutReminder: Boolean = false
 )
+
+fun ClockInAllowedResponse.hasActiveAttendanceSession(): Boolean =
+    hasActiveSession ?: (!clockInTime.isNullOrEmpty() && clockOutTime.isNullOrEmpty())
 
 data class AttendanceRecord(
     val id: Int,

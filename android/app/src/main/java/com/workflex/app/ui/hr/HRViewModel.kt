@@ -10,6 +10,7 @@ import com.workflex.app.data.model.HRAttendanceResponse
 import com.workflex.app.data.model.Company
 import com.workflex.app.data.model.ClockInAllowedResponse
 import com.workflex.app.data.model.WorkingHours
+import com.workflex.app.data.model.hasActiveAttendanceSession
 import com.workflex.app.data.repository.Result
 import com.workflex.app.data.repository.WorkFlexRepository
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -50,12 +51,18 @@ data class HRUiState(
     val clockInError: String? = null,
     val isCurrentlyCheckedIn: Boolean = false,
     val clockInTime: String? = null,
+    val activeSessionTimestamp: String? = null,
+    val activeWorkShiftId: Int? = null,
+    val activeShiftName: String? = null,
+    val activeShiftCategoryName: String? = null,
     val openShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val availableShifts: List<com.workflex.app.data.model.ShiftWindow> = emptyList(),
     val assignedShiftCategory: String? = null,
     val requiresShiftSelection: Boolean = false,
     val shiftStart: String? = null,
     val shiftEnd: String? = null,
+    val shiftIsFlexible: Boolean? = null,
+    val shiftGracePeriodMinutes: Int? = null,
     val showClockOutReminder: Boolean = false
 ) {
     val canCheckIn: Boolean
@@ -70,17 +77,29 @@ data class HRUiState(
         get() = notifications.count { !it.isRead }
 }
 
-internal fun HRUiState.withClockInAvailability(data: ClockInAllowedResponse): HRUiState = copy(
-    isClockingIn = false,
-    isOptionalAttendance = data.isOptionalAttendance,
-    isCurrentlyCheckedIn = data.hasActiveSession,
-    clockInTime = data.clockInTime,
-    openShifts = data.openShifts ?: emptyList(),
-    availableShifts = data.availableShifts ?: emptyList(),
-    assignedShiftCategory = data.assignedCategory?.name,
-    requiresShiftSelection = data.requiresShiftSelection,
-    showClockOutReminder = data.showClockOutReminder
-)
+internal fun HRUiState.withClockInAvailability(data: ClockInAllowedResponse): HRUiState {
+    val hasActiveSession = data.hasActiveAttendanceSession()
+    val activeSession = data.activeSession.takeIf { hasActiveSession }
+    return copy(
+        isClockingIn = false,
+        isOptionalAttendance = data.isOptionalAttendance,
+        isCurrentlyCheckedIn = hasActiveSession,
+        clockInTime = activeSession?.displayCheckInTime() ?: data.clockInTime,
+        activeSessionTimestamp = activeSession?.timestampIn,
+        activeWorkShiftId = activeSession?.workShiftId,
+        activeShiftName = activeSession?.workShiftName,
+        activeShiftCategoryName = activeSession?.shiftCategoryName,
+        openShifts = data.openShifts ?: emptyList(),
+        availableShifts = data.availableShifts ?: emptyList(),
+        assignedShiftCategory = data.assignedCategory?.name,
+        requiresShiftSelection = data.requiresShiftSelection,
+        shiftStart = activeSession?.shiftStart,
+        shiftEnd = activeSession?.shiftEnd,
+        shiftIsFlexible = activeSession?.shiftIsFlexible,
+        shiftGracePeriodMinutes = activeSession?.shiftGracePeriodMinutes,
+        showClockOutReminder = data.showClockOutReminder
+    )
+}
 
 @HiltViewModel
 class HRViewModel @Inject constructor(
