@@ -646,6 +646,7 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       return res.json({
         allowed,
         reason,
+        hasActiveSession: Boolean(activeCheckIn),
         clockInTime: company.clockInTime || '08:00',
         clockOutTime: activeCheckIn?.shiftEnd || company.clockOutTime || '17:00',
         workingDays,
@@ -699,6 +700,7 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
     res.json({
       allowed: result.allowed,
       reason: result.reason,
+      hasActiveSession: Boolean(activeCheckIn),
       clockInTime,
       clockOutTime,
       workingDays,

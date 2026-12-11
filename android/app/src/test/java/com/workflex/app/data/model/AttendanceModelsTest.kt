@@ -24,6 +24,26 @@ class AttendanceModelsTest {
     }
 
     @Test
+    fun clockInAvailabilityDeserializesActiveSessionIndependentlyOfShiftTimes() {
+        val json = """
+            {
+              "allowed": false,
+              "reason": "Already checked in. Please check out first.",
+              "clockInTime": "08:00",
+              "clockOutTime": "17:00",
+              "workingDays": ["Monday"],
+              "hasActiveSession": true
+            }
+        """.trimIndent()
+
+        val response = Gson().fromJson(json, ClockInAllowedResponse::class.java)
+
+        assertEquals(true, response.hasActiveSession)
+        assertEquals("08:00", response.clockInTime)
+        assertEquals("17:00", response.clockOutTime)
+    }
+
+    @Test
     fun attendanceHistoryKeepsCompletedAndActiveSessionsDistinct() {
         val json = """
             {

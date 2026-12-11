@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { createConnection } from 'typeorm';
+import { ConnectionOptions, createConnection, getConnectionManager } from 'typeorm';
 import authRoutes from './routes/auth';
 import adminRoutes from './routes/admin';
 import appRoutes from './routes/app';
@@ -23,6 +23,7 @@ import { seedMissingLeavePolicies } from './services/seedLeavePolicies';
 import { seedMissingShiftCategories } from './services/seedShiftCategories';
 import { initializeEmailService } from './services/emailService';
 import { startAttendanceScheduler } from './services/attendanceNotificationService';
+import { logStartupError } from './startupErrors';
 
 // Load environment variables based on NODE_ENV
 import fs from 'fs';
@@ -153,91 +154,110 @@ app.get('*', (req, res) => {
 });
 
 // Use environment variables for database connection
-const isProd = process.env.NODE_ENV === 'production';
-
 // Parse DATABASE_URL if provided (Railway format)
 // When running compiled code (dist/), only load from dist/ folder
 // When running with ts-node (src/), load from src/
 const isCompiledMode = __filename.includes('dist');
 
-let connectionOptions: any = {
-  type: 'postgres' as const,
-  synchronize: true,
-  logging: !isProd, // Enable logging in development, disable in production
-  entities: isCompiledMode ? [
-    'dist/entity/**/*.js'
-  ] : [
-    'src/entity/**/*.ts',
-    'dist/entity/**/*.js'
-  ],
-  migrations: isCompiledMode ? [
-    'dist/migration/**/*.js'
-  ] : [
-    'src/migration/**/*.ts',
-    'dist/migration/**/*.js'
-  ],
-  subscribers: isCompiledMode ? [
-    'dist/subscriber/**/*.js'
-  ] : [
-    'src/subscriber/**/*.ts',
-    'dist/subscriber/**/*.js'
-  ]
-};
+export function createDatabaseConnectionOptions(
+  environment: NodeJS.ProcessEnv = process.env
+): ConnectionOptions {
+  const isProd = environment.NODE_ENV === 'production';
+  const options: any = {
+    type: 'postgres',
+    synchronize: !isProd,
+    logging: !isProd,
+    entities: isCompiledMode ? [
+      'dist/entity/**/*.js'
+    ] : [
+      'src/entity/**/*.ts',
+      'dist/entity/**/*.js'
+    ],
+    migrations: isCompiledMode ? [
+      'dist/migration/**/*.js'
+    ] : [
+      'src/migration/**/*.ts',
+      'dist/migration/**/*.js'
+    ],
+    subscribers: isCompiledMode ? [
+      'dist/subscriber/**/*.js'
+    ] : [
+      'src/subscriber/**/*.ts',
+      'dist/subscriber/**/*.js'
+    ]
+  };
 
-// Priority 1: Use DATABASE_URL if provided (Railway deployment)
-if (process.env.DATABASE_URL) {
-  const url = new URL(process.env.DATABASE_URL);
-  connectionOptions = {
-    ...connectionOptions,
-    host: url.hostname,
-    port: parseInt(url.port),
-    username: url.username,
-    password: url.password,
-    database: url.pathname.slice(1), // Remove leading '/'
-    ssl: isProd ? { rejectUnauthorized: false } : false, // Enable SSL for production Railway
-  };
-} 
-// Priority 2: Use individual environment variables (local development)
-else {
-  connectionOptions = {
-    ...connectionOptions,
-    host: process.env.DB_HOST || 'localhost',
-    port: parseInt(process.env.DB_PORT || '5432'),
-    username: process.env.DB_USERNAME || 'workflex',
-    password: process.env.DB_PASSWORD || 'workflexpass',
-    database: process.env.DB_NAME || (isProd ? 'workflex' : 'workflex_dev'),
-  };
+  if (environment.DATABASE_URL) {
+    const url = new URL(environment.DATABASE_URL);
+    Object.assign(options, {
+      host: url.hostname,
+      port: parseInt(url.port),
+      username: url.username,
+      password: url.password,
+      database: url.pathname.slice(1),
+      ssl: isProd ? { rejectUnauthorized: false } : false
+    });
+  } else {
+    Object.assign(options, {
+      host: environment.DB_HOST || 'localhost',
+      port: parseInt(environment.DB_PORT || '5432'),
+      username: environment.DB_USERNAME || 'workflex',
+      password: environment.DB_PASSWORD || 'workflexpass',
+      database: environment.DB_NAME || (isProd ? 'workflex' : 'workflex_dev')
+    });
+  }
+
+  return options;
 }
 
-createConnection(connectionOptions).then(async () => {
-  // Seed default admin on startup
-  await seedDefaultAdmin();
-  await seedDefaultHolidays();
-  await seedDefaultPayrollDeductions();
-  await seedMissingPayrollDeductions().catch((error) => {
-    console.error('[INIT] Error in seedMissingPayrollDeductions:', error);
+export async function initializeDatabase(environment: NodeJS.ProcessEnv = process.env) {
+  return createConnection(createDatabaseConnectionOptions(environment));
+}
+
+export async function initializeApplication(): Promise<void> {
+  try {
+    await initializeDatabase();
+
+    await seedDefaultAdmin();
+    await seedDefaultHolidays();
+    await seedDefaultPayrollDeductions();
+    await seedMissingPayrollDeductions().catch((error) => {
+      console.error('[INIT] Error in seedMissingPayrollDeductions:', error);
+    });
+    await seedMissingDepartments().catch((error) => {
+      console.error('[INIT] Error in seedMissingDepartments:', error);
+    });
+    await seedMissingLeavePolicies().catch((error) => {
+      console.error('[INIT] Error in seedMissingLeavePolicies:', error);
+    });
+    await seedMissingShiftCategories().catch((error) => {
+      console.error('[INIT] Error in seedMissingShiftCategories:', error);
+    });
+
+    initializeEmailService().catch((error) => {
+      console.warn('[INIT] Email service initialization error (non-blocking):', error);
+    });
+
+    startAttendanceScheduler();
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log('[INIT] HTTP server listening.');
+    });
+  } catch (error) {
+    const connection = getConnectionManager().connections.find(item => item.name === 'default');
+    if (connection?.isConnected) {
+      try {
+        await connection.close();
+      } catch (cleanupError) {
+        logStartupError('[INIT] Database cleanup after initialization failure also failed:', cleanupError);
+      }
+    }
+    throw error;
+  }
+}
+
+if (require.main === module) {
+  initializeApplication().catch((error) => {
+    logStartupError('[INIT] Application initialization failed:', error);
+    process.exit(1);
   });
-  await seedMissingDepartments().catch((error) => {
-    console.error('[INIT] Error in seedMissingDepartments:', error);
-  });
-  await seedMissingLeavePolicies().catch((error) => {
-    console.error('[INIT] Error in seedMissingLeavePolicies:', error);
-  });
-  await seedMissingShiftCategories().catch((error) => {
-    console.error('[INIT] Error in seedMissingShiftCategories:', error);
-  });
-  
-  // Initialize email service (non-blocking - won't delay startup)
-  initializeEmailService().catch((error) => {
-    console.warn('[INIT] Email service initialization error (non-blocking):', error);
-  });
-  
-  // Start attendance notification scheduler
-  startAttendanceScheduler();
-  
-  app.listen(PORT, '0.0.0.0', () => {
-    // Server started successfully
-  });
-}).catch((error) => {
-  console.error('Database connection error:', error);
-});
+}

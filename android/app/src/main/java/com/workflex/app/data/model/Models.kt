@@ -293,6 +293,7 @@ data class ClockInAllowedResponse(
     val clockInTime: String,
     val clockOutTime: String,
     val workingDays: List<String>,
+    val hasActiveSession: Boolean = false,
     val availableShifts: List<ShiftWindow>? = null,
     val openShifts: List<ShiftWindow>? = null,
     val requiresShiftSelection: Boolean = false,

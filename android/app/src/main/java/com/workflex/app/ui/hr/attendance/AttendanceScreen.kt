@@ -281,7 +281,7 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp),
-                            enabled = !uiState.isCurrentlyCheckedIn && !uiState.isClockingIn,
+                            enabled = uiState.canCheckIn,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF7B1FA2),
                                 disabledContainerColor = Color(0xFF7B1FA2).copy(alpha = 0.5f)
@@ -320,7 +320,7 @@ fun AttendanceScreen(viewModel: HRViewModel) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp),
-                            enabled = uiState.isCurrentlyCheckedIn && !uiState.isClockingIn,
+                            enabled = uiState.canCheckOut,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF7B1FA2),
                                 disabledContainerColor = Color(0xFF7B1FA2).copy(alpha = 0.5f)

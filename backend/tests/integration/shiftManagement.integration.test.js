@@ -294,6 +294,7 @@ test('shift API enforces authorization and tenant scope and preserves attendance
       );
       assert.equal(attendanceAvailability.status, 200);
       assert.equal(attendanceAvailability.body.isOptionalAttendance, true);
+      assert.equal(attendanceAvailability.body.hasActiveSession, false);
       assert.equal(attendanceAvailability.body.assignedCategory.id, categoryA.id);
       assert.deepEqual(
         attendanceAvailability.body.availableShifts.map(shift => shift.id),
@@ -318,6 +319,16 @@ test('shift API enforces authorization and tenant scope and preserves attendance
         where: { user: { id: person.id } }
       });
       assert.equal(managerAttendance.workShiftId, flexShift.id);
+      const activeAvailability = await makeRequest(
+        baseUrl,
+        'GET',
+        '/api/employee/check-in/is-allowed',
+        token
+      );
+      assert.equal(activeAvailability.body.allowed, false);
+      assert.equal(activeAvailability.body.hasActiveSession, true);
+      assert.ok(activeAvailability.body.clockInTime);
+      assert.ok(activeAvailability.body.clockOutTime);
       t.mock.timers.setTime(Date.now() + 60 * 1000);
       assert.equal((await makeRequest(
         baseUrl,
@@ -326,6 +337,17 @@ test('shift API enforces authorization and tenant scope and preserves attendance
         token,
         { latitude: 0, longitude: 0 }
       )).status, 200);
+      const completedAvailability = await makeRequest(
+        baseUrl,
+        'GET',
+        '/api/employee/check-in/is-allowed',
+        token
+      );
+      assert.equal(completedAvailability.body.hasActiveSession, false);
+      const completedAttendance = await getRepository(AttendanceRecord).findOne({
+        where: { id: managerAttendance.id }
+      });
+      assert.ok(completedAttendance.timestamp_out);
     }
     t.mock.timers.reset();
 

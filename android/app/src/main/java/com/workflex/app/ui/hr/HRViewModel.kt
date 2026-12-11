@@ -8,6 +8,7 @@ import com.workflex.app.data.model.LeaveRequest
 import com.workflex.app.data.model.User
 import com.workflex.app.data.model.HRAttendanceResponse
 import com.workflex.app.data.model.Company
+import com.workflex.app.data.model.ClockInAllowedResponse
 import com.workflex.app.data.model.WorkingHours
 import com.workflex.app.data.repository.Result
 import com.workflex.app.data.repository.WorkFlexRepository
@@ -57,12 +58,29 @@ data class HRUiState(
     val shiftEnd: String? = null,
     val showClockOutReminder: Boolean = false
 ) {
+    val canCheckIn: Boolean
+        get() = !isCurrentlyCheckedIn && !isClockingIn
+    val canCheckOut: Boolean
+        get() = isCurrentlyCheckedIn && !isClockingIn
+
     val pendingLeaveRequestsCount: Int
         get() = leaveRequests.count { it.status.equals("Pending", ignoreCase = true) }
     
     val unreadNotificationsCount: Int
         get() = notifications.count { !it.isRead }
 }
+
+internal fun HRUiState.withClockInAvailability(data: ClockInAllowedResponse): HRUiState = copy(
+    isClockingIn = false,
+    isOptionalAttendance = data.isOptionalAttendance,
+    isCurrentlyCheckedIn = data.hasActiveSession,
+    clockInTime = data.clockInTime,
+    openShifts = data.openShifts ?: emptyList(),
+    availableShifts = data.availableShifts ?: emptyList(),
+    assignedShiftCategory = data.assignedCategory?.name,
+    requiresShiftSelection = data.requiresShiftSelection,
+    showClockOutReminder = data.showClockOutReminder
+)
 
 @HiltViewModel
 class HRViewModel @Inject constructor(
@@ -903,17 +921,7 @@ class HRViewModel @Inject constructor(
             when (val result = repository.checkIfClockInAllowed()) {
                 is Result.Success<*> -> {
                     val data = result.data as com.workflex.app.data.model.ClockInAllowedResponse
-                    _uiState.value = _uiState.value.copy(
-                        isClockingIn = false,
-                        isOptionalAttendance = data.isOptionalAttendance,
-                        isCurrentlyCheckedIn = !data.clockInTime.isNullOrEmpty() && data.clockOutTime.isNullOrEmpty(),
-                        clockInTime = data.clockInTime,
-                        openShifts = data.openShifts ?: emptyList(),
-                        availableShifts = data.availableShifts ?: emptyList(),
-                        assignedShiftCategory = data.assignedCategory?.name,
-                        requiresShiftSelection = data.requiresShiftSelection,
-                        showClockOutReminder = data.showClockOutReminder
-                    )
+                    _uiState.value = _uiState.value.withClockInAvailability(data)
                 }
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(

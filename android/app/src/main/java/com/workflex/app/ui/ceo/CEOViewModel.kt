@@ -40,6 +40,23 @@ data class CEOUiState(
     val shiftStart: String? = null,
     val shiftEnd: String? = null,
     val showClockOutReminder: Boolean = false
+) {
+    val canCheckIn: Boolean
+        get() = !isCurrentlyCheckedIn && !isClockingIn
+    val canCheckOut: Boolean
+        get() = isCurrentlyCheckedIn && !isClockingIn
+}
+
+internal fun CEOUiState.withClockInAvailability(data: ClockInAllowedResponse): CEOUiState = copy(
+    isClockingIn = false,
+    isOptionalAttendance = data.isOptionalAttendance,
+    isCurrentlyCheckedIn = data.hasActiveSession,
+    clockInTime = data.clockInTime,
+    openShifts = data.openShifts ?: emptyList(),
+    availableShifts = data.availableShifts ?: emptyList(),
+    assignedShiftCategory = data.assignedCategory?.name,
+    requiresShiftSelection = data.requiresShiftSelection,
+    showClockOutReminder = data.showClockOutReminder
 )
 
 @HiltViewModel
@@ -260,17 +277,7 @@ class CEOViewModel @Inject constructor(
                 val response = apiService.checkIfClockInAllowed(authToken)
                 if (response.isSuccessful && response.body() != null) {
                     val data = response.body()!!
-                    _uiState.update { it.copy(
-                        isClockingIn = false,
-                        isOptionalAttendance = data.isOptionalAttendance,
-                        isCurrentlyCheckedIn = !data.clockInTime.isNullOrEmpty() && data.clockOutTime.isNullOrEmpty(),
-                        clockInTime = data.clockInTime,
-                        openShifts = data.openShifts ?: emptyList(),
-                        availableShifts = data.availableShifts ?: emptyList(),
-                        assignedShiftCategory = data.assignedCategory?.name,
-                        requiresShiftSelection = data.requiresShiftSelection,
-                        showClockOutReminder = data.showClockOutReminder
-                    )}
+                    _uiState.update { it.withClockInAvailability(data) }
                 } else {
                     _uiState.update { it.copy(
                         isClockingIn = false,
