@@ -1,10 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { Pool } = require('pg');
-const { runMigrations } = require('../../dist/scripts/runMigrations');
+const {
+  getMigrationChecksum,
+  runMigrations
+} = require('../../dist/scripts/runMigrations');
 
 const host = process.env.MIGRATION_TEST_PGHOST;
 const port = Number(process.env.MIGRATION_TEST_PGPORT);
@@ -52,16 +56,27 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
 
     await writeMigration(
       '001-success-probe.sql',
-      'CREATE TABLE runner_success_probe (id integer PRIMARY KEY); INSERT INTO runner_success_probe VALUES (1);'
+      'CREATE TABLE runner_success_probe (id integer PRIMARY KEY);\nINSERT INTO runner_success_probe VALUES (1);\n'
     );
     await runMigrations(options);
+
+    const successMigrationSql = await fs.readFile(
+      path.join(migrationsDirectory, '001-success-probe.sql'),
+      'utf8'
+    );
+    const crlfMigrationSql = successMigrationSql.replace(/\r\n?/g, '\n').replace(/\n/g, '\r\n');
+    const windowsChecksum = createHash('sha256').update(crlfMigrationSql, 'utf8').digest('hex');
+    await pool.query(
+      `UPDATE migrations_run SET checksum = $1 WHERE filename = '001-success-probe.sql'`,
+      [windowsChecksum]
+    );
     await runMigrations(options);
     let result = await pool.query('SELECT count(*)::integer AS count FROM runner_success_probe');
     assert.equal(result.rows[0].count, 1, 'already-applied migration must not be rerun');
     result = await pool.query(
       `SELECT checksum FROM migrations_run WHERE filename = '001-success-probe.sql'`
     );
-    assert.match(result.rows[0].checksum, /^[a-f0-9]{64}$/);
+    assert.equal(result.rows[0].checksum, getMigrationChecksum(successMigrationSql));
 
     await writeMigration(
       '002-failure-probe.sql',

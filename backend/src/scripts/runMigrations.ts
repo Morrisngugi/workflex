@@ -295,8 +295,21 @@ export function splitSqlStatements(sql: string): string[] {
   return statements;
 }
 
-export const getMigrationChecksum = (sql: string): string =>
+const normalizeMigrationLineEndings = (sql: string): string => sql.replace(/\r\n?/g, '\n');
+
+const hashMigrationSql = (sql: string): string =>
   createHash('sha256').update(sql, 'utf8').digest('hex');
+
+export const getMigrationChecksum = (sql: string): string =>
+  hashMigrationSql(normalizeMigrationLineEndings(sql));
+
+const getLineEndingEquivalentChecksums = (sql: string): Set<string> => {
+  const normalizedSql = normalizeMigrationLineEndings(sql);
+  return new Set([
+    hashMigrationSql(normalizedSql),
+    hashMigrationSql(normalizedSql.replace(/\n/g, '\r\n'))
+  ]);
+};
 
 async function applyLegacyRepair(
   queryRunner: MigrationQueryRunner,
@@ -524,9 +537,23 @@ export async function runMigrations(options: MigrationRunnerOptions = {}): Promi
 
       if (recordedChecksum !== undefined) {
         if (recordedChecksum && recordedChecksum !== checksum) {
-          throw new Error(
-            `Migration checksum mismatch for ${filename}; restore the applied migration or add a forward migration.`
+          if (!getLineEndingEquivalentChecksums(sql).has(recordedChecksum)) {
+            throw new Error(
+              `Migration checksum mismatch for ${filename}; restore the applied migration or add a forward migration.`
+            );
+          }
+          await queryRunner.query(
+            `UPDATE ${migrationTable} SET checksum = $1 WHERE filename = $2 AND checksum = $3`,
+            [checksum, filename, recordedChecksum]
           );
+          const updatedRows = await queryRunner.query(
+            `SELECT checksum FROM ${migrationTable} WHERE filename = $1`,
+            [filename]
+          ) as Array<{ checksum: string }>;
+          if (updatedRows.length !== 1 || updatedRows[0].checksum !== checksum) {
+            throw new Error(`Could not normalize the line-ending-only checksum for ${filename}.`);
+          }
+          console.warn(`[MIGRATIONS] Normalized line-ending-only checksum for ${filename}`);
         }
         if (!recordedChecksum) {
           await queryRunner.query(

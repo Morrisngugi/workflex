@@ -69,6 +69,7 @@ test('a failed SQL statement prevents later statements and the migration record'
 
 test('migration checksums are stable and detect content drift', () => {
   assert.equal(getMigrationChecksum('SELECT 1;'), getMigrationChecksum('SELECT 1;'));
+  assert.equal(getMigrationChecksum('SELECT 1;\n'), getMigrationChecksum('SELECT 1;\r\n'));
   assert.notEqual(getMigrationChecksum('SELECT 1;'), getMigrationChecksum('SELECT 2;'));
 });
 
