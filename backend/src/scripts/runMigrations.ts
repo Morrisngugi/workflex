@@ -100,13 +100,35 @@ const legacyBaselineQueries: Record<string, string[]> = {
     ) AS complete`
   ],
   '2026-08-14-add-approved-days-to-leave-request.sql': [
-    ...['approvedDays', 'approvalReason'].map(column => `SELECT EXISTS (
-      SELECT 1 FROM information_schema.columns
-      WHERE table_schema = current_schema() AND table_name = 'leave_request' AND column_name = '${column}'
-    ) AS complete`),
     `SELECT EXISTS (
-      SELECT 1 FROM pg_indexes
-      WHERE schemaname = current_schema() AND indexname = 'IDX_leave_request_approvedDays'
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'leave_request'
+        AND column_name = 'approvedDays' AND data_type = 'integer'
+    ) AS complete`,
+    `SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'leave_request'
+        AND column_name = 'approvalReason' AND data_type = 'character varying'
+    ) AS complete`,
+    `SELECT EXISTS (
+      SELECT 1
+      FROM pg_index i
+      JOIN pg_class idx ON idx.oid = i.indexrelid
+      JOIN pg_class tbl ON tbl.oid = i.indrelid
+      JOIN pg_namespace n ON n.oid = tbl.relnamespace
+      WHERE n.nspname = current_schema()
+        AND tbl.relname = 'leave_request'
+        AND idx.relname = 'IDX_leave_request_approvedDays'
+        AND i.indisvalid
+        AND i.indisready
+        AND NOT i.indisunique
+        AND i.indpred IS NULL
+        AND i.indexprs IS NULL
+        AND i.indnatts = 1
+        AND i.indkey[0] = (
+          SELECT attnum FROM pg_attribute
+          WHERE attrelid = tbl.oid AND attname = 'approvedDays'
+        )
     ) AS complete`
   ],
   '2026-12-10-add-configurable-shift-attendance.sql': [
@@ -162,9 +184,19 @@ const legacyBaselineQueries: Record<string, string[]> = {
 const emailMigrationStateQuery = `
   SELECT
     EXISTS (
-      SELECT 1 FROM pg_constraint
-      WHERE connamespace = current_schema()::regnamespace
-        AND conname = 'UQ_user_email_companyId'
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'user' AND column_name = 'email'
+    ) AS has_email_column,
+    EXISTS (
+      SELECT 1
+      FROM pg_constraint c
+      WHERE c.connamespace = current_schema()::regnamespace
+        AND c.conrelid = to_regclass('"user"')
+        AND c.contype = 'u'
+        AND c.conkey = ARRAY[
+          (SELECT attnum FROM pg_attribute WHERE attrelid = to_regclass('"user"') AND attname = 'email'),
+          (SELECT attnum FROM pg_attribute WHERE attrelid = to_regclass('"user"') AND attname = 'companyId')
+        ]
     ) AS has_company_unique,
     EXISTS (
       SELECT 1 FROM information_schema.columns
@@ -172,9 +204,21 @@ const emailMigrationStateQuery = `
         AND column_name = 'email' AND is_nullable = 'NO'
     ) AS email_not_null,
     EXISTS (
-      SELECT 1 FROM pg_constraint
-      WHERE connamespace = current_schema()::regnamespace
-        AND conname IN ('UQ_USER_EMAIL', 'UQ_e12875dfb3b7d33f61b8985e9b', 'email')
+      SELECT 1
+      FROM pg_index i
+      JOIN pg_class idx ON idx.oid = i.indexrelid
+      JOIN pg_class tbl ON tbl.oid = i.indrelid
+      JOIN pg_namespace n ON n.oid = tbl.relnamespace
+      WHERE n.nspname = current_schema()
+        AND tbl.relname = 'user'
+        AND i.indisunique
+        AND i.indpred IS NULL
+        AND i.indexprs IS NULL
+        AND i.indnkeyatts = 1
+        AND i.indkey[0] = (
+          SELECT attnum FROM pg_attribute
+          WHERE attrelid = tbl.oid AND attname = 'email'
+        )
     ) AS has_legacy_unique
 `;
 
@@ -461,6 +505,18 @@ async function getLegacyMigrationState(
       return getLegacyMigrationState(queryRunner, filename);
     }
 
+    if (
+      filename === '2026-08-14-add-approved-days-to-leave-request.sql' &&
+      states.length === 3 &&
+      states.some(Boolean)
+    ) {
+      await applyLegacyRepair(queryRunner, filename, [
+        'ALTER TABLE "leave_request" ADD COLUMN IF NOT EXISTS "approvedDays" integer, ADD COLUMN IF NOT EXISTS "approvalReason" character varying',
+        'CREATE INDEX IF NOT EXISTS "IDX_leave_request_approvedDays" ON "leave_request" ("approvedDays")'
+      ]);
+      return getLegacyMigrationState(queryRunner, filename);
+    }
+
     return 'partial';
   }
 
@@ -471,6 +527,21 @@ async function getLegacyMigrationState(
     }
     if (!result?.has_company_unique && result?.email_not_null && result?.has_legacy_unique) {
       return 'not-applied';
+    }
+    if (
+      result?.has_email_column &&
+      !result?.has_company_unique &&
+      !result?.has_legacy_unique
+    ) {
+      await applyLegacyRepair(queryRunner, filename, [
+        'LOCK TABLE "user" IN ACCESS EXCLUSIVE MODE',
+        'ALTER TABLE "user" ADD CONSTRAINT "UQ_user_email_companyId" UNIQUE ("email", "companyId")',
+        'ALTER TABLE "user" ALTER COLUMN "email" SET NOT NULL'
+      ]);
+      result = (await queryRunner.query(emailMigrationStateQuery))[0];
+      if (result?.has_company_unique && result?.email_not_null && !result?.has_legacy_unique) {
+        return 'applied';
+      }
     }
     if (result?.has_company_unique && result?.email_not_null && result?.has_legacy_unique) {
       await applyLegacyRepair(queryRunner, filename, [

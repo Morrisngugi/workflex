@@ -256,6 +256,84 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
 
     await pool.query(`
       DELETE FROM migrations_run
+      WHERE filename = '2026-03-12-allow-same-email-across-companies.sql';
+      ALTER TABLE "user" DROP CONSTRAINT "UQ_user_email_companyId";
+      ALTER TABLE "user" ALTER COLUMN email DROP NOT NULL;
+    `);
+    await runMigrations(repositoryMigrations);
+    result = await pool.query(`
+      SELECT
+        EXISTS (
+          SELECT 1 FROM pg_constraint c
+          WHERE c.conrelid = 'public.user'::regclass
+            AND c.contype = 'u'
+            AND c.conkey = ARRAY[
+              (SELECT attnum FROM pg_attribute WHERE attrelid = 'public.user'::regclass AND attname = 'email'),
+              (SELECT attnum FROM pg_attribute WHERE attrelid = 'public.user'::regclass AND attname = 'companyId')
+            ]
+        ) AS company_email_constraint_repaired,
+        (SELECT is_nullable = 'NO' FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'user' AND column_name = 'email'
+        ) AS email_not_null_repaired,
+        EXISTS (
+          SELECT 1 FROM pg_index i
+          JOIN pg_class tbl ON tbl.oid = i.indrelid
+          JOIN pg_namespace n ON n.oid = tbl.relnamespace
+          WHERE n.nspname = 'public' AND tbl.relname = 'user'
+            AND i.indisunique AND i.indnkeyatts = 1 AND i.indpred IS NULL AND i.indexprs IS NULL
+            AND i.indkey[0] = (
+              SELECT attnum FROM pg_attribute
+              WHERE attrelid = tbl.oid AND attname = 'email'
+            )
+        ) AS legacy_email_unique_remains
+    `);
+    assert.deepEqual(result.rows[0], {
+      company_email_constraint_repaired: true,
+      email_not_null_repaired: true,
+      legacy_email_unique_remains: false
+    });
+
+    await pool.query(`
+      INSERT INTO leave_request DEFAULT VALUES;
+      DELETE FROM migrations_run
+      WHERE filename = '2026-08-14-add-approved-days-to-leave-request.sql';
+      ALTER TABLE leave_request DROP COLUMN "approvalReason";
+      DROP INDEX "IDX_leave_request_approvedDays";
+    `);
+    await runMigrations(repositoryMigrations);
+    result = await pool.query(`
+      SELECT
+        (SELECT data_type FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'leave_request' AND column_name = 'approvedDays'
+        ) AS approved_days_type,
+        (SELECT data_type FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'leave_request' AND column_name = 'approvalReason'
+        ) AS approval_reason_type,
+        EXISTS (
+          SELECT 1
+          FROM pg_index i
+          JOIN pg_class idx ON idx.oid = i.indexrelid
+          JOIN pg_class tbl ON tbl.oid = i.indrelid
+          WHERE tbl.oid = 'public.leave_request'::regclass
+            AND idx.relname = 'IDX_leave_request_approvedDays'
+            AND i.indisvalid AND i.indisready AND NOT i.indisunique
+            AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnatts = 1
+            AND i.indkey[0] = (
+              SELECT attnum FROM pg_attribute
+              WHERE attrelid = tbl.oid AND attname = 'approvedDays'
+            )
+        ) AS approved_days_index_repaired,
+        (SELECT count(*)::integer FROM leave_request) AS leave_request_rows_preserved
+    `);
+    assert.deepEqual(result.rows[0], {
+      approved_days_type: 'integer',
+      approval_reason_type: 'character varying',
+      approved_days_index_repaired: true,
+      leave_request_rows_preserved: 1
+    });
+
+    await pool.query(`
+      DELETE FROM migrations_run
       WHERE filename = '2026-03-12-add-soft-delete-and-backups.sql';
       ALTER TABLE company_backup
         DROP CONSTRAINT "FK_company_backup_companyId";
