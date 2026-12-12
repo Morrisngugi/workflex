@@ -67,9 +67,22 @@ const legacyBaselineQueries: Record<string, string[]> = {
       WHERE table_schema = current_schema() AND table_name = 'company_backup' AND column_name = '${column}'
     ) AS complete`),
     `SELECT EXISTS (
-      SELECT 1 FROM pg_constraint
-      WHERE connamespace = current_schema()::regnamespace
-        AND conname = 'FK_company_backup_companyId'
+      SELECT 1 FROM pg_constraint c
+      WHERE c.connamespace = current_schema()::regnamespace
+        AND c.conname = 'FK_company_backup_companyId'
+        AND c.contype = 'f'
+        AND c.conrelid = to_regclass('company_backup')
+        AND c.confrelid = to_regclass('company')
+        AND c.confdeltype = 'c'
+        AND c.convalidated
+        AND c.conkey = ARRAY[(
+          SELECT attnum FROM pg_attribute
+          WHERE attrelid = to_regclass('company_backup') AND attname = 'companyId'
+        )]
+        AND c.confkey = ARRAY[(
+          SELECT attnum FROM pg_attribute
+          WHERE attrelid = to_regclass('company') AND attname = 'id'
+        )]
     ) AS complete`,
     ...[
       'IDX_company_backup_companyId',
@@ -349,6 +362,91 @@ async function getLegacyMigrationState(
     const completeCount = states.filter(Boolean).length;
     if (completeCount === results.length) return 'applied';
     if (completeCount === 0) return 'not-applied';
+
+    if (
+      filename === '2026-03-12-add-soft-delete-and-backups.sql' &&
+      states.length === 21 &&
+      states.slice(0, 17).every(Boolean) &&
+      states.slice(17).every(state => !state)
+    ) {
+      const legacyForeignKeys = await queryRunner.query(`
+        SELECT convalidated, confdeltype
+        FROM pg_constraint c
+        WHERE c.conrelid = to_regclass('company_backup')
+          AND c.confrelid = to_regclass('company')
+          AND c.contype = 'f'
+          AND c.conkey = ARRAY[(
+            SELECT attnum FROM pg_attribute
+            WHERE attrelid = to_regclass('company_backup') AND attname = 'companyId'
+          )]
+          AND c.confkey = ARRAY[(
+            SELECT attnum FROM pg_attribute
+            WHERE attrelid = to_regclass('company') AND attname = 'id'
+          )]
+      `) as Array<{ convalidated: boolean; confdeltype: string }>;
+
+      if (
+        legacyForeignKeys.length === 1 &&
+        legacyForeignKeys[0].convalidated &&
+        legacyForeignKeys[0].confdeltype === 'a'
+      ) {
+        await applyLegacyRepair(queryRunner, filename, [
+          'LOCK TABLE "company" IN SHARE ROW EXCLUSIVE MODE',
+          'LOCK TABLE "company_backup" IN ACCESS EXCLUSIVE MODE',
+          `DO $repair$
+          DECLARE
+            legacy_fk_name text;
+            matching_fk_count integer;
+          BEGIN
+            SELECT count(*) INTO matching_fk_count
+            FROM pg_constraint c
+            WHERE c.conrelid = to_regclass('company_backup')
+              AND c.confrelid = to_regclass('company')
+              AND c.contype = 'f'
+              AND c.convalidated
+              AND c.confdeltype = 'a'
+              AND c.conkey = ARRAY[(
+                SELECT attnum FROM pg_attribute
+                WHERE attrelid = to_regclass('company_backup') AND attname = 'companyId'
+              )]
+              AND c.confkey = ARRAY[(
+                SELECT attnum FROM pg_attribute
+                WHERE attrelid = to_regclass('company') AND attname = 'id'
+              )];
+            IF matching_fk_count <> 1 THEN
+              RAISE EXCEPTION 'Expected one validated non-cascading company backup foreign key';
+            END IF;
+            SELECT c.conname INTO legacy_fk_name
+            FROM pg_constraint c
+            WHERE c.conrelid = to_regclass('company_backup')
+              AND c.confrelid = to_regclass('company')
+              AND c.contype = 'f'
+              AND c.convalidated
+              AND c.confdeltype = 'a'
+              AND c.conkey = ARRAY[(
+                SELECT attnum FROM pg_attribute
+                WHERE attrelid = to_regclass('company_backup') AND attname = 'companyId'
+              )]
+              AND c.confkey = ARRAY[(
+                SELECT attnum FROM pg_attribute
+                WHERE attrelid = to_regclass('company') AND attname = 'id'
+              )];
+            EXECUTE format(
+              'ALTER TABLE %I.%I DROP CONSTRAINT %I',
+              current_schema(),
+              'company_backup',
+              legacy_fk_name
+            );
+          END
+          $repair$`,
+          'ALTER TABLE "company_backup" ADD CONSTRAINT "FK_company_backup_companyId" FOREIGN KEY ("companyId") REFERENCES "company" ("id") ON DELETE CASCADE',
+          'CREATE INDEX IF NOT EXISTS "IDX_company_backup_companyId" ON "company_backup" ("companyId")',
+          'CREATE INDEX IF NOT EXISTS "IDX_company_backup_backupType" ON "company_backup" ("backupType")',
+          'CREATE INDEX IF NOT EXISTS "IDX_company_isDeleted" ON "company" ("isDeleted")'
+        ]);
+        return getLegacyMigrationState(queryRunner, filename);
+      }
+    }
 
     if (
       filename === '2026-03-12-add-soft-delete-and-backups.sql' &&

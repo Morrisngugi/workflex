@@ -253,6 +253,52 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
     await runMigrations(repositoryMigrations);
     result = await pool.query('SELECT count(*)::integer AS count FROM migrations_run');
     assert.equal(result.rows[0].count, 8, 'successful historical migrations must not be rerun');
+
+    await pool.query(`
+      DELETE FROM migrations_run
+      WHERE filename = '2026-03-12-add-soft-delete-and-backups.sql';
+      ALTER TABLE company_backup
+        DROP CONSTRAINT "FK_company_backup_companyId";
+      ALTER TABLE company_backup
+        ADD CONSTRAINT "FK_legacy_company_backup_companyId"
+        FOREIGN KEY ("companyId") REFERENCES company(id);
+      DROP INDEX "IDX_company_backup_companyId";
+      DROP INDEX "IDX_company_backup_backupType";
+      DROP INDEX "IDX_company_isDeleted";
+    `);
+    await runMigrations(repositoryMigrations);
+    result = await pool.query(`
+      SELECT conname, convalidated, confdeltype, pg_get_constraintdef(oid) AS definition
+      FROM pg_constraint
+      WHERE conrelid = 'public.company_backup'::regclass AND contype = 'f'
+    `);
+    assert.deepEqual(result.rows, [{
+      conname: 'FK_company_backup_companyId',
+      convalidated: true,
+      confdeltype: 'c',
+      definition: 'FOREIGN KEY ("companyId") REFERENCES company(id) ON DELETE CASCADE'
+    }]);
+    result = await pool.query(`
+      SELECT indexname
+      FROM pg_indexes
+      WHERE schemaname = 'public'
+        AND indexname = ANY($1)
+      ORDER BY indexname
+    `, [[
+      'IDX_company_backup_companyId',
+      'IDX_company_backup_backupType',
+      'IDX_company_isDeleted'
+    ]]);
+    assert.deepEqual(result.rows.map(row => row.indexname), [
+      'IDX_company_backup_backupType',
+      'IDX_company_backup_companyId',
+      'IDX_company_isDeleted'
+    ]);
+    result = await pool.query(`
+      SELECT count(*)::integer AS count FROM migrations_run
+      WHERE filename = '2026-03-12-add-soft-delete-and-backups.sql'
+    `);
+    assert.equal(result.rows[0].count, 1, 'repaired legacy migration must be tracked');
   } finally {
     await pool.end();
     await fs.rm(migrationsDirectory, { recursive: true, force: true });
