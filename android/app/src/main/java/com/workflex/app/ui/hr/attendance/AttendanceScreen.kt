@@ -21,6 +21,7 @@ import com.workflex.app.ui.hr.HRViewModel
 import com.workflex.app.ui.employee.dialogs.CheckInDialog
 import com.workflex.app.ui.employee.attendance.getCurrentLocation
 import com.workflex.app.ui.employee.attendance.hasLocationPermission
+import com.workflex.app.utils.AttendanceTimeFormatter
 import android.Manifest
 import java.text.SimpleDateFormat
 import java.util.*
@@ -701,10 +702,7 @@ fun AttendanceEmployeeCard(
                         )
                     } ?: hoursLateOrEarly?.let { hours ->
                         // Fallback if statusDisplay is not available (shouldn't happen)
-                        val absHours = kotlin.math.abs(hours)
-                        val hoursInt = absHours.toInt()
-                        val minutes = ((absHours - hoursInt) * 60).toInt()
-                        val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
+                        val timeStr = AttendanceTimeFormatter.formatDurationFromHours(hours)
                         val statusText = if (hours > 0) "Late by: $timeStr" else "Early by: $timeStr"
                         
                         val isLate = hours > 0

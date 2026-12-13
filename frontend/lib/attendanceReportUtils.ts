@@ -11,6 +11,21 @@ interface AttendanceReportResponse {
   };
 }
 
+export const formatAttendanceDeviation = (hours: number | null, status: string): string => {
+  if (status.toLowerCase() === 'absent') return 'Absent';
+  if (hours === null) return '-';
+
+  const totalMinutes = Math.round(Math.abs(hours) * 60);
+  if (totalMinutes === 0) return 'On Time';
+
+  const wholeHours = Math.floor(totalMinutes / 60);
+  const remainingMinutes = totalMinutes % 60;
+  const duration = wholeHours > 0
+    ? `${wholeHours}h ${remainingMinutes}m`
+    : `${remainingMinutes}m`;
+  return `${duration} ${hours > 0 ? 'late' : 'early'}`;
+};
+
 export const summarizeAttendanceForBusinessDate = (
   response: AttendanceReportResponse | null | undefined,
   businessDate: string

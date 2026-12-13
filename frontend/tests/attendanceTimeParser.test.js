@@ -64,3 +64,13 @@ test('attendance reports use the endpoint business date and backend lateness min
     { present: 0, late: 0 }
   );
 });
+
+test('attendance deviations format complete hours and minute remainders', () => {
+  const { formatAttendanceDeviation } = loadTypeScriptModule(
+    path.join('lib', 'attendanceReportUtils.ts')
+  );
+
+  assert.strictEqual(formatAttendanceDeviation(128 / 60, 'Checked In'), '2h 8m late');
+  assert.strictEqual(formatAttendanceDeviation(-75 / 60, 'Checked Out'), '1h 15m early');
+  assert.strictEqual(formatAttendanceDeviation(0, 'Checked In'), 'On Time');
+});

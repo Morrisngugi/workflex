@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.workflex.app.ui.employee.EmployeeViewModel
+import com.workflex.app.utils.AttendanceTimeFormatter
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -54,6 +55,7 @@ fun HomeScreen(
             QuickActionsCard(
                 isCheckedIn = uiState.isCheckedIn,
                 hoursLateOrEarly = uiState.hoursLateOrEarly,
+                lateEarlyStatusDisplay = uiState.lateEarlyStatus?.display,
                 hoursWorked = uiState.hoursWorked,
                 onCheckIn = onCheckIn,
                 onCheckOut = onCheckOut,
@@ -204,6 +206,7 @@ fun GreetingCard(greeting: String, userName: String) {
 fun QuickActionsCard(
     isCheckedIn: Boolean,
     hoursLateOrEarly: Double?,
+    lateEarlyStatusDisplay: String? = null,
     hoursWorked: Double?,
     onCheckIn: () -> Unit,
     onCheckOut: () -> Unit,
@@ -254,10 +257,12 @@ fun QuickActionsCard(
             Spacer(modifier = Modifier.height(8.dp))
             
             // Show attendance time info if available
-            if (isCheckedIn && hoursLateOrEarly != null) {
-                // Determine color based on lateness threshold (30 minutes = 0.5 hours)
-                val isLate = hoursLateOrEarly > 0
-                val isVeryLate = hoursLateOrEarly >= 0.5
+            if (isCheckedIn && (hoursLateOrEarly != null || lateEarlyStatusDisplay != null)) {
+                val deviationHours = hoursLateOrEarly ?: 0.0
+                val isLate = lateEarlyStatusDisplay?.contains("late", ignoreCase = true)
+                    ?: (deviationHours > 0)
+                val isVeryLate = lateEarlyStatusDisplay?.contains("h", ignoreCase = true)
+                    ?: (deviationHours >= 0.5)
                 
                 val backgroundColor = when {
                     !isLate -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
@@ -293,11 +298,13 @@ fun QuickActionsCard(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
-                            val absHours = kotlin.math.abs(hoursLateOrEarly)
-                            val hoursInt = absHours.toInt()
-                            val minutes = ((absHours - hoursInt) * 60).toInt()
-                            val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
-                            val statusText = if (isLate) "Late by: $timeStr" else "Early by: $timeStr"
+                            val statusText = lateEarlyStatusDisplay ?: when {
+                                deviationHours > 0 ->
+                                    "Late by: ${AttendanceTimeFormatter.formatDurationFromHours(deviationHours)}"
+                                deviationHours < 0 ->
+                                    "Early by: ${AttendanceTimeFormatter.formatDurationFromHours(deviationHours)}"
+                                else -> "On time"
+                            }
                             
                             Text(
                                 text = statusText,

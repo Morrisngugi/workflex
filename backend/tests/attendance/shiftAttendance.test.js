@@ -7,6 +7,7 @@ const {
   calculateEarlyDepartureMinutes,
   countUniqueEmployeesPerBusinessDate,
   countUniqueAttendanceBusinessDates,
+  formatAttendanceMinutes,
   formatBusinessDate,
   formatEATWallClockTimestamp,
   getNairobiBusinessDate,
@@ -17,7 +18,7 @@ const {
 
 const eat = (value) => new Date(`${value}Z`);
 
-test('scheduled shift applies grace and stores lateness after the grace period', () => {
+test('scheduled shift treats the grace period as a threshold and retains full lateness', () => {
   const shift = {
     startTime: '09:00',
     endTime: '17:00',
@@ -25,8 +26,15 @@ test('scheduled shift applies grace and stores lateness after the grace period',
     gracePeriodMinutes: 10
   };
 
-  assert.equal(calculateCheckInMetrics(eat('2026-12-10T09:08:00'), shift).lateMinutes, 0);
-  assert.equal(calculateCheckInMetrics(eat('2026-12-10T09:25:00'), shift).lateMinutes, 15);
+  assert.equal(calculateCheckInMetrics(eat('2026-12-10T09:10:00'), shift).lateMinutes, 0);
+  assert.equal(calculateCheckInMetrics(eat('2026-12-10T09:11:00'), shift).lateMinutes, 11);
+  assert.equal(calculateCheckInMetrics(eat('2026-12-10T09:25:00'), shift).lateMinutes, 25);
+});
+
+test('attendance lateness formats hour-sized values with a minute remainder', () => {
+  assert.equal(formatAttendanceMinutes(128), '2h 8m');
+  assert.equal(formatAttendanceMinutes(60), '1h 0m');
+  assert.equal(formatAttendanceMinutes(59), '59m');
 });
 
 test('an overnight punch after midnight belongs to the prior shift-start date', () => {
@@ -38,7 +46,7 @@ test('an overnight punch after midnight belongs to the prior shift-start date', 
   });
 
   assert.equal(metrics.businessDate, '2026-12-09');
-  assert.equal(metrics.lateMinutes, 530);
+  assert.equal(metrics.lateMinutes, 540);
   assert.equal(new Date(metrics.scheduledEndTimestamp).toISOString(), '2026-12-10T05:00:00.000Z');
 });
 

@@ -15,6 +15,13 @@ export interface ShiftAttendanceMetrics {
   scheduledEndTimestamp: number | null;
 }
 
+export const formatAttendanceMinutes = (minutes: number): string => {
+  const totalMinutes = Math.max(0, Math.floor(minutes));
+  const hours = Math.floor(totalMinutes / 60);
+  const remainingMinutes = totalMinutes % 60;
+  return hours > 0 ? `${hours}h ${remainingMinutes}m` : `${remainingMinutes}m`;
+};
+
 export const isValidTime = (value: unknown): value is string =>
   typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 
@@ -144,10 +151,11 @@ export const calculateCheckInMetrics = (
     endMinutes % 60
   );
   const lateByMinutes = Math.floor((checkIn.getTime() - scheduledStart) / 60000);
+  const gracePeriodMinutes = Math.max(0, shift.gracePeriodMinutes);
 
   return {
     businessDate: formatDate(shiftStartDate),
-    lateMinutes: Math.max(0, lateByMinutes - Math.max(0, shift.gracePeriodMinutes)),
+    lateMinutes: lateByMinutes > gracePeriodMinutes ? lateByMinutes : 0,
     earlyDepartureMinutes: null,
     scheduledStartTimestamp: scheduledStart,
     scheduledEndTimestamp: scheduledEnd

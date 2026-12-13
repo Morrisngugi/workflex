@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "@/lib/api";
 import { formatAttendanceTime, formatDuration, parseAttendanceTime } from "@/lib/timeUtils";
+import { formatAttendanceDeviation } from "@/lib/attendanceReportUtils";
 
 const NAIROBI_TIMEZONE = "Africa/Nairobi";
 
@@ -143,27 +144,6 @@ export default function AttendancePage() {
 
   const formatTime = (timestamp: string | null, baseDate?: string) => {
     return formatAttendanceTime(timestamp, baseDate);
-  };
-
-  const formatLateOrEarly = (hours: number | null, status: string) => {
-    if (status.toLowerCase() === "absent") return "Absent";
-    if (hours === null) return "-";
-    if (hours === 0) return "On Time";
-
-    const absHours = Math.abs(hours);
-    const hrs = Math.floor(absHours);
-    const mins = Math.round((absHours - hrs) * 60);
-
-    let timeStr = "";
-    if (hrs > 0 && mins > 0) {
-      timeStr = `${hrs}hr ${mins}min`;
-    } else if (hrs > 0) {
-      timeStr = `${hrs}hr`;
-    } else {
-      timeStr = `${mins}min`;
-    }
-
-    return hours > 0 ? `${timeStr} late` : `${timeStr} early`;
   };
 
   const getStatusColor = (status: string) => {
@@ -399,7 +379,7 @@ export default function AttendancePage() {
                           : "text-gray-400 font-medium"
                       }
                     >
-                      {record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}
+                      {record.statusDisplay || formatAttendanceDeviation(record.hoursLateOrEarly, record.status)}
                       {record.earlyDepartureMinutes ? <div className="mt-1 text-xs text-gray-600">{record.earlyDepartureMinutes}m early departure</div> : null}
                     </span>
                   </td>
@@ -449,7 +429,7 @@ export default function AttendancePage() {
                 </div>
                 <div className="rounded-3xl bg-slate-50 p-3 text-sm text-slate-700 sm:col-span-2">
                   <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Late / Early</div>
-                  <div className="mt-1 font-medium text-slate-900">{record.statusDisplay || formatLateOrEarly(record.hoursLateOrEarly, record.status)}</div>
+                  <div className="mt-1 font-medium text-slate-900">{record.statusDisplay || formatAttendanceDeviation(record.hoursLateOrEarly, record.status)}</div>
                   {record.earlyDepartureMinutes ? <div className="mt-1 text-xs text-slate-600">{record.earlyDepartureMinutes}m early departure</div> : null}
                 </div>
               </div>

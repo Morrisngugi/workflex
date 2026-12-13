@@ -33,8 +33,10 @@ import {
   calculateEarlyDepartureMinutes,
   countUniqueAttendanceBusinessDates,
   formatBusinessDate,
+  formatAttendanceMinutes,
   formatEATWallClockTimestamp,
   getConfiguredWorkingMinutes,
+  isValidTime,
   isShiftOpenForCheckIn,
   toEATWallClockDate
 } from '../services/shiftAttendance';
@@ -846,7 +848,9 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
           shiftGracePeriodMinutes: shift.gracePeriodMinutes,
           attendanceBusinessDate: metrics.businessDate,
           lateMinutes: metrics.lateMinutes,
-          hoursLateOrEarly: metrics.lateMinutes === null ? null : metrics.lateMinutes / 60
+          hoursLateOrEarly: metrics.scheduledStartTimestamp === null
+            ? null
+            : Math.trunc((checkInTime.getTime() - metrics.scheduledStartTimestamp) / 60000) / 60
         });
         await transaction.getRepository(AttendanceRecord).save(attendance);
         return { status: 200 as const, attendance, metrics };
@@ -863,12 +867,15 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       }
       const lateMinutes = result.metrics.lateMinutes || 0;
       const lateEarlyStatus = lateMinutes > 0
-        ? { type: 'late', minutes: lateMinutes, display: `${lateMinutes}m late` }
+        ? { type: 'late', minutes: lateMinutes, display: `${formatAttendanceMinutes(lateMinutes)} late` }
         : { type: 'ontime', minutes: 0, display: 'On time' };
+      const minutesFromScheduledStart = result.metrics.scheduledStartTimestamp === null
+        ? null
+        : Math.trunc((checkInTime.getTime() - result.metrics.scheduledStartTimestamp) / 60000);
       return res.json({
         message: 'Checked in successfully',
         checkInTime: eatTimestampString,
-        hoursLateOrEarly: result.attendance.hoursLateOrEarly,
+        hoursLateOrEarly: minutesFromScheduledStart === null ? null : minutesFromScheduledStart / 60,
         lateMinutes: result.metrics.lateMinutes,
         lateEarlyStatus,
         shiftStart: result.attendance.shiftStart,
@@ -958,6 +965,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
     }
 
     let hoursLateOrEarly = null;
+    let lateMinutes: number | null = null;
     let lateEarlyStatus: { type: 'late' | 'early' | 'ontime'; minutes: number; display: string } | null = null;
 
     if (selectedShift) {
@@ -966,30 +974,32 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       expectedStartTime.setHours(startHour, startMinute, 0, 0);
 
       const diffMs = eatTime.getTime() - expectedStartTime.getTime();
-      const diffMinutes = diffMs / (1000 * 60);
-      hoursLateOrEarly = diffMs / (1000 * 60 * 60); // Convert to hours
+      const diffMinutes = Math.trunc(diffMs / (1000 * 60));
+      hoursLateOrEarly = diffMinutes / 60;
 
-      // Apply grace period: treat check-ins within the first `gracePeriodMinutes` after shift start as On time
-      // but report full lateness/earliness without subtracting the grace period.
       const gracePeriodMinutes = 10;
 
       if (diffMinutes >= 0) {
-        // Arrived at or after shift start
         if (diffMinutes <= gracePeriodMinutes) {
+          lateMinutes = 0;
+          hoursLateOrEarly = 0;
           lateEarlyStatus = { type: 'ontime', minutes: 0, display: 'On time' };
         } else {
-          const hours = Math.floor(diffMinutes / 60);
-          const mins = Math.floor(diffMinutes % 60);
-          const display = hours > 0 ? `${hours}h ${mins}m late` : `${mins}m late`;
-          lateEarlyStatus = { type: 'late', minutes: diffMinutes, display };
+          lateMinutes = diffMinutes;
+          lateEarlyStatus = {
+            type: 'late',
+            minutes: diffMinutes,
+            display: `${formatAttendanceMinutes(diffMinutes)} late`
+          };
         }
       } else {
-        // Arrived before shift start => early (show full early minutes)
-        const absMinutes = Math.abs(diffMinutes);
-        const hours = Math.floor(absMinutes / 60);
-        const mins = Math.floor(absMinutes % 60);
-        const display = hours > 0 ? `${hours}h ${mins}m early` : `${mins}m early`;
-        lateEarlyStatus = { type: 'early', minutes: absMinutes, display };
+        lateMinutes = 0;
+        const earlyMinutes = Math.abs(diffMinutes);
+        lateEarlyStatus = {
+          type: 'early',
+          minutes: earlyMinutes,
+          display: `${formatAttendanceMinutes(earlyMinutes)} early`
+        };
       }
     }
 
@@ -1000,6 +1010,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       status: 'present',
       shiftStart: selectedShift?.start,
       shiftEnd: selectedShift?.end,
+      lateMinutes,
       ...(hoursLateOrEarly !== null && { hoursLateOrEarly })
     });
 
@@ -1028,6 +1039,7 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
       checkInTime: eatTimestampString,
       hoursLateOrEarly,
       lateEarlyStatus,
+      lateMinutes,
       shiftStart: selectedShift?.start,
       shiftEnd: selectedShift?.end
     });
@@ -1407,6 +1419,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           shiftName: record.workShiftName,
           isFlexible: record.shiftIsFlexible,
           lateMinutes: record.lateMinutes,
+          shiftGracePeriodMinutes: record.shiftGracePeriodMinutes,
           workShiftId: record.workShiftId,
           earlyDepartureMinutes: 0
         });
@@ -1460,6 +1473,9 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         dayData.shiftName = record.workShiftName;
         dayData.isFlexible = record.shiftIsFlexible;
         dayData.lateMinutes = record.lateMinutes;
+        dayData.shiftStart = record.shiftStart;
+        dayData.shiftEnd = record.shiftEnd;
+        dayData.shiftGracePeriodMinutes = record.shiftGracePeriodMinutes;
         dayData.workShiftId = record.workShiftId;
       }
       dayData.earlyDepartureMinutes += record.earlyDepartureMinutes || 0;
@@ -1470,11 +1486,30 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       .slice(0, Number(limit))
       .map((dayData, index) => {
         let hoursLateOrEarly = dayData.hoursLateOrEarly;
+        let lateMinutes = dayData.lateMinutes;
         const checkInTime = dayData.firstCheckIn;
         const dayOfWeek = checkInTime.getDay();
-        
-        // Calculate lateness if not already calculated
-        if (hoursLateOrEarly === null && !dayData.isFlexible && !dayData.workShiftId) {
+
+        let minutesFromScheduledStart = hoursLateOrEarly === null || hoursLateOrEarly === undefined
+          ? null
+          : Math.trunc(hoursLateOrEarly * 60);
+        if (!dayData.isFlexible && isValidTime(dayData.shiftStart) && isValidTime(dayData.shiftEnd)) {
+          const metrics = calculateCheckInMetrics(checkInTime, {
+            startTime: dayData.shiftStart,
+            endTime: dayData.shiftEnd,
+            isFlexible: false,
+            gracePeriodMinutes: dayData.shiftGracePeriodMinutes ?? (dayData.workShiftId ? 0 : 10)
+          });
+          if (metrics.scheduledStartTimestamp !== null) {
+            minutesFromScheduledStart = Math.trunc(
+              (checkInTime.getTime() - metrics.scheduledStartTimestamp) / 60000
+            );
+            hoursLateOrEarly = minutesFromScheduledStart / 60;
+            lateMinutes = metrics.lateMinutes;
+          }
+        }
+
+        if (minutesFromScheduledStart === null && !dayData.isFlexible && !dayData.workShiftId) {
           try {
             // Get day name from day of week (0 = Sunday, 1 = Monday, etc)
             const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -1497,46 +1532,38 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
             startOfDay.setHours(startHour, startMin, 0, 0);
             
             // Calculate actual lateness from start time (not grace period)
-            const diffMinutes = (checkInTime.getTime() - startOfDay.getTime()) / (1000 * 60);
-            hoursLateOrEarly = diffMinutes / 60; // Convert to hours
+            minutesFromScheduledStart = Math.trunc(
+              (checkInTime.getTime() - startOfDay.getTime()) / (1000 * 60)
+            );
+            hoursLateOrEarly = minutesFromScheduledStart / 60;
           } catch (error) {
             console.error('Error calculating lateness:', error);
             hoursLateOrEarly = 0; // Default to on-time if calculation fails
+            minutesFromScheduledStart = 0;
           }
         }
         
-        // Format lateness display string with grace period consideration
         let lateEarlyStatusDisplay = null;
         if (dayData.isFlexible) {
           lateEarlyStatusDisplay = 'Flexible';
-        } else if (dayData.lateMinutes !== undefined && dayData.lateMinutes !== null) {
-          lateEarlyStatusDisplay = dayData.lateMinutes > 0 ? `${dayData.lateMinutes}m late` : 'On time';
-        } else if (hoursLateOrEarly !== null && hoursLateOrEarly !== undefined) {
-          // Determine grace period for this day (10 minutes every day when there's a working shift)
-          const gracePeriodMinutes = 10;
-          const gracePeriodHours = gracePeriodMinutes / 60;
-          
-          // Calculate hours and minutes from actual lateness
-          const hours = Math.floor(Math.abs(hoursLateOrEarly));
-          const mins = Math.floor((Math.abs(hoursLateOrEarly) % 1) * 60);
-          
-          if (hoursLateOrEarly > gracePeriodHours) {
-            // Late beyond grace period - show actual lateness
-            lateEarlyStatusDisplay = hours > 0 
-              ? `${hours}h ${mins}m late`
-              : `${mins}m late`;
-          } else if (hoursLateOrEarly > 0) {
-            // Late but within grace period - show "On time"
+        } else if (minutesFromScheduledStart !== null) {
+          const gracePeriodMinutes = dayData.workShiftId
+            ? (dayData.shiftGracePeriodMinutes ?? 0)
+            : 10;
+          if (minutesFromScheduledStart > gracePeriodMinutes) {
+            lateMinutes = minutesFromScheduledStart;
+            lateEarlyStatusDisplay = `${formatAttendanceMinutes(minutesFromScheduledStart)} late`;
+          } else if (minutesFromScheduledStart >= 0) {
+            lateMinutes = 0;
             lateEarlyStatusDisplay = 'On time';
-          } else if (hoursLateOrEarly < 0) {
-            // Early (negative means before start time)
-            lateEarlyStatusDisplay = hours > 0 
-              ? `${hours}h ${mins}m early`
-              : `${mins}m early`;
           } else {
-            // Exactly on time
-            lateEarlyStatusDisplay = 'On time';
+            lateMinutes = 0;
+            lateEarlyStatusDisplay = `${formatAttendanceMinutes(Math.abs(minutesFromScheduledStart))} early`;
           }
+        } else if (lateMinutes !== null && lateMinutes !== undefined) {
+          lateEarlyStatusDisplay = lateMinutes > 0
+            ? `${formatAttendanceMinutes(lateMinutes)} late`
+            : 'On time';
         }
         
         return {
@@ -1571,7 +1598,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           shiftCategory: dayData.shiftCategory || null,
           shiftName: dayData.shiftName || null,
           isFlexible: Boolean(dayData.isFlexible),
-          lateMinutes: dayData.lateMinutes ?? null,
+          lateMinutes: lateMinutes ?? null,
           earlyDepartureMinutes: dayData.earlyDepartureMinutes
         };
       });

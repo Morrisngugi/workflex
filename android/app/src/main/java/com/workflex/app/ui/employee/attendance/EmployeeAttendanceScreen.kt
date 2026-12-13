@@ -40,6 +40,7 @@ import com.workflex.app.ui.employee.dialogs.CheckInDialog
 import com.workflex.app.ui.employee.EmployeeUiState
 import com.workflex.app.data.model.LateEarlyStatus
 import com.workflex.app.data.model.ClockInLocation
+import com.workflex.app.utils.AttendanceTimeFormatter
 
 const val TAG = "WorkFlexCheckout"
 
@@ -896,10 +897,7 @@ private fun AttendanceLatenessStatus(record: com.workflex.app.data.model.Attenda
     }
 
     record.hoursLateOrEarly?.let { hours ->
-        val absHours = kotlin.math.abs(hours)
-        val hoursInt = absHours.toInt()
-        val minutes = ((absHours - hoursInt) * 60).toInt()
-        val timeStr = if (hoursInt > 0) "${hoursInt}h ${minutes}m" else "${minutes}m"
+        val timeStr = AttendanceTimeFormatter.formatDurationFromHours(hours)
         val statusText = if (hours > 0) "Late: $timeStr" else "Early: $timeStr"
         Text(
             text = statusText,
