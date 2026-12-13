@@ -40,7 +40,6 @@ import {
   calculateCompletedSessionMinutes,
   formatAttendanceMinutes,
   formatEATWallClockTimestamp,
-  getConfiguredWorkingMinutes,
   isValidTime,
   toEATWallClockDate
 } from '../services/shiftAttendance';
@@ -2036,19 +2035,9 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         if (record.timestamp_out) {
           const checkIn = parseEATTimestampString(record.timestamp_in as any);
           const checkOut = parseEATTimestampString(record.timestamp_out as any);
-          let maximumMinutes: number | undefined;
-          if (!record.workShiftId && company?.workingHours) {
-            const dayOfWeek = checkIn.getDay(); // 0 = Sunday, 1 = Monday, etc.
-            const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-            const dayKey = dayNames[dayOfWeek];
-            maximumMinutes = getConfiguredWorkingMinutes((company.workingHours as any)[dayKey]);
-          }
-
           const recordMinutes = calculateCompletedSessionMinutes(
             checkIn,
-            checkOut,
-            record.hoursWorked,
-            maximumMinutes
+            checkOut
           );
           totalMinutes += recordMinutes;
         }

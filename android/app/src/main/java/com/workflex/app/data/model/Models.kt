@@ -575,14 +575,14 @@ data class CheckOutRequest(
     val longitude: Double
 )
 data class Department(
-    val id: Int,
+    val id: Int = 0,
     val name: String,
     val description: String? = null,
     val manager: String? = null,
     val budget: Double? = null,
-    val companyId: Int,
-    val createdAt: String,
-    val updatedAt: String
+    val companyId: Int = 0,
+    val createdAt: String = "",
+    val updatedAt: String = ""
 )
 
 data class DepartmentsResponse(

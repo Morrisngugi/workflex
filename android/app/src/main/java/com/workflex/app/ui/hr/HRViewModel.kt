@@ -221,13 +221,13 @@ class HRViewModel @Inject constructor(
             
             when (val result = repository.getEmployees()) {
                 is Result.Success -> {
-                    _uiState.value = HRUiState(
+                    _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         employees = result.data
                     )
                 }
                 is Result.Error -> {
-                    _uiState.value = HRUiState(
+                    _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         error = result.message
                     )

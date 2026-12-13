@@ -26,7 +26,7 @@ android {
             }
         }
     namespace = "com.workflex.app"
-    compileSdk = 36
+    compileSdk = 35
 
     lint {
         disable += "RiskyLibrary"
@@ -35,7 +35,7 @@ android {
     defaultConfig {
         applicationId = "com.workflex.employee.com"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 35
         versionCode = 20
         versionName = "2.18"
 
@@ -62,7 +62,7 @@ android {
         }
         create("development") {
             dimension = "environment"
-            buildConfigField("String", "BASE_URL", "\"https://workflexbackend-development.up.railway.app/api/\"")
+            buildConfigField("String", "BASE_URL", "\"https://workflex-backend-production.up.railway.app/api/\"")
         }
         create("local") {
             dimension = "environment"

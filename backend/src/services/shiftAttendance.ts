@@ -182,19 +182,12 @@ export const calculateActualHours = (checkIn: Date, checkOut: Date): number =>
 
 export const calculateCompletedSessionMinutes = (
   checkIn: Date,
-  checkOut: Date,
-  recordedHoursWorked?: number | null,
-  maximumMinutes?: number
+  checkOut: Date
 ): number => {
-  let minutes = recordedHoursWorked !== null && recordedHoursWorked !== undefined
-    ? recordedHoursWorked * 60
-    : (checkOut.getTime() - checkIn.getTime()) / 60000;
+  let minutes = (checkOut.getTime() - checkIn.getTime()) / 60000;
 
-  if ((recordedHoursWorked === null || recordedHoursWorked === undefined) && minutes < 0) {
+  if (minutes < 0) {
     minutes += 24 * 60;
-  }
-  if (maximumMinutes && maximumMinutes > 0) {
-    minutes = Math.min(minutes, maximumMinutes);
   }
 
   return Math.max(0, minutes);

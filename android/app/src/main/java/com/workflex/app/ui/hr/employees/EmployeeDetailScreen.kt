@@ -172,7 +172,7 @@ fun EmployeeDetailScreen(
     if (showEditBasicInfo && employee != null) {
         var editedName by remember { mutableStateOf(employee.name ?: "") }
         var editedEmployeeNumber by remember { mutableStateOf(employee.employeeNumber ?: "") }
-        var editedDepartment by remember { mutableStateOf(employee.department ?: "") }
+        var editedDepartment by remember { mutableStateOf(employee.department?.name ?: "") }
         var editedPosition by remember { mutableStateOf(employee.position ?: "") }
         
         AlertDialog(
@@ -218,7 +218,7 @@ fun EmployeeDetailScreen(
                         onEdit(employee.copy(
                             name = editedName.ifBlank { employee.name },
                             employeeNumber = editedEmployeeNumber.ifBlank { employee.employeeNumber },
-                            department = editedDepartment.ifBlank { employee.department },
+                            department = employee.department?.copy(name = editedDepartment) ?: Department(name = editedDepartment),
                             position = editedPosition.ifBlank { employee.position }
                         ))
                     }
@@ -534,7 +534,7 @@ private fun ProfileHeader(employee: User, onEdit: () -> Unit) {
                 DetailRow(
                     icon = Icons.Default.Business,
                     label = "Department",
-                    value = employee.department ?: "",
+                    value = employee.department?.name ?: "",
                     isLight = true
                 )
                 

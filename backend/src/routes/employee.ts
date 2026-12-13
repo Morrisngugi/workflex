@@ -35,7 +35,6 @@ import {
   formatBusinessDate,
   formatAttendanceMinutes,
   formatEATWallClockTimestamp,
-  getConfiguredWorkingMinutes,
   isValidTime,
   isShiftOpenForCheckIn,
   toEATWallClockDate
@@ -390,14 +389,6 @@ const getDayShifts = (
   }
 
   return shifts;
-};
-
-const getShiftDurationMinutes = (start: string, end: string): number => {
-  const startMinutes = parseTimeToMinutes(start);
-  const endMinutes = parseTimeToMinutes(end);
-  return endMinutes >= startMinutes
-    ? endMinutes - startMinutes
-    : 24 * 60 - startMinutes + endMinutes;
 };
 
 const normalizeMinuteDifference = (value: number, reference: number): number => {
@@ -1173,44 +1164,7 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
     const checkInTime = toEATWallClockDate(attendanceRecord.timestamp_in);
     const checkOutTimeObj = parseEATTimestampString(checkOutTimestampString);
     
-    let diffMs = checkOutTimeObj.getTime() - checkInTime.getTime();
-    
-    // Handle overnight shifts: if negative, add 24 hours
-    if (diffMs < 0) {
-      diffMs += 24 * 60 * 60 * 1000;
-    }
-    
-    let hoursWorked = diffMs / (1000 * 60 * 60); // Convert to hours
-    
-    // Cap hours worked based on company's configured working hours for the day
-    if (requestUser.company?.workingHours) {
-        const dayOfWeek = checkInTime.getDay(); // 0 = Sunday, 1 = Monday, etc.
-      const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-      const dayKey = dayNames[dayOfWeek];
-      const dayConfig = (requestUser.company.workingHours as any)[dayKey];
-      const workingDays = requestUser.company.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-      const isWorkingDay = workingDays.includes(dayKey.charAt(0).toUpperCase() + dayKey.slice(1));
-      const shifts = getDayShifts(dayConfig, isWorkingDay, requestUser.company.clockInTime || '08:00', requestUser.company.clockOutTime || '17:00');
-
-      if (shifts.length > 0) {
-        let shiftToUse = null;
-        if (attendanceRecord.shiftStart && attendanceRecord.shiftEnd) {
-          shiftToUse = findShiftBySelection(attendanceRecord.shiftStart as any, attendanceRecord.shiftEnd as any, shifts);
-        }
-        if (!shiftToUse) {
-          const matchedShift = findShiftByCheckIn(checkInTime, shifts);
-          shiftToUse = matchedShift || shifts[0];
-        }
-
-        if (shiftToUse) {
-          const maxHours = getShiftDurationMinutes(shiftToUse.start, shiftToUse.end) / 60;
-
-          if (hoursWorked > maxHours) {
-            hoursWorked = maxHours;
-          }
-        }
-      }
-    }
+    const hoursWorked = calculateActualHours(checkInTime, checkOutTimeObj);
     
     attendanceRecord.hoursWorked = hoursWorked;
     
@@ -1385,14 +1339,12 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       .orderBy('attendance.timestamp_in', 'DESC')
       .getMany();
 
-    // Get company info to calculate lateness
-    const employee = await getRepository(User).findOne({ 
+    const employee = await getRepository(User).findOne({
       where: { id: requestUser.id },
       relations: ['company']
     });
-    
     const company = employee?.company;
-    
+
     // Group records by date and calculate total hours
     const groupedByDate = new Map<string, any>();
     
@@ -1442,19 +1394,9 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       // Calculate duration if checked out
       if (record.timestamp_out) {
         const checkOutParsed = parseEATTimestampString(record.timestamp_out as any);
-        let maximumMinutes: number | undefined;
-        if (!record.workShiftId && company?.workingHours) {
-          const dayOfWeek = checkInDateParsed.getDay(); // 0 = Sunday, 1 = Monday, etc.
-          const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-          const dayKey = dayNames[dayOfWeek];
-          maximumMinutes = getConfiguredWorkingMinutes((company.workingHours as any)[dayKey]);
-        }
-
         const duration = calculateCompletedSessionMinutes(
           checkInDateParsed,
-          checkOutParsed,
-          record.hoursWorked,
-          maximumMinutes
+          checkOutParsed
         );
         dayData.totalMinutes += duration;
         

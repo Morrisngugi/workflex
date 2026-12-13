@@ -86,35 +86,35 @@ test('actual hours and early departure use the next-day scheduled end', () => {
   });
 
   assert.equal(calculateActualHours(checkIn, checkOut), 11.5);
+  assert.equal(calculateActualHours(
+    eat('2026-12-10T08:00:00'),
+    eat('2026-12-10T20:00:00')
+  ), 12);
   assert.equal(calculateEarlyDepartureMinutes(checkOut, metrics.scheduledEndTimestamp), 30);
 });
 
 test('completed-session totals add worked intervals without counting breaks', () => {
   const first = calculateCompletedSessionMinutes(
     eat('2026-12-10T08:00:00'),
-    eat('2026-12-10T10:00:00'),
-    2
+    eat('2026-12-10T10:00:00')
   );
   const second = calculateCompletedSessionMinutes(
     eat('2026-12-10T11:00:00'),
-    eat('2026-12-10T14:30:00'),
-    3.5
+    eat('2026-12-10T14:30:00')
   );
 
   assert.equal(first + second, 330);
 });
 
-test('completed-session fallback handles overnight timestamps and configured caps', () => {
+test('completed-session totals preserve full elapsed hours for overnight and overtime sessions', () => {
   assert.equal(calculateCompletedSessionMinutes(
     eat('2026-12-10T17:00:00'),
     eat('2026-12-11T05:00:00')
   ), 720);
   assert.equal(calculateCompletedSessionMinutes(
     eat('2026-12-10T08:00:00'),
-    eat('2026-12-10T18:00:00'),
-    null,
-    480
-  ), 480);
+    eat('2026-12-10T20:00:00')
+  ), 720);
 });
 
 test('unique attendance days use the saved overnight business date', () => {
