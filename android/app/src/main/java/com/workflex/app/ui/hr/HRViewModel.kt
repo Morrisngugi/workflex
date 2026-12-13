@@ -184,7 +184,7 @@ class HRViewModel @Inject constructor(
         bankAccountName: String? = null,
         bankName: String? = null,
         position: String? = null,
-        department: String? = null,
+        department: com.workflex.app.data.model.Department? = null,
         grossSalary: Double? = null
     ) {
         viewModelScope.launch {
@@ -195,7 +195,7 @@ class HRViewModel @Inject constructor(
                 nationalId, kraPin,
                 nssfNumber, nhifNumber,
                 bankAccountNumber, bankAccountName, bankName,
-                position, department, grossSalary
+                position, department?.name, grossSalary
             )) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
@@ -315,7 +315,11 @@ class HRViewModel @Inject constructor(
     
     fun loadEmployeeDetails(employeeId: Int) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoadingEmployeeDetails = true, error = null)
+            _uiState.value = _uiState.value.copy(
+                isLoadingEmployeeDetails = true,
+                selectedEmployee = null,
+                error = null
+            )
             
             when (val result = repository.getEmployeeById(employeeId)) {
                 is Result.Success -> {
@@ -327,6 +331,7 @@ class HRViewModel @Inject constructor(
                 is Result.Error -> {
                     _uiState.value = _uiState.value.copy(
                         isLoadingEmployeeDetails = false,
+                        selectedEmployee = null,
                         error = result.message
                     )
                 }

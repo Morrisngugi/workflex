@@ -39,7 +39,12 @@ object NetworkModule {
         gson: Gson
     ): OkHttpClient {
         val loggingInterceptor = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            redactHeader("Authorization")
+            level = if (BuildConfig.DEBUG_MODE && BuildConfig.FLAVOR != "production") {
+                HttpLoggingInterceptor.Level.BASIC
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
         }
         
         val tokenInterceptor = TokenInterceptor(context, preferencesManager, gson)

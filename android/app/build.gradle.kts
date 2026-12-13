@@ -26,7 +26,7 @@ android {
             }
         }
     namespace = "com.workflex.app"
-    compileSdk = 35
+    compileSdk = 36
 
     lint {
         disable += "RiskyLibrary"
@@ -35,9 +35,9 @@ android {
     defaultConfig {
         applicationId = "com.workflex.employee.com"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 20
-        versionName = "2.18"
+        targetSdk = 36
+        versionCode = 21
+        versionName = "2.19"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

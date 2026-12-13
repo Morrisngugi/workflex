@@ -1,5 +1,7 @@
 package com.workflex.app.data.model
 
+import com.google.gson.annotations.JsonAdapter
+
 data class User(
     val id: Int,
     val email: String,
@@ -25,6 +27,7 @@ data class User(
     val bankAccountName: String? = null,
     val bankName: String? = null,
     val position: String? = null,
+    @field:JsonAdapter(DepartmentNameAdapter::class)
     val department: String? = null,
     // Salary
     val grossSalary: Double? = null,

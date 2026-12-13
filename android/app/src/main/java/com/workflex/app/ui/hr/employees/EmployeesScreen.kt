@@ -151,6 +151,7 @@ fun EmployeesScreen(viewModel: HRViewModel) {
             EmployeeDetailScreen(
                 employee = uiState.selectedEmployee,
                 isLoading = uiState.isLoadingEmployeeDetails,
+                errorMessage = uiState.error,
                 onBack = {
                     showEmployeeDetail = false
                     viewModel.clearSelectedEmployee()
@@ -534,7 +535,7 @@ fun CreateEmployeeDialog(
         bankAccountName: String?,
         bankName: String?,
         position: String?,
-        department: String?,
+        department: com.workflex.app.data.model.Department?,
         grossSalary: Double?
     ) -> Unit
 ) {
@@ -543,7 +544,7 @@ fun CreateEmployeeDialog(
     var suggestedEmployeeNumber by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var department by remember { mutableStateOf("") }
+    var department by remember { mutableStateOf<com.workflex.app.data.model.Department?>(null) }
     var position by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
@@ -809,7 +810,7 @@ fun CreateEmployeeDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         OutlinedTextField(
-                            value = department,
+                            value = department?.name ?: "",
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Department") },
@@ -835,7 +836,7 @@ fun CreateEmployeeDialog(
                                     DropdownMenuItem(
                                         text = { Text(dept.name) },
                                         onClick = {
-                                            department = dept.name
+                                            department = dept
                                             departmentExpanded = false
                                         }
                                     )
@@ -1206,7 +1207,7 @@ fun CreateEmployeeDialog(
                                     bankAccountName.ifBlank { null },
                                     bankName.ifBlank { null },
                                     position.ifBlank { null },
-                                    department.ifBlank { null },
+                                    department,
                                     grossSalary.toDoubleOrNull()
                                 )
                             }

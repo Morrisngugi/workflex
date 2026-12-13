@@ -37,7 +37,8 @@ fun EmployeeDetailScreen(
     isLoading: Boolean,
     onBack: () -> Unit,
     onEdit: (User) -> Unit,
-    onDelete: (User) -> Unit
+    onDelete: (User) -> Unit,
+    errorMessage: String? = null
 ) {
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showEditBasicInfo by remember { mutableStateOf(false) }
@@ -73,7 +74,7 @@ fun EmployeeDetailScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
-        if (isLoading || employee == null) {
+        if (isLoading) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -81,6 +82,23 @@ fun EmployeeDetailScreen(
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator()
+            }
+        } else if (employee == null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = errorMessage ?: "Unable to load employee details.",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                TextButton(onClick = onBack) {
+                    Text("Back to employees")
+                }
             }
         } else {
             Column(
@@ -172,7 +190,7 @@ fun EmployeeDetailScreen(
     if (showEditBasicInfo && employee != null) {
         var editedName by remember { mutableStateOf(employee.name ?: "") }
         var editedEmployeeNumber by remember { mutableStateOf(employee.employeeNumber ?: "") }
-        var editedDepartment by remember { mutableStateOf(employee.department?.name ?: "") }
+        var editedDepartment by remember { mutableStateOf(employee.department ?: "") }
         var editedPosition by remember { mutableStateOf(employee.position ?: "") }
         
         AlertDialog(
@@ -218,7 +236,7 @@ fun EmployeeDetailScreen(
                         onEdit(employee.copy(
                             name = editedName.ifBlank { employee.name },
                             employeeNumber = editedEmployeeNumber.ifBlank { employee.employeeNumber },
-                            department = employee.department?.copy(name = editedDepartment) ?: Department(name = editedDepartment),
+                            department = editedDepartment.ifBlank { employee.department },
                             position = editedPosition.ifBlank { employee.position }
                         ))
                     }
@@ -534,7 +552,7 @@ private fun ProfileHeader(employee: User, onEdit: () -> Unit) {
                 DetailRow(
                     icon = Icons.Default.Business,
                     label = "Department",
-                    value = employee.department?.name ?: "",
+                    value = employee.department ?: "",
                     isLight = true
                 )
                 

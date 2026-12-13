@@ -62,7 +62,7 @@ class WorkFlexRepository @Inject constructor(
     
     suspend fun login(email: String, password: String, companyId: Int? = null): Result<LoginResponse> {
         return try {
-            Log.d(TAG, "Starting login request for email: $email, companyId: $companyId")
+            Log.d(TAG, "Starting login request")
             val response = apiService.login(LoginRequest(email, password, companyId))
             Log.d(TAG, "Login response received. Success: ${response.isSuccessful}, Code: ${response.code()}")
             
@@ -70,7 +70,7 @@ class WorkFlexRepository @Inject constructor(
             if (response.isSuccessful && response.body() != null) {
                 val loginResponse = response.body()!!
                 Log.d(TAG, "Login successful. Response code: ${response.code()}")
-                Log.d(TAG, "Login response body: companies=${loginResponse.companies?.size}, token='${loginResponse.token}', accessToken='${loginResponse.accessToken}', message='${loginResponse.message}'")
+                Log.d(TAG, "Login response received. Companies: ${loginResponse.companies?.size}")
                 
                 // Save tokens (handle both old and new response formats)
                 val accessToken = loginResponse.accessToken ?: loginResponse.token
@@ -93,7 +93,7 @@ class WorkFlexRepository @Inject constructor(
                 Result.Success(loginResponse)
             } else {
                 val errorBody = response.errorBody()?.string()
-                Log.d(TAG, "Login failed with code ${response.code()}. Error body: $errorBody")
+                Log.d(TAG, "Login failed with code ${response.code()}")
                 
                 // Try to parse as multi-company response regardless of error code (400, 401, etc.)
                 try {
@@ -102,7 +102,7 @@ class WorkFlexRepository @Inject constructor(
                     } else {
                         val gson = Gson()
                         val jsonObject = gson.fromJson(errorBody, JsonObject::class.java)
-                        Log.d(TAG, "Parsed JSON object: $jsonObject")
+                        Log.d(TAG, "Parsed login error response")
                         
                         if (jsonObject != null && jsonObject.has("companies")) {
                             val companiesArray = jsonObject.getAsJsonArray("companies")
@@ -114,7 +114,6 @@ class WorkFlexRepository @Inject constructor(
                                 for (i in 0 until companiesArray.size()) {
                                     val companyElement = companiesArray[i]
                                     val companyObj = companyElement.asJsonObject
-                                    Log.d(TAG, "Company $i: $companyObj")
                                     companyList.add(
                                         CompanySelectionOption(
                                             id = companyObj.get("id").asInt,
