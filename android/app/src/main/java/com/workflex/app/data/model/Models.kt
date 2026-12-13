@@ -29,7 +29,8 @@ data class User(
     // Salary
     val grossSalary: Double? = null,
     // Profile Image
-    val profileImageUrl: String? = null
+    val profileImageUrl: String? = null,
+    val createdAt: String? = null
 )
 
 data class LoginRequest(

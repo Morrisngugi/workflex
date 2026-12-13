@@ -74,3 +74,61 @@ test('attendance deviations format complete hours and minute remainders', () => 
   assert.strictEqual(formatAttendanceDeviation(-75 / 60, 'Checked Out'), '1h 15m early');
   assert.strictEqual(formatAttendanceDeviation(0, 'Checked In'), 'On Time');
 });
+
+test('employee lists search by name, email, or numeric user ID', () => {
+  const { filterAndSortEmployees } = loadTypeScriptModule(
+    path.join('lib', 'employeeListUtils.ts')
+  );
+  const employees = [
+    { id: 12, name: 'Amina Ali', email: 'amina@example.com', role: 'employee' },
+    { id: 27, name: 'Peter Maina', email: 'peter@example.com', role: 'hr_manager' }
+  ];
+
+  assert.deepStrictEqual(
+    filterAndSortEmployees(employees, 'amina', 'name', true).map(employee => employee.id),
+    [12]
+  );
+  assert.deepStrictEqual(
+    filterAndSortEmployees(employees, 'PETER@EXAMPLE', 'name', true).map(employee => employee.id),
+    [27]
+  );
+  assert.deepStrictEqual(
+    filterAndSortEmployees(employees, '27', 'name', true).map(employee => employee.id),
+    [27]
+  );
+});
+
+test('employee lists sort by selected fields in either direction', () => {
+  const { filterAndSortEmployees } = loadTypeScriptModule(
+    path.join('lib', 'employeeListUtils.ts')
+  );
+  const employees = [
+    { id: 27, name: 'Peter Maina', email: 'peter@example.com', role: 'hr_manager', department: 'HR', createdAt: '2026-03-01T00:00:00Z' },
+    { id: 12, name: 'Amina Ali', email: 'amina@example.com', role: 'employee', department: 'Finance', createdAt: '2025-03-01T00:00:00Z' }
+  ];
+
+  assert.deepStrictEqual(
+    filterAndSortEmployees(employees, '', 'name', true).map(employee => employee.id),
+    [12, 27]
+  );
+  assert.deepStrictEqual(
+    filterAndSortEmployees(employees, '', 'id', true).map(employee => employee.id),
+    [12, 27]
+  );
+  assert.deepStrictEqual(
+    filterAndSortEmployees(employees, '', 'role', false).map(employee => employee.id),
+    [27, 12]
+  );
+  assert.deepStrictEqual(
+    filterAndSortEmployees(employees, '', 'department', true).map(employee => employee.id),
+    [12, 27]
+  );
+  assert.deepStrictEqual(
+    filterAndSortEmployees(employees, '', 'createdAt', true).map(employee => employee.id),
+    [12, 27]
+  );
+  assert.deepStrictEqual(
+    filterAndSortEmployees(employees, '', 'createdAt', false).map(employee => employee.id),
+    [27, 12]
+  );
+});

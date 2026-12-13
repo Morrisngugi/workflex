@@ -41,6 +41,13 @@ fun EmployeesScreen(viewModel: HRViewModel) {
     var showEmployeeDetail by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var employeeToEdit by remember { mutableStateOf<User?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortField by remember { mutableStateOf(EmployeeSortField.NAME) }
+    var sortAscending by remember { mutableStateOf(true) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    val visibleEmployees = remember(uiState.employees, searchQuery, sortField, sortAscending) {
+        filterAndSortEmployees(uiState.employees, searchQuery, sortField, sortAscending)
+    }
     
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -56,6 +63,50 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                     onRefresh = { viewModel.loadEmployees() },
                     onAddEmployee = { showWebOnlyDialog = true }
                 )
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Search by name, email, or user ID") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Search, contentDescription = null)
+                        },
+                        singleLine = true
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box {
+                            OutlinedButton(onClick = { sortMenuExpanded = true }) {
+                                Text("Sort: ${sortField.label}")
+                            }
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false }
+                            ) {
+                                EmployeeSortField.values().forEach { field ->
+                                    DropdownMenuItem(
+                                        text = { Text(field.label) },
+                                        onClick = {
+                                            sortField = field
+                                            sortMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedButton(onClick = { sortAscending = !sortAscending }) {
+                            Text(if (sortAscending) "Ascending ↑" else "Descending ↓")
+                        }
+                    }
+                }
             }
             
             if (uiState.isLoading) {
@@ -73,8 +124,17 @@ fun EmployeesScreen(viewModel: HRViewModel) {
                 item {
                     EmptyStateCard(onAddEmployee = { showWebOnlyDialog = true })
                 }
+            } else if (visibleEmployees.isEmpty()) {
+                item {
+                    Text(
+                        text = "No employees match your search.",
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             } else {
-                items(uiState.employees) { employee ->
+                items(visibleEmployees, key = { employee -> employee.id }) { employee ->
                     EmployeeCard(
                         employee = employee,
                         onClick = {

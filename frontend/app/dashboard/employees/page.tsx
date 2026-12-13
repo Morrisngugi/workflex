@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { apiClient, getProfileImageUrl } from "@/lib/api";
 import { User, CreateEmployeeRequest, UpdateEmployeeRequest, AllowanceType } from "@/lib/types";
 import { formatCurrency } from "@/lib/currencyUtils";
+import { filterAndSortEmployees, type EmployeeSortField } from "@/lib/employeeListUtils";
 import AllowanceManager from "../components/AllowanceManager";
 import SalaryCalculator from "../components/SalaryCalculator";
 import { 
@@ -55,6 +56,18 @@ export default function EmployeesPage() {
   const [showInactive, setShowInactive] = useState(false);
   const [currentUserRole, setCurrentUserRole] = useState<UserRole | undefined>();
   const [showNewEmployeePassword, setShowNewEmployeePassword] = useState(false);
+  const [employeeSearch, setEmployeeSearch] = useState("");
+  const [employeeSortField, setEmployeeSortField] = useState<EmployeeSortField>("name");
+  const [employeeSortAscending, setEmployeeSortAscending] = useState(true);
+
+  const visibleEmployees = useMemo(
+    () => filterAndSortEmployees(employees, employeeSearch, employeeSortField, employeeSortAscending),
+    [employees, employeeSearch, employeeSortField, employeeSortAscending]
+  );
+  const visibleInactiveEmployees = useMemo(
+    () => filterAndSortEmployees(inactiveEmployees, employeeSearch, employeeSortField, employeeSortAscending),
+    [inactiveEmployees, employeeSearch, employeeSortField, employeeSortAscending]
+  );
 
   useEffect(() => {
     // Get current user role from localStorage
@@ -245,6 +258,37 @@ export default function EmployeesPage() {
         )}
       </div>
 
+      <div className="mb-4 grid grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <input
+          type="search"
+          value={employeeSearch}
+          onChange={(event) => setEmployeeSearch(event.target.value)}
+          placeholder="Search by name, email, or user ID"
+          aria-label="Search employees by name, email, or user ID"
+          className="w-full rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-900 outline-none focus:border-[#e6b42b] focus:ring-2 focus:ring-[#e6b42b]/30"
+        />
+        <select
+          value={employeeSortField}
+          onChange={(event) => setEmployeeSortField(event.target.value as EmployeeSortField)}
+          aria-label="Sort employees by"
+          className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-[#e6b42b] focus:ring-2 focus:ring-[#e6b42b]/30"
+        >
+          <option value="name">Sort by name</option>
+          <option value="id">Sort by user ID</option>
+          <option value="role">Sort by role</option>
+          <option value="department">Sort by department</option>
+          <option value="createdAt">Sort by date added</option>
+        </select>
+        <button
+          type="button"
+          onClick={() => setEmployeeSortAscending((ascending) => !ascending)}
+          aria-label={`Sort ${employeeSortAscending ? "descending" : "ascending"}`}
+          className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          {employeeSortAscending ? "Ascending ↑" : "Descending ↓"}
+        </button>
+      </div>
+
       <div className="bg-white rounded-xl shadow-xl overflow-x-auto border border-gray-200">
         <table className="min-w-[860px] w-full divide-y divide-gray-200 text-sm">
           <thead className="bg-gradient-to-r from-gray-900 to-gray-800">
@@ -259,7 +303,7 @@ export default function EmployeesPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
-            {employees.map((employee, index) => {
+            {visibleEmployees.map((employee, index) => {
               const name = employee.name || 'N/A';
               const initials = name.split(' ').map((n: string) => n[0] || '').join('').slice(0, 2).toUpperCase() || 'NA';
               // Determine if Deactivate button should be disabled
@@ -339,6 +383,9 @@ export default function EmployeesPage() {
         {employees.length === 0 && (
           <div className="p-6 text-center text-gray-500">No users found.</div>
         )}
+        {employees.length > 0 && visibleEmployees.length === 0 && (
+          <div className="p-6 text-center text-gray-500">No employees match your search.</div>
+        )}
       </div>
 
       {/* View Inactive Employees Button */}
@@ -382,7 +429,7 @@ export default function EmployeesPage() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-100">
-                {inactiveEmployees.map((employee) => (
+                {visibleInactiveEmployees.map((employee) => (
                   <tr key={employee.id} className="hover:bg-gray-50/50 transition-colors">
                     <td className="px-4 sm:px-6 py-4 whitespace-normal min-w-[180px]">
                       <div className="flex items-center min-w-0">
@@ -432,9 +479,11 @@ export default function EmployeesPage() {
                 ))}
               </tbody>
             </table>
-            {inactiveEmployees.length === 0 && (
+            {inactiveEmployees.length === 0 ? (
               <div className="p-6 text-center text-gray-500">No inactive employees found.</div>
-            )}
+            ) : visibleInactiveEmployees.length === 0 ? (
+              <div className="p-6 text-center text-gray-500">No inactive employees match your search.</div>
+            ) : null}
           </div>
         </div>
       )}
