@@ -37,6 +37,12 @@ test('parseAttendanceTime preserves EAT clock values for ISO timestamps with Z',
   assert.strictEqual(formatted, '08:41 PM', 'Expected Nairobi/EAT formatting to preserve 20:41');
 });
 
+test('attendance dates preserve Nairobi dates for overnight check-outs', () => {
+  const { formatAttendanceDate } = loadTimeUtilsModule();
+
+  assert.strictEqual(formatAttendanceDate('2026-12-15T00:58:00Z'), '15 Dec 2026');
+});
+
 test('attendance reports use the endpoint business date and backend lateness minutes', () => {
   const { summarizeAttendanceForBusinessDate } = loadTypeScriptModule(
     path.join('lib', 'attendanceReportUtils.ts')

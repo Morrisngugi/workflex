@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient } from "@/lib/api";
-import { formatAttendanceTime, formatDuration, parseAttendanceTime } from "@/lib/timeUtils";
+import { formatAttendanceDate, formatAttendanceTime, formatDuration, parseAttendanceTime } from "@/lib/timeUtils";
 import { formatAttendanceDeviation } from "@/lib/attendanceReportUtils";
 
 const NAIROBI_TIMEZONE = "Africa/Nairobi";
@@ -144,6 +144,14 @@ export default function AttendancePage() {
 
   const formatTime = (timestamp: string | null, baseDate?: string) => {
     return formatAttendanceTime(timestamp, baseDate);
+  };
+
+  const formatCheckoutTime = (record: AttendanceRow) => {
+    const time = formatTime(record.lastCheckOut, record.date);
+    const checkoutDate = formatAttendanceDate(record.lastCheckOut);
+    return checkoutDate !== "-" && checkoutDate !== record.date
+      ? `${time} (${checkoutDate})`
+      : time;
   };
 
   const getStatusColor = (status: string) => {
@@ -354,7 +362,7 @@ export default function AttendancePage() {
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                     {record.isCurrentlyCheckedIn
                       ? `Active since ${formatTime(record.currentCheckIn ?? null)}`
-                      : formatTime(record.lastCheckOut)}
+                      : formatCheckoutTime(record)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                     <div>{record.shift ? record.shift : "-"}</div>
@@ -410,7 +418,7 @@ export default function AttendancePage() {
                   <div className="font-medium text-slate-900">
                     {formatTime(record.firstCheckIn)} - {record.isCurrentlyCheckedIn
                       ? `Active since ${formatTime(record.currentCheckIn ?? null)}`
-                      : formatTime(record.lastCheckOut)}
+                      : formatCheckoutTime(record)}
                   </div>
                   <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] ${getClockInStatusColor(record.statusDisplay, record.status)}`}>
                     {record.statusDisplay || record.status}

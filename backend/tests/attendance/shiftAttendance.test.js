@@ -117,6 +117,13 @@ test('completed-session totals preserve full elapsed hours for overnight and ove
   ), 720);
 });
 
+test('flexible sessions retain full elapsed duration across multiple dates', () => {
+  assert.equal(calculateCompletedSessionMinutes(
+    eat('2026-12-14T10:46:00'),
+    eat('2026-12-16T00:58:00')
+  ), 2292);
+});
+
 test('unique attendance days use the saved overnight business date', () => {
   assert.equal(countUniqueAttendanceBusinessDates([
     { attendanceBusinessDate: '2026-12-10', timestamp_in: '2026-12-10T17:00:00Z' },

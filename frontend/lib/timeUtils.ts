@@ -75,6 +75,19 @@ export const formatAttendanceTime = (ts: string | null, baseDate?: string): stri
   return `${hour.padStart(2, "0")}:${minute} ${dayPeriod}`;
 };
 
+export const formatAttendanceDate = (ts: string | null): string => {
+  if (!ts) return "-";
+  const ms = parseAttendanceTime(ts);
+  if (Number.isNaN(ms)) return "-";
+
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: NAIROBI_TIMEZONE,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(ms));
+};
+
 export const calculateDurationMinutes = (
   startTimestamp: string | null,
   endTimestampOrMs: string | number | null,
