@@ -10,14 +10,19 @@ const { PayrollCalculationService } = require('../../dist/services/PayrollCalcul
 const host = process.env.SHIFT_TEST_PGHOST;
 const port = Number(process.env.SHIFT_TEST_PGPORT);
 const database = process.env.SHIFT_TEST_PGDATABASE;
-const user = process.env.SHIFT_TEST_PGUSER || 'postgres';
+const user = process.env.SHIFT_TEST_PGUSER;
+const allowDropSchema = process.env.SHIFT_TEST_ALLOW_DROP_SCHEMA === 'YES';
 const jwtSecret = 'local-shift-integration-test-secret';
 
 if (!['127.0.0.1', '::1', 'localhost'].includes(host) ||
     !Number.isInteger(port) ||
-    !/^workflex_shift_verify_api_[a-z0-9_]+$/.test(database || '')) {
+    port < 1 ||
+    port > 65535 ||
+    !/^workflex_shift_verify_api_[a-z0-9_]+$/.test(database || '') ||
+    !user ||
+    !allowDropSchema) {
   throw new Error(
-    'Set SHIFT_TEST_PGHOST to loopback, SHIFT_TEST_PGPORT, and a disposable SHIFT_TEST_PGDATABASE beginning with workflex_shift_verify_api_.'
+    'Refusing destructive integration setup. Require loopback SHIFT_TEST_PGHOST, valid SHIFT_TEST_PGPORT, explicit SHIFT_TEST_PGUSER, disposable SHIFT_TEST_PGDATABASE beginning with workflex_shift_verify_api_, and SHIFT_TEST_ALLOW_DROP_SCHEMA=YES.'
   );
 }
 
@@ -65,6 +70,17 @@ const makeRequest = async (baseUrl, method, url, token, body) => {
     headers,
     body: body === undefined ? undefined : JSON.stringify(body)
   });
+  const text = await response.text();
+  const parsedBody = text && response.headers.get('content-type')?.includes('application/json')
+    ? JSON.parse(text)
+    : text || null;
+  return { status: response.status, body: parsedBody };
+};
+
+const makeRawRequest = async (baseUrl, method, url, token, body) => {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(`${baseUrl}${url}`, { method, headers, body });
   const text = await response.text();
   const parsedBody = text && response.headers.get('content-type')?.includes('application/json')
     ? JSON.parse(text)
@@ -163,6 +179,23 @@ test('shift API enforces authorization and tenant scope and preserves attendance
       managingDirector: makeToken(managingDirector),
       systemAdmin: makeToken(systemAdmin)
     };
+    const employeeAttendanceRoles = [
+      'employee',
+      'hr_manager',
+      'hr_officer',
+      'ceo',
+      'managing_director',
+      'cfo',
+      'finance_manager',
+      'accountant',
+      'payroll_officer',
+      'department_head'
+    ];
+    const geofenceRoleUsers = [];
+    for (const role of employeeAttendanceRoles) {
+      const user = await saveUser(companyA, role, `geofence-${role}@example.test`);
+      geofenceRoleUsers.push({ role, user, token: makeToken(user) });
+    }
 
     await seedDefaultShiftCategories(companyA.id);
     await seedDefaultShiftCategories(companyA.id);
@@ -261,107 +294,276 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-    const attendanceRoleUsers = [
-      ['employee', tokens.employeeA],
-      ['hr_manager', tokens.managerA],
-      ['hr_officer', tokens.hrOfficer],
-      ['ceo', tokens.ceo],
-      ['managing_director', tokens.managingDirector]
-    ];
-    for (const [role, token] of attendanceRoleUsers) {
-      const outsideCheckIn = await makeRequest(
-        baseUrl, 'POST', '/api/employee/check-in', token, { latitude: 1, longitude: 1 }
-      );
-      assert.equal(outsideCheckIn.status, 403, `${role} check-in must enforce geofencing`);
-      assert.match(outsideCheckIn.body.message, /outside the allowed clock-in location/);
+    for (const { role, user, token } of geofenceRoleUsers) {
+      for (const [operation, endpoint] of [
+        ['check-in', '/api/employee/check-in'],
+        ['check-out', '/api/employee/check-out']
+      ]) {
+        const outside = await makeRequest(
+          baseUrl, 'POST', endpoint, token, { latitude: 1, longitude: 1 }
+        );
+        assert.equal(outside.status, 403, `${role} ${operation} must reject outside coordinates`);
+        assert.match(outside.body.message, /outside the allowed clock-in location/);
 
-      const missingCheckInCoordinates = await makeRequest(
-        baseUrl, 'POST', '/api/employee/check-in', token, {}
-      );
-      assert.equal(missingCheckInCoordinates.status, 400, `${role} check-in requires coordinates`);
+        const missing = await makeRequest(baseUrl, 'POST', endpoint, token, {});
+        assert.equal(missing.status, 400, `${role} ${operation} requires coordinates`);
 
-      const invalidCheckInCoordinates = await makeRequest(
-        baseUrl, 'POST', '/api/employee/check-in', token, { latitude: 91, longitude: 0 }
+        for (const invalidCoordinates of [
+          { latitude: 91, longitude: 0 },
+          { latitude: 0, longitude: 181 },
+          { latitude: 'NaN', longitude: 0 },
+          { latitude: 0, longitude: 'Infinity' }
+        ]) {
+          const invalid = await makeRequest(
+            baseUrl, 'POST', endpoint, token, invalidCoordinates
+          );
+          assert.equal(invalid.status, 400, `${role} ${operation} rejects invalid coordinates`);
+        }
+      }
+
+      const insideCheckIn = await makeRequest(
+        baseUrl,
+        'POST',
+        '/api/employee/check-in',
+        token,
+        { latitude: 0, longitude: 0, employeeId: employeeB.id }
       );
-      assert.equal(invalidCheckInCoordinates.status, 400, `${role} check-in rejects invalid coordinates`);
+      assert.equal(insideCheckIn.status, 200, `${role} can check in inside an approved location`);
+      const activeRecord = await getRepository(AttendanceRecord)
+        .createQueryBuilder('attendance')
+        .leftJoinAndSelect('attendance.user', 'user')
+        .where('attendance.userId = :userId', { userId: user.id })
+        .andWhere('attendance.timestamp_out IS NULL')
+        .getOne();
+      assert.equal(activeRecord.user.id, user.id, `${role} attendance must belong to the authenticated user`);
+      assert.equal(
+        await getRepository(AttendanceRecord).count({ where: { user: { id: employeeB.id } } }),
+        0,
+        `${role} cannot write attendance for employeeId in the request body`
+      );
+      const activeAvailability = await makeRequest(
+        baseUrl, 'GET', '/api/employee/check-in/is-allowed', token
+      );
+      assert.equal(activeAvailability.status, 200);
+      assert.equal(activeAvailability.body.hasActiveSession, true);
+      assert.ok(activeAvailability.body.activeSession);
+
+      const duplicateCheckIn = await makeRequest(
+        baseUrl,
+        'POST',
+        '/api/employee/check-in',
+        token,
+        { latitude: 0, longitude: 0 }
+      );
+      assert.equal(duplicateCheckIn.status, 400, `${role} duplicate check-in must be rejected`);
+      assert.match(duplicateCheckIn.body.message, /Already checked in/);
 
       const outsideCheckOut = await makeRequest(
-        baseUrl, 'POST', '/api/employee/check-out', token, { latitude: 1, longitude: 1 }
+        baseUrl,
+        'POST',
+        '/api/employee/check-out',
+        token,
+        { latitude: 1, longitude: 1 }
       );
-      assert.equal(outsideCheckOut.status, 403, `${role} check-out must enforce geofencing`);
-      assert.match(outsideCheckOut.body.message, /outside the allowed clock-in location/);
+      assert.equal(outsideCheckOut.status, 403, `${role} outside check-out must leave the session active`);
 
-      const missingCheckOutCoordinates = await makeRequest(
-        baseUrl, 'POST', '/api/employee/check-out', token, {}
+      const insideCheckOut = await makeRequest(
+        baseUrl,
+        'POST',
+        '/api/employee/check-out',
+        token,
+        { latitude: 0, longitude: 0 }
       );
-      assert.equal(missingCheckOutCoordinates.status, 400, `${role} check-out requires coordinates`);
+      assert.equal(insideCheckOut.status, 200, `${role} can check out inside an approved location`);
+      const completedAvailability = await makeRequest(
+        baseUrl, 'GET', '/api/employee/check-in/is-allowed', token
+      );
+      assert.equal(completedAvailability.status, 200);
+      assert.equal(completedAvailability.body.hasActiveSession, false);
+      assert.equal(completedAvailability.body.activeSession, null);
 
-      const invalidCheckOutCoordinates = await makeRequest(
-        baseUrl, 'POST', '/api/employee/check-out', token, { latitude: 0, longitude: 181 }
+      const checkOutWithoutSession = await makeRequest(
+        baseUrl,
+        'POST',
+        '/api/employee/check-out',
+        token,
+        { latitude: 0, longitude: 0 }
       );
-      assert.equal(invalidCheckOutCoordinates.status, 400, `${role} check-out rejects invalid coordinates`);
+      assert.equal(checkOutWithoutSession.status, 400, `${role} cannot check out without an active session`);
     }
 
     assert.equal((await makeRequest(
       baseUrl, 'GET', '/api/employee/check-in/is-allowed', tokens.systemAdmin
     )).status, 403);
-    for (const [url, body] of [
-      ['/api/employee/check-in', { latitude: 0, longitude: 0 }],
-      ['/api/employee/check-out', { latitude: 0, longitude: 0 }]
-    ]) {
-      const adminAttendance = await makeRequest(baseUrl, 'POST', url, tokens.systemAdmin, body);
+    for (const endpoint of ['/api/employee/check-in', '/api/employee/check-out']) {
+      const adminAttendance = await makeRequest(
+        baseUrl, 'POST', endpoint, tokens.systemAdmin, { latitude: 0, longitude: 0 }
+      );
       assert.equal(adminAttendance.status, 403);
       assert.match(adminAttendance.body.message, /not available for this account/);
     }
 
-    const savedLocations = companyA.clockInLocations;
-    for (const [label, locations] of [
-      ['missing', []],
-      ['disabled', [{ name: 'Disabled office', latitude: 0, longitude: 0, radiusMeters: 100, enabled: false }]],
-      ['radius below range', [{ name: 'Invalid office', latitude: 0, longitude: 0, radiusMeters: 9, enabled: true }]],
-      ['radius above range', [{ name: 'Invalid office', latitude: 0, longitude: 0, radiusMeters: 1001, enabled: true }]]
-    ]) {
-      companyA.clockInLocations = locations;
-      await companyRepo.save(companyA);
-      for (const [url, body] of [
-        ['/api/employee/check-in', { latitude: 0, longitude: 0 }],
-        ['/api/employee/check-out', { latitude: 0, longitude: 0 }]
-      ]) {
-        const invalidConfiguration = await makeRequest(baseUrl, 'POST', url, tokens.employeeA, body);
-        assert.equal(invalidConfiguration.status, 403, `${label} locations must block ${url}`);
-        assert.match(invalidConfiguration.body.message, /No valid active company attendance locations/);
-      }
+    const forgedTenantToken = jwt.sign(
+      { id: employeeA.id, companyId: companyB.id, role: employeeA.role },
+      jwtSecret,
+      { expiresIn: '10m' }
+    );
+    for (const endpoint of ['/api/employee/check-in', '/api/employee/check-out']) {
+      const crossCompanyAttempt = await makeRequest(
+        baseUrl, 'POST', endpoint, forgedTenantToken, { latitude: 0, longitude: 0 }
+      );
+      assert.equal(crossCompanyAttempt.status, 403, 'attendance must reject a mismatched user/company token');
     }
 
-    companyA.clockInLocations = [
+    const savedLocations = companyA.clockInLocations;
+    const invalidLocationUpdates = [
+      null,
+      [{ name: 'Missing coordinates', radiusMeters: 100, enabled: true }],
+      [{ name: 'Invalid latitude', latitude: 91, longitude: 0, radiusMeters: 100, enabled: true }],
+      [{ name: 'Invalid longitude', latitude: 0, longitude: 181, radiusMeters: 100, enabled: true }],
+      [{ name: 'Invalid radius', latitude: 0, longitude: 0, radiusMeters: 9.99, enabled: true }],
+      [{ name: 'Invalid radius', latitude: 0, longitude: 0, radiusMeters: 1000.01, enabled: true }],
+      [{ name: 'Invalid enabled', latitude: 0, longitude: 0, radiusMeters: 100, enabled: 'true' }]
+    ];
+    for (const clockInLocations of invalidLocationUpdates) {
+      const invalidUpdate = await makeRequest(
+        baseUrl, 'PUT', '/api/hr/company', tokens.managerA, { clockInLocations }
+      );
+      assert.equal(invalidUpdate.status, 400, 'company API must reject malformed location configuration');
+    }
+
+    const updateCompanyLocations = async clockInLocations => {
+      const response = await makeRequest(
+        baseUrl, 'PUT', '/api/hr/company', tokens.managerA, { clockInLocations }
+      );
+      assert.equal(response.status, 200, 'valid location configuration must be accepted by the company API');
+      companyA.clockInLocations = clockInLocations;
+    };
+    const geofenceEmployeeToken = geofenceRoleUsers[0].token;
+    const assertAttendanceBlockedByConfiguration = async label => {
+      for (const endpoint of ['/api/employee/check-in', '/api/employee/check-out']) {
+        const response = await makeRequest(
+          baseUrl, 'POST', endpoint, geofenceEmployeeToken, { latitude: 0, longitude: 0 }
+        );
+        assert.equal(response.status, 403, `${label} must block ${endpoint}`);
+        assert.match(response.body.message, /No valid active company attendance locations/);
+      }
+    };
+
+    for (const [label, locations] of [
+      ['empty configuration', []],
+      ['all disabled locations', [{ name: 'Disabled office', latitude: 0, longitude: 0, radiusMeters: 100, enabled: false }]]
+    ]) {
+      const response = await makeRequest(
+        baseUrl, 'PUT', '/api/hr/company', tokens.managerA, { clockInLocations: locations }
+      );
+      assert.equal(response.status, 200, `${label} is a permitted saved state`);
+      companyA.clockInLocations = locations;
+      await companyRepo.save(companyA);
+      await assertAttendanceBlockedByConfiguration(label);
+    }
+
+    const invalidStoredConfigurations = [
+      ['null configuration', null],
+      ['invalid latitude', [{ name: 'Bad office', latitude: 91, longitude: 0, radiusMeters: 100, enabled: true }]],
+      ['invalid longitude', [{ name: 'Bad office', latitude: 0, longitude: 181, radiusMeters: 100, enabled: true }]],
+      ['radius below 10 metres', [{ name: 'Bad office', latitude: 0, longitude: 0, radiusMeters: 9, enabled: true }]],
+      ['radius above 1,000 metres', [{ name: 'Bad office', latitude: 0, longitude: 0, radiusMeters: 1001, enabled: true }]],
+      ['invalid enabled state', [{ name: 'Bad office', latitude: 0, longitude: 0, radiusMeters: 100, enabled: 'true' }]]
+    ];
+    for (const [label, locations] of invalidStoredConfigurations) {
+      companyA.clockInLocations = locations;
+      await companyRepo.save(companyA);
+      await assertAttendanceBlockedByConfiguration(label);
+    }
+
+    for (const radiusMeters of [10, 1000]) {
+      await updateCompanyLocations([{
+        name: `Boundary ${radiusMeters}m`,
+        latitude: 0,
+        longitude: 0,
+        radiusMeters,
+        enabled: true
+      }]);
+      const longitudeAtDistance = meters =>
+        meters / 6_371_000 * 180 / Math.PI;
+      const atBoundary = {
+        latitude: 0,
+        longitude: longitudeAtDistance(radiusMeters)
+      };
+      const justOutside = {
+        latitude: 0,
+        longitude: longitudeAtDistance(radiusMeters + 0.01)
+      };
+      const outsideCheckIn = await makeRequest(
+        baseUrl, 'POST', '/api/employee/check-in', geofenceEmployeeToken, justOutside
+      );
+      assert.equal(outsideCheckIn.status, 403, `${radiusMeters}m radius rejects points just outside`);
+      const boundaryCheckIn = await makeRequest(
+        baseUrl, 'POST', '/api/employee/check-in', geofenceEmployeeToken, atBoundary
+      );
+      assert.equal(boundaryCheckIn.status, 200, `${radiusMeters}m radius includes its boundary`);
+      const outsideCheckOut = await makeRequest(
+        baseUrl, 'POST', '/api/employee/check-out', geofenceEmployeeToken, justOutside
+      );
+      assert.equal(outsideCheckOut.status, 403, `${radiusMeters}m radius rejects outside check-out`);
+      const boundaryCheckOut = await makeRequest(
+        baseUrl, 'POST', '/api/employee/check-out', geofenceEmployeeToken, atBoundary
+      );
+      assert.equal(boundaryCheckOut.status, 200, `${radiusMeters}m radius includes check-out boundary`);
+    }
+
+    await updateCompanyLocations([
       { name: 'First office', latitude: 0, longitude: 0, radiusMeters: 10, enabled: true },
       { name: 'Second office', latitude: 1, longitude: 1, radiusMeters: 10, enabled: true }
-    ];
-    await companyRepo.save(companyA);
-    const secondLocationCheckOut = await makeRequest(
+    ]);
+    const secondLocationCheckIn = await makeRequest(
+      baseUrl,
+      'POST',
+      '/api/employee/check-in',
+      geofenceEmployeeToken,
+      { latitude: 1, longitude: 1 }
+    );
+    assert.equal(secondLocationCheckIn.status, 200, 'any configured active location may authorize check-in');
+    assert.equal((await makeRequest(
       baseUrl,
       'POST',
       '/api/employee/check-out',
-      tokens.employeeA,
+      geofenceEmployeeToken,
       { latitude: 1, longitude: 1 }
-    );
-    assert.equal(secondLocationCheckOut.status, 400);
-    assert.match(secondLocationCheckOut.body.message, /Not checked in/);
+    )).status, 200);
 
-    for (const radiusMeters of [9, 1001]) {
-      const invalidLocationUpdate = await makeRequest(
-        baseUrl,
-        'PUT',
-        '/api/hr/company',
-        tokens.managerA,
-        { clockInLocations: [{ name: 'Invalid office', latitude: 0, longitude: 0, radiusMeters, enabled: true }] }
-      );
-      assert.equal(invalidLocationUpdate.status, 400);
-      assert.match(invalidLocationUpdate.body.message, /10 to 1,000 metres/);
-    }
+    companyA.clockInLocations = [
+      { name: 'Valid office', latitude: 0, longitude: 0, radiusMeters: 100, enabled: true },
+      { name: 'Invalid office', latitude: 1, longitude: 1, radiusMeters: 9, enabled: true }
+    ];
+    await companyRepo.save(companyA);
+    const validMixedLocation = await makeRequest(
+      baseUrl, 'POST', '/api/employee/check-in', geofenceEmployeeToken, { latitude: 0, longitude: 0 }
+    );
+    assert.equal(validMixedLocation.status, 200, 'one valid active location remains usable beside an invalid entry');
+    assert.equal((await makeRequest(
+      baseUrl, 'POST', '/api/employee/check-out', geofenceEmployeeToken, { latitude: 0, longitude: 0 }
+    )).status, 200);
+    const invalidMixedLocation = await makeRequest(
+      baseUrl, 'POST', '/api/employee/check-in', geofenceEmployeeToken, { latitude: 1, longitude: 1 }
+    );
+    assert.equal(invalidMixedLocation.status, 403, 'an invalid entry cannot authorize attendance');
 
     companyA.clockInLocations = savedLocations;
     await companyRepo.save(companyA);
+
+    for (const endpoint of ['/api/employee/check-in', '/api/employee/check-out']) {
+      for (const rawCoordinates of [
+        '{"latitude":1e309,"longitude":0}',
+        '{"latitude":0,"longitude":1e309}'
+      ]) {
+        const invalidRawCoordinates = await makeRawRequest(
+          baseUrl, 'POST', endpoint, geofenceEmployeeToken, rawCoordinates
+        );
+        assert.equal(invalidRawCoordinates.status, 400, `${endpoint} rejects non-finite or invalid JSON coordinates`);
+      }
+    }
 
     const legacyAttendanceRepo = getRepository(AttendanceRecord);
     const legacyInactiveAvailability = await makeRequest(
@@ -694,8 +896,10 @@ test('shift API enforces authorization and tenant scope and preserves attendance
       }
     );
     assert.equal(scheduledCheckIn.status, 200);
-    assert.ok(scheduledCheckIn.body.lateMinutes >= 14);
-    assert.ok(scheduledCheckIn.body.lateMinutes <= 17);
+    assert.ok(
+      scheduledCheckIn.body.lateMinutes >= 20 && scheduledCheckIn.body.lateMinutes <= 21,
+      `Expected 20-21 scheduled late minutes, received ${scheduledCheckIn.body.lateMinutes}`
+    );
 
     const scheduleSnapshot = await getRepository(AttendanceRecord)
       .createQueryBuilder('attendance')
@@ -729,7 +933,6 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     assert.equal(storedScheduledRecord.shiftEnd, originalEnd);
     assert.equal(storedScheduledRecord.workShiftName, 'Scheduled session');
     assert.equal(storedScheduledRecord.shiftGracePeriodMinutes, 5);
-
     const assignmentHistory = await makeRequest(
       baseUrl,
       'GET',
@@ -772,7 +975,7 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     );
     assert.equal(overnightCheckIn.status, 200);
     assert.equal(overnightCheckIn.body.businessDate, '2026-12-10');
-    assert.equal(overnightCheckIn.body.lateMinutes, 620);
+    assert.equal(overnightCheckIn.body.lateMinutes, 630);
 
     t.mock.timers.setTime(Date.parse('2026-12-11T02:15:00Z'));
     const overnightCheckOut = await makeRequest(
