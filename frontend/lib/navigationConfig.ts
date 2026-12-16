@@ -15,6 +15,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
 
   ceo: [
     { name: "Executive Dashboard", href: "/dashboard", icon: "📊", description: "Executive summary" },
+    { name: "My Attendance", href: "/dashboard/my-attendance", icon: "⏱️", description: "Clock in or out" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee directory" },
     { name: "Shift Management", href: "/dashboard/shifts", icon: "🕒", description: "Configure employee shifts" },
     { name: "Payroll Overview", href: "/dashboard/payroll", icon: "💰", description: "Payroll status" },
@@ -25,6 +26,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
 
   managing_director: [
     { name: "Executive Dashboard", href: "/dashboard", icon: "📊", description: "Executive summary" },
+    { name: "My Attendance", href: "/dashboard/my-attendance", icon: "⏱️", description: "Clock in or out" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee directory" },
     { name: "Shift Management", href: "/dashboard/shifts", icon: "🕒", description: "Configure employee shifts" },
     { name: "Attendance", href: "/dashboard/attendance", icon: "📅", description: "Attendance tracking" },
@@ -36,6 +38,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
 
   cfo: [
     { name: "Financial Dashboard", href: "/dashboard", icon: "💼", description: "Financial summary" },
+    { name: "My Attendance", href: "/dashboard/my-attendance", icon: "⏱️", description: "Clock in or out" },
     { name: "Payroll Processing", href: "/dashboard/payroll", icon: "💰", description: "Payroll pipeline" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee directory" },
     { name: "Settings", href: "/dashboard/settings", icon: "⚙️", description: "Settings" },
@@ -43,6 +46,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
 
   finance_manager: [
     { name: "Finance Dashboard", href: "/dashboard", icon: "💼", description: "Finance overview" },
+    { name: "My Attendance", href: "/dashboard/my-attendance", icon: "⏱️", description: "Clock in or out" },
     { name: "Payroll Processing", href: "/dashboard/payroll", icon: "💰", description: "Payroll pipeline" },
     { name: "Deductions", href: "/dashboard/payroll?tab=deductions", icon: "📋", description: "Deduction management" },
     { name: "Settings", href: "/dashboard/settings", icon: "⚙️", description: "Settings" },
@@ -50,6 +54,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
 
   hr_manager: [
     { name: "HR Dashboard", href: "/dashboard", icon: "📊", description: "HR overview" },
+    { name: "My Attendance", href: "/dashboard/my-attendance", icon: "⏱️", description: "Clock in or out" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee management" },
     { name: "Shift Management", href: "/dashboard/shifts", icon: "🕒", description: "Configure employee shifts" },
     { name: "Attendance", href: "/dashboard/attendance", icon: "📅", description: "Attendance tracking" },
@@ -62,6 +67,7 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
 
   hr_officer: [
     { name: "HR Dashboard", href: "/dashboard", icon: "📊", description: "HR overview" },
+    { name: "My Attendance", href: "/dashboard/my-attendance", icon: "⏱️", description: "Clock in or out" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee management" },
     { name: "Shift Management", href: "/dashboard/shifts", icon: "🕒", description: "Configure employee shifts" },
     { name: "Attendance", href: "/dashboard/attendance", icon: "📅", description: "Attendance tracking" },
@@ -71,17 +77,20 @@ export const roleMenuConfig: Record<string, MenuItem[]> = {
 
   payroll_officer: [
     { name: "Payroll Dashboard", href: "/dashboard", icon: "💰", description: "Payroll overview" },
+    { name: "My Attendance", href: "/dashboard/my-attendance", icon: "⏱️", description: "Clock in or out" },
     { name: "Payroll Processing", href: "/dashboard/payroll", icon: "⚙️", description: "Process payroll" },
     { name: "Employees", href: "/dashboard/employees", icon: "👥", description: "Employee info" },
   ],
 
   accountant: [
     { name: "Finance Dashboard", href: "/dashboard", icon: "📊", description: "Finance overview" },
+    { name: "My Attendance", href: "/dashboard/my-attendance", icon: "⏱️", description: "Clock in or out" },
     { name: "Payroll Reports", href: "/dashboard/payroll", icon: "💰", description: "Payroll reports" },
   ],
 
   department_head: [
     { name: "Department Dashboard", href: "/dashboard", icon: "📊", description: "Department overview" },
+    { name: "My Attendance", href: "/dashboard/my-attendance", icon: "⏱️", description: "Clock in or out" },
     { name: "Team Members", href: "/dashboard/employees", icon: "👥", description: "Team members" },
     { name: "Attendance", href: "/dashboard/attendance", icon: "📅", description: "Team attendance" },
     { name: "Leave Approvals", href: "/dashboard/leave", icon: "🏖️", description: "Leave approvals" },

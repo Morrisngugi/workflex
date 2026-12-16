@@ -476,10 +476,18 @@ class ApiClient {
     clockInTime: string;
     clockOutTime: string;
     workingDays: string[];
+    hasActiveSession?: boolean;
+    activeSession?: {
+      timestampIn?: string;
+      workShiftName?: string | null;
+      shiftStart?: string | null;
+      shiftEnd?: string | null;
+    } | null;
     availableShifts: Array<{ id?: number; name?: string; start: string | null; end: string | null; isFlexible?: boolean; gracePeriodMinutes?: number }>;
     openShifts: Array<{ id?: number; name?: string; start: string | null; end: string | null; isFlexible?: boolean; gracePeriodMinutes?: number }>;
     requiresShiftSelection: boolean;
     assignedCategory?: { id: number; name: string } | null;
+    isOptionalAttendance?: boolean;
   }> {
     return this.fetch<{
       allowed: boolean;
@@ -487,10 +495,18 @@ class ApiClient {
       clockInTime: string;
       clockOutTime: string;
       workingDays: string[];
+      hasActiveSession?: boolean;
+      activeSession?: {
+        timestampIn?: string;
+        workShiftName?: string | null;
+        shiftStart?: string | null;
+        shiftEnd?: string | null;
+      } | null;
       availableShifts: Array<{ id?: number; name?: string; start: string | null; end: string | null; isFlexible?: boolean; gracePeriodMinutes?: number }>;
       openShifts: Array<{ id?: number; name?: string; start: string | null; end: string | null; isFlexible?: boolean; gracePeriodMinutes?: number }>;
       requiresShiftSelection: boolean;
       assignedCategory?: { id: number; name: string } | null;
+      isOptionalAttendance?: boolean;
     }>("/employee/check-in/is-allowed");
   }
 
