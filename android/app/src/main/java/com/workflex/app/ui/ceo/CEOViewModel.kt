@@ -8,7 +8,19 @@ import com.workflex.app.data.remote.ApiService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import org.json.JSONException
+import org.json.JSONObject
 import javax.inject.Inject
+
+private fun parseAttendanceErrorMessage(errorBody: String?, fallback: String): String {
+    if (errorBody.isNullOrBlank()) return fallback
+
+    return try {
+        JSONObject(errorBody).optString("message").takeIf { it.isNotBlank() } ?: fallback
+    } catch (_: JSONException) {
+        fallback
+    }
+}
 
 data class CEOUiState(
     val isLoading: Boolean = true,
@@ -316,8 +328,8 @@ class CEOViewModel @Inject constructor(
     }
 
     fun checkIn(
-        latitude: Double = 0.0,
-        longitude: Double = 0.0,
+        latitude: Double,
+        longitude: Double,
         shiftStart: String? = null,
         shiftEnd: String? = null,
         shiftId: Int? = null
@@ -348,8 +360,11 @@ class CEOViewModel @Inject constructor(
                         successMessage = data.message
                     )}
                 } else {
-                    val errorMessage = "Failed to check in"
-                    if (response.errorBody()?.string()?.contains("Already checked in", ignoreCase = true) == true) {
+                    val errorMessage = parseAttendanceErrorMessage(
+                        response.errorBody()?.string(),
+                        "Failed to check in"
+                    )
+                    if (errorMessage.contains("Already checked in", ignoreCase = true)) {
                         checkIfClockInAllowed()
                         _uiState.update { it.copy(isClockingIn = false, clockInError = "Already checked in. Please check out first.") }
                     } else {
@@ -365,7 +380,7 @@ class CEOViewModel @Inject constructor(
         }
     }
     
-    fun checkOut(latitude: Double = 0.0, longitude: Double = 0.0) {
+    fun checkOut(latitude: Double, longitude: Double) {
         viewModelScope.launch {
             _uiState.update { it.copy(isClockingIn = true, clockInError = null) }
             
@@ -380,9 +395,13 @@ class CEOViewModel @Inject constructor(
                         successMessage = data.message
                     )}
                 } else {
+                    val errorMessage = parseAttendanceErrorMessage(
+                        response.errorBody()?.string(),
+                        "Failed to check out"
+                    )
                     _uiState.update { it.copy(
                         isClockingIn = false,
-                        clockInError = "Failed to check out"
+                        clockInError = errorMessage
                     )}
                 }
             } catch (e: Exception) {

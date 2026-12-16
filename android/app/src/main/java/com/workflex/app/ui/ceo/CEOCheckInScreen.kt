@@ -470,7 +470,7 @@ fun InfoCard() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Your attendance is marked as optional. You can check-in or skip without affecting your record.",
+                        "Attendance tracking is optional for your role. Check-in and check-out still require GPS and an approved company location.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                     )

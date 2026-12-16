@@ -965,8 +965,8 @@ class HRViewModel @Inject constructor(
     }
 
     fun checkIn(
-        latitude: Double = 0.0,
-        longitude: Double = 0.0,
+        latitude: Double,
+        longitude: Double,
         shiftStart: String? = null,
         shiftEnd: String? = null,
         shiftId: Int? = null,
@@ -1012,7 +1012,7 @@ class HRViewModel @Inject constructor(
         }
     }
     
-    fun checkOut(latitude: Double = 0.0, longitude: Double = 0.0, refreshDate: String? = null) {
+    fun checkOut(latitude: Double, longitude: Double, refreshDate: String? = null) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isClockingIn = true, clockInError = null)
             

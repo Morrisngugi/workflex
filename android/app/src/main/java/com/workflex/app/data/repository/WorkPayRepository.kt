@@ -13,6 +13,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import android.util.Log
 import com.google.gson.Gson
+import com.google.gson.JsonParseException
 import com.google.gson.JsonObject
 
 private const val TAG = "WorkFlexCheckout"
@@ -49,14 +50,16 @@ class WorkFlexRepository @Inject constructor(
     }
     
     private fun parseErrorMessage(errorBody: String?): String {
+        if (errorBody.isNullOrBlank()) return "Unknown error"
+
         return try {
-            if (errorBody == null) return "Unknown error"
-            // Try to parse JSON error response
-            val jsonRegex = """"message"\s*:\s*"([^"]+)"""".toRegex()
-            val match = jsonRegex.find(errorBody)
-            match?.groupValues?.get(1) ?: errorBody
-        } catch (e: Exception) {
-            errorBody ?: "Unknown error"
+            Gson().fromJson(errorBody, JsonObject::class.java)
+                ?.get("message")
+                ?.takeIf { it.isJsonPrimitive && it.asString.isNotBlank() }
+                ?.asString
+                ?: errorBody
+        } catch (e: JsonParseException) {
+            errorBody
         }
     }
     

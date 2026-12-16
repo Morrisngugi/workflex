@@ -7,6 +7,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
 import { getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
+import { validateClockInLocations } from '../services/attendanceGeofence';
 import { User } from '../entity/User';
 import { LeaveRequest } from '../entity/LeaveRequest';
 import { LeavePolicy } from '../entity/LeavePolicy';
@@ -298,6 +299,13 @@ router.put('/company', authenticateJWT, async (req, res) => {
     // Check permission - only system admins and HR managers can manage company
     if (!hasPermission(requestUser.role, Permission.MANAGE_COMPANY)) {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
+    }
+
+    if (clockInLocations !== undefined) {
+      const locationConfigurationError = validateClockInLocations(clockInLocations);
+      if (locationConfigurationError) {
+        return res.status(400).json({ message: locationConfigurationError });
+      }
     }
     
     if (!requestUser.companyId && requestUser.role !== 'system_admin') {

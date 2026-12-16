@@ -39,6 +39,10 @@ import {
   isShiftOpenForCheckIn,
   toEATWallClockDate
 } from '../services/shiftAttendance';
+import {
+  isSelfServiceAttendanceRole,
+  validateAttendanceGeofence
+} from '../services/attendanceGeofence';
 
 const router = Router();
 
@@ -557,7 +561,7 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
       relations: ['company']
     });
 
-    if (!requestUser || !requestUser.company) {
+    if (!requestUser || !isSelfServiceAttendanceRole(requestUser.role) || !requestUser.company) {
       return res.status(403).json({ message: 'Access denied' });
     }
 
@@ -726,59 +730,29 @@ router.get('/check-in/is-allowed', authenticateJWT, async (req, res) => {
 // CEO and HR attendance is optional. All other roles have mandatory or standard attendance.
 router.post('/check-in', authenticateJWT, async (req, res) => {
   try {
-    const { latitude, longitude, shiftStart, shiftEnd, shiftId } = req.body;
+    const { latitude, longitude, shiftStart, shiftEnd, shiftId } = req.body || {};
     
     const requestUser = await getRepository(User).findOne({ 
       where: { id: (req as any).user.id },
       relations: ['company']
     });
     
-    // Allow all authenticated users to check-in
     if (!requestUser) {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
-    const isOptionalAttendanceRole = ['ceo', 'hr_manager', 'hr_officer'].includes(requestUser.role);
+    if (!isSelfServiceAttendanceRole(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied. Attendance is not available for this account.' });
+    }
 
-    // Validate location for regular employees only. HR/CEO optional attendance should not be blocked by office-radius checks.
-    if (!isOptionalAttendanceRole && Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
-      if (typeof latitude !== 'number' || typeof longitude !== 'number') {
-        return res.status(400).json({ message: 'Location coordinates are required for check-in' });
-      }
-
-      // Find any enabled location within allowed radius
-      const R = 6371000; // Earth's radius in meters
-      const locations = requestUser.company.clockInLocations.filter(loc => loc.enabled);
-      let found = false;
-      let closest = null;
-      let minDistance = Infinity;
-      for (const loc of locations) {
-        const dLat = (latitude - loc.latitude) * Math.PI / 180;
-        const dLon = (longitude - loc.longitude) * Math.PI / 180;
-        const a = 
-          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-          Math.cos(loc.latitude * Math.PI / 180) * Math.cos(latitude * Math.PI / 180) *
-          Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        const distance = R * c;
-        if (distance <= loc.radiusMeters) {
-          found = true;
-          break;
-        }
-        if (distance - loc.radiusMeters < minDistance) {
-          minDistance = distance - loc.radiusMeters;
-          closest = loc;
-        }
-      }
-      if (!found) {
-        return res.status(403).json({
-          message: closest
-            ? `You are ${Math.round(minDistance)}m outside the allowed clock-in location (${closest.name || 'Office'}). Please move closer to the office.`
-            : 'You are outside the allowed clock-in locations. Please move closer to the office.',
-          distance: closest ? Math.round(minDistance + closest.radiusMeters) : undefined,
-          allowedRadius: closest ? closest.radiusMeters : undefined
-        });
-      }
+    const geofence = validateAttendanceGeofence(
+      requestUser.company?.clockInLocations,
+      latitude,
+      longitude,
+      'check-in'
+    );
+    if (!geofence.allowed) {
+      return res.status(geofence.status).json(geofence.body);
     }
 
     if (requestUser.shiftCategoryId) {
@@ -1043,59 +1017,29 @@ router.post('/check-in', authenticateJWT, async (req, res) => {
 // Check out (Everyone can check-out)
 router.post('/check-out', authenticateJWT, async (req, res) => {
   try {
-    const { latitude, longitude } = req.body;
+    const { latitude, longitude } = req.body || {};
     
     const requestUser = await getRepository(User).findOne({ 
       where: { id: (req as any).user.id },
       relations: ['company']
     });
     
-    // Allow all authenticated users to check-out
     if (!requestUser) {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
-    const isOptionalAttendanceRole = ['ceo', 'hr_manager', 'hr_officer'].includes(requestUser.role);
+    if (!isSelfServiceAttendanceRole(requestUser.role)) {
+      return res.status(403).json({ message: 'Access denied. Attendance is not available for this account.' });
+    }
 
-    // Validate location for regular employees only. HR/CEO optional attendance should not be blocked by office-radius checks.
-    if (!isOptionalAttendanceRole && Array.isArray(requestUser.company?.clockInLocations) && requestUser.company.clockInLocations.length > 0) {
-      if (typeof latitude !== 'number' || typeof longitude !== 'number') {
-        return res.status(400).json({ message: 'Location coordinates are required for check-out' });
-      }
-
-      // Find any enabled location within allowed radius
-      const R = 6371000; // Earth's radius in meters
-      const locations = requestUser.company.clockInLocations.filter(loc => loc.enabled);
-      let found = false;
-      let closest = null;
-      let minDistance = Infinity;
-      for (const loc of locations) {
-        const dLat = (latitude - loc.latitude) * Math.PI / 180;
-        const dLon = (longitude - loc.longitude) * Math.PI / 180;
-        const a = 
-          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-          Math.cos(loc.latitude * Math.PI / 180) * Math.cos(latitude * Math.PI / 180) *
-          Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        const distance = R * c;
-        if (distance <= loc.radiusMeters) {
-          found = true;
-          break;
-        }
-        if (distance - loc.radiusMeters < minDistance) {
-          minDistance = distance - loc.radiusMeters;
-          closest = loc;
-        }
-      }
-      if (!found) {
-        return res.status(403).json({
-          message: closest
-            ? `You are ${Math.round(minDistance)}m outside the allowed clock-in location (${closest.name || 'Office'}). Please move closer to the office.`
-            : 'You are outside the allowed clock-in locations. Please move closer to the office.',
-          distance: closest ? Math.round(minDistance + closest.radiusMeters) : undefined,
-          allowedRadius: closest ? closest.radiusMeters : undefined
-        });
-      }
+    const geofence = validateAttendanceGeofence(
+      requestUser.company?.clockInLocations,
+      latitude,
+      longitude,
+      'check-out'
+    );
+    if (!geofence.allowed) {
+      return res.status(geofence.status).json(geofence.body);
     }
     
     // Find the latest check-in record without a checkout
