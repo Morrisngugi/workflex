@@ -13,9 +13,15 @@ type AvailableShift = {
   gracePeriodMinutes?: number;
 };
 
+type AttendanceDurationIssue = {
+  attendanceId: number;
+  reason: "INVALID_TIMESTAMP" | "INVALID_INTERVAL";
+};
+
 export default function EmployeeAttendancePage() {
   const [weekly, setWeekly] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
+  const [durationIssues, setDurationIssues] = useState<AttendanceDurationIssue[]>([]);
   const [loading, setLoading] = useState(true);
   const [isChecking, setIsChecking] = useState(false);
   
@@ -37,6 +43,7 @@ export default function EmployeeAttendancePage() {
     const records = h.attendanceRecords || [];
     setWeekly(w);
     setHistory(records);
+    setDurationIssues(h.durationIssues || []);
     setIsCheckedIn(records.some((item: any) => item.isCurrentlyCheckedIn));
 
     const shifts = availability.availableShifts?.length
@@ -276,6 +283,19 @@ export default function EmployeeAttendancePage() {
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
         <h3 className="text-xl font-semibold text-gray-900 mb-4">Recent History</h3>
+        {durationIssues.length > 0 && (
+          <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+            <p className="font-semibold">Some attendance records have invalid timestamps or intervals and were excluded from worked-time totals.</p>
+            <ul className="mt-2 list-inside list-disc">
+              {durationIssues.map((issue) => (
+                <li key={issue.attendanceId}>
+                  Attendance record #{issue.attendanceId}: {issue.reason === "INVALID_INTERVAL" ? "checkout is earlier than check-in" : "invalid timestamp"}.
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2">Please contact HR to review these records.</p>
+          </div>
+        )}
         {history.length === 0 ? (
           <p className="text-gray-600">No attendance records.</p>
         ) : (

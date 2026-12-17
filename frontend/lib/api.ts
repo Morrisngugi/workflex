@@ -18,6 +18,30 @@ import {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
 
+type AttendanceHistoryResponse = {
+  attendanceRecords: Array<{
+    id: number;
+    date: string;
+    checkIn: string;
+    checkOut: string | null;
+    totalHours: number;
+    totalMinutes: number;
+    status: string;
+    isCurrentlyCheckedIn: boolean;
+    lateEarlyStatusDisplay?: string;
+    shift?: string | null;
+    shiftCategory?: string | null;
+    shiftName?: string | null;
+    isFlexible?: boolean;
+    lateMinutes?: number | null;
+    earlyDepartureMinutes?: number | null;
+  }>;
+  durationIssues?: Array<{
+    attendanceId: number;
+    reason: "INVALID_TIMESTAMP" | "INVALID_INTERVAL";
+  }>;
+};
+
 /**
  * URL STORAGE STRATEGY (Critical for multi-platform accessibility):
  * - Backend stores RELATIVE PATHS: /uploads/profiles/filename, /uploads/logos/filename
@@ -578,8 +602,8 @@ class ApiClient {
     return this.fetch<{ presentDays: number; absentDays: number; leaveDays: number; totalWorkingDays: number; workingDays: string[] }>("/employee/attendance/weekly");
   }
 
-  async getEmployeeAttendanceHistory(limit = 30): Promise<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean; lateEarlyStatusDisplay?: string; shift?: string | null; shiftCategory?: string | null; shiftName?: string | null; isFlexible?: boolean; lateMinutes?: number | null; earlyDepartureMinutes?: number | null }> }> {
-    return this.fetch<{ attendanceRecords: Array<{ id: number; date: string; checkIn: string; checkOut: string | null; totalHours: number; totalMinutes: number; status: string; isCurrentlyCheckedIn: boolean; lateEarlyStatusDisplay?: string; shift?: string | null; shiftCategory?: string | null; shiftName?: string | null; isFlexible?: boolean; lateMinutes?: number | null; earlyDepartureMinutes?: number | null }> }>(`/employee/attendance/history?limit=${limit}`);
+  async getEmployeeAttendanceHistory(limit = 30): Promise<AttendanceHistoryResponse> {
+    return this.fetch<AttendanceHistoryResponse>(`/employee/attendance/history?limit=${limit}`);
   }
 
   async getShiftCategories(): Promise<{ categories: Array<any> }> {

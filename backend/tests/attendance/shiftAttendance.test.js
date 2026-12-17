@@ -106,15 +106,58 @@ test('completed-session totals add worked intervals without counting breaks', ()
   assert.equal(first + second, 330);
 });
 
-test('completed-session totals preserve full elapsed hours for overnight and overtime sessions', () => {
-  assert.equal(calculateCompletedSessionMinutes(
-    eat('2026-12-10T17:00:00'),
-    eat('2026-12-11T05:00:00')
-  ), 720);
-  assert.equal(calculateCompletedSessionMinutes(
-    eat('2026-12-10T08:00:00'),
-    eat('2026-12-10T20:00:00')
-  ), 720);
+for (const [description, checkIn, checkOut, expectedMinutes] of [
+  ['same-day day shift', '2026-12-16T08:00:00', '2026-12-16T17:00:00', 540],
+  ['flexible shift across midnight', '2026-12-16T20:00:00', '2026-12-17T01:30:00', 330],
+  ['fixed overnight shift', '2026-12-16T22:00:00', '2026-12-17T02:00:00', 240],
+  ['same-day early-morning shift', '2026-12-16T00:30:00', '2026-12-16T01:30:00', 60],
+  ['12-hour multi-day shift', '2026-12-16T20:00:00', '2026-12-17T08:00:00', 720],
+  ['24-hour multi-day interval', '2026-12-16T20:00:00', '2026-12-17T20:00:00', 1440]
+]) {
+  test(`completed-session duration uses full timestamps for ${description}`, () => {
+    assert.equal(
+      calculateCompletedSessionMinutes(eat(checkIn), eat(checkOut)),
+      expectedMinutes
+    );
+    assert.equal(
+      calculateActualHours(eat(checkIn), eat(checkOut)),
+      expectedMinutes / 60
+    );
+  });
+}
+
+test('completed-session duration rejects checkout earlier than check-in', () => {
+  assert.throws(
+    () => calculateCompletedSessionMinutes(
+      eat('2026-12-16T17:00:00'),
+      eat('2026-12-16T08:00:00')
+    ),
+    {
+      name: 'InvalidAttendanceIntervalError',
+      message: 'Checkout timestamp must not be earlier than check-in timestamp'
+    }
+  );
+  assert.throws(
+    () => calculateActualHours(
+      eat('2026-12-16T17:00:00'),
+      eat('2026-12-16T08:00:00')
+    ),
+    { name: 'InvalidAttendanceIntervalError' }
+  );
+});
+
+test('completed-session duration rejects invalid timestamps', () => {
+  assert.throws(
+    () => calculateCompletedSessionMinutes(new Date(Number.NaN), eat('2026-12-16T08:00:00')),
+    {
+      name: 'InvalidAttendanceTimestampError',
+      message: 'Attendance timestamps must be valid dates'
+    }
+  );
+  assert.throws(
+    () => calculateActualHours(new Date(Number.NaN), eat('2026-12-16T08:00:00')),
+    { name: 'InvalidAttendanceTimestampError' }
+  );
 });
 
 test('flexible sessions retain full elapsed duration across multiple dates', () => {

@@ -27,6 +27,8 @@ import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
 import { EARLY_OPEN_MINUTES, getOpenShifts, parseTimeToMinutes } from '../utils/shiftWindow';
 import {
+  InvalidAttendanceIntervalError,
+  InvalidAttendanceTimestampError,
   calculateActualHours,
   calculateCheckInMetrics,
   calculateCompletedSessionMinutes,
@@ -341,13 +343,16 @@ const getEATTimestampString = (): string => {
 const parseEATTimestampString = (eatTimestampStr: string | Date): Date => {
   // If it's already a Date, return it as-is
   if (eatTimestampStr instanceof Date) {
+    if (!Number.isFinite(eatTimestampStr.getTime())) {
+      throw new InvalidAttendanceTimestampError();
+    }
     return eatTimestampStr;
   }
   
   // Parse "2026-02-17T07:30:45Z" without any timezone interpretation
   const match = eatTimestampStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
   if (!match) {
-    throw new Error(`Invalid EAT timestamp format: ${eatTimestampStr}`);
+    throw new InvalidAttendanceTimestampError();
   }
   
   const [, year, month, day, hour, minute, second] = match;
@@ -1078,38 +1083,60 @@ router.post('/check-out', authenticateJWT, async (req, res) => {
           isFlexible: Boolean(activeRecord.shiftIsFlexible),
           gracePeriodMinutes: activeRecord.shiftGracePeriodMinutes || 0
         });
+        let hoursWorked: number;
+        try {
+          hoursWorked = calculateActualHours(checkInTime, checkOutTime);
+        } catch (error) {
+          if (error instanceof InvalidAttendanceTimestampError ||
+              error instanceof InvalidAttendanceIntervalError) {
+            return { invalidTimestamps: true as const };
+          }
+          throw error;
+        }
         activeRecord.timestamp_out = checkOutTimestampString.replace(/Z$/, '') as any;
-        activeRecord.hoursWorked = calculateActualHours(checkInTime, checkOutTime);
+        activeRecord.hoursWorked = hoursWorked;
         activeRecord.earlyDepartureMinutes = calculateEarlyDepartureMinutes(
           checkOutTime,
           metrics.scheduledEndTimestamp
         );
         await transaction.getRepository(AttendanceRecord).save(activeRecord);
-        return activeRecord;
+        return { invalidTimestamps: false as const, record: activeRecord };
       });
 
       if (!result) {
         return res.status(400).json({ message: 'Not checked in. Please check in first before checking out' });
       }
+      if (result.invalidTimestamps) {
+        return res.status(422).json({ message: 'Attendance timestamps are invalid. Please contact HR.' });
+      }
       return res.json({
         message: 'Checked out successfully',
         timestamp: checkOutTimestampString,
-        hoursWorked: result.hoursWorked,
-        earlyDepartureMinutes: result.earlyDepartureMinutes
+        hoursWorked: result.record.hoursWorked,
+        earlyDepartureMinutes: result.record.earlyDepartureMinutes
       });
     }
 
     const checkOutTime = getCurrentTimeInEAT();
     const checkOutTimestampString = getEATTimestampString();
-    attendanceRecord.timestamp_out = checkOutTimestampString.replace(/Z$/, '') as any;
     
     // Calculate hours worked from the stored timestamps
     // Both times are stored in EAT format - parse WITHOUT conversion
     const checkInTime = toEATWallClockDate(attendanceRecord.timestamp_in);
     const checkOutTimeObj = parseEATTimestampString(checkOutTimestampString);
     
-    const hoursWorked = calculateActualHours(checkInTime, checkOutTimeObj);
+    let hoursWorked: number;
+    try {
+      hoursWorked = calculateActualHours(checkInTime, checkOutTimeObj);
+    } catch (error) {
+      if (error instanceof InvalidAttendanceTimestampError ||
+          error instanceof InvalidAttendanceIntervalError) {
+        return res.status(422).json({ message: 'Attendance timestamps are invalid. Please contact HR.' });
+      }
+      throw error;
+    }
     
+    attendanceRecord.timestamp_out = checkOutTimestampString.replace(/Z$/, '') as any;
     attendanceRecord.hoursWorked = hoursWorked;
     
     await getRepository(AttendanceRecord).save(attendanceRecord);
@@ -1289,11 +1316,47 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
     });
     const company = employee?.company;
 
+    const durationIssues: Array<{
+      attendanceId: number;
+      reason: 'INVALID_TIMESTAMP' | 'INVALID_INTERVAL';
+    }> = [];
+    const validAttendanceRecords: Array<{
+      record: AttendanceRecord;
+      checkIn: Date;
+      checkOut: Date | null;
+      durationMinutes: number | null;
+    }> = [];
+
+    for (const record of attendanceRecords) {
+      try {
+        const checkIn = parseEATTimestampString(record.timestamp_in as any);
+        const checkOut = record.timestamp_out
+          ? parseEATTimestampString(record.timestamp_out as any)
+          : null;
+        const durationMinutes = checkOut
+          ? calculateCompletedSessionMinutes(checkIn, checkOut)
+          : null;
+        validAttendanceRecords.push({ record, checkIn, checkOut, durationMinutes });
+      } catch (error) {
+        if (!(error instanceof InvalidAttendanceTimestampError ||
+              error instanceof InvalidAttendanceIntervalError)) {
+          throw error;
+        }
+        const reason = error instanceof InvalidAttendanceIntervalError
+          ? 'INVALID_INTERVAL'
+          : 'INVALID_TIMESTAMP';
+        durationIssues.push({ attendanceId: record.id, reason });
+        console.warn('[ATTENDANCE] Invalid employee history record excluded', {
+          attendanceId: record.id,
+          reason
+        });
+      }
+    }
+
     // Group records by date and calculate total hours
     const groupedByDate = new Map<string, any>();
     
-    attendanceRecords.forEach(record => {
-      const checkInDateParsed = parseEATTimestampString(record.timestamp_in as any);
+    validAttendanceRecords.forEach(({ record, checkIn: checkInDateParsed, checkOut: checkOutParsed, durationMinutes }) => {
       const date = record.attendanceBusinessDate
         ? formatBusinessDate(record.attendanceBusinessDate)
         : formatBusinessDate(checkInDateParsed);
@@ -1305,7 +1368,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
           totalMinutes: 0,
           status: record.status,
           firstCheckIn: checkInDateParsed,
-          lastCheckOut: record.timestamp_out ? parseEATTimestampString(record.timestamp_out as any) : null,
+          lastCheckOut: checkOutParsed,
           currentCheckIn: null,
           hasActiveCheckIn: false,
           hoursLateOrEarly: record.hoursLateOrEarly, // Capture from first clock-in record
@@ -1324,7 +1387,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       const dayData = groupedByDate.get(date);
       dayData.checkIns.push({
         checkIn: checkInDateParsed,
-        checkOut: record.timestamp_out ? parseEATTimestampString(record.timestamp_out as any) : null
+        checkOut: checkOutParsed
       });
       
       // Track if there's an active check-in (no checkout)
@@ -1336,13 +1399,8 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
       }
       
       // Calculate duration if checked out
-      if (record.timestamp_out) {
-        const checkOutParsed = parseEATTimestampString(record.timestamp_out as any);
-        const duration = calculateCompletedSessionMinutes(
-          checkInDateParsed,
-          checkOutParsed
-        );
-        dayData.totalMinutes += duration;
+      if (checkOutParsed && durationMinutes !== null) {
+        dayData.totalMinutes += durationMinutes;
         
         // Update last checkout if this is later
         if (!dayData.lastCheckOut || checkOutParsed > dayData.lastCheckOut) {
@@ -1489,7 +1547,7 @@ router.get('/attendance/history', authenticateJWT, async (req, res) => {
         };
       });
 
-    res.json({ attendanceRecords: formattedRecords });
+    res.json({ attendanceRecords: formattedRecords, durationIssues });
   } catch (error) {
     console.error('Error fetching attendance history:', error);
     res.status(500).json({ message: 'Server error' });

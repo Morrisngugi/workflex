@@ -33,6 +33,13 @@ interface AttendanceRow extends AttendanceData {
   date: string;
 }
 
+interface AttendanceDurationIssue {
+  employeeId: number;
+  attendanceId: number;
+  reason: "INVALID_TIMESTAMP" | "INVALID_INTERVAL";
+  date: string;
+}
+
 interface EmployeeOption {
   id: number;
   name: string;
@@ -41,6 +48,7 @@ interface EmployeeOption {
 
 export default function AttendancePage() {
   const [attendanceRows, setAttendanceRows] = useState<AttendanceRow[]>([]);
+  const [durationIssues, setDurationIssues] = useState<AttendanceDurationIssue[]>([]);
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [startDate, setStartDate] = useState<string>(new Date().toLocaleDateString("en-CA", { timeZone: NAIROBI_TIMEZONE }));
   const [endDate, setEndDate] = useState<string>(new Date().toLocaleDateString("en-CA", { timeZone: NAIROBI_TIMEZONE }));
@@ -94,12 +102,14 @@ export default function AttendancePage() {
     if (end < start) {
       setDateRangeError("End date cannot be earlier than start date.");
       setAttendanceRows([]);
+      setDurationIssues([]);
       setLoading(false);
       return;
     }
 
     setDateRangeError(null);
     setLoading(true);
+    setDurationIssues([]);
 
     try {
       const dates: string[] = [];
@@ -119,6 +129,14 @@ export default function AttendancePage() {
         })
       );
 
+      const issues = responses.flatMap((response: any, index: number) =>
+        (response?.durationIssues || []).map((issue: Omit<AttendanceDurationIssue, "date">) => ({
+          ...issue,
+          date: response.date || dates[index],
+        }))
+      );
+      setDurationIssues(issues);
+
       const rows = responses.flatMap((response: any, index: number) => {
         if (!response?.attendance) return [];
         const day = dates[index];
@@ -137,6 +155,7 @@ export default function AttendancePage() {
     } catch (error) {
       console.error("Failed to load attendance", error);
       setAttendanceRows([]);
+      setDurationIssues([]);
     } finally {
       setLoading(false);
     }
@@ -184,6 +203,9 @@ export default function AttendancePage() {
 
   const presentCount = attendanceRows.filter((record) => record.status.toLowerCase() !== "absent").length;
   const absentCount = attendanceRows.filter((record) => record.status.toLowerCase() === "absent").length;
+  const visibleDurationIssues = durationIssues.filter((issue) =>
+    selectedEmployeeId === "all" || String(issue.employeeId) === selectedEmployeeId
+  );
 
   if (loading) {
     return (
@@ -296,6 +318,19 @@ export default function AttendancePage() {
       {dateRangeError && (
         <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {dateRangeError}
+        </div>
+      )}
+
+      {visibleDurationIssues.length > 0 && (
+        <div role="alert" className="mb-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-semibold">Some attendance records have invalid timestamps or intervals and were excluded from worked-time totals.</p>
+          <ul className="mt-2 list-inside list-disc">
+            {visibleDurationIssues.map((issue) => (
+              <li key={`${issue.date}-${issue.attendanceId}`}>
+                {issue.date}: Employee #{issue.employeeId}, attendance record #{issue.attendanceId} — {issue.reason === "INVALID_INTERVAL" ? "checkout is earlier than check-in" : "invalid timestamp"}.
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

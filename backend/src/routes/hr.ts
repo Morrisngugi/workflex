@@ -41,6 +41,8 @@ import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
 import {
+  InvalidAttendanceIntervalError,
+  InvalidAttendanceTimestampError,
   calculateCheckInMetrics,
   calculateCompletedSessionMinutes,
   formatAttendanceMinutes,
@@ -173,13 +175,16 @@ const getEATTimestampString = (): string => {
 const parseEATTimestampString = (eatTimestampStr: string | Date): Date => {
   // If it's already a Date, return it as-is
   if (eatTimestampStr instanceof Date) {
+    if (!Number.isFinite(eatTimestampStr.getTime())) {
+      throw new InvalidAttendanceTimestampError();
+    }
     return eatTimestampStr;
   }
   
   // Parse "2026-02-17T07:30:45Z" without any timezone interpretation
   const match = eatTimestampStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
   if (!match) {
-    throw new Error(`Invalid EAT timestamp format: ${eatTimestampStr}`);
+    throw new InvalidAttendanceTimestampError();
   }
   
   const [, year, month, day, hour, minute, second] = match;
@@ -1947,11 +1952,52 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       // HR users cannot see executive/CEO attendance records
       filteredRecords = attendanceRecords.filter(record => !isExecutive(record.user.role));
     }
+
+    const durationIssues: Array<{
+      employeeId: number;
+      attendanceId: number;
+      reason: 'INVALID_TIMESTAMP' | 'INVALID_INTERVAL';
+    }> = [];
+    const employeesWithInvalidRecords = new Set<number>();
+    const durationMinutesByRecordId = new Map<number, number>();
+    const validAttendanceRecords: AttendanceRecord[] = [];
+
+    for (const record of filteredRecords) {
+      try {
+        const checkIn = parseEATTimestampString(record.timestamp_in as any);
+        const checkOut = record.timestamp_out
+          ? parseEATTimestampString(record.timestamp_out as any)
+          : null;
+        if (checkOut) {
+          durationMinutesByRecordId.set(
+            record.id,
+            calculateCompletedSessionMinutes(checkIn, checkOut)
+          );
+        }
+        validAttendanceRecords.push(record);
+      } catch (error) {
+        if (!(error instanceof InvalidAttendanceTimestampError ||
+              error instanceof InvalidAttendanceIntervalError)) {
+          throw error;
+        }
+        const reason = error instanceof InvalidAttendanceIntervalError
+          ? 'INVALID_INTERVAL'
+          : 'INVALID_TIMESTAMP';
+        const employeeId = record.user.id;
+        durationIssues.push({ employeeId, attendanceId: record.id, reason });
+        employeesWithInvalidRecords.add(employeeId);
+        console.warn('[ATTENDANCE] Invalid HR report record excluded', {
+          employeeId,
+          attendanceId: record.id,
+          reason
+        });
+      }
+    }
     
     // Group records by employee and calculate first check-in, last check-out, and total hours
     const attendanceMap = new Map();
     
-    filteredRecords.forEach((record: AttendanceRecord) => {
+    validAttendanceRecords.forEach((record: AttendanceRecord) => {
       const userId = record.user.id;
       
       if (!attendanceMap.has(userId)) {
@@ -2099,11 +2145,8 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
         if (record.timestamp_out) {
           const checkIn = parseEATTimestampString(record.timestamp_in as any);
           const checkOut = parseEATTimestampString(record.timestamp_out as any);
-          const recordMinutes = calculateCompletedSessionMinutes(
-            checkIn,
-            checkOut
-          );
-          totalMinutes += recordMinutes;
+          const recordMinutes = durationMinutesByRecordId.get(record.id);
+          if (recordMinutes !== undefined) totalMinutes += recordMinutes;
         }
       });
       
@@ -2245,7 +2288,7 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
     // Add employees with no attendance as absent
     const presentEmployeeIds = new Set(attendanceData.map(a => a.employeeId));
     const absentEmployees = employees
-      .filter(emp => !presentEmployeeIds.has(emp.id))
+      .filter(emp => !presentEmployeeIds.has(emp.id) && !employeesWithInvalidRecords.has(emp.id))
       .map(emp => ({
         employeeId: emp.id,
         employeeName: emp.name,
@@ -2271,8 +2314,10 @@ router.get('/attendance', authenticateJWT, async (req, res) => {
       summary: {
         present: attendanceData.length,
         absent: absentEmployees.length,
+        invalidRecords: durationIssues.length,
         total: employees.length
-      }
+      },
+      durationIssues
     });
   } catch (error) {
     console.error('Error fetching attendance:', error);

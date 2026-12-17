@@ -15,6 +15,20 @@ export interface ShiftAttendanceMetrics {
   scheduledEndTimestamp: number | null;
 }
 
+export class InvalidAttendanceTimestampError extends RangeError {
+  constructor() {
+    super('Attendance timestamps must be valid dates');
+    this.name = 'InvalidAttendanceTimestampError';
+  }
+}
+
+export class InvalidAttendanceIntervalError extends RangeError {
+  constructor() {
+    super('Checkout timestamp must not be earlier than check-in timestamp');
+    this.name = 'InvalidAttendanceIntervalError';
+  }
+}
+
 export const formatAttendanceMinutes = (minutes: number): string => {
   const totalMinutes = Math.max(0, Math.floor(minutes));
   const hours = Math.floor(totalMinutes / 60);
@@ -177,21 +191,25 @@ export const calculateEarlyDepartureMinutes = (
   ? null
   : Math.max(0, Math.ceil((scheduledEndTimestamp - checkOut.getTime()) / 60000));
 
+const getElapsedMilliseconds = (checkIn: Date, checkOut: Date): number => {
+  const checkInMilliseconds = checkIn.getTime();
+  const checkOutMilliseconds = checkOut.getTime();
+  if (!Number.isFinite(checkInMilliseconds) || !Number.isFinite(checkOutMilliseconds)) {
+    throw new InvalidAttendanceTimestampError();
+  }
+  if (checkOutMilliseconds < checkInMilliseconds) {
+    throw new InvalidAttendanceIntervalError();
+  }
+  return checkOutMilliseconds - checkInMilliseconds;
+};
+
 export const calculateActualHours = (checkIn: Date, checkOut: Date): number =>
-  Math.max(0, (checkOut.getTime() - checkIn.getTime()) / 3600000);
+  getElapsedMilliseconds(checkIn, checkOut) / 3600000;
 
 export const calculateCompletedSessionMinutes = (
   checkIn: Date,
   checkOut: Date
-): number => {
-  let minutes = (checkOut.getTime() - checkIn.getTime()) / 60000;
-
-  if (minutes < 0) {
-    minutes += 24 * 60;
-  }
-
-  return Math.max(0, minutes);
-};
+): number => getElapsedMilliseconds(checkIn, checkOut) / 60000;
 
 export const getConfiguredWorkingMinutes = (dayConfig: unknown): number => {
   if (!dayConfig || typeof dayConfig !== 'object' || !('enabled' in dayConfig) || !dayConfig.enabled) {

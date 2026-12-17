@@ -55,8 +55,16 @@ const timeOfDay = minutes => {
   return `${String(Math.floor(normalized / 60)).padStart(2, '0')}:${String(normalized % 60).padStart(2, '0')}`;
 };
 
+const sessionIdFor = person =>
+  `00000000-0000-4000-8000-${String(person.id).padStart(12, '0')}`;
+
 const makeToken = person => jwt.sign(
-  { id: person.id, companyId: person.companyId, role: person.role },
+  {
+    id: person.id,
+    companyId: person.companyId,
+    sid: sessionIdFor(person),
+    type: 'access'
+  },
   jwtSecret,
   { expiresIn: '10m' }
 );
@@ -113,6 +121,7 @@ test('shift API enforces authorization and tenant scope and preserves attendance
 
     const { Company } = require('../../dist/entity/Company');
     const { User } = require('../../dist/entity/User');
+    const { UserSession } = require('../../dist/entity/UserSession');
     const { AttendanceRecord } = require('../../dist/entity/AttendanceRecord');
     const { ShiftCategory } = require('../../dist/entity/ShiftCategory');
     const { WorkShift } = require('../../dist/entity/WorkShift');
@@ -147,14 +156,27 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     const reportsCompany = await companyRepo.save(companyRepo.create({ name: 'Shift Reports Test Company' }));
 
     const userRepo = getRepository(User);
-    const saveUser = async (company, role, email) => userRepo.save(userRepo.create({
-      companyId: company.id,
-      email,
-      name: email,
-      password: 'integration-test-hash',
-      role,
-      isActive: true
-    }));
+    const saveUser = async (company, role, email) => {
+      const person = await userRepo.save(userRepo.create({
+        companyId: company.id,
+        email,
+        name: email,
+        password: 'integration-test-hash',
+        role,
+        isActive: true,
+        isTemporaryPassword: false,
+        requirePasswordChange: false,
+        forcePasswordChange: false
+      }));
+      await getRepository(UserSession).save({
+        id: sessionIdFor(person),
+        userId: person.id,
+        companyId: person.companyId,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        revokedAt: null
+      });
+      return person;
+    };
     const managerA = await saveUser(companyA, 'hr_manager', 'manager-a@example.test');
     const managerB = await saveUser(companyB, 'hr_manager', 'manager-b@example.test');
     const hrOfficer = await saveUser(companyA, 'hr_officer', 'hr-officer-a@example.test');
@@ -170,10 +192,12 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     const singleSessionEmployee = await saveUser(companyA, 'employee', 'single-session@example.test');
     const legacyWeeklyEmployee = await saveUser(companyA, 'employee', 'legacy-weekly@example.test');
     const payrollBoundaryEmployee = await saveUser(companyA, 'employee', 'payroll-boundary@example.test');
+    const invalidCheckoutEmployee = await saveUser(companyA, 'employee', 'invalid-checkout@example.test');
     const tokens = {
       managerA: makeToken(managerA),
       managerB: makeToken(managerB),
       employeeA: makeToken(employeeA),
+      invalidCheckoutEmployee: makeToken(invalidCheckoutEmployee),
       hrOfficer: makeToken(hrOfficer),
       ceo: makeToken(ceo),
       managingDirector: makeToken(managingDirector),
@@ -412,7 +436,7 @@ test('shift API enforces authorization and tenant scope and preserves attendance
       const crossCompanyAttempt = await makeRequest(
         baseUrl, 'POST', endpoint, forgedTenantToken, { latitude: 0, longitude: 0 }
       );
-      assert.equal(crossCompanyAttempt.status, 403, 'attendance must reject a mismatched user/company token');
+      assert.equal(crossCompanyAttempt.status, 401, 'attendance must reject a mismatched user/company token');
     }
 
     const savedLocations = companyA.clockInLocations;
@@ -825,7 +849,36 @@ test('shift API enforces authorization and tenant scope and preserves attendance
       `Expected positive flexible-shift hours, received ${JSON.stringify(flexibleCheckOut.body)}`
     );
     assert.equal(flexibleCheckOut.body.earlyDepartureMinutes, null);
+    const storedFlexibleRecord = await getRepository(AttendanceRecord).findOne({
+      where: { id: activeRecord.id }
+    });
+    const storedFlexibleTimestamps = await connection.query(`
+      SELECT to_char(timestamp_in, 'YYYY-MM-DD"T"HH24:MI:SS') AS timestamp_in,
+        to_char(timestamp_out, 'YYYY-MM-DD"T"HH24:MI:SS') AS timestamp_out
+      FROM attendance_record
+      WHERE id = $1
+    `, [activeRecord.id]);
+    assert.equal(
+      `${storedFlexibleTimestamps[0].timestamp_out}Z`,
+      flexibleCheckOut.body.timestamp
+    );
+    assert.equal(
+      flexibleCheckOut.body.hoursWorked,
+      (Date.parse(`${storedFlexibleTimestamps[0].timestamp_out}Z`) -
+        Date.parse(`${storedFlexibleTimestamps[0].timestamp_in}Z`)) / 3600000
+    );
 
+    const invalidIntervalRows = await connection.query(`
+      INSERT INTO attendance_record (
+        "userId", timestamp_in, timestamp_out, attendance_business_date,
+        shift_is_flexible, status
+      ) VALUES (
+        $1, ($2 || ' 08:00:00')::timestamp, ($2 || ' 07:59:00')::timestamp,
+        $2::date, true, 'present'
+      )
+      RETURNING id
+    `, [employeeA.id, localDate()]);
+    const invalidIntervalAttendanceId = invalidIntervalRows[0].id;
     const attendanceHistory = await makeRequest(
       baseUrl, 'GET', '/api/employee/attendance/history', tokens.employeeA
     );
@@ -837,6 +890,67 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     assert.equal(attendanceHistory.body.attendanceRecords[0].lateMinutes, null);
     assert.equal(attendanceHistory.body.attendanceRecords[0].checkIn, flexibleCheckIn.body.checkInTime);
     assert.equal(attendanceHistory.body.attendanceRecords[0].checkOut, flexibleCheckOut.body.timestamp);
+    assert.equal(
+      attendanceHistory.body.attendanceRecords[0].totalWorkedMinutes,
+      Math.floor(flexibleCheckOut.body.hoursWorked * 60)
+    );
+    assert.deepEqual(attendanceHistory.body.durationIssues, [{
+      attendanceId: invalidIntervalAttendanceId,
+      reason: 'INVALID_INTERVAL'
+    }]);
+    const flexibleHrReport = await makeRequest(
+      baseUrl,
+      'GET',
+      `/api/hr/attendance?date=${localDate()}`,
+      tokens.managerA
+    );
+    assert.equal(flexibleHrReport.status, 200);
+    const flexibleHrRecord = flexibleHrReport.body.attendance.find(
+      record => record.employeeId === employeeA.id
+    );
+    assert.equal(flexibleHrRecord.lastCheckOut, flexibleCheckOut.body.timestamp);
+    assert.equal(
+      flexibleHrRecord.totalMinutes,
+      Math.floor(flexibleCheckOut.body.hoursWorked * 60)
+    );
+    assert.deepEqual(flexibleHrReport.body.durationIssues, [{
+      employeeId: employeeA.id,
+      attendanceId: invalidIntervalAttendanceId,
+      reason: 'INVALID_INTERVAL'
+    }]);
+    const repeatedFlexibleCheckOut = await makeRequest(
+      baseUrl, 'POST', '/api/employee/check-out', tokens.employeeA, {
+        latitude: 0,
+        longitude: 0
+      }
+    );
+    assert.equal(repeatedFlexibleCheckOut.status, 400);
+    const unchangedFlexibleRecord = await getRepository(AttendanceRecord).findOne({
+      where: { id: activeRecord.id }
+    });
+    assert.equal(
+      unchangedFlexibleRecord.timestamp_out.getTime(),
+      storedFlexibleRecord.timestamp_out.getTime()
+    );
+
+    const invalidCheckoutRows = await connection.query(`
+      INSERT INTO attendance_record ("userId", timestamp_in)
+      VALUES ($1, '2099-12-31 23:59:00'::timestamp)
+      RETURNING id
+    `, [invalidCheckoutEmployee.id]);
+    const invalidCheckoutRecordId = invalidCheckoutRows[0].id;
+    const rejectedInvalidCheckout = await makeRequest(
+      baseUrl, 'POST', '/api/employee/check-out', tokens.invalidCheckoutEmployee, {
+        latitude: 0,
+        longitude: 0
+      }
+    );
+    assert.equal(rejectedInvalidCheckout.status, 422);
+    const unchangedInvalidCheckout = await getRepository(AttendanceRecord).findOne({
+      where: { id: invalidCheckoutRecordId }
+    });
+    assert.equal(unchangedInvalidCheckout.timestamp_out, null);
+    assert.equal(unchangedInvalidCheckout.hoursWorked, null);
 
     t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-11T07:30:00Z') });
     const employeeBToken = makeToken(employeeB);
@@ -992,6 +1106,21 @@ test('shift API enforces authorization and tenant scope and preserves attendance
     const overnightRecord = await getRepository(AttendanceRecord).findOne({
       where: { user: { id: employeeA.id }, workShiftId: overnightShift.id }
     });
+    const storedOvernightTimestamps = await connection.query(`
+      SELECT to_char(timestamp_in, 'YYYY-MM-DD"T"HH24:MI:SS') AS timestamp_in,
+        to_char(timestamp_out, 'YYYY-MM-DD"T"HH24:MI:SS') AS timestamp_out
+      FROM attendance_record
+      WHERE id = $1
+    `, [overnightRecord.id]);
+    assert.equal(
+      `${storedOvernightTimestamps[0].timestamp_out}Z`,
+      overnightCheckOut.body.timestamp
+    );
+    assert.equal(
+      overnightCheckOut.body.hoursWorked,
+      (Date.parse(`${storedOvernightTimestamps[0].timestamp_out}Z`) -
+        Date.parse(`${storedOvernightTimestamps[0].timestamp_in}Z`)) / 3600000
+    );
     assert.equal(
       require('../../dist/services/shiftAttendance')
         .formatBusinessDate(overnightRecord.attendanceBusinessDate),
