@@ -125,9 +125,7 @@ class LoginViewModel @Inject constructor(
             TAG,
             "Login response: companies count = ${loginResponse.companies?.size ?: 0}, " +
                 "hasToken = ${loginResponse.resolvedAccessToken().isNotEmpty()}, " +
-                "companies = ${loginResponse.companies}, " +
-                "token = '${loginResponse.token}', " +
-                "accessToken = '${loginResponse.accessToken}'"
+                "companySelectionRequired = ${loginResponse.needsCompanySelection()}"
         )
 
         // Check if company selection is needed using the extension function

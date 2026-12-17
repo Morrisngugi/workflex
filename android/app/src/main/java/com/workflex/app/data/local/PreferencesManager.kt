@@ -9,8 +9,12 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
 import com.workflex.app.data.model.User
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,17 +33,30 @@ class PreferencesManager @Inject constructor(
         val TOKEN_KEY = stringPreferencesKey("auth_token") // Deprecated, kept for backward compatibility
         val USER_KEY = stringPreferencesKey("user_data")
     }
+
+    init {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            context.dataStore.edit { preferences ->
+                listOf(ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, TOKEN_KEY).forEach { key ->
+                    val token = preferences[key]
+                    if (!token.isNullOrEmpty() && !token.startsWith("enc:")) {
+                        preferences[key] = TokenCipher.encrypt(token)
+                    }
+                }
+            }
+        }
+    }
     
     val accessToken: Flow<String?> = context.dataStore.data.map { preferences ->
-        preferences[ACCESS_TOKEN_KEY] ?: preferences[TOKEN_KEY] // Fall back to old token key
+        (preferences[ACCESS_TOKEN_KEY] ?: preferences[TOKEN_KEY])?.let(TokenCipher::decrypt)
     }
     
     val refreshToken: Flow<String?> = context.dataStore.data.map { preferences ->
-        preferences[REFRESH_TOKEN_KEY]
+        preferences[REFRESH_TOKEN_KEY]?.let(TokenCipher::decrypt)
     }
     
     val token: Flow<String?> = context.dataStore.data.map { preferences ->
-        preferences[ACCESS_TOKEN_KEY] ?: preferences[TOKEN_KEY] // Fall back to old token key
+        (preferences[ACCESS_TOKEN_KEY] ?: preferences[TOKEN_KEY])?.let(TokenCipher::decrypt)
     }
     
     val user: Flow<User?> = context.dataStore.data.map { preferences ->
@@ -49,16 +66,16 @@ class PreferencesManager @Inject constructor(
     
     suspend fun saveTokens(accessToken: String, refreshToken: String) {
         context.dataStore.edit { preferences ->
-            preferences[ACCESS_TOKEN_KEY] = accessToken
-            preferences[REFRESH_TOKEN_KEY] = refreshToken
-            preferences[TOKEN_KEY] = accessToken // Keep old key for backward compatibility
+            preferences[ACCESS_TOKEN_KEY] = TokenCipher.encrypt(accessToken)
+            preferences[REFRESH_TOKEN_KEY] = TokenCipher.encrypt(refreshToken)
+            preferences[TOKEN_KEY] = TokenCipher.encrypt(accessToken)
         }
     }
     
     suspend fun saveToken(token: String) {
         context.dataStore.edit { preferences ->
-            preferences[ACCESS_TOKEN_KEY] = token
-            preferences[TOKEN_KEY] = token
+            preferences[ACCESS_TOKEN_KEY] = TokenCipher.encrypt(token)
+            preferences[TOKEN_KEY] = TokenCipher.encrypt(token)
         }
     }
     
@@ -70,8 +87,8 @@ class PreferencesManager @Inject constructor(
     
     suspend fun updateAccessToken(accessToken: String) {
         context.dataStore.edit { preferences ->
-            preferences[ACCESS_TOKEN_KEY] = accessToken
-            preferences[TOKEN_KEY] = accessToken
+            preferences[ACCESS_TOKEN_KEY] = TokenCipher.encrypt(accessToken)
+            preferences[TOKEN_KEY] = TokenCipher.encrypt(accessToken)
         }
     }
     

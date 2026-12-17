@@ -524,7 +524,6 @@ fun CreateEmployeeDialog(
     onCreate: (
         name: String,
         email: String,
-        password: String,
         employeeNumber: String?,
         phone: String?,
         nationalId: String?,
@@ -546,10 +545,6 @@ fun CreateEmployeeDialog(
     var phone by remember { mutableStateOf("") }
     var department by remember { mutableStateOf<com.workflex.app.data.model.Department?>(null) }
     var position by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
-    var confirmPasswordVisible by remember { mutableStateOf(false) }
     var departments by remember { mutableStateOf<List<com.workflex.app.data.model.Department>>(emptyList()) }
     var departmentExpanded by remember { mutableStateOf(false) }
     
@@ -571,7 +566,6 @@ fun CreateEmployeeDialog(
     var nameError by remember { mutableStateOf("") }
     var employeeNumberError by remember { mutableStateOf("") }
     var emailError by remember { mutableStateOf("") }
-    var passwordError by remember { mutableStateOf("") }
     
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -649,19 +643,6 @@ fun CreateEmployeeDialog(
             isValid = false
         } else {
             emailError = ""
-        }
-        
-        if (password.isBlank()) {
-            passwordError = "Password is required"
-            isValid = false
-        } else if (password.length < 6) {
-            passwordError = "Password must be at least 6 characters"
-            isValid = false
-        } else if (password != confirmPassword) {
-            passwordError = "Passwords do not match"
-            isValid = false
-        } else {
-            passwordError = ""
         }
         
         return isValid
@@ -992,67 +973,10 @@ fun CreateEmployeeDialog(
                     
                     Spacer(modifier = Modifier.height(8.dp))
                     
-                    // Login Credentials Section
                     Text(
-                        text = "Login Credentials",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    
-                    Text(
-                        text = "Employee will use their email address to login",
+                        text = "The employee will receive a one-time password setup link by email.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                    
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = {
-                            password = it
-                            passwordError = ""
-                        },
-                        label = { Text("Password *") },
-                        modifier = Modifier.fillMaxWidth(),
-                        leadingIcon = { Icon(Icons.Default.Lock, null) },
-                        trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    if (passwordVisible) Icons.Default.Info else Icons.Default.Lock,
-                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
-                                )
-                            }
-                        },
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        isError = passwordError.isNotEmpty(),
-                        supportingText = if (passwordError.isNotEmpty()) {
-                            { Text(passwordError) }
-                        } else {
-                            { Text("Minimum 6 characters") }
-                        },
-                        singleLine = true
-                    )
-                    
-                    OutlinedTextField(
-                        value = confirmPassword,
-                        onValueChange = {
-                            confirmPassword = it
-                            passwordError = ""
-                        },
-                        label = { Text("Confirm Password *") },
-                        modifier = Modifier.fillMaxWidth(),
-                        leadingIcon = { Icon(Icons.Default.Lock, null) },
-                        trailingIcon = {
-                            IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
-                                Icon(
-                                    if (confirmPasswordVisible) Icons.Default.Info else Icons.Default.Lock,
-                                    contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password"
-                                )
-                            }
-                        },
-                        visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        isError = passwordError.isNotEmpty() && confirmPassword.isNotEmpty(),
-                        singleLine = true
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                     )
                     
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1175,7 +1099,7 @@ fun CreateEmployeeDialog(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Share username and password with the employee after creation",
+                                text = "The employee will receive a one-time password setup link by email.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                             )
@@ -1196,7 +1120,6 @@ fun CreateEmployeeDialog(
                                 onCreate(
                                     fullName,
                                     email,
-                                    password,
                                     employeeNumber.ifBlank { null },
                                     phone.ifBlank { null },
                                     nationalId.ifBlank { null },

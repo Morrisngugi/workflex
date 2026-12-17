@@ -1,15 +1,61 @@
 
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
 import { getRepository } from 'typeorm';
-import { ILike } from 'typeorm';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
-import { getJwtSecret } from '../middleware/jwtConfig';
-import { sendPasswordChangedEmail, sendLoginCredentialsEmail } from '../services/emailService';
+import { sendPasswordChangedEmail, sendPasswordResetEmail } from '../services/emailService';
+import { createUserSession, revokeSession, rotateRefreshToken } from '../services/authSessionService';
+import { changeAuthenticatedPassword, consumePasswordResetToken, invalidatePasswordResetToken, issuePasswordResetToken, PasswordChangeError, PasswordResetError } from '../services/passwordResetService';
+import { getPasswordValidationError } from '../services/passwordPolicy';
 
 const router = Router();
+const REFRESH_COOKIE = 'workflex_refresh';
+const GENERIC_RESET_MESSAGE = 'If an account exists for this email, password reset instructions will be sent.';
+const REFRESH_COOKIE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+
+function setRefreshCookie(res: any, token: string): void {
+  res.cookie(REFRESH_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/api/auth',
+    maxAge: REFRESH_COOKIE_MAX_AGE
+  });
+}
+
+function clearRefreshCookie(res: any): void {
+  res.clearCookie(REFRESH_COOKIE, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/api/auth'
+  });
+}
+
+function getCookie(req: any, name: string): string | undefined {
+  const cookieHeader = req.headers?.cookie;
+  if (typeof cookieHeader !== 'string') return undefined;
+  for (const part of cookieHeader.split(';')) {
+    const [key, ...valueParts] = part.trim().split('=');
+    if (key === name) {
+      try {
+        return decodeURIComponent(valueParts.join('='));
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+async function notifyPasswordChanged(name: string, email: string): Promise<void> {
+  try {
+    await sendPasswordChangedEmail(name, email);
+  } catch (error) {
+    console.error('[AUTH] Password-change notification delivery failed');
+  }
+}
 
 // Allow GET /login for browser access
 router.get('/login', (req, res) => {
@@ -17,75 +63,70 @@ router.get('/login', (req, res) => {
 });
 
 router.post('/register', async (req, res) => {
-  const { email, password, name, role, companyId } = req.body;
-  const userRepo = getRepository(User);
-  // Note: Auth registration doesn't require company context, but per-company uniqueness is enforced at database level
-  // This allows same email across different companies
-  // const existing = await userRepo.findOne({ where: { email: ILike(email.trim()) } });
-  // if (existing) return res.status(409).json({ message: 'Email already exists' });
-  const hashed = await bcrypt.hash(password, 10);
-  const user = userRepo.create({ 
-    email: email.trim(), 
-    password: hashed, 
-    name, 
-    role,
-    companyId,
-    isTemporaryPassword: true,
-    requirePasswordChange: true
+  return res.status(403).json({
+    message: 'Self-service registration is unavailable. Request an invitation from your company administrator.'
   });
-  await userRepo.save(user);
-  res.status(201).json({ message: 'User registered' });
 });
 
 router.post('/login', async (req, res) => {
-  const { email, password, companyId } = req.body;
+  const { email, password, companyId, clientType } = req.body;
   
-  if (!email || !password) {
+  if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
     return res.status(400).json({ message: 'Email and password are required' });
   }
   
   const userRepo = getRepository(User);
-  
-  // If companyId is provided, search with both email and companyId
-  let user;
-  if (companyId) {
-    user = await userRepo.findOne({ 
-      where: { email: ILike(email.trim()), companyId: parseInt(companyId) },
-      relations: ['company']
-    });
+  const emailMatches = await userRepo.createQueryBuilder('user')
+    .addSelect('user.password')
+    .leftJoinAndSelect('user.company', 'company')
+    .where('LOWER(user.email) = LOWER(:email)', { email: email.trim() })
+    .getMany();
+  const passwordMatchedUsers = [];
+  for (const candidate of emailMatches) {
+    if (await bcrypt.compare(password, candidate.password)) passwordMatchedUsers.push(candidate);
+  }
+
+  const validUsers = passwordMatchedUsers.filter(candidate =>
+    candidate.isActive &&
+    (candidate.role === 'system_admin' ||
+      Boolean(candidate.company && candidate.company.isActive && !candidate.company.isDeleted))
+  );
+  if (validUsers.length === 0) return res.status(401).json({ message: 'Invalid credentials' });
+
+  let user: User | undefined;
+  if (companyId !== undefined && companyId !== null && companyId !== '') {
+    const selectedCompanyId = Number(companyId);
+    if (!Number.isInteger(selectedCompanyId)) {
+      return res.status(400).json({ message: 'Invalid company selection' });
+    }
+    user = validUsers.find(candidate => candidate.companyId === selectedCompanyId);
   } else {
-    // If no companyId, find all users with this email across all companies
-    const users = await userRepo.find({
-      where: { email: ILike(email.trim()) },
-      relations: ['company']
-    });
-    
-    if (users.length === 0) {
-      return res.status(401).json({ message: 'Invalid credentials' });
-    } else if (users.length > 1) {
-      // Multiple companies have this email - return them for frontend to prompt selection
-      // Return 200 with companies list (not an error, just needs selection)
-      return res.status(200).json({ 
-        token: '',
-        accessToken: '',
-        refreshToken: '',
-        user: { id: 0, email, name: null, phone: null, role: '', companyId: null, requirePasswordChange: false, isTemporaryPassword: false },
-        message: 'Please select your company',
-        companies: users.map(u => ({
-          id: u.companyId,
-          name: u.company?.name || 'Unknown',
-          email: u.email,
-          role: u.role
-        }))
-      });
+    const systemAdmins = validUsers.filter(candidate => candidate.role === 'system_admin');
+    if (systemAdmins.length === 1) {
+      user = systemAdmins[0];
+    } else if (validUsers.length === 1) {
+      user = validUsers[0];
     } else {
-      user = users[0];
+      const companyUsers = validUsers.filter(candidate => candidate.companyId !== null && candidate.companyId !== undefined);
+      if (companyUsers.length > 1) {
+        return res.status(200).json({
+          token: '',
+          accessToken: '',
+          user: { id: 0, email, name: null, phone: null, role: '', companyId: null, requirePasswordChange: false, isTemporaryPassword: false },
+          message: 'Please select your company',
+          companies: companyUsers.map(candidate => ({
+            id: candidate.companyId,
+            name: candidate.company?.name || 'Unknown',
+            email: candidate.email,
+            role: candidate.role
+          }))
+        });
+      }
+      user = companyUsers[0] || validUsers[0];
     }
   }
-  
+
   if (!user) return res.status(401).json({ message: 'Invalid credentials' });
-  const valid = await bcrypt.compare(password, user.password);
-  if (!valid) return res.status(401).json({ message: 'Invalid credentials' });
 
   // Check if user account is active
   if (user.isActive === false) {
@@ -95,40 +136,27 @@ router.post('/login', async (req, res) => {
   }
 
   // Check if company is active (only for non-system admins)
-  if (user.role !== 'system_admin' && user.company && user.company.isActive === false) {
+  if (user.role !== 'system_admin' && (!user.companyId || !user.company || !user.company.isActive || user.company.isDeleted)) {
     return res.status(403).json({ 
       message: 'Your company account is currently inactive. Please contact the system administrator for assistance.' 
     });
   }
 
-  // On first successful login, set forcePasswordChange and clear requirePasswordChange/isTemporaryPassword
-  // This forces user to change password before accessing other features
-  let updated = false;
-  if (user.requirePasswordChange || user.isTemporaryPassword) {
-    user.requirePasswordChange = false;
-    user.isTemporaryPassword = false;
-    user.forcePasswordChange = true; // Force password change on first login
+  let firstLogin = false;
+  if ((user.requirePasswordChange || user.isTemporaryPassword) && !user.forcePasswordChange) {
+    user.forcePasswordChange = true;
     await userRepo.save(user);
-    updated = true;
+    firstLogin = true;
   }
-  
-  // Issue access token (short-lived) and refresh token (long-lived)
-  const accessToken = jwt.sign(
-    { id: user.id, role: user.role, companyId: user.companyId, type: 'access' },
-    process.env.JWT_SECRET!,
-    { expiresIn: '1d' }
-  );
-  
-  const refreshToken = jwt.sign(
-    { id: user.id, role: user.role, companyId: user.companyId, type: 'refresh' },
-    process.env.JWT_SECRET!,
-    { expiresIn: '30d' }
-  );
-  
+
+  const session = await createUserSession(user.id, user.companyId ?? null);
+  setRefreshCookie(res, session.refreshToken);
+  const accessToken = session.accessToken;
+  const forcePasswordChange = Boolean(user.forcePasswordChange || user.requirePasswordChange || user.isTemporaryPassword);
   res.json({ 
     token: accessToken,  // Use 'token' field for frontend compatibility
     accessToken,  // Also include accessToken for reference
-    refreshToken,
+    ...(clientType === 'mobile' ? { refreshToken: session.refreshToken } : {}),
     user: { 
       id: user.id, 
       email: user.email, 
@@ -141,160 +169,140 @@ router.post('/login', async (req, res) => {
       profileImageUrl: user.profileImageUrl,
       requirePasswordChange: user.requirePasswordChange,
       isTemporaryPassword: user.isTemporaryPassword,
-      forcePasswordChange: user.forcePasswordChange,
+      forcePasswordChange,
       annualLeaveBalance: user.annualLeaveBalance,
       sickLeaveBalance: user.sickLeaveBalance
     },
     requirePasswordChange: user.requirePasswordChange,
     isTemporaryPassword: user.isTemporaryPassword,
-    forcePasswordChange: user.forcePasswordChange,
-    firstLogin: updated
+    forcePasswordChange,
+    firstLogin
   });
 });
 
 router.post('/change-password', authenticateJWT, async (req, res) => {
-  const { oldPassword, newPassword } = req.body;
-  const requestUser = (req as any).user;
-  
-  if (!requestUser || !requestUser.id) {
-    return res.status(401).json({ message: 'Unauthorized' });
-  }
-  
-  const userRepo = getRepository(User);
-  // Use authenticated user's ID instead of email lookup to avoid multi-company conflicts
-  const user = await userRepo.findOne({ where: { id: requestUser.id } });
-  
-  if (!user) return res.status(404).json({ message: 'User not found' });
-  
-  const valid = await bcrypt.compare(oldPassword, user.password);
-  if (!valid) return res.status(401).json({ message: 'Current password is incorrect' });
-  
-  const hashed = await bcrypt.hash(newPassword, 10);
-  user.password = hashed;
-  user.requirePasswordChange = false;
-  user.isTemporaryPassword = false;
-  user.forcePasswordChange = false; // Clear the forced password change flag
-  
-  await userRepo.save(user);
-
-  // Send email notification for password change
+  const requestUser = (req as any).user as { id: number; sessionId: string };
+  if (!requestUser?.id || !requestUser.sessionId) return res.status(401).json({ message: 'Unauthorized' });
   try {
-    await sendPasswordChangedEmail(user.name, user.email);
+    const changedUser = await changeAuthenticatedPassword(
+      requestUser.id,
+      req.body.oldPassword,
+      req.body.newPassword,
+      requestUser.sessionId
+    );
+    await notifyPasswordChanged(changedUser.name, changedUser.email);
+    return res.json({ message: 'Password changed successfully' });
   } catch (error) {
-    console.error('Failed to send password change email:', error);
+    if (error instanceof PasswordChangeError) {
+      return res.status(error.statusCode).json({ message: error.message });
+    }
+    console.error('[AUTH] Password change failed');
+    return res.status(500).json({ message: 'Password change failed' });
   }
-
-  res.json({ message: 'Password changed successfully' });
 });
 
-// Public password reset (forgot password) - sends new temporary credentials if email matches any user
 router.post('/forgot-password', async (req, res) => {
+  const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ message: 'A valid email address is required' });
+  }
+
   try {
-    const { email } = req.body;
-    if (!email) return res.status(400).json({ message: 'Email is required' });
-
-    const userRepo = getRepository(User);
-    const users = await userRepo.find({ where: { email: ILike(email.trim()) } });
-
-    if (!users || users.length === 0) {
-      return res.status(404).json({ message: 'No account found with that email' });
-    }
+    const users = await getRepository(User).createQueryBuilder('user')
+      .leftJoinAndSelect('user.company', 'company')
+      .where('LOWER(user.email) = LOWER(:email)', { email })
+      .getMany();
 
     for (const user of users) {
-      // Generate default password (employee's name + 123)
-      const defaultPassword = `${user.name.replace(/\s+/g, '')}123`;
-      const hashedPassword = await bcrypt.hash(defaultPassword, 10);
-
-      user.password = hashedPassword;
-      user.isTemporaryPassword = true;
-      user.requirePasswordChange = true;
-      user.forcePasswordChange = true;
-
-      await userRepo.save(user);
-
-      // Send password reset credentials email to user
+      if (!user.isActive || (user.role !== 'system_admin' && (!user.company || !user.company.isActive || user.company.isDeleted))) {
+        continue;
+      }
+      const resetToken = await issuePasswordResetToken(user.id);
+      const frontendUrl = process.env.FRONTEND_URL || process.env.FRONTEND_APP_URL;
+      if (!frontendUrl) {
+        await invalidatePasswordResetToken(resetToken);
+        console.error('[AUTH] Password reset email could not be sent: frontend URL is not configured');
+        continue;
+      }
+      const resetUrl = `${frontendUrl.replace(/\/+$/, '')}/reset-password?token=${encodeURIComponent(resetToken)}`;
       try {
-        await sendLoginCredentialsEmail(user.name, user.email, defaultPassword, true, user.role);
-      } catch (err) {
-        console.error('Failed to send reset email for', user.email, err);
+        const sent = await sendPasswordResetEmail(user.name || '', user.email, resetUrl);
+        if (sent) continue;
+        await invalidatePasswordResetToken(resetToken);
+        console.error('[AUTH] Password reset email delivery failed');
+      } catch (error) {
+        await invalidatePasswordResetToken(resetToken);
+        console.error('[AUTH] Password reset email delivery failed');
       }
     }
-
-    res.json({ message: 'Password reset successfully. If the email exists, credentials were sent.' });
   } catch (error) {
-    console.error('Error in forgot-password:', error);
-    res.status(500).json({ message: 'Server error' });
+    console.error('[AUTH] Password reset processing failed');
+  }
+
+  return res.status(202).json({ message: GENERIC_RESET_MESSAGE });
+});
+
+router.post('/reset-password', async (req, res) => {
+  const { token, newPassword } = req.body;
+  if (typeof token !== 'string' || token.length < 40 || token.length > 128) {
+    return res.status(400).json({ message: 'Reset token is invalid or expired' });
+  }
+  const passwordError = getPasswordValidationError(newPassword);
+  if (passwordError) return res.status(400).json({ message: passwordError });
+
+  try {
+    await consumePasswordResetToken(token, newPassword);
+    return res.json({ message: 'Password updated. You can now sign in with your new password.' });
+  } catch (error) {
+    if (error instanceof PasswordResetError) {
+      return res.status(400).json({ message: 'Reset token is invalid or expired' });
+    }
+    console.error('[AUTH] Password reset completion failed');
+    return res.status(500).json({ message: 'Password reset could not be completed' });
   }
 });
 
-// Refresh token endpoint - Issues a new access token using the refresh token
 router.post('/refresh', async (req, res) => {
-  const { refreshToken } = req.body;
-  
+  const { refreshToken: bodyRefreshToken, clientType } = req.body;
+  const isMobileClient = clientType === 'mobile' && typeof bodyRefreshToken === 'string';
+  const refreshToken = isMobileClient ? bodyRefreshToken : getCookie(req, REFRESH_COOKIE);
   if (!refreshToken) {
     return res.status(401).json({ message: 'Refresh token required' });
   }
-  
+
   try {
-    // Verify the refresh token
-    const decoded = jwt.verify(refreshToken, process.env.JWT_SECRET!) as any;
-    
-    // Ensure it's a refresh token, not an access token
-    if (decoded.type !== 'refresh') {
-      return res.status(403).json({ message: 'Invalid token type' });
-    }
-    
-    // Get the user to check if still active
-    const userRepo = getRepository(User);
-    const user = await userRepo.findOne({
-      where: { id: decoded.id },
-      relations: ['company']
-    });
-    
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-    
-    // Check if user is still active
-    if (user.isActive === false) {
-      return res.status(403).json({ 
-        message: 'Your account has been deactivated',
-        code: 'ACCOUNT_DEACTIVATED'
-      });
-    }
-    
-    // Check if company is still active
-    if (user.role !== 'system_admin' && user.company && user.company.isActive === false) {
-      return res.status(403).json({ 
-        message: 'Your company account is currently inactive',
-        code: 'COMPANY_INACTIVE'
-      });
-    }
-    
-    // Issue a new access token
-    const refreshJwtSecret = getJwtSecret();
-    const newAccessToken = jwt.sign(
-      { id: user.id, role: user.role, companyId: user.companyId, type: 'access' },
-      refreshJwtSecret,
-      { expiresIn: '1d' }
-    );
-    
+    const session = await rotateRefreshToken(refreshToken);
+    setRefreshCookie(res, session.refreshToken);
     res.json({
-      token: newAccessToken,  // Use 'token' field for frontend compatibility
-      accessToken: newAccessToken,
+      token: session.accessToken,
+      accessToken: session.accessToken,
+      ...(isMobileClient ? { refreshToken: session.refreshToken } : {}),
       message: 'Token refreshed successfully'
     });
-  } catch (err: any) {
-    if (err.name === 'TokenExpiredError') {
-      return res.status(401).json({ 
-        message: 'Refresh token has expired. Please log in again.',
-        code: 'REFRESH_TOKEN_EXPIRED'
+  } catch (error) {
+    if (error instanceof Error && 'statusCode' in error && 'code' in error) {
+      const sessionError = error as Error & { statusCode: number; code: string };
+      clearRefreshCookie(res);
+      return res.status(sessionError.statusCode).json({
+        message: sessionError.message,
+        code: sessionError.code
       });
     }
-    return res.status(403).json({ 
-      message: 'Invalid refresh token',
-      code: 'INVALID_REFRESH_TOKEN'
-    });
+    console.error('[AUTH] Token rotation failed');
+    return res.status(500).json({ message: 'Token refresh failed' });
+  }
+});
+
+router.post('/logout', authenticateJWT, async (req, res) => {
+  const sessionId = (req as any).user?.sessionId;
+  if (typeof sessionId !== 'string') return res.status(401).json({ message: 'Unauthorized' });
+  try {
+    await revokeSession(sessionId);
+    clearRefreshCookie(res);
+    return res.status(204).end();
+  } catch (error) {
+    console.error('[AUTH] Logout session revocation failed');
+    return res.status(500).json({ message: 'Logout failed' });
   }
 });
 

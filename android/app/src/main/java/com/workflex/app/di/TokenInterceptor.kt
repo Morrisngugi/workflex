@@ -118,10 +118,13 @@ class TokenInterceptor @Inject constructor(
                 val responseBody = refreshResponse.body?.string()
                 val response = gson.fromJson(responseBody, RefreshTokenResponse::class.java)
                 val newAccessToken = response.accessToken
+                val newRefreshToken = response.refreshToken
+                if (newAccessToken.isNullOrEmpty() || newRefreshToken.isNullOrEmpty()) {
+                    return null
+                }
                 
-                // Update stored token
                 runBlocking {
-                    preferencesManager.updateAccessToken(newAccessToken)
+                    preferencesManager.saveTokens(newAccessToken, newRefreshToken)
                 }
                 
                 newAccessToken

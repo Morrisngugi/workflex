@@ -99,10 +99,8 @@ export const initializeEmailService = async () => {
     brevoAPIKey = brevoKey;
     brevoProxyUrl = process.env.BREVO_PROXY_URL || process.env.PROXY_URL || '';
     emailServiceReady = true;
-    const keyPreview = brevoKey ? `${brevoKey.substring(0, 20)}...${brevoKey.substring(brevoKey.length - 10)}` : 'EMPTY';
-    console.log(`[EMAIL_SERVICE] Brevo API Key (preview): ${keyPreview}`);
     if (brevoProxyUrl) {
-      console.log(`[EMAIL_SERVICE] Brevo outbound proxy configured: ${brevoProxyUrl}`);
+      console.log('[EMAIL_SERVICE] Brevo outbound proxy configured');
     }
     console.log('✅ Email service initialized with Brevo API');
     return { type: 'brevo' };
@@ -178,9 +176,7 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
       return false;
     }
 
-    const keyPreview = brevoAPIKey ? `${brevoAPIKey.substring(0, 10)}...${brevoAPIKey.substring(brevoAPIKey.length - 5)}` : 'EMPTY';
-    console.log(`[BREVO] Sending email with key preview: ${keyPreview}`);
-    console.log(`[BREVO] From: ${process.env.FROM_EMAIL}, To: ${to}`);
+    console.log('[BREVO] Sending email');
     console.log(`[BREVO] Subject: ${subject}`);
 
     const proxyUrl = brevoProxyUrl || process.env.BREVO_PROXY_URL || process.env.PROXY_URL;
@@ -193,7 +189,7 @@ const sendEmailViaBrevo = async (to: string, subject: string, html: string): Pro
     };
 
     if (proxyUrl) {
-      console.log(`[BREVO] Routing Brevo API requests through proxy: ${proxyUrl}`);
+      console.log('[BREVO] Routing Brevo API requests through proxy');
       try {
         axiosConfig.httpsAgent = createHttpsProxyAgent(proxyUrl);
         axiosConfig.proxy = false;
@@ -642,98 +638,6 @@ export const sendLeavePendingReminderEmail = async (
 /**
  * Send payslip processed notification to employee
  */
-/**
- * Send login credentials to newly created employee or after password reset
- */
-export const sendLoginCredentialsEmail = async (
-  employeeName: string,
-  employeeEmail: string,
-  temporaryPassword: string,
-  isPasswordReset: boolean = false,
-  role: string = 'employee'
-) => {
-  console.log(`[CREDENTIALS_EMAIL] Sending login credentials to ${employeeName} (${employeeEmail})${isPasswordReset ? ' - Password Reset' : ' - New Account'}`);
-  
-  const subject = isPasswordReset 
-    ? `🔐 Your WorkFlex Password Has Been Reset`
-    : `👋 Welcome to WorkFlex - Your Login Credentials`;
-  
-  const frontendUrl = process.env.FRONTEND_URL || process.env.FRONTEND_APP_URL;
-  const webUrl = frontendUrl ? `${frontendUrl}/login` : 'https://workflex.up.railway.app/login';
-  const actionText = isPasswordReset ? 'Log In with New Password' : 'Get Started';
-  const isEmployee = role === 'employee';
-
-  const html = `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-      <div style="background-color: #1976d2; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
-        <h1 style="color: white; margin: 0; font-size: 24px;">WorkFlex</h1>
-      </div>
-      
-      <div style="background-color: #f5f5f5; padding: 20px; border-radius: 0 0 8px 8px;">
-        ${isPasswordReset 
-          ? `<h2 style="color: #1976d2; margin-top: 0;">Password Reset Confirmation</h2>
-             <p>Hi <strong>${employeeName}</strong>,</p>
-             <p>Your WorkFlex password has been reset by your HR administrator. You can now log in with your new credentials below.</p>`
-          : `<h2 style="color: #1976d2; margin-top: 0;">Welcome to WorkFlex!</h2>
-             <p>Hi <strong>${employeeName}</strong>,</p>
-             <p>Your account has been created successfully. Here are your login credentials to get started:</p>`
-        }
-        
-        <div style="background-color: white; padding: 15px; border-radius: 4px; border: 1px solid #ddd; margin: 20px 0;">
-          <table style="width: 100%; border-collapse: collapse;">
-            <tr style="background-color: #f9f9f9;">
-              <td style="padding: 10px; border: 1px solid #eee; font-weight: bold; width: 40%;">Email/Username:</td>
-              <td style="padding: 10px; border: 1px solid #eee; font-family: monospace; color: #1976d2;"><strong>${employeeEmail}</strong></td>
-            </tr>
-            <tr>
-              <td style="padding: 10px; border: 1px solid #eee; font-weight: bold;">Temporary Password:</td>
-              <td style="padding: 10px; border: 1px solid #eee; font-family: monospace; color: #d9534f;"><strong>${temporaryPassword}</strong></td>
-            </tr>
-          </table>
-        </div>
-        
-        <p style="background-color: #e3f2fd; padding: 12px; border-left: 4px solid #1976d2; border-radius: 4px; margin: 15px 0;">
-          <strong>⚠️ Important:</strong> Please change your temporary password on your first login. You will be prompted to do so.
-        </p>
-        
-        <div style="text-align: center; margin: 20px 0;">
-          <p style="margin-bottom: 10px; font-weight: bold; color: #333;">📲 Choose how to access WorkFlex:</p>
-          <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-            ${!isEmployee ? `<a href="${webUrl}" style="color: white; text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 20px; background-color: #1976d2; border: 2px solid #1976d2; border-radius: 4px; font-size: 14px;">
-              💻 Web App
-            </a>` : ''}
-            ${getAndroidButtonHtml(isPasswordReset ? '📱 Open Android App' : '📱 Install or Open Android App')}
-          </div>
-        </div>
-        
-        <p style="font-size: 13px; color: #555; margin-top: 10px; text-align: center;">
-          ${isEmployee ? 'Tap the button to open the WorkFlex Android app, or install it from Google Play if needed.' : 'If the app is not installed, you will be taken to Google Play to download it.'}
-        </p>
-        
-        <div style="background-color: #fff3e0; padding: 12px; border-radius: 4px; margin-top: 20px; border-left: 4px solid #ff9800;">
-          <p style="margin: 0; color: #333;"><strong>Next Steps:</strong></p>
-          <ul style="margin: 5px 0 0 20px; padding: 0;">
-            <li>Log in with your email and temporary password</li>
-            <li>Change your password to something secure</li>
-            <li>Complete your profile information if needed</li>
-            <li>Start using WorkFlex!</li>
-          </ul>
-        </div>
-        
-        <p style="color: #666; font-size: 12px; margin-top: 20px; border-top: 1px solid #ddd; padding-top: 10px;">
-          If you did not request this account or have any questions, please contact your HR department immediately.
-        </p>
-        
-        <p style="color: #999; font-size: 11px; margin-top: 10px;">
-          This is an automated notification from WorkFlex. Please do not reply to this email.
-        </p>
-      </div>
-    </div>
-  `;
-
-  return sendEmail(employeeEmail, subject, html);
-};
-
 export const sendPasswordChangedEmail = async (
   employeeName: string,
   employeeEmail: string
@@ -754,6 +658,31 @@ export const sendPasswordChangedEmail = async (
     </div>
   `;
 
+  return sendEmail(employeeEmail, subject, html);
+};
+
+export const sendPasswordResetEmail = async (
+  employeeName: string,
+  employeeEmail: string,
+  resetUrl: string
+): Promise<boolean> => {
+  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[character] as string));
+  const subject = 'Reset your WorkFlex password';
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2>Password reset</h2>
+      <p>Hi <strong>${escapeHtml(employeeName)}</strong>,</p>
+      <p>Use the link below to choose a new password. This link expires in 30 minutes and can only be used once.</p>
+      <p><a href="${escapeHtml(resetUrl)}">Reset your password</a></p>
+      <p>If you did not request this, you can ignore this message.</p>
+    </div>
+  `;
   return sendEmail(employeeEmail, subject, html);
 };
 

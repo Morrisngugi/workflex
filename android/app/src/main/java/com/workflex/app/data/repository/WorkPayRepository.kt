@@ -217,8 +217,7 @@ class WorkFlexRepository @Inject constructor(
     suspend fun createCompany(
         companyName: String,
         hrName: String,
-        hrEmail: String,
-        hrPassword: String
+        hrEmail: String
     ): Result<CreateCompanyResponse> {
         return try {
             val token = preferencesManager.token.first()
@@ -228,7 +227,7 @@ class WorkFlexRepository @Inject constructor(
             
             val response = apiService.createCompany(
                 "Bearer $token",
-                CreateCompanyRequest(companyName, hrName, hrEmail, hrPassword)
+                CreateCompanyRequest(companyName, hrName, hrEmail)
             )
             
             if (response.isSuccessful && response.body() != null) {
@@ -263,7 +262,6 @@ class WorkFlexRepository @Inject constructor(
     suspend fun createEmployee(
         name: String,
         email: String,
-        password: String,
         employeeNumber: String? = null,
         phone: String? = null,
         nationalId: String? = null,
@@ -286,7 +284,7 @@ class WorkFlexRepository @Inject constructor(
             val response = apiService.createEmployee(
                 "Bearer $token",
                 CreateEmployeeRequest(
-                    name, email, password, employeeNumber, phone,
+                    name, email, employeeNumber, phone,
                     nationalId, kraPin,
                     nssfNumber, nhifNumber,
                     bankAccountNumber, bankAccountName, bankName,
@@ -1066,7 +1064,17 @@ class WorkFlexRepository @Inject constructor(
     }
     
     suspend fun logout() {
-        preferencesManager.clearAll()
+        try {
+            val token = preferencesManager.accessToken.first()
+            if (!token.isNullOrEmpty()) {
+                val response = apiService.logout("Bearer $token")
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Server logout failed with status ${response.code()}")
+                }
+            }
+        } finally {
+            preferencesManager.clearAll()
+        }
     }
     
     fun getCurrentUser() = preferencesManager.user

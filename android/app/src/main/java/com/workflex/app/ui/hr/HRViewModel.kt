@@ -173,7 +173,6 @@ class HRViewModel @Inject constructor(
     fun createEmployee(
         name: String, 
         email: String, 
-        password: String,
         employeeNumber: String? = null,
         phone: String? = null,
         nationalId: String? = null,
@@ -191,7 +190,7 @@ class HRViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             
             when (val result = repository.createEmployee(
-                name, email, password, employeeNumber, phone,
+                name, email, employeeNumber, phone,
                 nationalId, kraPin,
                 nssfNumber, nhifNumber,
                 bankAccountNumber, bankAccountName, bankName,

@@ -103,12 +103,12 @@ export default function DashboardLayout({
     }
   }, [router]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setShowUserMenu(false);
-    apiClient.clearToken();
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("user");
-      localStorage.removeItem("token");
+    try {
+      await apiClient.logout();
+    } catch (error) {
+      window.alert("The server could not confirm logout. Please close this browser window.");
     }
     router.push("/login");
   };

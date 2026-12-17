@@ -39,7 +39,8 @@ data class User(
 data class LoginRequest(
     val email: String,
     val password: String,
-    val companyId: Int? = null
+    val companyId: Int? = null,
+    val clientType: String = "mobile"
 )
 
 data class CompanySelectionOption(
@@ -66,11 +67,13 @@ fun LoginResponse.needsCompanySelection(): Boolean =
     !companies.isNullOrEmpty() && resolvedAccessToken().isEmpty()
 
 data class RefreshTokenRequest(
-    val refreshToken: String
+    val refreshToken: String,
+    val clientType: String = "mobile"
 )
 
 data class RefreshTokenResponse(
     val accessToken: String,
+    val refreshToken: String? = null,
     val message: String? = null
 )
 
@@ -93,8 +96,7 @@ data class ForgotPasswordRequest(
 data class CreateCompanyRequest(
     val companyName: String,
     val hrName: String,
-    val hrEmail: String,
-    val hrPassword: String
+    val hrEmail: String
 )
 
 data class DayWorkingHours(
@@ -137,7 +139,6 @@ data class CreateCompanyResponse(
 data class CreateEmployeeRequest(
     val name: String,
     val email: String,
-    val password: String,
     val employeeNumber: String? = null,
     val phone: String? = null,
     // Identification Documents

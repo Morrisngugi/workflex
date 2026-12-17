@@ -85,8 +85,8 @@ fun AdminDashboardScreen(
     if (showCreateDialog) {
         CreateCompanyDialog(
             onDismiss = { showCreateDialog = false },
-            onCreate = { name, hrName, hrEmail, hrPass ->
-                viewModel.createCompany(name, hrName, hrEmail, hrPass)
+            onCreate = { name, hrName, hrEmail ->
+                viewModel.createCompany(name, hrName, hrEmail)
                 showCreateDialog = false
             }
         )
@@ -131,12 +131,11 @@ fun CompanyCard(company: com.workflex.app.data.model.CompanyWithUsers) {
 @Composable
 fun CreateCompanyDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, String, String, String) -> Unit
+    onCreate: (String, String, String) -> Unit
 ) {
     var companyName by remember { mutableStateOf("") }
     var hrName by remember { mutableStateOf("") }
     var hrEmail by remember { mutableStateOf("") }
-    var hrPassword by remember { mutableStateOf("") }
     
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -163,29 +162,13 @@ fun CreateCompanyDialog(
                     label = { Text("HR Email") },
                     modifier = Modifier.fillMaxWidth()
                 )
-                var showHRPassword by remember { mutableStateOf(false) }
-                OutlinedTextField(
-                    value = hrPassword,
-                    onValueChange = { hrPassword = it },
-                    label = { Text("HR Password") },
-                    modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = if (showHRPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { showHRPassword = !showHRPassword }) {
-                            Icon(
-                                imageVector = if (showHRPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = if (showHRPassword) "Hide password" else "Show password"
-                            )
-                        }
-                    }
-                )
+                Text("The HR Manager will receive a one-time password setup link by email.")
             }
         },
         confirmButton = {
             Button(
-                onClick = { onCreate(companyName, hrName, hrEmail, hrPassword) },
-                enabled = companyName.isNotBlank() && hrName.isNotBlank() && 
-                         hrEmail.isNotBlank() && hrPassword.isNotBlank()
+                onClick = { onCreate(companyName, hrName, hrEmail) },
+                enabled = companyName.isNotBlank() && hrName.isNotBlank() && hrEmail.isNotBlank()
             ) {
                 Text("Create")
             }

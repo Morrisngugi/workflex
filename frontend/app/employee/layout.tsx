@@ -70,12 +70,12 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
     return () => { document.body.style.overflow = 'unset'; };
   }, [sidebarOpen, showUserMenu]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setShowUserMenu(false);
-    apiClient.clearToken();
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("user");
-      localStorage.removeItem("token");
+    try {
+      await apiClient.logout();
+    } catch (error) {
+      window.alert("The server could not confirm logout. Please close this browser window.");
     }
     router.push("/login");
   };

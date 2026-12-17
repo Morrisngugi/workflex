@@ -12,7 +12,7 @@ export class User {
   @Column()
   email!: string; // Email unique per company, not globally
 
-  @Column()
+  @Column({ select: false })
   password!: string;
 
   @Column({ default: 'employee' })

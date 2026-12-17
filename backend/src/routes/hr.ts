@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -31,8 +32,11 @@ import {
   sendLeaveRejectedEmail,
   sendLeaveRecalledEmail,
   sendLeaveEditedEmail,
-  sendLoginCredentialsEmail
+  sendPasswordResetEmail,
+  sendPasswordChangedEmail
 } from '../services/emailService';
+import { invalidatePasswordResetToken, issuePasswordResetToken, PasswordChangeError, changeAuthenticatedPassword } from '../services/passwordResetService';
+import { revokeUserSessions } from '../services/authSessionService';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
@@ -56,6 +60,56 @@ cloudinary.config({
 });
 
 const router = Router();
+
+const COMPANY_ROLES = [
+  'ceo', 'managing_director', 'cfo', 'finance_manager', 'hr_manager',
+  'hr_officer', 'accountant', 'payroll_officer', 'department_head', 'employee'
+] as const;
+const PRIVILEGED_COMPANY_ROLES = [
+  'ceo', 'managing_director', 'cfo', 'finance_manager', 'hr_manager',
+  'accountant', 'payroll_officer', 'department_head'
+];
+
+function canAssignCompanyRole(actorRole: string, assignedRole: string): boolean {
+  if (assignedRole === 'system_admin' || !COMPANY_ROLES.includes(assignedRole as typeof COMPANY_ROLES[number])) {
+    return false;
+  }
+  if (PRIVILEGED_COMPANY_ROLES.includes(assignedRole)) {
+    return actorRole === 'ceo' || actorRole === 'managing_director';
+  }
+  if (assignedRole === 'hr_officer') return actorRole === 'ceo' || actorRole === 'managing_director' || actorRole === 'hr_manager';
+  return assignedRole === 'employee';
+}
+
+async function emailPasswordResetLink(user: User, forceChange = false): Promise<boolean> {
+  const token = await issuePasswordResetToken(user.id, forceChange);
+  const configuredUrl = process.env.FRONTEND_URL || process.env.FRONTEND_APP_URL;
+  if (!configuredUrl) {
+    await invalidatePasswordResetToken(token);
+    throw new Error('Frontend URL is not configured');
+  }
+  let frontendOrigin: string;
+  try {
+    const parsedUrl = new URL(configuredUrl);
+    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') throw new Error('Unsupported frontend URL');
+    frontendOrigin = parsedUrl.origin;
+  } catch {
+    await invalidatePasswordResetToken(token);
+    throw new Error('Frontend URL is invalid');
+  }
+  try {
+    const sent = await sendPasswordResetEmail(
+      user.name || '',
+      user.email,
+      `${frontendOrigin}/reset-password?token=${encodeURIComponent(token)}`
+    );
+    if (!sent) await invalidatePasswordResetToken(token);
+    return sent;
+  } catch (error) {
+    await invalidatePasswordResetToken(token);
+    throw error;
+  }
+}
 
 // Helper function to get current time in EAT (UTC+3)
 const getCurrentTimeInEAT = (): Date => {
@@ -181,31 +235,20 @@ router.put('/profile', authenticateJWT, async (req, res) => {
 
 // Change user password (All authenticated users)
 router.post('/change-password', authenticateJWT, async (req, res) => {
+  const identity = (req as any).user as { id: number; sessionId: string };
+  if (!identity?.id || !identity.sessionId) return res.status(401).json({ message: 'Unauthorized' });
   try {
-    const { oldPassword, newPassword } = req.body;
-    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    
-    if (!requestUser) {
-      return res.status(401).json({ message: 'Unauthorized' });
+    const changedUser = await changeAuthenticatedPassword(identity.id, req.body.oldPassword, req.body.newPassword, identity.sessionId);
+    try {
+      await sendPasswordChangedEmail(changedUser.name, changedUser.email);
+    } catch (error) {
+      console.error('[AUTH] Password-change notification delivery failed');
     }
-    
-    const userRepo = getRepository(User);
-    // Check old password
-    const isMatch = await bcrypt.compare(oldPassword, requestUser.password);
-    if (!isMatch) {
-      return res.status(400).json({ message: 'Old password is incorrect' });
-    }
-    // Update password and clear all password change flags
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-    requestUser.password = hashedPassword;
-    requestUser.isTemporaryPassword = false;
-    requestUser.requirePasswordChange = false;
-    requestUser.forcePasswordChange = false; // Clear forced password change flag
-    await userRepo.save(requestUser);
-    res.json({ message: 'Password changed successfully' });
+    return res.json({ message: 'Password changed successfully' });
   } catch (error) {
-    console.error('Error changing HR password:', error);
-    res.status(500).json({ message: 'Server error' });
+    if (error instanceof PasswordChangeError) return res.status(error.statusCode).json({ message: error.message });
+    console.error('[AUTH] Password change failed');
+    return res.status(500).json({ message: 'Password change failed' });
   }
 });
 
@@ -616,7 +659,7 @@ router.get('/attendance/today/stats', authenticateJWT, async (req, res) => {
 router.post('/employees', authenticateJWT, async (req, res) => {
   try {
     const { 
-      name, email, password, phone,
+      name, email, phone,
       employeeNumber, departmentId,
       nationalId, kraPin,
       nssfNumber, nhifNumber,
@@ -637,6 +680,14 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     
     if (!requestUser.companyId) {
       return res.status(400).json({ message: 'User not associated with any company' });
+    }
+
+    const assignedRole = role || 'employee';
+    if (!COMPANY_ROLES.includes(assignedRole as typeof COMPANY_ROLES[number])) {
+      return res.status(400).json({ message: 'Invalid company role' });
+    }
+    if (!canAssignCompanyRole(requestUser.role, assignedRole)) {
+      return res.status(403).json({ message: 'You cannot assign this company role' });
     }
     
     // Validate department is provided
@@ -669,7 +720,8 @@ router.post('/employees', authenticateJWT, async (req, res) => {
     }
     
     // Create employee
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const initialPassword = randomBytes(32).toString('base64url');
+    const hashedPassword = await bcrypt.hash(initialPassword, 12);
     
     // Handle dateOfJoining - use provided date or default to today
     let joinDate = new Date();
@@ -696,10 +748,11 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       position,
       departmentId,
       grossSalary,
-      role: role || 'employee', // Use role from request or default to 'employee'
+      role: assignedRole,
       companyId: requestUser.companyId,
       isTemporaryPassword: true,
       requirePasswordChange: true,
+      forcePasswordChange: true,
       dateOfJoining: joinDate
     });
     await userRepo.save(employee);
@@ -780,11 +833,17 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       await userRepo.save(employee);
     }
     
-    // Send login credentials email to employee
-    await sendLoginCredentialsEmail(employee.name, employee.email, password, false, employee.role);
+    let setupEmailSent = false;
+    try {
+      setupEmailSent = await emailPasswordResetLink(employee);
+      if (!setupEmailSent) console.error('[AUTH] Employee setup email delivery failed');
+    } catch (error) {
+      console.error('[AUTH] Employee setup email delivery failed');
+    }
     
     res.status(201).json({ 
       message: 'Employee created successfully',
+      setupEmailSent,
       employee: {
         id: employee.id,
         email: employee.email,
@@ -798,7 +857,7 @@ router.post('/employees', authenticateJWT, async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Error creating employee:', error);
+    console.error('[HR] Employee provisioning failed', error instanceof Error ? error.name : 'UnknownError');
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -1014,7 +1073,18 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
     if (name !== undefined) employee.name = name;
     if (phone !== undefined) employee.phone = phone;
     if (employeeNumber !== undefined) employee.employeeNumber = employeeNumber;
-    if (role !== undefined) employee.role = role;
+    if (role !== undefined) {
+      if (!COMPANY_ROLES.includes(role as typeof COMPANY_ROLES[number])) {
+        return res.status(400).json({ message: 'Invalid company role' });
+      }
+      if (!canAssignCompanyRole(requestUser.role, role)) {
+        return res.status(403).json({ message: 'You cannot assign this company role' });
+      }
+      if (employee.role !== role) {
+        employee.role = role;
+        await revokeUserSessions(employee.id);
+      }
+    }
     
     // Update identification documents
     if (nationalId !== undefined) employee.nationalId = nationalId;
@@ -1164,26 +1234,11 @@ router.post('/employees/:id/reset-password', authenticateJWT, async (req, res) =
       return res.status(404).json({ message: 'User not found' });
     }
     
-    // Generate default password (employee's name + 123)
-    const defaultPassword = `${employee.name.replace(/\s+/g, '')}123`;
-    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
-    
-    employee.password = hashedPassword;
-    employee.isTemporaryPassword = true;
-    employee.requirePasswordChange = true;
-    employee.forcePasswordChange = true; // Set flag for mandatory password change
-    
-    await userRepo.save(employee);
-    
-    // Send password reset credentials email to employee
-    await sendLoginCredentialsEmail(employee.name, employee.email, defaultPassword, true, employee.role);
-    
-    res.json({ 
-      message: 'Password reset successfully',
-      temporaryPassword: defaultPassword
-    });
+    const sent = await emailPasswordResetLink(employee, true);
+    if (!sent) return res.status(503).json({ message: 'Password reset email could not be delivered. Please try again.' });
+    return res.json({ message: 'Password reset instructions have been sent.' });
   } catch (error) {
-    console.error('Error resetting password:', error);
+    console.error('[AUTH] Employee password reset could not be completed');
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -1234,6 +1289,7 @@ router.patch('/employees/:id/deactivate', authenticateJWT, async (req, res) => {
     // CEO and managing directors can deactivate any lower-ranked users if they have the permission
     employee.isActive = false;
     await userRepo.save(employee);
+    await revokeUserSessions(employee.id);
     
     res.json({ message: 'Employee deactivated successfully' });
   } catch (error) {

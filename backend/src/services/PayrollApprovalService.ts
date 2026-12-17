@@ -181,7 +181,7 @@ export class PayrollApprovalService {
               frontendUrl
             );
             
-            console.log(`  ✅ Email sent to ${payslip.employee.email} with password: ${payslip.pdfPassword}`);
+            console.log(`  Payslip email sent to ${payslip.employee.email}`);
           } catch (emailError) {
             console.error(`  ❌ Failed to send email to ${payslip.employee.email}:`, emailError);
             // Continue with other notifications even if one fails

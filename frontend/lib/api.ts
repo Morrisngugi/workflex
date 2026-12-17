@@ -103,6 +103,7 @@ export const getProfileImageUrl = (imagePath: string | null | undefined): string
 class ApiClient {
   private baseUrl: string;
   private token: string | null = null;
+  private refreshPromise: Promise<boolean> | null = null;
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl;
@@ -128,7 +129,8 @@ class ApiClient {
 
   private async fetch<T>(
     endpoint: string,
-    options: RequestInit = {}
+    options: RequestInit = {},
+    retryAfterRefresh = true
   ): Promise<T> {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -139,10 +141,24 @@ class ApiClient {
       headers["Authorization"] = `Bearer ${this.token}`;
     }
 
-    const response = await fetch(`${this.baseUrl}${endpoint}`, {
+    let response = await fetch(`${this.baseUrl}${endpoint}`, {
       ...options,
       headers,
+      credentials: "include",
     });
+
+    if (
+      response.status === 401 &&
+      retryAfterRefresh &&
+      !endpoint.startsWith("/auth/login") &&
+      !endpoint.startsWith("/auth/refresh") &&
+      !endpoint.startsWith("/auth/forgot-password") &&
+      !endpoint.startsWith("/auth/reset-password")
+    ) {
+      if (await this.refreshAccessToken()) {
+        return this.fetch<T>(endpoint, options, false);
+      }
+    }
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({
@@ -151,7 +167,31 @@ class ApiClient {
       throw new Error(error.message || `HTTP error ${response.status}`);
     }
 
+    if (response.status === 204) return undefined as T;
     return response.json();
+  }
+
+  private async refreshAccessToken(): Promise<boolean> {
+    if (!this.refreshPromise) {
+      this.refreshPromise = fetch(`${this.baseUrl}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ clientType: "web" }),
+      })
+        .then(async (response) => {
+          if (!response.ok) return false;
+          const data = await response.json();
+          if (typeof data.accessToken !== "string" || !data.accessToken) return false;
+          this.setToken(data.accessToken);
+          return true;
+        })
+        .catch(() => false)
+        .finally(() => {
+          this.refreshPromise = null;
+        });
+    }
+    return this.refreshPromise;
   }
 
   // Auth endpoints
@@ -160,6 +200,7 @@ class ApiClient {
     const formData = new URLSearchParams();
     formData.append('email', credentials.email);
     formData.append('password', credentials.password);
+    formData.append('clientType', 'web');
     if (credentials.companyId) {
       formData.append('companyId', credentials.companyId.toString());
     }
@@ -170,7 +211,7 @@ class ApiClient {
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: formData.toString(),
-      // No credentials to avoid CORS issues
+      credentials: "include",
     });
 
     const data = await response.json();
@@ -199,6 +240,22 @@ class ApiClient {
     });
   }
 
+  async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, newPassword }),
+    });
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await this.fetch<void>("/auth/logout", { method: "POST" });
+    } finally {
+      this.clearToken();
+      if (typeof window !== "undefined") localStorage.removeItem("user");
+    }
+  }
+
   async getProfile(): Promise<User> {
     return this.fetch<User>("/auth/profile");
   }
@@ -213,8 +270,8 @@ class ApiClient {
     return this.fetch<User>(`/hr/employees/${id}`);
   }
 
-  async createEmployee(data: CreateEmployeeRequest): Promise<User> {
-    return this.fetch<User>("/hr/employees", {
+  async createEmployee(data: CreateEmployeeRequest): Promise<{ message: string; setupEmailSent: boolean; employee: User }> {
+    return this.fetch<{ message: string; setupEmailSent: boolean; employee: User }>("/hr/employees", {
       method: "POST",
       body: JSON.stringify(data),
     });
@@ -243,8 +300,8 @@ class ApiClient {
     return this.fetch<{ employees: User[] }>('/hr/employees/inactive');
   }
 
-  async resetEmployeePassword(id: number): Promise<{ message: string; temporaryPassword: string }> {
-    return this.fetch<{ message: string; temporaryPassword: string }>(`/hr/employees/${id}/reset-password`, {
+  async resetEmployeePassword(id: number): Promise<{ message: string }> {
+    return this.fetch<{ message: string }>(`/hr/employees/${id}/reset-password`, {
       method: "POST",
     });
   }
@@ -834,8 +891,8 @@ class ApiClient {
   }
 
   // Create HR Manager for a company
-  async createHRManager(companyId: number, data: { name: string; email: string; phone: string; }): Promise<User> {
-    return this.fetch<User>(`/admin/companies/${companyId}/hr`, {
+  async createHRManager(companyId: number, data: { name: string; email: string; phone: string; }): Promise<{ message: string; setupEmailSent: boolean; user: User }> {
+    return this.fetch<{ message: string; setupEmailSent: boolean; user: User }>(`/admin/companies/${companyId}/hr`, {
       method: "POST",
       body: JSON.stringify(data),
     });
@@ -881,17 +938,10 @@ class ApiClient {
 
   // Change password (Admin or HR Manager)
   async changePassword(data: { oldPassword: string; newPassword: string }, role: string): Promise<any> {
-    if (role === 'hr_manager') {
-      return this.fetch<any>("/hr/change-password", {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
-    } else {
-      return this.fetch<any>("/admin/change-password", {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
-    }
+    return this.fetch<any>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
   }
 
   // ==================== ALLOWANCES API ====================

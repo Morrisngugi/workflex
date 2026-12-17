@@ -31,7 +31,6 @@ interface CompanyFormData {
   phone: string;
   hrName: string;
   hrEmail: string;
-  hrPassword: string;
 }
 
 interface HRManagerFormData {
@@ -48,10 +47,9 @@ export default function CompaniesPage() {
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [createdCompany, setCreatedCompany] = useState<Company | null>(null);
   const [showHRModal, setShowHRModal] = useState(false);
-  const [hrManagerData, setHRManagerData] = useState<{ name: string; email: string; temporaryPassword: string } | null>(null);
+  const [hrManagerData, setHRManagerData] = useState<{ name: string; email: string; setupEmailSent: boolean } | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [showHRPassword, setShowHRPassword] = useState(false);
 
   useEffect(() => {
     const userStr = typeof window !== "undefined" ? localStorage.getItem("user") : null;
@@ -80,8 +78,12 @@ export default function CompaniesPage() {
       const response = await apiClient.createCompany(data);
       await loadCompanies();
       setShowCreateModal(false);
-      // Show success message
-      alert(`Company "${response.company.name}" and HR Manager "${response.hrManager?.name || data.hrName}" created successfully!`);
+      const setupMessage = response.hrManager
+        ? response.setupEmailSent
+          ? "Setup instructions were emailed to the HR Manager."
+          : "The HR Manager setup email could not be sent."
+        : "";
+      alert(`Company "${response.company.name}" created successfully. ${setupMessage}`);
     } catch (error: any) {
       throw error;
     }
@@ -98,7 +100,7 @@ export default function CompaniesPage() {
       setHRManagerData({
         name: result.user?.name || data.name,
         email: result.user?.email || data.email,
-        temporaryPassword: result.temporaryPassword || ""
+        setupEmailSent: result.setupEmailSent
       });
       setCreatedCompany(null);
     } catch (error: any) {
@@ -106,10 +108,11 @@ export default function CompaniesPage() {
     }
   };
 
-  const handleLogout = () => {
-    apiClient.clearToken();
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("user");
+  const handleLogout = async () => {
+    try {
+      await apiClient.logout();
+    } catch (error) {
+      window.alert("The server could not confirm logout. Please close this browser window.");
     }
     router.push("/login");
   };
@@ -238,8 +241,6 @@ export default function CompaniesPage() {
         <CreateCompanyModal
           onClose={() => setShowCreateModal(false)}
           onCreate={handleCreateCompany}
-          showHRPassword={showHRPassword}
-          setShowHRPassword={setShowHRPassword}
         />
       )}
 
@@ -286,13 +287,9 @@ export default function CompaniesPage() {
 function CreateCompanyModal({
   onClose,
   onCreate,
-  showHRPassword,
-  setShowHRPassword,
 }: {
   onClose: () => void;
   onCreate: (data: CompanyFormData) => Promise<void>;
-  showHRPassword: boolean;
-  setShowHRPassword: (value: boolean) => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -455,45 +452,9 @@ function CreateCompanyModal({
               )}
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                HR Manager Password *
-              </label>
-              <div className="relative">
-                <input
-                  type={showHRPassword ? "text" : "password"}
-                  {...register("hrPassword", {
-                    required: "Password is required",
-                    minLength: {
-                      value: 6,
-                      message: "Password must be at least 6 characters",
-                    },
-                  })}
-                  className="w-full px-3 py-2.5 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-[#e6b42b] outline-none transition text-gray-900"
-                  placeholder="Minimum 6 characters"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowHRPassword(!showHRPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 transition"
-                  aria-label={showHRPassword ? "Hide password" : "Show password"}
-                >
-                  {showHRPassword ? (
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                    </svg>
-                  ) : (
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-              {errors.hrPassword && (
-                <p className="mt-1 text-sm text-red-600">{errors.hrPassword.message}</p>
-              )}
-            </div>
+            <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
+              The HR Manager will receive a one-time password setup link by email.
+            </p>
           </div>
 
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-800">
@@ -1082,17 +1043,9 @@ function HRCredentialsModal({
   hrManager,
   onClose,
 }: {
-  hrManager: { name: string; email: string; temporaryPassword: string };
+  hrManager: { name: string; email: string; setupEmailSent: boolean };
   onClose: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
-
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(hrManager.temporaryPassword);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4">
       <div className="bg-white rounded-xl shadow-2xl p-8 max-w-2xl w-full">
@@ -1102,8 +1055,11 @@ function HRCredentialsModal({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
             </svg>
           </div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">HR Manager Created Successfully!</h2>
-          <p className="text-gray-600">Account details for <span className="font-semibold">{hrManager.name}</span></p>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">HR Manager Created</h2>
+          <p className="text-gray-600">
+            {hrManager.setupEmailSent ? "Setup instructions were sent to " : "Setup instructions could not be emailed to "}
+            <span className="font-semibold">{hrManager.name}</span>.
+          </p>
         </div>
 
         <div className="space-y-4 bg-gray-50 rounded-lg p-6 border border-gray-200">
@@ -1115,32 +1071,9 @@ function HRCredentialsModal({
           </div>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Temporary Password</label>
-            <div className="flex items-center space-x-2">
-              <div className="flex-1 text-gray-900 font-mono text-sm bg-white px-3 py-2 rounded border border-gray-300">
-                {hrManager.temporaryPassword}
-              </div>
-              <button
-                onClick={copyToClipboard}
-                className="px-4 py-2 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white rounded-lg hover:from-[#e6b42b] hover:to-[#ffe55c] transition flex items-center space-x-2"
-              >
-                {copied ? (
-                  <>
-                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                    </svg>
-                    <span>Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M8 3a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z" />
-                      <path d="M6 3a2 2 0 00-2 2v11a2 2 0 002 2h8a2 2 0 002-2V5a2 2 0 00-2-2 3 3 0 01-3 3H9a3 3 0 01-3-3z" />
-                    </svg>
-                    <span>Copy</span>
-                  </>
-                )}
-              </button>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Account setup</label>
+            <div className="text-gray-900 text-sm bg-white px-3 py-2 rounded border border-gray-300">
+              {hrManager.setupEmailSent ? `A single-use setup link was emailed to ${hrManager.email}.` : `The setup email could not be delivered to ${hrManager.email}.`}
             </div>
           </div>
         </div>
@@ -1151,11 +1084,10 @@ function HRCredentialsModal({
               <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
             </svg>
             <div>
-              <p className="font-medium mb-1">Important</p>
+              <p className="font-medium mb-1">Next step</p>
               <ul className="text-xs space-y-1 list-disc list-inside">
-                <li>Share these credentials securely with the HR Manager</li>
-                <li>They will be required to change the password on first login</li>
-                <li>This password will not be shown again</li>
+                <li>The setup link is single-use and expires after 30 minutes.</li>
+                <li>The HR Manager chooses their password through that link.</li>
               </ul>
             </div>
           </div>

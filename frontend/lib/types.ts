@@ -33,7 +33,6 @@ export interface User {
   createdAt: string;
   updatedAt: string;
   dateOfJoining?: string; // Date when employee joined the company
-  temporaryPassword?: string; // Only in API response for newly created users
   companyLogo?: string;
   profileImageUrl?: string;
   requirePasswordChange?: boolean;
@@ -282,7 +281,6 @@ export interface LoginResponse {
 
 export interface CreateEmployeeRequest {
   email: string;
-  password: string;
   name: string;
   departmentId: number; // Required: every employee must belong to a department
   employeeNumber?: string;

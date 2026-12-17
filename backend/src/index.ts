@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { ConnectionOptions, createConnection, getConnectionManager } from 'typeorm';
+import { createConnection, getConnectionManager } from 'typeorm';
 import authRoutes from './routes/auth';
 import adminRoutes from './routes/admin';
 import appRoutes from './routes/app';
@@ -14,7 +14,6 @@ import payrollRoutes from './routes/payroll';
 import imagingRoutes from './routes/imaging';
 import { authenticateJWT } from './middleware/auth';
 import { validateJwtSecret } from './middleware/jwtConfig';
-import { seedDefaultAdmin } from './services/seedAdmin';
 import { seedDefaultHolidays } from './services/seedHolidays';
 import { seedDefaultPayrollDeductions } from './services/seedDeductions';
 import { seedMissingPayrollDeductions } from './services/seedMissingPayrollDeductions';
@@ -24,6 +23,9 @@ import { seedMissingShiftCategories } from './services/seedShiftCategories';
 import { initializeEmailService } from './services/emailService';
 import { startAttendanceScheduler } from './services/attendanceNotificationService';
 import { logStartupError } from './startupErrors';
+import { createDatabaseConnectionOptions } from './database';
+
+export { createDatabaseConnectionOptions } from './database';
 
 // Load environment variables based on NODE_ENV
 import fs from 'fs';
@@ -159,57 +161,6 @@ app.get('*', (req, res) => {
 // When running with ts-node (src/), load from src/
 const isCompiledMode = __filename.includes('dist');
 
-export function createDatabaseConnectionOptions(
-  environment: NodeJS.ProcessEnv = process.env
-): ConnectionOptions {
-  const isProd = environment.NODE_ENV === 'production';
-  const options: any = {
-    type: 'postgres',
-    synchronize: !isProd,
-    logging: !isProd,
-    entities: isCompiledMode ? [
-      'dist/entity/**/*.js'
-    ] : [
-      'src/entity/**/*.ts',
-      'dist/entity/**/*.js'
-    ],
-    migrations: isCompiledMode ? [
-      'dist/migration/**/*.js'
-    ] : [
-      'src/migration/**/*.ts',
-      'dist/migration/**/*.js'
-    ],
-    subscribers: isCompiledMode ? [
-      'dist/subscriber/**/*.js'
-    ] : [
-      'src/subscriber/**/*.ts',
-      'dist/subscriber/**/*.js'
-    ]
-  };
-
-  if (environment.DATABASE_URL) {
-    const url = new URL(environment.DATABASE_URL);
-    Object.assign(options, {
-      host: url.hostname,
-      port: parseInt(url.port),
-      username: url.username,
-      password: url.password,
-      database: url.pathname.slice(1),
-      ssl: isProd ? { rejectUnauthorized: false } : false
-    });
-  } else {
-    Object.assign(options, {
-      host: environment.DB_HOST || 'localhost',
-      port: parseInt(environment.DB_PORT || '5432'),
-      username: environment.DB_USERNAME || 'workflex',
-      password: environment.DB_PASSWORD || 'workflexpass',
-      database: environment.DB_NAME || (isProd ? 'workflex' : 'workflex_dev')
-    });
-  }
-
-  return options;
-}
-
 export async function initializeDatabase(environment: NodeJS.ProcessEnv = process.env) {
   return createConnection(createDatabaseConnectionOptions(environment));
 }
@@ -218,7 +169,6 @@ export async function initializeApplication(): Promise<void> {
   try {
     await initializeDatabase();
 
-    await seedDefaultAdmin();
     await seedDefaultHolidays();
     await seedDefaultPayrollDeductions();
     await seedMissingPayrollDeductions().catch((error) => {

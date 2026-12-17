@@ -31,11 +31,11 @@ class AdminViewModel @Inject constructor(
         loadCompanies()
     }
     
-    fun createCompany(companyName: String, hrName: String, hrEmail: String, hrPassword: String) {
+    fun createCompany(companyName: String, hrName: String, hrEmail: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             
-            when (val result = repository.createCompany(companyName, hrName, hrEmail, hrPassword)) {
+            when (val result = repository.createCompany(companyName, hrName, hrEmail)) {
                 is Result.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,

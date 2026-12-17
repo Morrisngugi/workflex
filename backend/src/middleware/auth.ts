@@ -2,46 +2,101 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { getRepository } from 'typeorm';
 import { User } from '../entity/User';
+import { UserSession } from '../entity/UserSession';
+import { getJwtSecret } from './jwtConfig';
 
-export function authenticateJWT(req: Request, res: Response, next: NextFunction) {
-  let token: string | undefined;
-  // Try Authorization header first
+interface AccessTokenClaims {
+  id: number;
+  companyId: number | null;
+  sid: string;
+  type: 'access';
+}
+
+const PASSWORD_CHANGE_ALLOWED_PATHS = new Set(['/change-password', '/logout']);
+
+export async function authenticateJWT(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    token = authHeader.split(' ')[1];
+  const headerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
+  const cookieToken = (req as any).cookies?.token || (req as any).cookies?.jwt;
+  const token = headerToken || cookieToken;
+  if (!token || typeof token !== 'string') {
+    res.sendStatus(401);
+    return;
   }
-  // If not in header, try cookie (commonly 'token' or 'jwt')
-  if (!token && req.cookies) {
-    token = req.cookies.token || req.cookies.jwt;
-  }
-  if (!token) return res.sendStatus(401);
-  jwt.verify(token, process.env.JWT_SECRET!, async (err, user: any) => {
-    if (err) {
-      const message = err.name === 'TokenExpiredError' ? 'Token expired' : 'Invalid token';
-      const code = err.name === 'TokenExpiredError' ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN';
-      return res.status(401).json({ message, code });
+
+  let claims: AccessTokenClaims;
+  try {
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
+    if (
+      typeof decoded === 'string' ||
+      decoded.type !== 'access' ||
+      !Number.isInteger(decoded.id) ||
+      (decoded.companyId !== null && !Number.isInteger(decoded.companyId)) ||
+      typeof decoded.sid !== 'string'
+    ) {
+      res.status(401).json({ message: 'Invalid access token', code: 'INVALID_TOKEN' });
+      return;
     }
-    
-    // Validate that the user exists and belongs to the company specified in the token
-    try {
-      const userRepo = getRepository(User);
-      const dbUser = await userRepo.findOne({ 
-        where: { 
-          id: user.id,
-          companyId: user.companyId  // CRITICAL: Verify user belongs to this company
-        }
+    claims = decoded as AccessTokenClaims;
+  } catch (error) {
+    const expired = error instanceof jwt.TokenExpiredError;
+    res.status(401).json({
+      message: expired ? 'Token expired' : 'Invalid token',
+      code: expired ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN'
+    });
+    return;
+  }
+
+  try {
+    const sessionQuery = getRepository(UserSession)
+      .createQueryBuilder('session')
+      .where('session.id = :sessionId', { sessionId: claims.sid })
+      .andWhere('session.userId = :userId', { userId: claims.id });
+    if (claims.companyId === null) {
+      sessionQuery.andWhere('session.companyId IS NULL');
+    } else {
+      sessionQuery.andWhere('session.companyId = :companyId', { companyId: claims.companyId });
+    }
+    const session = await sessionQuery.getOne();
+    if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+      res.status(401).json({ message: 'Session is no longer active', code: 'SESSION_INVALID' });
+      return;
+    }
+
+    const user = await getRepository(User).findOne({
+      where: { id: claims.id },
+      relations: ['company']
+    });
+    if (!user || !user.isActive || (user.companyId ?? null) !== claims.companyId) {
+      res.status(403).json({ message: 'Account is inactive or company membership changed', code: 'ACCOUNT_DEACTIVATED' });
+      return;
+    }
+    if (user.role !== 'system_admin' && (!user.company || !user.company.isActive || user.company.isDeleted)) {
+      res.status(403).json({ message: 'Company is inactive', code: 'COMPANY_INACTIVE' });
+      return;
+    }
+    if (
+      (user.forcePasswordChange || user.requirePasswordChange || user.isTemporaryPassword) &&
+      !PASSWORD_CHANGE_ALLOWED_PATHS.has(req.path)
+    ) {
+      res.status(403).json({
+        message: 'Change your password before continuing',
+        code: 'PASSWORD_CHANGE_REQUIRED'
       });
-      
-      if (!dbUser) {
-        console.warn(`[AUTH] Unauthorized company access: User ${user.id} tried to access company ${user.companyId}`);
-        return res.status(403).json({ message: 'Access denied. User does not belong to this company.' });
-      }
-      
-      (req as any).user = user;
-      next();
-    } catch (error) {
-      console.error('[AUTH] Error validating user company context:', error);
-      res.status(500).json({ message: 'Server error' });
+      return;
     }
-  });
+
+    (req as any).user = {
+      id: user.id,
+      role: user.role,
+      companyId: user.companyId ?? null,
+      sessionId: session.id,
+      email: user.email,
+      forcePasswordChange: Boolean(user.forcePasswordChange || user.requirePasswordChange || user.isTemporaryPassword)
+    };
+    next();
+  } catch (error) {
+    console.error('[AUTH] Failed to validate current account and session');
+    res.status(500).json({ message: 'Authentication could not be completed' });
+  }
 }

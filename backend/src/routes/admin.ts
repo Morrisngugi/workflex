@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
-import { getRepository, In } from 'typeorm';
+import { getConnection, getRepository, In } from 'typeorm';
+import { randomBytes } from 'crypto';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -23,8 +24,31 @@ import { seedDefaultLeavePolicies } from '../services/seedLeavePolicies';
 import { seedDefaultShiftCategories } from '../services/seedShiftCategories';
 import { runAll2025Migrations } from '../services/migration2025Service';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
+import { revokeCompanySessions } from '../services/authSessionService';
+import { changeAuthenticatedPassword, PasswordChangeError } from '../services/passwordResetService';
+import { sendPasswordChangedEmail, sendPasswordResetEmail } from '../services/emailService';
+import { invalidatePasswordResetToken, issuePasswordResetToken } from '../services/passwordResetService';
 
 const router = Router();
+
+async function sendInitialPasswordSetup(user: User): Promise<boolean> {
+  const token = await issuePasswordResetToken(user.id);
+  try {
+    const frontendUrl = process.env.FRONTEND_URL || process.env.FRONTEND_APP_URL;
+    if (!frontendUrl) throw new Error('Frontend URL is not configured');
+    const parsedUrl = new URL(frontendUrl);
+    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+      throw new Error('Frontend URL must use HTTP or HTTPS');
+    }
+    const resetUrl = `${parsedUrl.origin}/reset-password?token=${encodeURIComponent(token)}`;
+    const sent = await sendPasswordResetEmail(user.name || '', user.email, resetUrl);
+    if (!sent) await invalidatePasswordResetToken(token);
+    return sent;
+  } catch (error) {
+    await invalidatePasswordResetToken(token);
+    throw error;
+  }
+}
 
 // Set up multer for logo uploads
 const logoStoragePath = path.join(__dirname, '../../uploads/logos');
@@ -59,10 +83,19 @@ const logoUpload = multer({
 // Create a new company and its HR Manager (System Admin only)
 router.post('/companies', authenticateJWT, async (req, res) => {
   try {
-    const { companyName, name, kraPin, email, phone, address, city, postalCode, hrName, hrEmail, hrPassword } = req.body;
+    const { companyName, name, kraPin, email, phone, address, city, postalCode, hrName, hrEmail } = req.body;
     
     // Support both old format (name) and new format (companyName) for compatibility
     const actualCompanyName = companyName || name;
+    if (!actualCompanyName || typeof actualCompanyName !== 'string') {
+      return res.status(400).json({ message: 'Company name is required' });
+    }
+    if (Boolean(hrName) !== Boolean(hrEmail)) {
+      return res.status(400).json({ message: 'Both HR name and email are required to provision the initial user' });
+    }
+    if (hrEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(hrEmail)) {
+      return res.status(400).json({ message: 'Invalid HR email format' });
+    }
     
     // Verify system admin role
     const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
@@ -127,26 +160,42 @@ router.post('/companies', authenticateJWT, async (req, res) => {
       }
     }
     
-    // Create company with default working hours (Mon-Fri, 8am-5pm, active)
-    const company = companyRepo.create({ 
-      name: actualCompanyName,
-      kraPin,
-      email,
-      phone,
-      address,
-      city,
-      postalCode,
-      workingHours: {
-        monday: { start: '08:00', end: '17:00', enabled: true },
-        tuesday: { start: '08:00', end: '17:00', enabled: true },
-        wednesday: { start: '08:00', end: '17:00', enabled: true },
-        thursday: { start: '08:00', end: '17:00', enabled: true },
-        friday: { start: '08:00', end: '17:00', enabled: true },
-        saturday: { start: '08:00', end: '17:00', enabled: false },
-        sunday: { start: '08:00', end: '17:00', enabled: false }
+    const { company, hrManager } = await getConnection().transaction(async manager => {
+      const newCompany = await manager.save(Company, {
+        name: actualCompanyName,
+        kraPin,
+        email,
+        phone,
+        address,
+        city,
+        postalCode,
+        workingHours: {
+          monday: { start: '08:00', end: '17:00', enabled: true },
+          tuesday: { start: '08:00', end: '17:00', enabled: true },
+          wednesday: { start: '08:00', end: '17:00', enabled: true },
+          thursday: { start: '08:00', end: '17:00', enabled: true },
+          friday: { start: '08:00', end: '17:00', enabled: true },
+          saturday: { start: '08:00', end: '17:00', enabled: false },
+          sunday: { start: '08:00', end: '17:00', enabled: false }
+        }
+      });
+      let initialHrManager: User | null = null;
+      if (hrName && hrEmail) {
+        const initialPassword = randomBytes(32).toString('base64url');
+        initialHrManager = await manager.save(User, {
+          name: hrName,
+          email: hrEmail,
+          password: await bcrypt.hash(initialPassword, 12),
+          role: 'hr_manager',
+          companyId: newCompany.id,
+          requirePasswordChange: true,
+          isTemporaryPassword: true,
+          forcePasswordChange: true,
+          grossSalary: req.body.hrSalary ? Number(req.body.hrSalary) : undefined
+        });
       }
+      return { company: newCompany, hrManager: initialHrManager };
     });
-    await companyRepo.save(company);
     
     // Create default payroll settings for the new company
     const payrollSettingRepo = getRepository(PayrollSetting);
@@ -180,25 +229,8 @@ router.post('/companies', authenticateJWT, async (req, res) => {
     // Seed configurable shift templates without assigning employees to them.
     await seedDefaultShiftCategories(company.id);
     
-    let hrManager = null;
-    
-    // If HR details provided, create HR manager automatically
-    if (hrName && hrEmail && hrPassword) {
-      const hashedPassword = await bcrypt.hash(hrPassword, 10);
-      
-      hrManager = userRepo.create({
-        name: hrName,
-        email: hrEmail,
-        password: hashedPassword,
-        role: 'hr_manager',
-        company,
-        requirePasswordChange: false,
-        isTemporaryPassword: false,
-        forcePasswordChange: false,
-        grossSalary: req.body.hrSalary ? Number(req.body.hrSalary) : undefined
-      });
-      await userRepo.save(hrManager);
-
+    let setupEmailSent: boolean | null = null;
+    if (hrManager) {
       // Create salary structure for unified employee directory
       // Every salaried leadership (including HR) must be in the Employee directory
       if (req.body.hrSalary && Number(req.body.hrSalary) > 0) {
@@ -237,10 +269,20 @@ router.post('/companies', authenticateJWT, async (req, res) => {
         hrManager.salaryType = 'GROSS';
         await userRepo.save(hrManager);
       }
+      try {
+        setupEmailSent = await sendInitialPasswordSetup(hrManager);
+        if (!setupEmailSent) {
+          console.error('[AUTH] Initial HR setup email delivery failed');
+        }
+      } catch (error) {
+        setupEmailSent = false;
+        console.error('[AUTH] Initial HR setup email delivery failed');
+      }
     }
     
     res.status(201).json({ 
       message: 'Company created successfully',
+      setupEmailSent,
       company: {
         id: company.id,
         name: company.name,
@@ -262,7 +304,7 @@ router.post('/companies', authenticateJWT, async (req, res) => {
       })
     });
   } catch (error) {
-    console.error('Error creating company:', error);
+    console.error('[ADMIN] Company provisioning failed', error instanceof Error ? error.name : 'UnknownError');
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -295,24 +337,21 @@ router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
       return res.status(409).json({ message: 'Email already exists in this company' });
     }
     
-    // Generate temporary password
-    const tempPassword = Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-8).toUpperCase();
-    const hashedPassword = await bcrypt.hash(tempPassword, 10);
-    
-    // Create HR Manager user
-    const hrManager = userRepo.create({
-      name,
-      email,
-      phone,
-      password: hashedPassword,
-      role: 'hr_manager',
-      company,
-      requirePasswordChange: true,
-      isTemporaryPassword: true,
-      forcePasswordChange: true,
-      grossSalary: grossSalary ? Number(grossSalary) : undefined
+    const hrManager = await getConnection().transaction(async manager => {
+      const initialPassword = randomBytes(32).toString('base64url');
+      return manager.save(User, {
+        name,
+        email,
+        phone,
+        password: await bcrypt.hash(initialPassword, 12),
+        role: 'hr_manager',
+        companyId,
+        requirePasswordChange: true,
+        isTemporaryPassword: true,
+        forcePasswordChange: true,
+        grossSalary: grossSalary ? Number(grossSalary) : undefined
+      });
     });
-    await userRepo.save(hrManager);
 
     // Create salary structure for unified employee directory
     // Every salaried leadership (including HR) must be in the Employee directory
@@ -354,19 +393,30 @@ router.post('/companies/:companyId/hr', authenticateJWT, async (req, res) => {
       await userRepo.save(hrManager);
     }
     
+    let setupEmailSent = false;
+    try {
+      setupEmailSent = await sendInitialPasswordSetup(hrManager);
+      if (!setupEmailSent) {
+        console.error('[AUTH] HR setup email delivery failed');
+      }
+    } catch (error) {
+      setupEmailSent = false;
+      console.error('[AUTH] HR setup email delivery failed');
+    }
+
     res.status(201).json({ 
       message: 'HR Manager created successfully',
+      setupEmailSent,
       user: {
         id: hrManager.id,
         name: hrManager.name,
         email: hrManager.email,
         phone: hrManager.phone,
-        role: hrManager.role,
-        temporaryPassword: tempPassword
+        role: hrManager.role
       }
     });
   } catch (error) {
-    console.error('Error creating HR Manager:', error);
+    console.error('[ADMIN] HR provisioning failed', error instanceof Error ? error.name : 'UnknownError');
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -523,6 +573,7 @@ router.put('/companies/:companyId', authenticateJWT, async (req, res) => {
     if (workingHours !== undefined) company.workingHours = workingHours;
     
     await companyRepo.save(company);
+    if (isActive === false) await revokeCompanySessions(company.id);
     
     res.json({ 
       message: 'Company updated successfully',
@@ -601,6 +652,7 @@ router.post('/companies/:companyId/logo', authenticateJWT, logoUpload.single('lo
 router.patch('/companies/:companyId/status', authenticateJWT, async (req, res) => {
   try {
     const { isActive } = req.body;
+    if (typeof isActive !== 'boolean') return res.status(400).json({ message: 'isActive must be a boolean' });
     const companyIdParam = req.params.companyId;
     const companyId = parseInt(Array.isArray(companyIdParam) ? companyIdParam[0] : companyIdParam);
     
@@ -619,6 +671,7 @@ router.patch('/companies/:companyId/status', authenticateJWT, async (req, res) =
     
     company.isActive = isActive;
     await companyRepo.save(company);
+    if (!isActive) await revokeCompanySessions(company.id);
     
     res.json({ 
       message: `Company ${isActive ? 'activated' : 'deactivated'} successfully`,
@@ -660,6 +713,7 @@ router.delete('/companies/:companyId', authenticateJWT, async (req, res) => {
     company.isActive = false; // Deactivate on soft delete
 
     await companyRepo.save(company);
+    await revokeCompanySessions(company.id);
 
     res.json({ 
       message: 'Company soft-deleted successfully. Data will be permanently removed after 6 months.',
@@ -1017,34 +1071,20 @@ router.put('/profile', authenticateJWT, async (req, res) => {
 
 // Change admin password (System Admin only)
 router.post('/change-password', authenticateJWT, async (req, res) => {
+  const identity = (req as any).user as { id: number; sessionId: string };
+  if (!identity?.id || !identity.sessionId) return res.status(401).json({ message: 'Unauthorized' });
   try {
-    const { oldPassword, newPassword } = req.body;
-    
-    // Get the authenticated user from JWT
-    const requestUser = await getRepository(User).findOne({ where: { id: (req as any).user.id } });
-    if (!requestUser) {
-      return res.status(401).json({ message: 'Unauthorized' });
+    const changedUser = await changeAuthenticatedPassword(identity.id, req.body.oldPassword, req.body.newPassword, identity.sessionId);
+    try {
+      await sendPasswordChangedEmail(changedUser.name, changedUser.email);
+    } catch (error) {
+      console.error('[AUTH] Password-change notification delivery failed');
     }
-    
-    // Verify old password
-    const isValid = await bcrypt.compare(oldPassword, requestUser.password);
-    if (!isValid) {
-      return res.status(401).json({ message: 'Current password is incorrect' });
-    }
-    
-    // Hash and update new password, clear password change flags
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-    requestUser.password = hashedPassword;
-    requestUser.requirePasswordChange = false;
-    requestUser.isTemporaryPassword = false;
-    requestUser.forcePasswordChange = false; // Clear forced password change flag
-    
-    await getRepository(User).save(requestUser);
-    
-    res.json({ message: 'Password changed successfully' });
+    return res.json({ message: 'Password changed successfully' });
   } catch (error) {
-    console.error('Error changing password:', error);
-    res.status(500).json({ message: 'Server error' });
+    if (error instanceof PasswordChangeError) return res.status(error.statusCode).json({ message: error.message });
+    console.error('[AUTH] Password change failed');
+    return res.status(500).json({ message: 'Password change failed' });
   }
 });
 

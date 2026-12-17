@@ -182,6 +182,7 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
         "departmentId" integer NULL,
         email varchar(255) NOT NULL,
         name varchar(255) NOT NULL,
+        role varchar(255) NOT NULL DEFAULT 'employee',
         CONSTRAINT "UQ_USER_EMAIL" UNIQUE (email),
         CONSTRAINT "UQ_user_email_companyId" UNIQUE (email, "companyId")
       );
@@ -209,11 +210,26 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
       ...options,
       migrationsDirectory: path.resolve(__dirname, '../../migrations')
     };
+    await pool.query(`
+      INSERT INTO "user" (email, name, role)
+      VALUES ('admin-one@example.test', 'Admin one', 'system_admin'),
+             ('admin-two@example.test', 'Admin two', 'system_admin')
+    `);
+    await assert.rejects(
+      runMigrations(repositoryMigrations),
+      /Cannot add single-admin constraint/
+    );
+    await pool.query(`DELETE FROM "user" WHERE email = 'admin-two@example.test'`);
     await runMigrations(repositoryMigrations);
     result = await pool.query(`
       SELECT count(*)::integer AS count FROM migrations_run
     `);
-    assert.equal(result.rows[0].count, 8, 'all repository migrations must be tracked atomically');
+    assert.equal(result.rows[0].count, 9, 'all repository migrations must be tracked atomically');
+    await assert.rejects(
+      pool.query(`INSERT INTO "user" (email, name, role) VALUES ('admin-two@example.test', 'Admin two', 'system_admin')`),
+      error => error.code === '23505'
+    );
+    await pool.query(`DELETE FROM "user" WHERE email = 'admin-one@example.test'`);
     result = await pool.query(`
       SELECT to_char(timestamp_in, 'YYYY-MM-DD HH24:MI:SS') AS timestamp_in,
         shift_category_id
@@ -252,7 +268,7 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
     });
     await runMigrations(repositoryMigrations);
     result = await pool.query('SELECT count(*)::integer AS count FROM migrations_run');
-    assert.equal(result.rows[0].count, 8, 'successful historical migrations must not be rerun');
+    assert.equal(result.rows[0].count, 9, 'successful migrations must not be rerun');
 
     await pool.query(`
       DELETE FROM migrations_run
