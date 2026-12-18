@@ -222,7 +222,8 @@ router.post('/companies', authenticateJWT, async (req, res) => {
           const grossSalary = Number(req.body.hrSalary);
           const deductionResult = await PayrollDeductionService.calculateDeductions(
             grossSalary,
-            newCompany.id
+            newCompany.id,
+            manager
           );
           const netSalary = grossSalary - deductionResult.totalEmployeeDeductions;
           initialHrManager.basicSalary = grossSalary;

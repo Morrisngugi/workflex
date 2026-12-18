@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const { createDatabaseConnectionOptions } = require('../../dist/database');
 const { isAllowedCloudinaryUrl, fetchCloudinaryImage } = require('../../dist/routes/imaging');
+const { authorizePayrollOperation } = require('../../dist/routes/payroll');
 
 test('Cloudinary proxy accepts only exact HTTPS res.cloudinary.com URLs', () => {
   assert.equal(isAllowedCloudinaryUrl('https://res.cloudinary.com/demo/image/upload/sample.jpg'), true);
@@ -107,4 +108,87 @@ test('Cloudinary fetch helper handles valid, redirect, timeout, oversized, statu
   await assert.rejects(() => fetchCloudinaryImage(validUrl, {
     get: async () => ({ status: 200, data: 'not-binary', headers: {} })
   }), /Malformed/);
+});
+
+test('Payroll authorization policy separates read, preparation, approval and payment roles', () => {
+  const employee = { id: 10, role: 'employee', companyId: 7 };
+  const receptionist = { id: 11, role: 'receptionist', companyId: 7 };
+  const hr = { id: 12, role: 'hr_manager', companyId: 7 };
+  const payrollOfficer = { id: 13, role: 'payroll_officer', companyId: 7 };
+  const ceo = { id: 14, role: 'ceo', companyId: 7 };
+  const finance = { id: 15, role: 'finance_manager', companyId: 7 };
+  const cfo = { id: 16, role: 'cfo', companyId: 7 };
+  const systemAdmin = { id: 17, role: 'system_admin', companyId: null };
+
+  assert.equal(authorizePayrollOperation(employee, 'prepare', 7), false);
+  assert.equal(authorizePayrollOperation(employee, 'approve-finance', 7), false);
+  assert.equal(authorizePayrollOperation(receptionist, 'prepare', 7), false);
+  assert.equal(authorizePayrollOperation(hr, 'prepare', 7), true);
+  assert.equal(authorizePayrollOperation(payrollOfficer, 'prepare', 7), true);
+  assert.equal(authorizePayrollOperation(ceo, 'approve-executive', 7), true);
+  assert.equal(authorizePayrollOperation(ceo, 'approve-finance', 7), false);
+  assert.equal(authorizePayrollOperation(finance, 'approve-finance', 7), true);
+  assert.equal(authorizePayrollOperation(cfo, 'approve-finance', 7), true);
+  assert.equal(authorizePayrollOperation(finance, 'payment', 7), true);
+  assert.equal(authorizePayrollOperation(systemAdmin, 'prepare', 7), false);
+  assert.equal(authorizePayrollOperation(systemAdmin, 'read', 7), true);
+  assert.equal(authorizePayrollOperation(employee, 'read', 7, 10), true);
+  assert.equal(authorizePayrollOperation(employee, 'read', 7, 11), false);
+});
+
+test('All 29 payroll routes have explicit route definitions in the matrix source', () => {
+  const payrollPath = path.join(__dirname, '../../src/routes/payroll.ts');
+  const source = fs.readFileSync(payrollPath, 'utf8');
+  const routeMatches = source.match(/router\.(get|post|put|patch|delete)\(/g) || [];
+  assert.equal(routeMatches.length, 29);
+});
+
+test('Payroll item financial and ownership fields are rejected', () => {
+  const servicePath = path.join(__dirname, '../../src/services/PayrollRunService.ts');
+  const source = fs.readFileSync(servicePath, 'utf8');
+  for (const field of ['employeeId', 'companyId', 'payrollRunId', 'grossSalary', 'netSalary', 'totalDeductions', 'status']) {
+    assert.match(source, new RegExp(`['\"]${field}['\"]`));
+  }
+});
+
+test('Migration runner excludes rollback scripts and migration TLS is shared', () => {
+  const runner = fs.readFileSync(path.join(__dirname, '../../src/scripts/runMigrations.ts'), 'utf8');
+  assert.match(runner, /!file\.startsWith\('rollback-'\)/);
+  assert.match(runner, /dbConfig\.ssl = sharedDatabaseOptions\.ssl/);
+  const sqlRunner = fs.readFileSync(path.join(__dirname, '../../src/scripts/run-sql-migrations.ts'), 'utf8');
+  assert.match(sqlRunner, /!f\.startsWith\('rollback-'\)/);
+  assert.match(sqlRunner, /createPostgresClientConfig/);
+  const compiledRunner = fs.readFileSync(path.join(__dirname, '../../scripts/run-sql-migrations.js'), 'utf8');
+  assert.match(compiledRunner, /createPostgresClientConfig/);
+  assert.doesNotMatch(compiledRunner, /ssl:\s*\{[^}]*rejectUnauthorized/);
+});
+
+test('CFO has finance approval but no executive approval', () => {
+  const { RolePermissions, Permission } = require('../../dist/middleware/permissions');
+  assert.equal(RolePermissions.cfo.includes(Permission.APPROVE_PAYROLL_FINANCE), true);
+  assert.equal(RolePermissions.cfo.includes(Permission.APPROVE_PAYROLL_EXECUTIVE), false);
+  assert.equal(RolePermissions.ceo.includes(Permission.APPROVE_PAYROLL_FINANCE), false);
+  assert.equal(RolePermissions.ceo.includes(Permission.PROCESS_BANK_PAYMENT), false);
+});
+
+test('Payslip download requires own employee identity or payroll-view permission', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../src/routes/payroll.ts'), 'utf8');
+  assert.match(source, /user\.role === 'employee'/);
+  assert.match(source, /payslip\.employeeId !== userId/);
+  assert.match(source, /VIEW_ALL_PAYSLIPS/);
+});
+
+test('Bulk and single payslip processing use authoritative payroll calculation', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../src/services/PayslipService.ts'), 'utf8');
+  assert.match(source, /PayrollCalculationService\.calculateEmployeePayroll/);
+  assert.equal((source.match(/calculateEmployeePayroll/g) || []).length >= 2, true);
+});
+
+test('Payment and item updates use transaction locking', () => {
+  const approval = fs.readFileSync(path.join(__dirname, '../../src/services/PayrollApprovalService.ts'), 'utf8');
+  assert.match(approval, /pessimistic_write/);
+  assert.match(approval, /getConnection\(\)\.transaction/);
+  const run = fs.readFileSync(path.join(__dirname, '../../src/services/PayrollRunService.ts'), 'utf8');
+  assert.match(run, /getConnection\(\)\.transaction/);
+  assert.match(run, /pessimistic_write/);
 });

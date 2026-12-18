@@ -637,13 +637,22 @@ async function recordVerifiedLegacyMigration(
 
 export async function runMigrations(options: MigrationRunnerOptions = {}): Promise<void> {
   const directory = options.migrationsDirectory || migrationsDir;
+  const sharedDatabaseOptions: any = createDatabaseConnectionOptions(process.env);
   const dbConfig: any = {
-    ...createDatabaseConnectionOptions(process.env),
+    ...sharedDatabaseOptions,
     name: `migration-runner-${randomBytes(8).toString('hex')}`,
     retryAttempts: options.connectionOptions?.retryAttempts ?? 10,
     retryDelay: options.connectionOptions?.retryDelay ?? 3000,
     ...options.connectionOptions
   };
+  dbConfig.ssl = sharedDatabaseOptions.ssl;
+  if (process.env.NODE_ENV === 'production') {
+    dbConfig.host = sharedDatabaseOptions.host;
+    dbConfig.port = sharedDatabaseOptions.port;
+    dbConfig.username = sharedDatabaseOptions.username;
+    dbConfig.password = sharedDatabaseOptions.password;
+    dbConfig.database = sharedDatabaseOptions.database;
+  }
 
   const connection = await createConnection(dbConfig);
   const queryRunner = connection.createQueryRunner();
@@ -667,7 +676,7 @@ export async function runMigrations(options: MigrationRunnerOptions = {}): Promi
     );
 
     const files = (await readdir(directory))
-      .filter(file => file.endsWith('.sql'))
+      .filter(file => file.endsWith('.sql') && !file.startsWith('rollback-'))
       .sort();
     const appliedRows = await queryRunner.query(
       `SELECT filename, checksum FROM ${migrationTable}`

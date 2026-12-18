@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+import { EntityManager, getRepository } from 'typeorm';
 import { PayrollDeductionConfig, DeductionType, DeductionCalculationType } from '../entity/PayrollDeductionConfig';
 import { PayrollSetting } from '../entity/PayrollSetting';
 import { Decimal } from 'decimal.js';
@@ -27,10 +27,15 @@ export class PayrollDeductionService {
    */
   static async calculateDeductions(
     grossSalary: number,
-    companyId: number
+    companyId: number,
+    manager?: EntityManager
   ): Promise<PayrollDeductionResult> {
-    const deductionRepo = getRepository(PayrollDeductionConfig);
-    const payrollSettingRepo = getRepository(PayrollSetting);
+    const deductionRepo = manager
+      ? manager.getRepository(PayrollDeductionConfig)
+      : getRepository(PayrollDeductionConfig);
+    const payrollSettingRepo = manager
+      ? manager.getRepository(PayrollSetting)
+      : getRepository(PayrollSetting);
 
     // STEP 1: Try to load company-specific deductions ONLY
     let deductionsRaw = await deductionRepo
@@ -53,7 +58,10 @@ export class PayrollDeductionService {
     // Load tiers for each deduction separately (avoids leftJoinAndSelect duplicates)
     const deductions = await Promise.all(
       deductionsRaw.map(async (deduction) => {
-        const tiers = await getRepository(PayrollDeductionConfig)
+        const tiersRepository = manager
+          ? manager.getRepository(PayrollDeductionConfig)
+          : getRepository(PayrollDeductionConfig);
+        const tiers = await tiersRepository
           .createQueryBuilder()
           .relation(PayrollDeductionConfig, 'tiers')
           .of(deduction)

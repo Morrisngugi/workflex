@@ -43,6 +43,80 @@ function hasPayrollViewRole(user: User): boolean {
     user.role === 'accountant';
 }
 
+export type PayrollOperation =
+  | 'read'
+  | 'configure'
+  | 'prepare'
+  | 'execute'
+  | 'approve-executive'
+  | 'approve-finance'
+  | 'payment';
+
+export function authorizePayrollOperation(
+  user: User,
+  operation: PayrollOperation,
+  companyId: number,
+  employeeId?: number
+): boolean {
+  if (!Number.isInteger(companyId) || companyId <= 0) return false;
+
+  if (user.role === 'system_admin') {
+    return operation === 'read';
+  }
+  if (user.companyId == null || Number(user.companyId) !== Number(companyId)) {
+    return false;
+  }
+  if (operation === 'approve-executive') {
+    return hasPermission(user.role as any, Permission.APPROVE_PAYROLL_EXECUTIVE);
+  }
+  if (operation === 'approve-finance') {
+    return hasPermission(user.role as any, Permission.APPROVE_PAYROLL_FINANCE);
+  }
+  if (operation === 'payment') {
+    return hasPermission(user.role as any, Permission.PROCESS_BANK_PAYMENT);
+  }
+  if (operation === 'configure') {
+    return hasPermission(user.role as any, Permission.MANAGE_DEDUCTIONS) ||
+      hasPermission(user.role as any, Permission.MANAGE_SALARY);
+  }
+  if (operation === 'prepare') {
+    return hasPermission(user.role as any, Permission.INITIATE_PAYROLL) ||
+      hasPermission(user.role as any, Permission.GENERATE_PAYSLIPS);
+  }
+  if (operation === 'execute') {
+    return hasPermission(user.role as any, Permission.PROCESS_BANK_PAYMENT);
+  }
+  if (operation === 'read') {
+    if (employeeId !== undefined) {
+      return user.role === 'employee'
+        ? Number(user.id) === Number(employeeId)
+        : hasPermission(user.role as any, Permission.VIEW_ALL_PAYSLIPS);
+    }
+    return hasPermission(user.role as any, Permission.VIEW_PAYROLL) ||
+      hasPermission(user.role as any, Permission.VIEW_ALL_PAYSLIPS) ||
+      hasPermission(user.role as any, Permission.VIEW_DEDUCTIONS);
+  }
+  return false;
+}
+
+function authorizePayrollRoute(
+  req: any,
+  res: any,
+  user: User,
+  operation: PayrollOperation,
+  companyId: number,
+  employeeId?: number
+): boolean {
+  if (authorizePayrollOperation(user, operation, companyId, employeeId)) return true;
+  res.status(403).json({ message: 'Payroll operation not authorized' });
+  return false;
+}
+
+export function canRejectOrSendBackPayroll(user: User, companyId: number): boolean {
+  return authorizePayrollOperation(user, 'approve-executive', companyId) ||
+    authorizePayrollOperation(user, 'approve-finance', companyId);
+}
+
 async function getAuthorizedPayrollRun(req: any, res: any, runId: number): Promise<PayrollRun | null> {
   const payrollRun = await getRepository(PayrollRun).findOne({ where: { id: runId } });
   if (!payrollRun) {
@@ -68,12 +142,7 @@ router.get('/settings/:companyId', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    if (!canAccessCompany(req as any, Number(companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
-    if (user.role !== 'system_admin' && !hasPayrollPreparationRole(user)) {
-      return res.status(403).json({ message: 'Payroll preparation permission required' });
-    }
+    if (!authorizePayrollRoute(req as any, res, user, 'read', Number(companyId))) return;
 
     let payrollSetting = await getRepository(PayrollSetting).findOne({
       where: { companyId: Number(companyId) }
@@ -113,21 +182,45 @@ router.put('/settings/:companyId', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    if (!canAccessCompany(req as any, Number(companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    if (!authorizePayrollRoute(req as any, res, user, 'configure', Number(companyId))) return;
 
     const payrollSettingRepo = getRepository(PayrollSetting);
     let payrollSetting = await payrollSettingRepo.findOne({
       where: { companyId: Number(companyId) }
     });
 
+    const allowedSettingFields = [
+      'payPeriod',
+      'payDay',
+      'currency',
+      'taxYearStart',
+      'payePersonalRelief',
+      'payeInsuranceReliefRate',
+      'payeInsuranceReliefCap',
+      'housingLevyEmployeeRate',
+      'housingLevyEmployerRate',
+      'shifRate',
+      'nssfLowerEarningsLimit',
+      'nssfUpperEarningsLimit',
+      'nssfEmployeeRate',
+      'nssfEmployerRate',
+      'nssfMaxEmployeeDeduction',
+      'nssfMaxEmployerDeduction'
+    ] as const;
+
+    const updates: Record<string, unknown> = {};
+    for (const field of allowedSettingFields) {
+      if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+        updates[field] = req.body[field];
+      }
+    }
+
     if (!payrollSetting) {
       payrollSetting = new PayrollSetting();
       payrollSetting.companyId = Number(companyId);
-      Object.assign(payrollSetting, req.body);
+      Object.assign(payrollSetting, updates);
     } else {
-      Object.assign(payrollSetting, req.body);
+      Object.assign(payrollSetting, updates);
     }
 
     await payrollSettingRepo.save(payrollSetting);
@@ -149,9 +242,7 @@ router.get('/deductions/:companyId', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    if (!canAccessCompany(req as any, Number(companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    if (!authorizePayrollRoute(req as any, res, user, 'read', Number(companyId))) return;
 
     // Fetch both company-specific deductions and global deductions (where companyId is null)
     const deductionRepo = getRepository(PayrollDeductionConfig);
@@ -182,9 +273,7 @@ router.post('/deductions/:companyId', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    if (!canAccessCompany(req as any, Number(companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    if (!authorizePayrollRoute(req as any, res, user, 'configure', Number(companyId))) return;
 
     const { deductionType, name, description, calculationType, appliedTo, rate, fixedAmount, maximumDeduction, tiers } = req.body;
 
@@ -308,9 +397,7 @@ router.post('/calculate/:companyId', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    if (!canAccessCompany(req as any, Number(companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    if (!authorizePayrollRoute(req as any, res, user, 'configure', Number(companyId))) return;
 
     const result = await PayrollDeductionService.calculateDeductions(grossSalary, Number(companyId));
     res.json(result);
@@ -331,10 +418,7 @@ router.post('/init-defaults/:companyId', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    // Allow system admin or HR manager for their own company
-    if (user.role !== 'system_admin' && (user.role !== 'hr_manager' || Number(user.companyId) !== Number(companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    if (!authorizePayrollRoute(req as any, res, user, 'configure', Number(companyId))) return;
 
     const deductionRepo = getRepository(PayrollDeductionConfig);
     const company = await getRepository(Company).findOne({
@@ -464,9 +548,7 @@ router.post('/process-bulk/:companyId', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    if (!canAccessCompany(req as any, Number(companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    if (!authorizePayrollRoute(req as any, res, user, 'prepare', Number(companyId))) return;
 
     if (!payPeriodStart || !payPeriodEnd) {
       return res.status(400).json({ message: 'Pay period start and end dates are required' });
@@ -516,7 +598,7 @@ router.post('/process-bulk/:companyId', authenticateJWT, async (req, res) => {
 router.post('/process-single/:employeeId', authenticateJWT, async (req, res) => {
   try {
     const { employeeId } = req.params;
-    const { payPeriodStart, payPeriodEnd, grossSalaryOverride } = req.body;
+    const { payPeriodStart, payPeriodEnd } = req.body;
     const userId = (req as any).user.id;
 
     // Verify user access
@@ -530,9 +612,7 @@ router.post('/process-single/:employeeId', authenticateJWT, async (req, res) => 
       return res.status(404).json({ message: 'Employee not found' });
     }
 
-    if (!canAccessCompany(req as any, Number(employee.companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    if (!authorizePayrollRoute(req as any, res, user, 'prepare', Number(employee.companyId), Number(employeeId))) return;
 
     if (!payPeriodStart || !payPeriodEnd) {
       return res.status(400).json({ message: 'Pay period start and end dates are required' });
@@ -565,8 +645,7 @@ router.post('/process-single/:employeeId', authenticateJWT, async (req, res) => 
       Number(employeeId),
       normalizedStart,
       normalizedEnd,
-      userId,
-      grossSalaryOverride ? Number(grossSalaryOverride) : undefined
+      userId
     );
 
     res.json({
@@ -581,7 +660,11 @@ router.post('/process-single/:employeeId', authenticateJWT, async (req, res) => 
 // Download payslip PDF - Match /payslips/:payslipId/download BEFORE /payslips/:companyId
 router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) => {
   try {
-    const { payslipId } = req.params;
+    const payslipIdParam = req.params.payslipId;
+    const payslipId = Number(Array.isArray(payslipIdParam) ? payslipIdParam[0] : payslipIdParam);
+    if (!Number.isInteger(payslipId) || payslipId <= 0) {
+      return res.status(400).json({ message: 'Invalid payslip ID' });
+    }
     const userId = (req as any).user.id;
 
     const user = await getRepository(User).findOne({ where: { id: userId } });
@@ -598,13 +681,17 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       return res.status(404).json({ message: 'Payslip not found' });
     }
 
-    // Check access: employee can only download their own, HR can download any from their company
-    if (user.role === 'employee' && payslip.employeeId !== userId) {
+    if (user.role !== 'system_admin' && Number(user.companyId) !== Number(payslip.companyId)) {
       return res.status(403).json({ message: 'Access denied' });
     }
-
-    if (!canAccessCompany(req as any, Number(payslip.companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
+    if (user.role === 'employee') {
+      if (payslip.employeeId !== userId) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
+    } else if (user.role !== 'system_admin') {
+      if (!hasPermission(user.role as any, Permission.VIEW_ALL_PAYSLIPS)) {
+        return res.status(403).json({ message: 'Payroll payslip view permission required' });
+      }
     }
 
     if (!payslip.pdfPath) {
@@ -635,9 +722,7 @@ router.get('/payslips/:companyId', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    if (!canAccessCompany(req as any, Number(companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    if (!authorizePayrollRoute(req as any, res, user, 'read', Number(companyId))) return;
 
     const payslipRepo = getRepository(Payslip);
     let query = payslipRepo
@@ -688,26 +773,24 @@ router.get('/my-payslips', authenticateJWT, async (req, res) => {
 // Generate payslip for a single employee
 router.post('/generate-single', authenticateJWT, async (req, res) => {
   try {
-    const { employeeId, payPeriodStart, payPeriodEnd, processedById, grossSalaryOverride } = req.body;
+    const { employeeId, payPeriodStart, payPeriodEnd } = req.body;
     const userId = (req as any).user.id;
 
     const user = await getRepository(User).findOne({ where: { id: userId } });
-    if (!user || user.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Only HR managers can generate payslips' });
+    if (!user) {
+      return res.status(403).json({ message: 'User not found' });
     }
 
     const employee = await getRepository(User).findOne({ where: { id: Number(employeeId) } });
-    if (!employee || !canAccessCompany(req as any, Number(employee.companyId))) {
-      return res.status(403).json({ message: 'Access denied to this employee' });
-    }
+    if (!employee) return res.status(404).json({ message: 'Employee not found' });
+    if (!authorizePayrollRoute(req as any, res, user, 'prepare', Number(employee.companyId), Number(employeeId))) return;
 
     const payslipService = new PayslipService();
     const payslip = await payslipService.processPayrollForEmployee(
       employeeId,
       new Date(payPeriodStart),
       new Date(payPeriodEnd),
-      processedById,
-      grossSalaryOverride
+      userId
     );
 
     res.json(payslip);
@@ -719,24 +802,19 @@ router.post('/generate-single', authenticateJWT, async (req, res) => {
 // Generate payslips for all employees in a company
 router.post('/generate-bulk', authenticateJWT, async (req, res) => {
   try {
-    const { companyId, payPeriodStart, payPeriodEnd, processedById } = req.body;
+    const { companyId, payPeriodStart, payPeriodEnd } = req.body;
     const userId = (req as any).user.id;
 
     const user = await getRepository(User).findOne({ where: { id: userId } });
-    if (!user || user.role !== 'hr_manager') {
-      return res.status(403).json({ message: 'Only HR managers can generate payslips' });
-    }
-
-    if (!canAccessCompany(req as any, Number(companyId))) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
+    if (!user) return res.status(403).json({ message: 'User not found' });
+    if (!authorizePayrollRoute(req as any, res, user, 'prepare', Number(companyId))) return;
 
     const payslipService = new PayslipService();
     const payslips = await payslipService.processPayrollForCompany(
       companyId,
       new Date(payPeriodStart),
       new Date(payPeriodEnd),
-      processedById
+      userId
     );
 
     res.json(payslips);
@@ -903,6 +981,7 @@ router.put('/runs/:runId/items/:itemId', authenticateJWT, requirePermission(Perm
 
     const payrollRun = await getAuthorizedPayrollRun(req as any, res, runIdNumber);
     if (!payrollRun) return;
+    if (!authorizePayrollRoute(req as any, res, user, 'prepare', payrollRun.companyId)) return;
 
     const payrollItem = await getRepository(PayrollItem).findOne({
       where: { id: itemIdNumber, payrollRunId: runIdNumber }
@@ -930,6 +1009,9 @@ router.put('/runs/:runId/items/:itemId', authenticateJWT, requirePermission(Perm
       data: updatedItem
     });
   } catch (error: any) {
+    if (error.message.includes('not editable')) {
+      return res.status(400).json({ message: error.message });
+    }
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -961,9 +1043,7 @@ router.post('/runs/:id/submit-ceo', authenticateJWT, requirePermission(Permissio
       return res.status(404).json({ message: 'Payroll run not found' });
     }
 
-    if (!canAccessCompany(req as any, payrollRun.companyId)) {
-      return res.status(403).json({ message: 'Access denied to this payroll run' });
-    }
+    if (!authorizePayrollRoute(req as any, res, user, 'prepare', payrollRun.companyId)) return;
 
     const context = {
       ipAddress: req.ip,
@@ -1117,12 +1197,6 @@ router.post('/runs/:id/reject', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    // Verify user has approval permission
-    if (user.role !== 'ceo' && user.role !== 'managing_director' && 
-        user.role !== 'cfo' && user.role !== 'finance_manager') {
-      return res.status(403).json({ message: 'Only executives and finance managers can reject payroll' });
-    }
-
     const context = {
       ipAddress: req.ip,
       userAgent: req.get('user-agent')
@@ -1130,6 +1204,9 @@ router.post('/runs/:id/reject', authenticateJWT, async (req, res) => {
 
     const payrollRun = await getAuthorizedPayrollRun(req as any, res, Number(id));
     if (!payrollRun) return;
+    if (!canRejectOrSendBackPayroll(user, payrollRun.companyId)) {
+      return res.status(403).json({ message: 'Payroll rejection permission required' });
+    }
     const updatedRun = await PayrollApprovalService.rejectPayroll(
       Number(id),
       userId,
@@ -1168,12 +1245,6 @@ router.post('/runs/:id/send-back', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'User not found' });
     }
 
-    // Verify user has approval permission
-    if (user.role !== 'ceo' && user.role !== 'managing_director' && 
-        user.role !== 'cfo' && user.role !== 'finance_manager') {
-      return res.status(403).json({ message: 'Only executives and finance managers can send back for correction' });
-    }
-
     const context = {
       ipAddress: req.ip,
       userAgent: req.get('user-agent')
@@ -1181,6 +1252,9 @@ router.post('/runs/:id/send-back', authenticateJWT, async (req, res) => {
 
     const payrollRun = await getAuthorizedPayrollRun(req as any, res, Number(id));
     if (!payrollRun) return;
+    if (!canRejectOrSendBackPayroll(user, payrollRun.companyId)) {
+      return res.status(403).json({ message: 'Payroll send-back permission required' });
+    }
     const updatedRun = await PayrollApprovalService.sendBackForCorrection(
       Number(id),
       userId,

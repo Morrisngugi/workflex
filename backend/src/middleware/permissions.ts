@@ -93,9 +93,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     // Payroll Processing - Full Access
     Permission.INITIATE_PAYROLL,
     Permission.APPROVE_PAYROLL_EXECUTIVE,
-    Permission.APPROVE_PAYROLL_FINANCE,
     Permission.VIEW_PAYROLL,
-    Permission.PROCESS_BANK_PAYMENT,
     
     // Payslip Management - Full Access
     Permission.VIEW_ALL_PAYSLIPS,
@@ -138,9 +136,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     // Payroll Processing - Full Access
     Permission.INITIATE_PAYROLL,
     Permission.APPROVE_PAYROLL_EXECUTIVE,
-    Permission.APPROVE_PAYROLL_FINANCE,
     Permission.VIEW_PAYROLL,
-    Permission.PROCESS_BANK_PAYMENT,
 
     // Payslip Management - Full Access
     Permission.VIEW_ALL_PAYSLIPS,
@@ -172,7 +168,7 @@ export const RolePermissions: Record<UserRole, Permission[]> = {
     Permission.VIEW_ALL_EMPLOYEES,
     Permission.VIEW_EMPLOYEE,
     Permission.VIEW_SALARY,
-    Permission.APPROVE_PAYROLL_EXECUTIVE,
+    Permission.APPROVE_PAYROLL_FINANCE,
     Permission.VIEW_PAYROLL,
     Permission.VIEW_ALL_PAYSLIPS,
     Permission.VIEW_FINANCIAL_REPORTS,

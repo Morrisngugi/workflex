@@ -39,7 +39,9 @@ async function main() {
   await client.connect();
   await ensureMigrationTable(client);
   const applied = await getAppliedMigrations(client);
-  const files = fs.readdirSync(MIGRATIONS_DIR).filter((f: string) => f.endsWith('.sql')).sort();
+  const files = fs.readdirSync(MIGRATIONS_DIR)
+    .filter((f: string) => f.endsWith('.sql') && !f.startsWith('rollback-'))
+    .sort();
   for (const file of files) {
     if (!applied.has(file)) {
       const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');

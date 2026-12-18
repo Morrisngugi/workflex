@@ -9,6 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import https from 'https';
 import http from 'http';
+import { PayrollCalculationService } from './PayrollCalculationService';
 
 export class PayslipService {
   private payrollDeductionService: PayrollDeductionService;
@@ -29,32 +30,24 @@ export class PayslipService {
     const userRepo = getRepository(User);
     const payslipRepo = getRepository(Payslip);
 
-    // Get all active employees in the company
     const employees = await userRepo.find({
-      where: { 
-        companyId, 
-        isActive: true,
-        grossSalary: MoreThan(0)
-      },
+      where: { companyId, isActive: true },
     });
 
     const payslips: Payslip[] = [];
 
     for (const employee of employees) {
-      if (!employee.grossSalary || employee.grossSalary <= 0) {
-        console.warn(`Skipping employee ${employee.id} - no salary configured`);
-        continue;
-      }
-
-      // Calculate deductions
-      const calculation = await PayrollDeductionService.calculateDeductions(
-        employee.grossSalary,
-        employee.companyId!
+      const calculation = await PayrollCalculationService.calculateEmployeePayroll(
+        employee.id,
+        companyId,
+        payPeriodStart,
+        payPeriodEnd,
+        false
       );
 
       // Deduplicate deductions by type (fail-safe to prevent duplicates)
       const deductionsByType = new Map<string, any>();
-      for (const d of calculation.breakdown) {
+      for (const d of calculation.deductionBreakdown) {
         const key = d.deductionType;
         if (!deductionsByType.has(key)) {
           deductionsByType.set(key, {
@@ -73,11 +66,11 @@ export class PayslipService {
         companyId,
         payPeriodStart,
         payPeriodEnd,
-        grossSalary: employee.grossSalary,
+        grossSalary: calculation.grossSalary,
         deductions: uniqueDeductions,
-        totalDeductions: calculation.totalEmployeeDeductions,
+        totalDeductions: calculation.totalDeductions,
         netSalary: calculation.netSalary,
-        employerContributions: calculation.totalEmployerDeductions,
+        employerContributions: calculation.employerContributions,
         status: PayslipStatus.PROCESSED,
         processedById,
       });
@@ -106,8 +99,7 @@ export class PayslipService {
     employeeId: number,
     payPeriodStart: Date,
     payPeriodEnd: Date,
-    processedById: number,
-    grossSalaryOverride?: number
+    processedById: number
   ): Promise<Payslip> {
     const userRepo = getRepository(User);
     const payslipRepo = getRepository(Payslip);
@@ -117,23 +109,21 @@ export class PayslipService {
       throw new Error('Employee not found');
     }
 
-    const grossSalary = grossSalaryOverride || employee.grossSalary || 0;
-    if (grossSalary <= 0) {
-      throw new Error('Invalid gross salary');
-    }
-
-    // Calculate deductions
-    const calculation = await PayrollDeductionService.calculateDeductions(
-      grossSalary,
-      employee.companyId!
+    const calculation = await PayrollCalculationService.calculateEmployeePayroll(
+      employeeId,
+      employee.companyId!,
+      payPeriodStart,
+      payPeriodEnd,
+      false
     );
+    const grossSalary = calculation.grossSalary;
 
-    console.log(`[Payslip] Employee ${employeeId}: Received ${calculation.breakdown.length} deductions from calculation`);
-    console.log(`[Payslip] Breakdown types:`, calculation.breakdown.map(d => d.deductionType));
+    console.log(`[Payslip] Employee ${employeeId}: Received ${calculation.deductionBreakdown.length} deductions from calculation`);
+    console.log(`[Payslip] Breakdown types:`, calculation.deductionBreakdown.map(d => d.deductionType));
 
     // Deduplicate deductions by type (fail-safe to prevent duplicates)
     const deductionsByType = new Map<string, any>();
-    for (const d of calculation.breakdown) {
+    for (const d of calculation.deductionBreakdown) {
       const key = d.deductionType;
       if (!deductionsByType.has(key)) {
         console.log(`[Payslip] Adding deduction: ${key} (${d.name})`);
@@ -158,9 +148,9 @@ export class PayslipService {
       payPeriodEnd,
       grossSalary,
       deductions: uniqueDeductions,
-      totalDeductions: calculation.totalEmployeeDeductions,
+      totalDeductions: calculation.totalDeductions,
       netSalary: calculation.netSalary,
-      employerContributions: calculation.totalEmployerDeductions,
+      employerContributions: calculation.employerContributions,
       status: PayslipStatus.PROCESSED,
       processedById,
     });

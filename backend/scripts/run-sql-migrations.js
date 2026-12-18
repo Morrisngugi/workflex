@@ -37,15 +37,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const pg_1 = require("pg");
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
+const { createPostgresClientConfig } = require('../dist/database');
 const MIGRATIONS_DIR = path.join(__dirname, '../migrations');
 const MIGRATION_TABLE = 'migrations_run';
-const config = {
-    host: process.env.DB_HOST || 'localhost',
-    port: Number(process.env.DB_PORT) || 5432,
-    user: process.env.DB_USER || 'workflex',
-    password: process.env.DB_PASS || 'workflexpass',
-    database: process.env.DB_NAME || 'workflex',
-};
+const config = createPostgresClientConfig(process.env);
 async function ensureMigrationTable(client) {
     await client.query(`CREATE TABLE IF NOT EXISTS ${MIGRATION_TABLE} (
     id SERIAL PRIMARY KEY,
@@ -75,7 +70,7 @@ async function main() {
     await client.connect();
     await ensureMigrationTable(client);
     const applied = await getAppliedMigrations(client);
-    const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
+    const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql') && !f.startsWith('rollback-')).sort();
     for (const file of files) {
         if (!applied.has(file)) {
             const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');

@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+import { getRepository, getConnection } from 'typeorm';
 import { PayrollRun, PayrollRunStatus } from '../entity/PayrollRun';
 import { PayrollItem, PayrollItemStatus } from '../entity/PayrollItem';
 import { User } from '../entity/User';
@@ -32,10 +32,11 @@ export class PayrollRunService {
     generatedById: number,
     useAttendance: boolean = false
   ): Promise<PayrollRunSummary> {
-    const payrollRunRepo = getRepository(PayrollRun);
-    const payrollItemRepo = getRepository(PayrollItem);
-    const userRepo = getRepository(User);
-    const companyRepo = getRepository(Company);
+    return getConnection().transaction(async manager => {
+      const payrollRunRepo = manager.getRepository(PayrollRun);
+      const payrollItemRepo = manager.getRepository(PayrollItem);
+      const userRepo = manager.getRepository(User);
+      const companyRepo = manager.getRepository(Company);
 
     // Validate inputs
     if (month < 1 || month > 12) {
@@ -173,7 +174,7 @@ export class PayrollRunService {
     const savedItems = await payrollItemRepo.save(payrollItems);
 
     // Calculate and update totals
-    await this.calculateTotals(savedRun.id);
+    await this.calculateTotals(savedRun.id, manager);
 
     // Reload the run with updated totals
     const updatedRun = await payrollRunRepo.findOne({ where: { id: savedRun.id } });
@@ -191,14 +192,15 @@ export class PayrollRunService {
         totalEmployerContributions: Number(updatedRun!.totalEmployerContributions),
       },
     };
+    });
   }
 
   /**
    * Recalculate totals for a payroll run based on its items
    */
-  static async calculateTotals(payrollRunId: number): Promise<void> {
-    const payrollRunRepo = getRepository(PayrollRun);
-    const payrollItemRepo = getRepository(PayrollItem);
+  static async calculateTotals(payrollRunId: number, manager?: import('typeorm').EntityManager): Promise<void> {
+    const payrollRunRepo = manager ? manager.getRepository(PayrollRun) : getRepository(PayrollRun);
+    const payrollItemRepo = manager ? manager.getRepository(PayrollItem) : getRepository(PayrollItem);
 
     const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
     if (!payrollRun) {
@@ -385,76 +387,50 @@ export class PayrollRunService {
     payrollRunId?: number,
     authorizedCompanyId?: number
   ): Promise<PayrollItem> {
-    const payrollItemRepo = getRepository(PayrollItem);
-    const payrollRunRepo = getRepository(PayrollRun);
-
-    const item = await payrollItemRepo.findOne({ where: { id: payrollItemId } });
-    if (!item) {
-      throw new Error(`Payroll item ${payrollItemId} not found`);
-    }
-
-    if (payrollRunId !== undefined && item.payrollRunId !== payrollRunId) {
-      throw new Error(`Payroll item ${payrollItemId} does not belong to payroll run ${payrollRunId}`);
-    }
-    if (authorizedCompanyId !== undefined && item.companyId !== authorizedCompanyId) {
-      throw new Error(`Payroll item ${payrollItemId} does not belong to authorized company`);
-    }
-
-    // Check if payroll run is still in DRAFT
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: item.payrollRunId } });
-    if (!payrollRun) {
-      throw new Error(`Payroll run not found`);
-    }
-
-    if (payrollRun.status !== PayrollRunStatus.DRAFT) {
-      throw new Error(`Cannot edit payroll items when run is not in DRAFT status`);
-    }
-    if (payrollRun.companyId !== item.companyId) {
-      throw new Error(`Payroll item company does not match its payroll run`);
-    }
-    if (authorizedCompanyId !== undefined && payrollRun.companyId !== authorizedCompanyId) {
-      throw new Error(`Payroll run does not belong to authorized company`);
-    }
-
-    const allowedFields = [
-      'employeeName',
-      'employeeNumber',
-      'position',
-      'department',
-      'bankName',
-      'bankAccountNumber',
-      'bankAccountName',
-      'basicSalary',
-      'grossSalary',
-      'netSalary',
-      'totalAllowances',
-      'allowanceBreakdown',
-      'totalDeductions',
-      'deductionBreakdown',
-      'employerContributions',
-      'workingDaysInPeriod',
-      'daysPresent',
-      'daysAbsent',
-      'unpaidLeaveDays',
-      'proratedSalary',
-      'loanDeductions',
-      'advanceDeductions',
-      'otherDeductions',
-      'otherDeductionsDescription',
-      'notes'
-    ] as const;
-
-    for (const field of allowedFields) {
-      if (Object.prototype.hasOwnProperty.call(updates, field)) {
-        (item as any)[field] = updates[field];
+    return getConnection().transaction(async manager => {
+      const payrollItemRepo = manager.getRepository(PayrollItem);
+      const payrollRunRepo = manager.getRepository(PayrollRun);
+      const item = await payrollItemRepo.findOne({
+        where: { id: payrollItemId },
+        lock: { mode: 'pessimistic_write' }
+      });
+      if (!item) throw new Error(`Payroll item ${payrollItemId} not found`);
+      if (payrollRunId !== undefined && item.payrollRunId !== payrollRunId) {
+        throw new Error(`Payroll item ${payrollItemId} does not belong to payroll run ${payrollRunId}`);
       }
-    }
-    const updatedItem = await payrollItemRepo.save(item);
-
-    // Recalculate totals
-    await this.calculateTotals(item.payrollRunId);
-
-    return updatedItem;
+      if (authorizedCompanyId !== undefined && item.companyId !== authorizedCompanyId) {
+        throw new Error(`Payroll item ${payrollItemId} does not belong to authorized company`);
+      }
+      const payrollRun = await payrollRunRepo.findOne({
+        where: { id: item.payrollRunId },
+        lock: { mode: 'pessimistic_write' }
+      });
+      if (!payrollRun) throw new Error(`Payroll run not found`);
+      if (payrollRun.status !== PayrollRunStatus.DRAFT) {
+        throw new Error(`Cannot edit payroll items when run is not in DRAFT status`);
+      }
+      if (payrollRun.companyId !== item.companyId) {
+        throw new Error(`Payroll item company does not match its payroll run`);
+      }
+      if (authorizedCompanyId !== undefined && payrollRun.companyId !== authorizedCompanyId) {
+        throw new Error(`Payroll run does not belong to authorized company`);
+      }
+      const allowedFields = ['employeeName','employeeNumber','position','department','bankName','bankAccountNumber','bankAccountName','notes'] as const;
+      const forbiddenFields = ['id','companyId','payrollRunId','employeeId','processedById','basicSalary','grossSalary','netSalary','totalAllowances','allowanceBreakdown','totalDeductions','deductionBreakdown','employerContributions','workingDaysInPeriod','daysPresent','daysAbsent','unpaidLeaveDays','proratedSalary','loanDeductions','advanceDeductions','otherDeductions','otherDeductionsDescription','status','approvedBy','approvedById','approvedAt','paidAt','bankPaymentReference'];
+      for (const field of forbiddenFields) {
+        if (Object.prototype.hasOwnProperty.call(updates, field)) {
+          throw new Error(`Payroll item field ${field} is not editable`);
+        }
+      }
+      for (const field of allowedFields) {
+        if (Object.prototype.hasOwnProperty.call(updates, field)) {
+          (item as any)[field] = updates[field];
+        }
+      }
+      const updatedItem = await payrollItemRepo.save(item);
+      await this.calculateTotals(item.payrollRunId, manager);
+      return updatedItem;
+    });
   }
 
   /**
