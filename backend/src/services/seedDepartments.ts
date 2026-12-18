@@ -111,33 +111,25 @@ export const COMMON_DEPARTMENTS = [
  * This should be called when a new company is created
  */
 export async function seedDefaultDepartments(companyId: number, manager?: EntityManager) {
-  try {
-    const departmentRepository = manager ? manager.getRepository(Department) : getRepository(Department);
+  const departmentRepository = manager ? manager.getRepository(Department) : getRepository(Department);
     
-    // Check if departments already exist for this company
-    const existingCount = await departmentRepository.count({
-      where: { companyId }
-    });
+  const existingCount = await departmentRepository.count({
+    where: { companyId }
+  });
     
-    if (existingCount > 0) {
-
-      return;
-    }
-    
-    // Create departments for the company
-    const departments = COMMON_DEPARTMENTS.map(dept => 
-      departmentRepository.create({
-        name: dept.name,
-        description: dept.description,
-        companyId
-      })
-    );
-    
-    await departmentRepository.save(departments);
-
-  } catch (error) {
-    console.error('[SEED] Error seeding departments:', error);
+  if (existingCount > 0) {
+    return;
   }
+    
+  const departments = COMMON_DEPARTMENTS.map(dept =>
+    departmentRepository.create({
+      name: dept.name,
+      description: dept.description,
+      companyId
+    })
+  );
+    
+  await departmentRepository.save(departments);
 }
 
 /**

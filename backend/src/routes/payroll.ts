@@ -29,6 +29,20 @@ function canAccessCompany(req: any, companyId: number): boolean {
   return req.user?.companyId != null && Number(req.user.companyId) === Number(companyId);
 }
 
+function hasPayrollPreparationRole(user: User): boolean {
+  return user.role === 'hr_manager' ||
+    user.role === 'payroll_officer' ||
+    user.role === 'ceo' ||
+    user.role === 'managing_director';
+}
+
+function hasPayrollViewRole(user: User): boolean {
+  return hasPayrollPreparationRole(user) ||
+    user.role === 'finance_manager' ||
+    user.role === 'cfo' ||
+    user.role === 'accountant';
+}
+
 async function getAuthorizedPayrollRun(req: any, res: any, runId: number): Promise<PayrollRun | null> {
   const payrollRun = await getRepository(PayrollRun).findOne({ where: { id: runId } });
   if (!payrollRun) {
@@ -56,6 +70,9 @@ router.get('/settings/:companyId', authenticateJWT, async (req, res) => {
 
     if (!canAccessCompany(req as any, Number(companyId))) {
       return res.status(403).json({ message: 'Access denied' });
+    }
+    if (user.role !== 'system_admin' && !hasPayrollPreparationRole(user)) {
+      return res.status(403).json({ message: 'Payroll preparation permission required' });
     }
 
     let payrollSetting = await getRepository(PayrollSetting).findOne({
@@ -878,19 +895,35 @@ router.put('/runs/:runId/items/:itemId', authenticateJWT, requirePermission(Perm
     }
 
     // Verify access to payroll run
-    const payrollRun = await getRepository(PayrollRun).findOne({ 
-      where: { id: Number(runId) } 
+    const runIdNumber = Number(runId);
+    const itemIdNumber = Number(itemId);
+    if (!Number.isInteger(runIdNumber) || !Number.isInteger(itemIdNumber)) {
+      return res.status(400).json({ message: 'Invalid payroll run or item ID' });
+    }
+
+    const payrollRun = await getAuthorizedPayrollRun(req as any, res, runIdNumber);
+    if (!payrollRun) return;
+
+    const payrollItem = await getRepository(PayrollItem).findOne({
+      where: { id: itemIdNumber, payrollRunId: runIdNumber }
     });
-
-    if (!payrollRun) {
-      return res.status(404).json({ message: 'Payroll run not found' });
+    if (!payrollItem) {
+      return res.status(404).json({ message: 'Payroll item not found in the specified payroll run' });
+    }
+    if (payrollItem.payrollRunId !== runIdNumber ||
+        payrollItem.companyId !== payrollRun.companyId) {
+      return res.status(403).json({ message: 'Payroll item ownership mismatch' });
     }
 
-    if (!canAccessCompany(req as any, payrollRun.companyId)) {
-      return res.status(403).json({ message: 'Access denied to this payroll run' });
-    }
-
-    const updatedItem = await PayrollRunService.updatePayrollItem(Number(itemId), updates);
+    const authorizedCompanyId = user.role === 'system_admin'
+      ? payrollRun.companyId
+      : user.companyId;
+    const updatedItem = await PayrollRunService.updatePayrollItem(
+      itemIdNumber,
+      updates,
+      runIdNumber,
+      authorizedCompanyId
+    );
 
     res.json({
       message: 'Payroll item updated successfully',

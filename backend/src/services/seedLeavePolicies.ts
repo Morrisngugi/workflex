@@ -40,33 +40,25 @@ export const DEFAULT_LEAVE_POLICIES = [
  * This should be called when a new company is created
  */
 export async function seedDefaultLeavePolicies(companyId: number, manager?: EntityManager) {
-  try {
-    const policyRepository = manager ? manager.getRepository(LeavePolicy) : getRepository(LeavePolicy);
+  const policyRepository = manager ? manager.getRepository(LeavePolicy) : getRepository(LeavePolicy);
     
-    // Check if policies already exist for this company
-    const existingCount = await policyRepository.count({
-      where: { companyId }
-    });
+  const existingCount = await policyRepository.count({
+    where: { companyId }
+  });
     
-    if (existingCount > 0) {
-
-      return;
-    }
-    
-    // Create default policies for the company
-    const policies = DEFAULT_LEAVE_POLICIES.map(policy => 
-      policyRepository.create({
-        ...policy,
-        companyId,
-        isActive: true
-      })
-    );
-    
-    await policyRepository.save(policies);
-
-  } catch (error) {
-    console.error('[SEED] Error seeding leave policies:', error);
+  if (existingCount > 0) {
+    return;
   }
+    
+  const policies = DEFAULT_LEAVE_POLICIES.map(policy =>
+    policyRepository.create({
+      ...policy,
+      companyId,
+      isActive: true
+    })
+  );
+    
+  await policyRepository.save(policies);
 }
 
 /**

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'crypto';
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
 import { createConnection } from 'typeorm';
+import { createDatabaseConnectionOptions } from '../database';
 
 const migrationsDir = join(__dirname, '../../migrations');
 const migrationTable = 'migrations_run';
@@ -636,31 +637,13 @@ async function recordVerifiedLegacyMigration(
 
 export async function runMigrations(options: MigrationRunnerOptions = {}): Promise<void> {
   const directory = options.migrationsDirectory || migrationsDir;
-  const databaseUrl = process.env.DATABASE_URL;
   const dbConfig: any = {
-    type: 'postgres',
+    ...createDatabaseConnectionOptions(process.env),
     name: `migration-runner-${randomBytes(8).toString('hex')}`,
-    synchronize: false,
-    logging: false,
     retryAttempts: options.connectionOptions?.retryAttempts ?? 10,
     retryDelay: options.connectionOptions?.retryDelay ?? 3000,
     ...options.connectionOptions
   };
-
-  if (databaseUrl) {
-    const url = new URL(databaseUrl);
-    dbConfig.host = url.hostname;
-    dbConfig.port = parseInt(url.port || '5432', 10);
-    dbConfig.username = decodeURIComponent(url.username);
-    dbConfig.password = decodeURIComponent(url.password);
-    dbConfig.database = decodeURIComponent(url.pathname.slice(1));
-  } else {
-    dbConfig.host = dbConfig.host || process.env.DB_HOST || 'localhost';
-    dbConfig.port = dbConfig.port || parseInt(process.env.DB_PORT || '5432', 10);
-    dbConfig.username = dbConfig.username || process.env.DB_USERNAME || 'workflex';
-    dbConfig.password = dbConfig.password || process.env.DB_PASSWORD || 'workflexpass';
-    dbConfig.database = dbConfig.database || process.env.DB_NAME || 'workflex';
-  }
 
   const connection = await createConnection(dbConfig);
   const queryRunner = connection.createQueryRunner();

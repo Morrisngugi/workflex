@@ -1,22 +1,12 @@
 import { Client } from 'pg';
 import * as fs from 'fs';
 import * as path from 'path';
+import { createPostgresClientConfig } from '../database';
 
 const MIGRATIONS_DIR = path.join(__dirname, '../../migrations');
 const MIGRATION_TABLE = 'migrations_run';
 
-const config = process.env.DATABASE_URL
-  ? {
-      connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: true, ...(process.env.DATABASE_CA_CERT ? { ca: process.env.DATABASE_CA_CERT } : {}) },
-    }
-  : {
-      host: process.env.DB_HOST || 'localhost',
-      port: Number(process.env.DB_PORT) || 5432,
-      user: process.env.DB_USER || 'workflex',
-      password: process.env.DB_PASS || 'workflexpass',
-      database: process.env.DB_NAME || 'workflex',
-    };
+const config = createPostgresClientConfig(process.env);
 
 async function ensureMigrationTable(client: any) {
   await client.query(`CREATE TABLE IF NOT EXISTS ${MIGRATION_TABLE} (

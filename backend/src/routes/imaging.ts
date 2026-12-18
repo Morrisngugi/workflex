@@ -26,6 +26,35 @@ export function isAllowedCloudinaryUrl(value: string): boolean {
     CLOUDINARY_HOSTS.has(parsed.hostname.toLowerCase());
 }
 
+export async function fetchCloudinaryImage(
+  url: string,
+  client: any = axios
+): Promise<{ data: any; contentType: string }> {
+  if (!isAllowedCloudinaryUrl(url)) {
+    throw new Error('Only Cloudinary URLs are supported');
+  }
+  const response = await client.get(url, {
+    responseType: 'arraybuffer',
+    timeout: 10000,
+    maxContentLength: MAX_IMAGE_BYTES,
+    maxRedirects: 0,
+    validateStatus: (status: number) => status >= 200 && status < 300
+  });
+  if (!response || typeof response.status !== 'number' || response.status < 200 || response.status >= 300) {
+    throw new Error('Unexpected Cloudinary response status');
+  }
+  if (!response.data || !Buffer.isBuffer(response.data)) {
+    throw new Error('Malformed Cloudinary response');
+  }
+  if (response.data.byteLength > MAX_IMAGE_BYTES) {
+    throw new Error('Cloudinary response exceeds size limit');
+  }
+  return {
+    data: response.data,
+    contentType: response.headers?.['content-type'] || 'image/jpeg'
+  };
+}
+
 /**
  * Image proxy endpoint - allows Android app to fetch Cloudinary images
  * through the backend, avoiding DNS resolution issues
@@ -45,17 +74,10 @@ router.get('/proxy', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Only Cloudinary URLs are supported' });
     }
 
-    // Fetch the image from Cloudinary
-    const response = await axios.get(url, {
-      responseType: 'arraybuffer',
-      timeout: 10000,
-      maxContentLength: MAX_IMAGE_BYTES,
-      maxRedirects: 0,
-      validateStatus: status => status >= 200 && status < 300
-    });
+    const response = await fetchCloudinaryImage(url);
 
     // Set appropriate headers
-    res.set('Content-Type', response.headers['content-type'] || 'image/jpeg');
+    res.set('Content-Type', response.contentType);
     res.set('Cache-Control', 'public, max-age=86400'); // Cache for 24 hours
     res.set('Access-Control-Allow-Origin', '*');
 

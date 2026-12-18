@@ -381,7 +381,9 @@ export class PayrollRunService {
    */
   static async updatePayrollItem(
     payrollItemId: number,
-    updates: Partial<PayrollItem>
+    updates: Record<string, unknown>,
+    payrollRunId?: number,
+    authorizedCompanyId?: number
   ): Promise<PayrollItem> {
     const payrollItemRepo = getRepository(PayrollItem);
     const payrollRunRepo = getRepository(PayrollRun);
@@ -389,6 +391,13 @@ export class PayrollRunService {
     const item = await payrollItemRepo.findOne({ where: { id: payrollItemId } });
     if (!item) {
       throw new Error(`Payroll item ${payrollItemId} not found`);
+    }
+
+    if (payrollRunId !== undefined && item.payrollRunId !== payrollRunId) {
+      throw new Error(`Payroll item ${payrollItemId} does not belong to payroll run ${payrollRunId}`);
+    }
+    if (authorizedCompanyId !== undefined && item.companyId !== authorizedCompanyId) {
+      throw new Error(`Payroll item ${payrollItemId} does not belong to authorized company`);
     }
 
     // Check if payroll run is still in DRAFT
@@ -400,9 +409,46 @@ export class PayrollRunService {
     if (payrollRun.status !== PayrollRunStatus.DRAFT) {
       throw new Error(`Cannot edit payroll items when run is not in DRAFT status`);
     }
+    if (payrollRun.companyId !== item.companyId) {
+      throw new Error(`Payroll item company does not match its payroll run`);
+    }
+    if (authorizedCompanyId !== undefined && payrollRun.companyId !== authorizedCompanyId) {
+      throw new Error(`Payroll run does not belong to authorized company`);
+    }
 
-    // Apply updates
-    Object.assign(item, updates);
+    const allowedFields = [
+      'employeeName',
+      'employeeNumber',
+      'position',
+      'department',
+      'bankName',
+      'bankAccountNumber',
+      'bankAccountName',
+      'basicSalary',
+      'grossSalary',
+      'netSalary',
+      'totalAllowances',
+      'allowanceBreakdown',
+      'totalDeductions',
+      'deductionBreakdown',
+      'employerContributions',
+      'workingDaysInPeriod',
+      'daysPresent',
+      'daysAbsent',
+      'unpaidLeaveDays',
+      'proratedSalary',
+      'loanDeductions',
+      'advanceDeductions',
+      'otherDeductions',
+      'otherDeductionsDescription',
+      'notes'
+    ] as const;
+
+    for (const field of allowedFields) {
+      if (Object.prototype.hasOwnProperty.call(updates, field)) {
+        (item as any)[field] = updates[field];
+      }
+    }
     const updatedItem = await payrollItemRepo.save(item);
 
     // Recalculate totals

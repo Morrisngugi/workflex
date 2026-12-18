@@ -28,6 +28,9 @@ export function createDatabaseConnectionOptions(
       if (environment.DATABASE_REQUIRE_TLS_CA === 'true' && !ca) {
         throw new Error('DATABASE_CA_CERT is required when DATABASE_REQUIRE_TLS_CA=true');
       }
+      if (ca && !ca.includes('-----BEGIN CERTIFICATE-----')) {
+        throw new Error('DATABASE_CA_CERT is not a valid PEM certificate');
+      }
       ssl = {
         rejectUnauthorized: true,
         ...(ca ? { ca } : {})
@@ -42,6 +45,12 @@ export function createDatabaseConnectionOptions(
       ssl
     });
   } else {
+    if (isProduction && environment.DATABASE_REQUIRE_TLS_CA === 'true' && !environment.DATABASE_CA_CERT) {
+      throw new Error('DATABASE_CA_CERT is required when DATABASE_REQUIRE_TLS_CA=true');
+    }
+    if (isProduction && environment.DATABASE_CA_CERT && !environment.DATABASE_CA_CERT.includes('-----BEGIN CERTIFICATE-----')) {
+      throw new Error('DATABASE_CA_CERT is not a valid PEM certificate');
+    }
     Object.assign(options, {
       host: environment.DB_HOST || 'localhost',
       port: parseInt(environment.DB_PORT || '5432', 10),
@@ -58,4 +67,22 @@ export function createDatabaseConnectionOptions(
   }
 
   return options as ConnectionOptions;
+}
+
+export function createPostgresClientConfig(environment: NodeJS.ProcessEnv = process.env): any {
+  const typeOrmOptions: any = createDatabaseConnectionOptions(environment);
+  if (environment.DATABASE_URL) {
+    return {
+      connectionString: environment.DATABASE_URL,
+      ssl: typeOrmOptions.ssl
+    };
+  }
+  return {
+    host: typeOrmOptions.host,
+    port: typeOrmOptions.port,
+    user: typeOrmOptions.username,
+    password: typeOrmOptions.password,
+    database: typeOrmOptions.database,
+    ssl: typeOrmOptions.ssl
+  };
 }

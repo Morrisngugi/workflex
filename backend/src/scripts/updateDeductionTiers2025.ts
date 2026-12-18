@@ -2,6 +2,7 @@ import { createConnection, getRepository } from 'typeorm';
 import { PayrollDeductionConfig, DeductionType } from '../entity/PayrollDeductionConfig';
 import { DeductionTier } from '../entity/DeductionTier';
 import * as dotenv from 'dotenv';
+import { createDatabaseConnectionOptions } from '../database';
 
 // Load environment variables
 dotenv.config();
@@ -13,39 +14,10 @@ dotenv.config();
  */
 async function updateDeductionTiers2025() {
   try {
-    // Use Railway DATABASE_URL or fallback to environment variables
-    const isProd = process.env.NODE_ENV === 'production';
-    let connectionOptions: any = {
-      type: 'postgres' as const,
-      synchronize: false,
-      logging: true,
-      entities: ['src/entity/**/*.ts', 'dist/entity/**/*.js'],
-      migrations: ['src/migration/**/*.ts', 'dist/migration/**/*.js'],
+    const connectionOptions = {
+      ...createDatabaseConnectionOptions(process.env),
+      logging: true
     };
-
-    if (process.env.DATABASE_URL) {
-      const url = new URL(process.env.DATABASE_URL);
-      connectionOptions = {
-        ...connectionOptions,
-        host: url.hostname,
-        port: parseInt(url.port),
-        username: url.username,
-        password: url.password,
-        database: url.pathname.slice(1),
-        ssl: isProd ? { rejectUnauthorized: true, ...(process.env.DATABASE_CA_CERT ? { ca: process.env.DATABASE_CA_CERT } : {}) } : false,
-      };
-      console.log(`Using DATABASE_URL: ${url.hostname}:${url.port}/${url.pathname.slice(1)}`);
-    } else {
-      connectionOptions = {
-        ...connectionOptions,
-        host: process.env.DB_HOST || 'localhost',
-        port: parseInt(process.env.DB_PORT || '5432'),
-        username: process.env.DB_USERNAME || 'workflex',
-        password: process.env.DB_PASSWORD || 'workflexpass',
-        database: process.env.DB_NAME || 'workflex',
-      };
-      console.log(`Using env vars: ${connectionOptions.host}:${connectionOptions.port}/${connectionOptions.database}`);
-    }
 
     const connection = await createConnection(connectionOptions);
     console.log('Database connected');

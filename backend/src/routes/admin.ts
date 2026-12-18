@@ -31,6 +31,31 @@ import { invalidatePasswordResetToken, issuePasswordResetToken } from '../servic
 
 const router = Router();
 
+function toCompanyResponse(company: Company) {
+  return {
+    id: company.id,
+    name: company.name,
+    kraPin: company.kraPin,
+    email: company.email,
+    phone: company.phone,
+    address: company.address,
+    city: company.city,
+    postalCode: company.postalCode,
+    registrationNumber: company.registrationNumber,
+    industry: company.industry,
+    website: company.website,
+    businessType: company.businessType,
+    incorporationDate: company.incorporationDate,
+    numberOfEmployees: company.numberOfEmployees,
+    isActive: company.isActive,
+    logo: company.logo,
+    workingDays: company.workingDays,
+    workingHours: company.workingHours,
+    createdAt: company.createdAt,
+    updatedAt: company.updatedAt
+  };
+}
+
 async function sendInitialPasswordSetup(user: User): Promise<boolean> {
   const token = await issuePasswordResetToken(user.id);
   try {
@@ -194,21 +219,32 @@ router.post('/companies', authenticateJWT, async (req, res) => {
           grossSalary: req.body.hrSalary ? Number(req.body.hrSalary) : undefined
         });
         if (req.body.hrSalary && Number(req.body.hrSalary) > 0) {
-          initialHrManager.basicSalary = Number(req.body.hrSalary);
-          initialHrManager.grossSalary = Number(req.body.hrSalary);
-          initialHrManager.netSalary = Number(req.body.hrSalary);
+          const grossSalary = Number(req.body.hrSalary);
+          const deductionResult = await PayrollDeductionService.calculateDeductions(
+            grossSalary,
+            newCompany.id
+          );
+          const netSalary = grossSalary - deductionResult.totalEmployeeDeductions;
+          initialHrManager.basicSalary = grossSalary;
+          initialHrManager.grossSalary = grossSalary;
+          initialHrManager.netSalary = netSalary;
           initialHrManager.salaryType = 'GROSS';
           await manager.save(initialHrManager);
           await manager.save(EmployeeSalaryStructure, {
             employeeId: initialHrManager.id,
             companyId: newCompany.id,
-            basicSalary: Number(req.body.hrSalary),
-            grossSalary: Number(req.body.hrSalary),
-            netSalary: Number(req.body.hrSalary),
+            basicSalary: grossSalary,
+            grossSalary,
+            netSalary,
             salaryType: 'GROSS',
             totalAllowances: 0,
-            totalDeductions: 0,
-            deductionBreakdown: [],
+            totalDeductions: deductionResult.totalEmployeeDeductions,
+            deductionBreakdown: deductionResult.breakdown.map((item: any) => ({
+              name: item.name,
+              amount: item.totalDeduction,
+              employeeAmount: item.employeeDeduction,
+              employerAmount: item.employerDeduction
+            })),
             effectiveFrom: new Date(),
             isActive: true
           });
@@ -604,7 +640,7 @@ router.put('/companies/:companyId', authenticateJWT, async (req, res) => {
     
     res.json({ 
       message: 'Company updated successfully',
-      company
+      company: toCompanyResponse(company)
     });
   } catch (error) {
     console.error('Error updating company:', error);
@@ -660,7 +696,7 @@ router.post('/companies/:companyId/logo', authenticateJWT, logoUpload.single('lo
     res.json({
       message: 'Logo uploaded successfully',
       logo: relativePath,
-      company
+      company: toCompanyResponse(company)
     });
   } catch (error) {
     console.error('Error uploading logo:', error);
@@ -702,7 +738,7 @@ router.patch('/companies/:companyId/status', authenticateJWT, async (req, res) =
     
     res.json({ 
       message: `Company ${isActive ? 'activated' : 'deactivated'} successfully`,
-      company
+      company: toCompanyResponse(company)
     });
   } catch (error) {
     console.error('Error updating company status:', error);
