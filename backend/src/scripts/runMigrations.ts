@@ -645,6 +645,7 @@ export async function runMigrations(options: MigrationRunnerOptions = {}): Promi
     retryDelay: options.connectionOptions?.retryDelay ?? 3000,
     ...options.connectionOptions
   };
+  dbConfig.synchronize = false;
   dbConfig.ssl = sharedDatabaseOptions.ssl;
   if (process.env.NODE_ENV === 'production') {
     dbConfig.host = sharedDatabaseOptions.host;

@@ -223,3 +223,46 @@ test('Payroll run entity and migration enforce company-period uniqueness', () =>
   const rollback = fs.readFileSync(path.join(__dirname, '../../migrations/rollback-2026-12-18-unique-payroll-run-period.sql'), 'utf8');
   assert.match(rollback, /DROP CONSTRAINT IF EXISTS "uq_payroll_run_company_period"/);
 });
+
+test('Payroll uniqueness preflight passes clean and fails duplicate or invalid datasets', async () => {
+  const { runPayrollUniquenessPreflight } = require('../../dist/scripts/payrollUniquenessPreflight');
+
+  let call = 0;
+  const cleanClient = {
+    query: async () => {
+      call += 1;
+      return call === 1 ? { rows: [] } : { rows: [] };
+    }
+  };
+  const clean = await runPayrollUniquenessPreflight(cleanClient, false);
+  assert.equal(clean.passed, true);
+  assert.equal(clean.duplicateCount, 0);
+  assert.equal(clean.invalidCount, 0);
+
+  call = 0;
+  const duplicateClient = {
+    query: async () => {
+      call += 1;
+      return call === 1
+        ? { rows: [{ companyId: 12, payrollMonth: 5, payrollYear: 2026, runIds: [21, 24] }] }
+        : { rows: [{ id: 31, companyId: null }] };
+    }
+  };
+  const duplicate = await runPayrollUniquenessPreflight(duplicateClient, false);
+  assert.equal(duplicate.passed, false);
+  assert.deepEqual(duplicate.duplicateGroups, [{
+    companyId: 12,
+    payrollMonth: 5,
+    payrollYear: 2026,
+    runIds: [21, 24]
+  }]);
+  assert.deepEqual(duplicate.invalidRunIds, [31]);
+});
+
+test('Historical employee gross salary remains a compatibility fallback, not period history', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../src/services/PayrollCalculationService.ts'), 'utf8');
+  assert.match(source, /Legacy compatibility only/);
+  assert.match(source, /no effective-date\/audit history/);
+  assert.match(source, /effectiveFrom/);
+  assert.doesNotMatch(source, /return\s+employee\.grossSalary\s*;/);
+});

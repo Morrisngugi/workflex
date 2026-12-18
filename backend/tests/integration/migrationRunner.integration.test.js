@@ -17,9 +17,10 @@ const user = process.env.MIGRATION_TEST_PGUSER || 'postgres';
 
 if (!['127.0.0.1', '::1', 'localhost'].includes(host) ||
     !Number.isInteger(port) ||
-    !/^workflex_shift_verify_migrations_[a-z0-9_]+$/.test(database || '')) {
+    !/^workflex_shift_verify_migrations_[a-z0-9_]+$/.test(database || '') ||
+    process.env.MIGRATION_TEST_ALLOW_SCHEMA_RESET !== 'YES') {
   throw new Error(
-    'Set MIGRATION_TEST_PGHOST to loopback, MIGRATION_TEST_PGPORT, and a disposable MIGRATION_TEST_PGDATABASE beginning with workflex_shift_verify_migrations_.'
+    'Require loopback MIGRATION_TEST_PGHOST, MIGRATION_TEST_PGPORT, disposable MIGRATION_TEST_PGDATABASE beginning with workflex_shift_verify_migrations_, and MIGRATION_TEST_ALLOW_SCHEMA_RESET=YES.'
   );
 }
 
@@ -52,7 +53,19 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
     fs.writeFile(path.join(migrationsDirectory, filename), sql, 'utf8');
 
   try {
-    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+    const identity = await pool.query(
+      'SELECT current_database() AS database, current_schema() AS schema'
+    );
+    assert.equal(identity.rows[0].database, database, 'connected to the expected isolated database');
+    assert.equal(identity.rows[0].schema, 'public', 'test uses the public schema');
+    const initialRelations = await pool.query(`
+      SELECT count(*)::integer AS count
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public'
+        AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+    `);
+    assert.equal(initialRelations.rows[0].count, 0, 'test database starts with an empty public schema');
 
     await writeMigration(
       '001-success-probe.sql',
@@ -199,6 +212,12 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
         hoursworked double precision NULL,
         hourslateorearly double precision NULL
       );
+      CREATE TABLE payroll_run (
+        id serial PRIMARY KEY,
+        "companyId" integer NOT NULL,
+        "payrollMonth" integer NOT NULL,
+        "payrollYear" integer NOT NULL
+      );
       INSERT INTO company (name) VALUES ('Migration baseline company');
       INSERT INTO "user" ("companyId", email, name)
         VALUES (1, 'baseline@example.test', 'Baseline employee');
@@ -210,6 +229,9 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
       ...options,
       migrationsDirectory: path.resolve(__dirname, '../../migrations')
     };
+    const expectedForwardMigrations = (await fs.readdir(repositoryMigrations.migrationsDirectory))
+      .filter(filename => filename.endsWith('.sql') && !filename.startsWith('rollback-'))
+      .sort();
     await pool.query(`
       INSERT INTO "user" (email, name, role)
       VALUES ('admin-one@example.test', 'Admin one', 'system_admin'),
@@ -222,9 +244,25 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
     await pool.query(`DELETE FROM "user" WHERE email = 'admin-two@example.test'`);
     await runMigrations(repositoryMigrations);
     result = await pool.query(`
-      SELECT count(*)::integer AS count FROM migrations_run
+      SELECT filename FROM migrations_run ORDER BY filename
     `);
-    assert.equal(result.rows[0].count, 9, 'all repository migrations must be tracked atomically');
+    assert.deepEqual(
+      result.rows.map(row => row.filename).sort(),
+      expectedForwardMigrations,
+      'each discovered forward migration must be tracked; rollback SQL is excluded'
+    );
+    result = await pool.query(`
+      SELECT
+        (SELECT count(*)::integer FROM pg_class
+          WHERE relnamespace = 'public'::regnamespace
+            AND relname = 'shift_categories' AND relkind = 'r') AS shift_category_tables,
+        (SELECT count(*)::integer FROM migrations_run
+          WHERE filename = '2026-12-10-add-configurable-shift-attendance.sql') AS shift_migration_entries
+    `);
+    assert.deepEqual(result.rows[0], {
+      shift_category_tables: 1,
+      shift_migration_entries: 1
+    });
     await assert.rejects(
       pool.query(`INSERT INTO "user" (email, name, role) VALUES ('admin-two@example.test', 'Admin two', 'system_admin')`),
       error => error.code === '23505'
@@ -267,8 +305,20 @@ test('migration runner is transactional, tracked, drift-safe, and concurrency-sa
       legacy_global_email_constraint_remains: false
     });
     await runMigrations(repositoryMigrations);
-    result = await pool.query('SELECT count(*)::integer AS count FROM migrations_run');
-    assert.equal(result.rows[0].count, 9, 'successful migrations must not be rerun');
+    result = await pool.query(`
+      SELECT filename FROM migrations_run ORDER BY filename
+    `);
+    assert.deepEqual(
+      result.rows.map(row => row.filename).sort(),
+      expectedForwardMigrations,
+      'second run must leave the forward migration ledger unchanged'
+    );
+    result = await pool.query(`
+      SELECT count(*)::integer AS count FROM pg_class
+      WHERE relnamespace = 'public'::regnamespace
+        AND relname = 'shift_categories' AND relkind = 'r'
+    `);
+    assert.equal(result.rows[0].count, 1, 'second run must not recreate shift_categories');
 
     await pool.query(`
       DELETE FROM migrations_run

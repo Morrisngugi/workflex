@@ -58,6 +58,45 @@ export interface PayrollCalculationResult {
   otherDeductions: number;
 }
 
+export function selectApplicableSalaryStructure(
+  structures: EmployeeSalaryStructure[],
+  payPeriodStart: Date
+): EmployeeSalaryStructure | null {
+  const payrollDate = new Date(payPeriodStart);
+  payrollDate.setHours(0, 0, 0, 0);
+
+  const applicable = structures.filter((structure) => {
+    if (!structure.isActive) return false;
+    if (!structure.effectiveFrom) return true;
+    const effectiveFrom = new Date(structure.effectiveFrom);
+    effectiveFrom.setHours(0, 0, 0, 0);
+    return effectiveFrom <= payrollDate;
+  }).sort((a, b) => {
+    const aDate = a.effectiveFrom ? new Date(a.effectiveFrom).getTime() : 0;
+    const bDate = b.effectiveFrom ? new Date(b.effectiveFrom).getTime() : 0;
+    if (aDate !== bDate) return bDate - aDate;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+
+  if (applicable.length === 0) return null;
+  const latestDate = applicable[0].effectiveFrom
+    ? new Date(applicable[0].effectiveFrom).getTime()
+    : 0;
+  const ambiguous = applicable.filter((structure) => {
+    const date = structure.effectiveFrom
+      ? new Date(structure.effectiveFrom).getTime()
+      : 0;
+    return date === latestDate;
+  });
+  if (ambiguous.length > 1 &&
+      ambiguous.some((structure) =>
+        Number(structure.grossSalary) !== Number(ambiguous[0].grossSalary)
+      )) {
+    throw new Error('Ambiguous overlapping active salary structures for payroll period');
+  }
+  return applicable[0];
+}
+
 export class PayrollCalculationService {
   /**
    * Calculate payroll for a single employee for a specific pay period
@@ -93,22 +132,7 @@ export class PayrollCalculationService {
       where: { employeeId, companyId, isActive: true },
       order: { effectiveFrom: 'DESC', createdAt: 'DESC' },
     });
-
-    const payrollDate = new Date(payPeriodStart);
-    payrollDate.setHours(0, 0, 0, 0);
-    const savedStructure = applicableStructures
-      .filter((structure) => {
-        if (!structure.effectiveFrom) return true;
-        const effectiveFrom = new Date(structure.effectiveFrom);
-        effectiveFrom.setHours(0, 0, 0, 0);
-        return effectiveFrom <= payrollDate;
-      })
-      .sort((a, b) => {
-        const aDate = a.effectiveFrom ? new Date(a.effectiveFrom).getTime() : 0;
-        const bDate = b.effectiveFrom ? new Date(b.effectiveFrom).getTime() : 0;
-        if (aDate !== bDate) return bDate - aDate;
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      })[0];
+    const savedStructure = selectApplicableSalaryStructure(applicableStructures, payPeriodStart);
 
     if (savedStructure) {
       // Use saved structure
@@ -117,7 +141,8 @@ export class PayrollCalculationService {
       totalAllowances = Number(savedStructure.totalAllowances || 0);
       allowanceBreakdown = savedStructure.allowanceBreakdown || [];
     } else if (employee.grossSalary && employee.grossSalary > 0) {
-      // Fallback to employee's grossSalary
+      // Legacy compatibility only: this current employee value has no effective-date/audit history
+      // and must not be treated as an authoritative historical period salary.
       grossSalary = Number(employee.grossSalary);
       basicSalary = Number(employee.basicSalary || grossSalary);
 
