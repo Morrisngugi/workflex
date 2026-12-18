@@ -25,7 +25,7 @@ async function queryDatabase() {
         username: url.username,
         password: url.password,
         database: url.pathname.slice(1),
-        ssl: isProd ? { rejectUnauthorized: false } : false,
+        ssl: isProd ? { rejectUnauthorized: true, ...(process.env.DATABASE_CA_CERT ? { ca: process.env.DATABASE_CA_CERT } : {}) } : false,
       };
     } else {
       connectionOptions = {

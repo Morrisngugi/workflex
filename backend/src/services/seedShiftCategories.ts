@@ -1,4 +1,4 @@
-import { getRepository } from 'typeorm';
+import { EntityManager, getRepository } from 'typeorm';
 import { Company } from '../entity/Company';
 import { ShiftCategory } from '../entity/ShiftCategory';
 import { WorkShift } from '../entity/WorkShift';
@@ -30,9 +30,9 @@ export const DEFAULT_SHIFT_CATEGORIES = [
   }
 ];
 
-export async function seedDefaultShiftCategories(companyId: number): Promise<void> {
-  const categoryRepo = getRepository(ShiftCategory);
-  const shiftRepo = getRepository(WorkShift);
+export async function seedDefaultShiftCategories(companyId: number, manager?: EntityManager): Promise<void> {
+  const categoryRepo = manager ? manager.getRepository(ShiftCategory) : getRepository(ShiftCategory);
+  const shiftRepo = manager ? manager.getRepository(WorkShift) : getRepository(WorkShift);
 
   for (const defaults of DEFAULT_SHIFT_CATEGORIES) {
     await categoryRepo.createQueryBuilder()

@@ -22,13 +22,24 @@ export function createDatabaseConnectionOptions(
 
   if (environment.DATABASE_URL) {
     const url = new URL(environment.DATABASE_URL);
+    let ssl: any = false;
+    if (isProduction) {
+      const ca = environment.DATABASE_CA_CERT;
+      if (environment.DATABASE_REQUIRE_TLS_CA === 'true' && !ca) {
+        throw new Error('DATABASE_CA_CERT is required when DATABASE_REQUIRE_TLS_CA=true');
+      }
+      ssl = {
+        rejectUnauthorized: true,
+        ...(ca ? { ca } : {})
+      };
+    }
     Object.assign(options, {
       host: url.hostname,
       port: parseInt(url.port || '5432', 10),
       username: decodeURIComponent(url.username),
       password: decodeURIComponent(url.password),
       database: decodeURIComponent(url.pathname.slice(1)),
-      ssl: isProduction ? { rejectUnauthorized: false } : false
+      ssl
     });
   } else {
     Object.assign(options, {
@@ -36,7 +47,13 @@ export function createDatabaseConnectionOptions(
       port: parseInt(environment.DB_PORT || '5432', 10),
       username: environment.DB_USERNAME || 'workflex',
       password: environment.DB_PASSWORD || 'workflexpass',
-      database: environment.DB_NAME || (isProduction ? 'workflex' : 'workflex_dev')
+      database: environment.DB_NAME || (isProduction ? 'workflex' : 'workflex_dev'),
+      ssl: isProduction
+        ? {
+            rejectUnauthorized: true,
+            ...(environment.DATABASE_CA_CERT ? { ca: environment.DATABASE_CA_CERT } : {})
+          }
+        : false
     });
   }
 

@@ -9,7 +9,8 @@
     "migrate": "ts-node src/scripts/runMigrations.ts",
     "migrate:build": "npm run build && node dist/scripts/runMigrations.js",
     "start:with-migrations": "npm run migrate:build && node dist/index.js",
-    "test:attendance": "npm run build && node --test tests/attendance/shiftAttendance.test.js tests/attendance/defaultShiftCategories.test.js tests/attendance/attendanceGeofence.test.js"
+    "test:attendance": "npm run build && node --test tests/attendance/shiftAttendance.test.js tests/attendance/defaultShiftCategories.test.js tests/attendance/attendanceGeofence.test.js",
+    "test:security": "npm run build && node --test tests/security/securityRemediation.test.js"
   },
   "dependencies": {
     "@types/multer": "^2.0.0",

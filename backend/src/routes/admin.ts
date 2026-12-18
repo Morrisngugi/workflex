@@ -193,82 +193,54 @@ router.post('/companies', authenticateJWT, async (req, res) => {
           forcePasswordChange: true,
           grossSalary: req.body.hrSalary ? Number(req.body.hrSalary) : undefined
         });
+        if (req.body.hrSalary && Number(req.body.hrSalary) > 0) {
+          initialHrManager.basicSalary = Number(req.body.hrSalary);
+          initialHrManager.grossSalary = Number(req.body.hrSalary);
+          initialHrManager.netSalary = Number(req.body.hrSalary);
+          initialHrManager.salaryType = 'GROSS';
+          await manager.save(initialHrManager);
+          await manager.save(EmployeeSalaryStructure, {
+            employeeId: initialHrManager.id,
+            companyId: newCompany.id,
+            basicSalary: Number(req.body.hrSalary),
+            grossSalary: Number(req.body.hrSalary),
+            netSalary: Number(req.body.hrSalary),
+            salaryType: 'GROSS',
+            totalAllowances: 0,
+            totalDeductions: 0,
+            deductionBreakdown: [],
+            effectiveFrom: new Date(),
+            isActive: true
+          });
+        }
       }
+      await manager.save(PayrollSetting, {
+        companyId: newCompany.id,
+        payPeriod: 'MONTHLY',
+        payDay: 25,
+        currency: 'KES',
+        taxYearStart: '01-01',
+        payePersonalRelief: 2400,
+        payeInsuranceReliefRate: 15,
+        payeInsuranceReliefCap: 5000,
+        nssfLowerEarningsLimit: 7000,
+        nssfUpperEarningsLimit: 72000,
+        nssfEmployeeRate: 6,
+        nssfEmployerRate: 6,
+        nssfMaxEmployeeDeduction: 4320,
+        nssfMaxEmployerDeduction: 4320,
+        shifRate: 2.75,
+        housingLevyEmployeeRate: 1.5,
+        housingLevyEmployerRate: 1.5
+      });
+      await seedDefaultDepartments(newCompany.id, manager);
+      await seedDefaultLeavePolicies(newCompany.id, manager);
+      await seedDefaultShiftCategories(newCompany.id, manager);
       return { company: newCompany, hrManager: initialHrManager };
     });
     
-    // Create default payroll settings for the new company
-    const payrollSettingRepo = getRepository(PayrollSetting);
-    const defaultPayrollSetting = payrollSettingRepo.create({
-      companyId: company.id,
-      payPeriod: 'MONTHLY',
-      payDay: 25,
-      currency: 'KES',
-      taxYearStart: '01-01',
-      payePersonalRelief: 2400,
-      payeInsuranceReliefRate: 15,
-      payeInsuranceReliefCap: 5000,
-      nssfLowerEarningsLimit: 7000,
-      nssfUpperEarningsLimit: 72000,
-      nssfEmployeeRate: 6,
-      nssfEmployerRate: 6,
-      nssfMaxEmployeeDeduction: 4320,
-      nssfMaxEmployerDeduction: 4320,
-      shifRate: 2.75,
-      housingLevyEmployeeRate: 1.5,
-      housingLevyEmployerRate: 1.5
-    });
-    await payrollSettingRepo.save(defaultPayrollSetting);
-    
-    // Seed default departments for the new company
-    await seedDefaultDepartments(company.id);
-    
-    // Seed default leave policies for the new company
-    await seedDefaultLeavePolicies(company.id);
-
-    // Seed configurable shift templates without assigning employees to them.
-    await seedDefaultShiftCategories(company.id);
-    
     let setupEmailSent: boolean | null = null;
     if (hrManager) {
-      // Create salary structure for unified employee directory
-      // Every salaried leadership (including HR) must be in the Employee directory
-      if (req.body.hrSalary && Number(req.body.hrSalary) > 0) {
-        const deductionResult = await PayrollDeductionService.calculateDeductions(
-          Number(req.body.hrSalary),
-          company.id
-        );
-
-        const salaryStructure = new EmployeeSalaryStructure();
-        salaryStructure.employeeId = hrManager.id;
-        salaryStructure.companyId = company.id;
-        salaryStructure.basicSalary = Number(req.body.hrSalary);
-        salaryStructure.grossSalary = Number(req.body.hrSalary);
-        salaryStructure.netSalary = Number(req.body.hrSalary) - deductionResult.totalEmployeeDeductions;
-        salaryStructure.salaryType = 'GROSS';
-        salaryStructure.totalAllowances = 0;
-        salaryStructure.totalDeductions = deductionResult.totalEmployeeDeductions;
-        salaryStructure.deductionBreakdown = deductionResult.breakdown.map((d) => ({
-          name: d.name,
-          type: d.deductionType,
-          amount: d.totalDeduction,
-          employeeAmount: d.employeeDeduction,
-          employerAmount: d.employerDeduction,
-          appliedTo: d.appliedTo,
-          rate: undefined
-        }));
-        salaryStructure.effectiveFrom = new Date();
-        salaryStructure.isActive = true;
-
-        const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
-        await salaryStructureRepo.save(salaryStructure);
-
-        // Update HR Manager with calculated net salary
-        hrManager.basicSalary = Number(req.body.hrSalary);
-        hrManager.netSalary = Number(req.body.hrSalary) - deductionResult.totalEmployeeDeductions;
-        hrManager.salaryType = 'GROSS';
-        await userRepo.save(hrManager);
-      }
       try {
         setupEmailSent = await sendInitialPasswordSetup(hrManager);
         if (!setupEmailSent) {
@@ -443,8 +415,27 @@ router.get('/companies', authenticateJWT, async (req, res) => {
     
     const companies = await query.getMany();
     
-    res.json({ 
-      companies,
+    res.json({
+      companies: companies.map(company => ({
+        id: company.id,
+        name: company.name,
+        kraPin: company.kraPin,
+        email: company.email,
+        phone: company.phone,
+        address: company.address,
+        city: company.city,
+        postalCode: company.postalCode,
+        isActive: company.isActive,
+        isDeleted: company.isDeleted,
+        createdAt: company.createdAt,
+        users: (company.users || []).map(user => ({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          isActive: user.isActive
+        }))
+      })),
       includeDeleted: showDeleted,
       note: 'Use ?includeDeleted=true to view soft-deleted companies'
     });
@@ -465,8 +456,9 @@ router.get('/companies/:id', authenticateJWT, async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
     
-    // Allow system admin or HR manager of the specific company
-    if (requestUser.role !== 'system_admin' && requestUser.companyId !== companyId) {
+    // Allow system admin or HR managers of the specific company
+    if (requestUser.role !== 'system_admin' &&
+        !(requestUser.role === 'hr_manager' && requestUser.companyId === companyId)) {
       return res.status(403).json({ message: 'Access denied' });
     }
     
@@ -479,7 +471,42 @@ router.get('/companies/:id', authenticateJWT, async (req, res) => {
       return res.status(404).json({ message: 'Company not found' });
     }
     
-    res.json(company);
+    res.json({
+      id: company.id,
+      name: company.name,
+      kraPin: company.kraPin,
+      email: company.email,
+      phone: company.phone,
+      address: company.address,
+      city: company.city,
+      postalCode: company.postalCode,
+      registrationNumber: company.registrationNumber,
+      industry: company.industry,
+      website: company.website,
+      businessType: company.businessType,
+      incorporationDate: company.incorporationDate,
+      numberOfEmployees: company.numberOfEmployees,
+      logo: company.logo,
+      isActive: company.isActive,
+      workingDays: company.workingDays,
+      workingHours: company.workingHours,
+      clockOutTime: company.clockOutTime,
+      clockInTime: company.clockInTime,
+      createdAt: company.createdAt,
+      users: (company.users || []).map(user => ({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        employeeNumber: user.employeeNumber,
+        phone: user.phone,
+        position: user.position,
+        designation: user.designation,
+        departmentId: user.departmentId,
+        isActive: user.isActive,
+        createdAt: user.createdAt
+      }))
+    });
   } catch (error) {
     console.error('Error fetching company:', error);
     res.status(500).json({ message: 'Server error' });

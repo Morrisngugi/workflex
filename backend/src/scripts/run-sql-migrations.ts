@@ -8,7 +8,7 @@ const MIGRATION_TABLE = 'migrations_run';
 const config = process.env.DATABASE_URL
   ? {
       connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
+      ssl: { rejectUnauthorized: true, ...(process.env.DATABASE_CA_CERT ? { ca: process.env.DATABASE_CA_CERT } : {}) },
     }
   : {
       host: process.env.DB_HOST || 'localhost',

@@ -3,6 +3,29 @@ import axios from 'axios';
 
 const router = express.Router();
 
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const CLOUDINARY_HOSTS = new Set(
+  (process.env.CLOUDINARY_ALLOWED_HOSTS || 'res.cloudinary.com')
+    .split(',')
+    .map(host => host.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+export function isAllowedCloudinaryUrl(value: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return false;
+  }
+  return parsed.protocol === 'https:' &&
+    parsed.port === '' &&
+    parsed.username === '' &&
+    parsed.password === '' &&
+    parsed.hostname.toLowerCase() === 'res.cloudinary.com' &&
+    CLOUDINARY_HOSTS.has(parsed.hostname.toLowerCase());
+}
+
 /**
  * Image proxy endpoint - allows Android app to fetch Cloudinary images
  * through the backend, avoiding DNS resolution issues
@@ -18,14 +41,17 @@ router.get('/proxy', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'URL parameter is required' });
     }
 
-    if (!url.includes('res.cloudinary.com')) {
+    if (!isAllowedCloudinaryUrl(url)) {
       return res.status(400).json({ error: 'Only Cloudinary URLs are supported' });
     }
 
     // Fetch the image from Cloudinary
     const response = await axios.get(url, {
       responseType: 'arraybuffer',
-      timeout: 10000
+      timeout: 10000,
+      maxContentLength: MAX_IMAGE_BYTES,
+      maxRedirects: 0,
+      validateStatus: status => status >= 200 && status < 300
     });
 
     // Set appropriate headers

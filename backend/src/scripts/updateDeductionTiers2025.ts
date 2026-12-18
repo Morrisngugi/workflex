@@ -32,7 +32,7 @@ async function updateDeductionTiers2025() {
         username: url.username,
         password: url.password,
         database: url.pathname.slice(1),
-        ssl: isProd ? { rejectUnauthorized: false } : false,
+        ssl: isProd ? { rejectUnauthorized: true, ...(process.env.DATABASE_CA_CERT ? { ca: process.env.DATABASE_CA_CERT } : {}) } : false,
       };
       console.log(`Using DATABASE_URL: ${url.hostname}:${url.port}/${url.pathname.slice(1)}`);
     } else {

@@ -1,4 +1,5 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Company } from './Company';
 
 @Entity()
 export class Department {
@@ -17,8 +18,12 @@ export class Department {
   @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
   budget?: number; // Annual budget for department
 
+  @ManyToOne(() => Company, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'companyId' })
+  company!: Company;
+
   @Column({ type: 'int' })
-  companyId!: number; // Reference to company (independent, no FK constraint)
+  companyId!: number;
 
   @CreateDateColumn()
   createdAt!: Date;
