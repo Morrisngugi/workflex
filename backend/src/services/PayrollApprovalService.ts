@@ -1,4 +1,6 @@
 ﻿import { getRepository, getConnection } from 'typeorm';
+import { Permission } from '../middleware/permissions';
+import { resolvePayrollActor } from './payrollActor';
 import { PayrollRun, PayrollRunStatus } from '../entity/PayrollRun';
 import { PayrollApproval, PayrollApprovalLevel, PayrollApprovalAction } from '../entity/PayrollApproval';
 import { PayrollItem, PayrollItemStatus } from '../entity/PayrollItem';
@@ -24,59 +26,96 @@ export class PayrollApprovalService {
     submitterId: number,
     context?: ApprovalContext
   ): Promise<PayrollRun> {
-    const payrollRunRepo = getRepository(PayrollRun);
-    const payrollApprovalRepo = getRepository(PayrollApproval);
-    const userRepo = getRepository(User);
-
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
-    if (!payrollRun) {
-      throw new Error(`Payroll run ${payrollRunId} not found`);
-    }
-
-    // Can only submit from DRAFT or PENDING_HR_REVIEW
-    if (
-      payrollRun.status !== PayrollRunStatus.DRAFT &&
-      payrollRun.status !== PayrollRunStatus.PENDING_HR_REVIEW
-    ) {
-      throw new Error(`Can only submit DRAFT or PENDING_HR_REVIEW payrolls for CEO approval`);
-    }
-
-    // Verify submitter belongs to company
-    const submitter = await userRepo.findOne({
-      where: { id: submitterId, companyId: payrollRun.companyId },
+    return getConnection().transaction(async manager => {
+      const payrollRunRepo = manager.getRepository(PayrollRun);
+      const payrollApprovalRepo = manager.getRepository(PayrollApproval);
+      const payrollRun = await payrollRunRepo.findOne({
+        where: { id: payrollRunId },
+        lock: { mode: 'pessimistic_write' }
+      });
+      if (!payrollRun) throw new Error(`Payroll run ${payrollRunId} not found`);
+      await resolvePayrollActor(manager, submitterId, payrollRun.companyId, Permission.INITIATE_PAYROLL);
+      if (payrollRun.status !== PayrollRunStatus.DRAFT &&
+          payrollRun.status !== PayrollRunStatus.PENDING_HR_REVIEW) {
+        throw new Error(`Can only submit DRAFT or PENDING_HR_REVIEW payrolls for CEO approval`);
+      }
+      const submitter = await manager.getRepository(User).findOne({
+        where: { id: submitterId, companyId: payrollRun.companyId }
+      });
+      if (!submitter) throw new Error(`Submitter ${submitterId} not found in company`);
+      const approval = new PayrollApproval();
+      approval.payrollRunId = payrollRunId;
+      approval.approverId = submitterId;
+      approval.approverName = submitter.name || 'Unknown';
+      approval.approverRole = submitter.role;
+      approval.approvalLevel = PayrollApprovalLevel.HR_REVIEW;
+      approval.action = PayrollApprovalAction.SUBMITTED;
+      approval.comments = 'Submitted for CEO approval';
+      approval.ipAddress = context?.ipAddress;
+      approval.userAgent = context?.userAgent;
+      await payrollApprovalRepo.save(approval);
+      payrollRun.status = PayrollRunStatus.PENDING_CEO_APPROVAL;
+      return await payrollRunRepo.save(payrollRun);
     });
-
-    if (!submitter) {
-      throw new Error(`Submitter ${submitterId} not found in company`);
-    }
-    const allowedSubmitters = ['hr_manager', 'payroll_officer', 'ceo', 'managing_director'];
-    if (!allowedSubmitters.includes(submitter.role)) {
-      throw new Error(`Submitter role ${submitter.role} is not authorized to submit payroll`);
-    }
-
-    // Create approval record
-    const approval = new PayrollApproval();
-    approval.payrollRunId = payrollRunId;
-    approval.approverId = submitterId;
-    approval.approverName = submitter.name || 'Unknown';
-    approval.approverRole = submitter.role;
-    approval.approvalLevel = PayrollApprovalLevel.HR_REVIEW;
-    approval.action = PayrollApprovalAction.SUBMITTED;
-    approval.comments = 'Submitted for CEO approval';
-    approval.ipAddress = context?.ipAddress;
-    approval.userAgent = context?.userAgent;
-
-    await payrollApprovalRepo.save(approval);
-
-    // Update payroll run status
-    payrollRun.status = PayrollRunStatus.PENDING_CEO_APPROVAL;
-    return await payrollRunRepo.save(payrollRun);
   }
 
   /**
    * CEO approves payroll run
    */
   static async approveByCEO(
+    payrollRunId: number,
+    ceoId: number,
+    comments?: string,
+    context?: ApprovalContext
+  ): Promise<PayrollRun> {
+    const savedRun = await getConnection().transaction(async manager => {
+      const payrollRunRepo = manager.getRepository(PayrollRun);
+      const payrollApprovalRepo = manager.getRepository(PayrollApproval);
+      const payrollRun = await payrollRunRepo.findOne({
+        where: { id: payrollRunId },
+        lock: { mode: 'pessimistic_write' }
+      });
+      if (!payrollRun) throw new Error(`Payroll run ${payrollRunId} not found`);
+      if (payrollRun.status !== PayrollRunStatus.PENDING_CEO_APPROVAL) {
+        throw new Error(`Payroll run must be in PENDING_CEO_APPROVAL status`);
+      }
+      await resolvePayrollActor(manager, ceoId, payrollRun.companyId, Permission.APPROVE_PAYROLL_EXECUTIVE);
+      const ceo = await manager.getRepository(User).findOne({ where: { id: ceoId } });
+      if (!ceo || !['ceo', 'managing_director'].includes(ceo.role)) {
+        throw new Error(`User must be CEO or Managing Director`);
+      }
+      if (payrollRun.generatedById === ceoId) {
+        throw new Error('Payroll approver cannot approve their own generated payroll');
+      }
+      const approval = new PayrollApproval();
+      approval.payrollRunId = payrollRunId;
+      approval.approverId = ceoId;
+      approval.approverName = ceo.name || 'Unknown';
+      approval.approverRole = ceo.role;
+      approval.approvalLevel = ceo.role === 'managing_director'
+        ? PayrollApprovalLevel.MANAGING_DIRECTOR
+        : PayrollApprovalLevel.CEO;
+      approval.action = PayrollApprovalAction.APPROVED;
+      approval.comments = comments;
+      approval.ipAddress = context?.ipAddress;
+      approval.userAgent = context?.userAgent;
+      await payrollApprovalRepo.save(approval);
+      payrollRun.status = PayrollRunStatus.PENDING_FINANCE_APPROVAL;
+      payrollRun.approvedByCEOId = ceoId;
+      payrollRun.approvedByCEOAt = new Date();
+      return await payrollRunRepo.save(payrollRun);
+    });
+
+    try {
+      await PayslipGenerationService.generatePayslipsForRun(payrollRunId);
+    } catch (error) {
+      console.error(`Failed to generate payslips after CEO approval:`, error);
+      throw new Error(`CEO approval completed but payslip generation failed`);
+    }
+    return savedRun;
+  }
+
+  private static async approveByCEOLegacy(
     payrollRunId: number,
     ceoId: number,
     comments?: string,
@@ -271,6 +310,60 @@ export class PayrollApprovalService {
     comments?: string,
     context?: ApprovalContext
   ): Promise<PayrollRun> {
+    const savedRun = await getConnection().transaction(async manager => {
+      const payrollRunRepo = manager.getRepository(PayrollRun);
+      const payrollApprovalRepo = manager.getRepository(PayrollApproval);
+      const payrollRun = await payrollRunRepo.findOne({
+        where: { id: payrollRunId },
+        lock: { mode: 'pessimistic_write' }
+      });
+      if (!payrollRun) throw new Error(`Payroll run ${payrollRunId} not found`);
+      if (payrollRun.status !== PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
+        throw new Error(`Payroll run must be in PENDING_FINANCE_APPROVAL status`);
+      }
+      await resolvePayrollActor(manager, financeManagerId, payrollRun.companyId, Permission.APPROVE_PAYROLL_FINANCE);
+      const financeManager = await manager.getRepository(User).findOne({ where: { id: financeManagerId } });
+      if (!financeManager || !['finance_manager', 'cfo'].includes(financeManager.role)) {
+        throw new Error(`User must be Finance Manager or CFO`);
+      }
+      if (payrollRun.approvedByCEOId === financeManagerId) {
+        throw new Error('Finance approver cannot approve their own executive-stage payroll');
+      }
+      const approval = new PayrollApproval();
+      approval.payrollRunId = payrollRunId;
+      approval.approverId = financeManagerId;
+      approval.approverName = financeManager.name || 'Unknown';
+      approval.approverRole = financeManager.role;
+      approval.approvalLevel = financeManager.role === 'cfo'
+        ? PayrollApprovalLevel.CFO
+        : PayrollApprovalLevel.FINANCE_MANAGER;
+      approval.action = PayrollApprovalAction.APPROVED;
+      approval.comments = comments;
+      approval.ipAddress = context?.ipAddress;
+      approval.userAgent = context?.userAgent;
+      await payrollApprovalRepo.save(approval);
+      payrollRun.status = PayrollRunStatus.APPROVED;
+      payrollRun.approvedByFinanceId = financeManagerId;
+      payrollRun.approvedByFinanceAt = new Date();
+      return await payrollRunRepo.save(payrollRun);
+    });
+
+    try {
+      await CSVExportService.generateBankPaymentProcessingCSV(payrollRunId);
+    } catch (csvError) {
+      console.error(`Failed to generate CSV after finance approval:`, csvError);
+    }
+    const updated = await getRepository(PayrollRun).findOne({ where: { id: payrollRunId } });
+    if (!updated) throw new Error(`Failed to reload payroll run ${payrollRunId}`);
+    return updated;
+  }
+
+  private static async approveByFinanceLegacy(
+    payrollRunId: number,
+    financeManagerId: number,
+    comments?: string,
+    context?: ApprovalContext
+  ): Promise<PayrollRun> {
     const payrollRunRepo = getRepository(PayrollRun);
     const payrollApprovalRepo = getRepository(PayrollApproval);
     const userRepo = getRepository(User);
@@ -375,79 +468,46 @@ export class PayrollApprovalService {
     reason: string,
     context?: ApprovalContext
   ): Promise<PayrollRun> {
-    const payrollRunRepo = getRepository(PayrollRun);
-    const payrollApprovalRepo = getRepository(PayrollApproval);
-    const userRepo = getRepository(User);
-
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
-    if (!payrollRun) {
-      throw new Error(`Payroll run ${payrollRunId} not found`);
-    }
-
-    // Can only reject if in a pending state
-    const rejectableStates = [
-      PayrollRunStatus.PENDING_HR_REVIEW,
-      PayrollRunStatus.PENDING_CEO_APPROVAL,
-      PayrollRunStatus.PENDING_FINANCE_APPROVAL,
-    ];
-
-    if (!rejectableStates.includes(payrollRun.status)) {
-      throw new Error(`Cannot reject payroll run in ${payrollRun.status} status`);
-    }
-
-    // Verify approver belongs to company
-    const approver = await userRepo.findOne({
-      where: { id: approverId, companyId: payrollRun.companyId },
+    return getConnection().transaction(async manager => {
+      const payrollRunRepo = manager.getRepository(PayrollRun);
+      const payrollApprovalRepo = manager.getRepository(PayrollApproval);
+      const payrollRun = await payrollRunRepo.findOne({
+        where: { id: payrollRunId },
+        lock: { mode: 'pessimistic_write' }
+      });
+      if (!payrollRun) throw new Error(`Payroll run ${payrollRunId} not found`);
+      const rejectableStates = [PayrollRunStatus.PENDING_HR_REVIEW, PayrollRunStatus.PENDING_CEO_APPROVAL, PayrollRunStatus.PENDING_FINANCE_APPROVAL];
+      if (!rejectableStates.includes(payrollRun.status)) {
+        throw new Error(`Cannot reject payroll run in ${payrollRun.status} status`);
+      }
+      const required = payrollRun.status === PayrollRunStatus.PENDING_CEO_APPROVAL
+        ? Permission.APPROVE_PAYROLL_EXECUTIVE
+        : payrollRun.status === PayrollRunStatus.PENDING_FINANCE_APPROVAL
+          ? Permission.APPROVE_PAYROLL_FINANCE
+          : Permission.INITIATE_PAYROLL;
+      await resolvePayrollActor(manager, approverId, payrollRun.companyId, required);
+      const approver = await manager.getRepository(User).findOne({ where: { id: approverId } });
+      if (!approver) throw new Error(`Approver ${approverId} not found in company`);
+      const approvalLevel = payrollRun.status === PayrollRunStatus.PENDING_CEO_APPROVAL
+        ? (approver.role === 'managing_director' ? PayrollApprovalLevel.MANAGING_DIRECTOR : PayrollApprovalLevel.CEO)
+        : payrollRun.status === PayrollRunStatus.PENDING_FINANCE_APPROVAL
+          ? (approver.role === 'cfo' ? PayrollApprovalLevel.CFO : PayrollApprovalLevel.FINANCE_MANAGER)
+          : PayrollApprovalLevel.HR_REVIEW;
+      const approval = new PayrollApproval();
+      approval.payrollRunId = payrollRunId;
+      approval.approverId = approverId;
+      approval.approverName = approver.name || 'Unknown';
+      approval.approverRole = approver.role;
+      approval.approvalLevel = approvalLevel;
+      approval.action = PayrollApprovalAction.REJECTED;
+      approval.rejectionReason = reason;
+      approval.ipAddress = context?.ipAddress;
+      approval.userAgent = context?.userAgent;
+      await payrollApprovalRepo.save(approval);
+      payrollRun.status = PayrollRunStatus.REJECTED;
+      payrollRun.rejectionReason = reason;
+      return await payrollRunRepo.save(payrollRun);
     });
-
-    if (!approver) {
-      throw new Error(`Approver ${approverId} not found in company`);
-    }
-    if (payrollRun.status === PayrollRunStatus.PENDING_CEO_APPROVAL &&
-        !['ceo', 'managing_director'].includes(approver.role)) {
-      throw new Error(`Only CEO or Managing Director may reject at the executive approval level`);
-    }
-    if (payrollRun.status === PayrollRunStatus.PENDING_FINANCE_APPROVAL &&
-        !['finance_manager', 'cfo'].includes(approver.role)) {
-      throw new Error(`Only CFO or Finance Manager may reject at the finance approval level`);
-    }
-
-    // Determine approval level based on current status and user role
-    let approvalLevel: PayrollApprovalLevel;
-    if (payrollRun.status === PayrollRunStatus.PENDING_CEO_APPROVAL) {
-      approvalLevel =
-        approver.role === 'managing_director'
-          ? PayrollApprovalLevel.MANAGING_DIRECTOR
-          : PayrollApprovalLevel.CEO;
-    } else if (payrollRun.status === PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
-      approvalLevel =
-        approver.role === 'cfo'
-          ? PayrollApprovalLevel.CFO
-          : PayrollApprovalLevel.FINANCE_MANAGER;
-    } else {
-      approvalLevel = PayrollApprovalLevel.HR_REVIEW;
-    }
-
-    // Create approval record
-    const approval = new PayrollApproval();
-    approval.payrollRunId = payrollRunId;
-    approval.approverId = approverId;
-    approval.approverName = approver.name || 'Unknown';
-    approval.approverRole = approver.role;
-    approval.approvalLevel = approvalLevel;
-    approval.action = PayrollApprovalAction.REJECTED;
-    approval.comments = `Rejected by ${approver.name || 'Unknown'}`;
-    approval.rejectionReason = reason;
-    approval.ipAddress = context?.ipAddress;
-    approval.userAgent = context?.userAgent;
-
-    await payrollApprovalRepo.save(approval);
-
-    // Update payroll run - send back to DRAFT
-    payrollRun.status = PayrollRunStatus.REJECTED;
-    payrollRun.rejectionReason = reason;
-
-    return await payrollRunRepo.save(payrollRun);
   }
 
   /**
@@ -459,68 +519,41 @@ export class PayrollApprovalService {
     reason: string,
     context?: ApprovalContext
   ): Promise<PayrollRun> {
-    const payrollRunRepo = getRepository(PayrollRun);
-    const payrollApprovalRepo = getRepository(PayrollApproval);
-    const userRepo = getRepository(User);
-
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
-    if (!payrollRun) {
-      throw new Error(`Payroll run ${payrollRunId} not found`);
-    }
-
-    // Verify approver belongs to company
-    const approver = await userRepo.findOne({
-      where: { id: approverId, companyId: payrollRun.companyId },
+    return getConnection().transaction(async manager => {
+      const payrollRunRepo = manager.getRepository(PayrollRun);
+      const payrollApprovalRepo = manager.getRepository(PayrollApproval);
+      const payrollRun = await payrollRunRepo.findOne({
+        where: { id: payrollRunId },
+        lock: { mode: 'pessimistic_write' }
+      });
+      if (!payrollRun) throw new Error(`Payroll run ${payrollRunId} not found`);
+      const required = payrollRun.status === PayrollRunStatus.PENDING_CEO_APPROVAL
+        ? Permission.APPROVE_PAYROLL_EXECUTIVE
+        : payrollRun.status === PayrollRunStatus.PENDING_FINANCE_APPROVAL
+          ? Permission.APPROVE_PAYROLL_FINANCE
+          : null;
+      if (!required) throw new Error(`Cannot send back from ${payrollRun.status} status`);
+      await resolvePayrollActor(manager, approverId, payrollRun.companyId, required);
+      const approver = await manager.getRepository(User).findOne({ where: { id: approverId } });
+      if (!approver) throw new Error(`Approver ${approverId} not found in company`);
+      const approvalLevel = payrollRun.status === PayrollRunStatus.PENDING_CEO_APPROVAL
+        ? (approver.role === 'managing_director' ? PayrollApprovalLevel.MANAGING_DIRECTOR : PayrollApprovalLevel.CEO)
+        : (approver.role === 'cfo' ? PayrollApprovalLevel.CFO : PayrollApprovalLevel.FINANCE_MANAGER);
+      const approval = new PayrollApproval();
+      approval.payrollRunId = payrollRunId;
+      approval.approverId = approverId;
+      approval.approverName = approver.name || 'Unknown';
+      approval.approverRole = approver.role;
+      approval.approvalLevel = approvalLevel;
+      approval.action = PayrollApprovalAction.SENT_BACK;
+      approval.rejectionReason = reason;
+      approval.ipAddress = context?.ipAddress;
+      approval.userAgent = context?.userAgent;
+      await payrollApprovalRepo.save(approval);
+      payrollRun.status = PayrollRunStatus.DRAFT;
+      payrollRun.notes = `Sent back for corrections: ${reason}`;
+      return await payrollRunRepo.save(payrollRun);
     });
-
-    if (!approver) {
-      throw new Error(`Approver ${approverId} not found in company`);
-    }
-    if (payrollRun.status === PayrollRunStatus.PENDING_CEO_APPROVAL &&
-        !['ceo', 'managing_director'].includes(approver.role)) {
-      throw new Error(`Only CEO or Managing Director may send back at the executive approval level`);
-    }
-    if (payrollRun.status === PayrollRunStatus.PENDING_FINANCE_APPROVAL &&
-        !['finance_manager', 'cfo'].includes(approver.role)) {
-      throw new Error(`Only CFO or Finance Manager may send back at the finance approval level`);
-    }
-
-    // Determine approval level
-    let approvalLevel: PayrollApprovalLevel;
-    if (payrollRun.status === PayrollRunStatus.PENDING_CEO_APPROVAL) {
-      approvalLevel =
-        approver.role === 'managing_director'
-          ? PayrollApprovalLevel.MANAGING_DIRECTOR
-          : PayrollApprovalLevel.CEO;
-    } else if (payrollRun.status === PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
-      approvalLevel =
-        approver.role === 'cfo'
-          ? PayrollApprovalLevel.CFO
-          : PayrollApprovalLevel.FINANCE_MANAGER;
-    } else {
-      throw new Error(`Cannot send back from ${payrollRun.status} status`);
-    }
-
-    // Create approval record
-    const approval = new PayrollApproval();
-    approval.payrollRunId = payrollRunId;
-    approval.approverId = approverId;
-    approval.approverName = approver.name || 'Unknown';
-    approval.approverRole = approver.role;
-    approval.approvalLevel = approvalLevel;
-    approval.action = PayrollApprovalAction.SENT_BACK;
-    approval.comments = `Sent back for corrections: ${reason}`;
-    approval.rejectionReason = reason;
-    approval.ipAddress = context?.ipAddress;
-    approval.userAgent = context?.userAgent;
-
-    await payrollApprovalRepo.save(approval);
-
-    // Send back to DRAFT for corrections
-    payrollRun.status = PayrollRunStatus.DRAFT;
-    payrollRun.notes = `Sent back for corrections: ${reason}`;
-
-    return await payrollRunRepo.save(payrollRun);
   }
 
   /**
@@ -554,6 +587,7 @@ export class PayrollApprovalService {
       if (payrollRun.status !== PayrollRunStatus.APPROVED) {
         throw new Error(`Can only process payment for APPROVED payroll runs`);
       }
+      await resolvePayrollActor(manager, userId, payrollRun.companyId, Permission.PROCESS_BANK_PAYMENT);
       const processor = await userRepo.findOne({ where: { id: userId, companyId: payrollRun.companyId } });
       if (!processor || processor.role !== 'finance_manager') {
         throw new Error(`User is not authorized to process payroll payment`);
@@ -582,6 +616,7 @@ export class PayrollApprovalService {
         lock: { mode: 'pessimistic_write' }
       });
       if (!payrollRun) throw new Error(`Payroll run ${payrollRunId} not found`);
+      await resolvePayrollActor(manager, userId, payrollRun.companyId, Permission.PROCESS_BANK_PAYMENT);
       const processor = await userRepo.findOne({ where: { id: userId, companyId: payrollRun.companyId } });
       if (!processor || processor.role !== 'finance_manager') {
         throw new Error(`User is not authorized to mark payroll as paid`);

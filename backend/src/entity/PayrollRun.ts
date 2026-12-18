@@ -7,6 +7,7 @@ import {
   ManyToOne,
   JoinColumn,
   OneToMany,
+  Unique,
 } from 'typeorm';
 import { Company } from './Company';
 import { User } from './User';
@@ -28,6 +29,7 @@ export enum PayrollRunStatus {
 }
 
 @Entity('payroll_run')
+@Unique('uq_payroll_run_company_period', ['companyId', 'payrollMonth', 'payrollYear'])
 export class PayrollRun {
   @PrimaryGeneratedColumn()
   id!: number;

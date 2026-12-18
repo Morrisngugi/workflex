@@ -89,10 +89,26 @@ export class PayrollCalculationService {
     let totalAllowances = 0;
     let allowanceBreakdown: any[] = [];
 
-    const savedStructure = await salaryStructureRepo.findOne({
+    const applicableStructures = await salaryStructureRepo.find({
       where: { employeeId, companyId, isActive: true },
-      order: { createdAt: 'DESC' },
+      order: { effectiveFrom: 'DESC', createdAt: 'DESC' },
     });
+
+    const payrollDate = new Date(payPeriodStart);
+    payrollDate.setHours(0, 0, 0, 0);
+    const savedStructure = applicableStructures
+      .filter((structure) => {
+        if (!structure.effectiveFrom) return true;
+        const effectiveFrom = new Date(structure.effectiveFrom);
+        effectiveFrom.setHours(0, 0, 0, 0);
+        return effectiveFrom <= payrollDate;
+      })
+      .sort((a, b) => {
+        const aDate = a.effectiveFrom ? new Date(a.effectiveFrom).getTime() : 0;
+        const bDate = b.effectiveFrom ? new Date(b.effectiveFrom).getTime() : 0;
+        if (aDate !== bDate) return bDate - aDate;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      })[0];
 
     if (savedStructure) {
       // Use saved structure

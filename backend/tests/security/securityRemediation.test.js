@@ -55,7 +55,7 @@ test('Payroll item ownership service uses allowlisted fields', () => {
   const source = fs.readFileSync(servicePath, 'utf8');
   assert.match(source, /payrollItemRepo\.findOne/);
   assert.match(source, /does not belong to payroll run/);
-  assert.match(source, /does not belong to authorized company/);
+  assert.match(source, /resolvePayrollActor/);
   assert.match(source, /const allowedFields/);
   assert.doesNotMatch(source, /Object\.assign\(item, updates\)/);
 });
@@ -191,4 +191,35 @@ test('Payment and item updates use transaction locking', () => {
   const run = fs.readFileSync(path.join(__dirname, '../../src/services/PayrollRunService.ts'), 'utf8');
   assert.match(run, /getConnection\(\)\.transaction/);
   assert.match(run, /pessimistic_write/);
+});
+
+test('Sensitive payroll services require a trusted actor context', () => {
+  const run = fs.readFileSync(path.join(__dirname, '../../src/services/PayrollRunService.ts'), 'utf8');
+  assert.match(run, /resolvePayrollActor/);
+  assert.match(run, /Permission\.INITIATE_PAYROLL/);
+  const approval = fs.readFileSync(path.join(__dirname, '../../src/services/PayrollApprovalService.ts'), 'utf8');
+  assert.match(approval, /resolvePayrollActor/);
+  assert.match(approval, /APPROVE_PAYROLL_EXECUTIVE/);
+  assert.match(approval, /APPROVE_PAYROLL_FINANCE/);
+  assert.match(approval, /PROCESS_BANK_PAYMENT/);
+  const payslip = fs.readFileSync(path.join(__dirname, '../../src/services/PayslipService.ts'), 'utf8');
+  assert.match(payslip, /resolvePayrollActor/);
+  assert.match(payslip, /GENERATE_PAYSLIPS/);
+});
+
+test('Salary structures respect payroll period effective dates', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../src/services/PayrollCalculationService.ts'), 'utf8');
+  assert.match(source, /effectiveFrom/);
+  assert.match(source, /effectiveFrom <= payrollDate/);
+  assert.match(source, /createdAt/);
+});
+
+test('Payroll run entity and migration enforce company-period uniqueness', () => {
+  const entity = fs.readFileSync(path.join(__dirname, '../../src/entity/PayrollRun.ts'), 'utf8');
+  assert.match(entity, /uq_payroll_run_company_period/);
+  const migration = fs.readFileSync(path.join(__dirname, '../../migrations/2026-12-18-unique-payroll-run-period.sql'), 'utf8');
+  assert.match(migration, /duplicate_count/);
+  assert.match(migration, /UNIQUE \("companyId", "payrollMonth", "payrollYear"\)/);
+  const rollback = fs.readFileSync(path.join(__dirname, '../../migrations/rollback-2026-12-18-unique-payroll-run-period.sql'), 'utf8');
+  assert.match(rollback, /DROP CONSTRAINT IF EXISTS "uq_payroll_run_company_period"/);
 });

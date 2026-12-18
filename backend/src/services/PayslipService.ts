@@ -1,4 +1,4 @@
-import { getRepository, MoreThan } from 'typeorm';
+import { getRepository, getConnection } from 'typeorm';
 import { User } from '../entity/User';
 import { Payslip, PayslipStatus } from '../entity/Payslip';
 import { Company } from '../entity/Company';
@@ -10,6 +10,8 @@ import path from 'path';
 import https from 'https';
 import http from 'http';
 import { PayrollCalculationService } from './PayrollCalculationService';
+import { Permission } from '../middleware/permissions';
+import { resolvePayrollActor } from './payrollActor';
 
 export class PayslipService {
   private payrollDeductionService: PayrollDeductionService;
@@ -27,6 +29,14 @@ export class PayslipService {
     payPeriodEnd: Date,
     processedById: number
   ): Promise<Payslip[]> {
+    await getConnection().transaction(async manager => {
+      await resolvePayrollActor(
+        manager,
+        processedById,
+        companyId,
+        Permission.GENERATE_PAYSLIPS
+      );
+    });
     const userRepo = getRepository(User);
     const payslipRepo = getRepository(Payslip);
 
@@ -108,6 +118,14 @@ export class PayslipService {
     if (!employee) {
       throw new Error('Employee not found');
     }
+    await getConnection().transaction(async manager => {
+      await resolvePayrollActor(
+        manager,
+        processedById,
+        employee.companyId!,
+        Permission.GENERATE_PAYSLIPS
+      );
+    });
 
     const calculation = await PayrollCalculationService.calculateEmployeePayroll(
       employeeId,

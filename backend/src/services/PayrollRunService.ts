@@ -5,6 +5,8 @@ import { User } from '../entity/User';
 import { Company } from '../entity/Company';
 import { PayrollCalculationService } from './PayrollCalculationService';
 import { Decimal } from 'decimal.js';
+import { Permission } from '../middleware/permissions';
+import { resolvePayrollActor } from './payrollActor';
 
 export interface PayrollRunSummary {
   payrollRun: PayrollRun;
@@ -37,6 +39,13 @@ export class PayrollRunService {
       const payrollItemRepo = manager.getRepository(PayrollItem);
       const userRepo = manager.getRepository(User);
       const companyRepo = manager.getRepository(Company);
+
+      await resolvePayrollActor(
+        manager,
+        generatedById,
+        companyId,
+        Permission.INITIATE_PAYROLL
+      );
 
     // Validate inputs
     if (month < 1 || month > 12) {
@@ -276,39 +285,27 @@ export class PayrollRunService {
     cancelledById: number,
     reason?: string
   ): Promise<PayrollRun> {
-    const payrollRunRepo = getRepository(PayrollRun);
-
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
-    if (!payrollRun) {
-      throw new Error(`Payroll run ${payrollRunId} not found`);
-    }
-
-    // Can only cancel if not yet approved or paid
-    const cancellableStates = [
-      PayrollRunStatus.DRAFT,
-      PayrollRunStatus.PENDING_HR_REVIEW,
-      PayrollRunStatus.PENDING_CEO_APPROVAL,
-      PayrollRunStatus.PENDING_FINANCE_APPROVAL,
-    ];
-
-    if (!cancellableStates.includes(payrollRun.status)) {
-      throw new Error(`Cannot cancel payroll run in ${payrollRun.status} status`);
-    }
-
-    // Verify user belongs to company
-    const userRepo = getRepository(User);
-    const canceller = await userRepo.findOne({
-      where: { id: cancelledById, companyId: payrollRun.companyId },
+    return getConnection().transaction(async manager => {
+      const payrollRunRepo = manager.getRepository(PayrollRun);
+      const payrollRun = await payrollRunRepo.findOne({
+        where: { id: payrollRunId },
+        lock: { mode: 'pessimistic_write' }
+      });
+      if (!payrollRun) throw new Error(`Payroll run ${payrollRunId} not found`);
+      await resolvePayrollActor(manager, cancelledById, payrollRun.companyId, Permission.INITIATE_PAYROLL);
+      const cancellableStates = [
+        PayrollRunStatus.DRAFT,
+        PayrollRunStatus.PENDING_HR_REVIEW,
+        PayrollRunStatus.PENDING_CEO_APPROVAL,
+        PayrollRunStatus.PENDING_FINANCE_APPROVAL,
+      ];
+      if (!cancellableStates.includes(payrollRun.status)) {
+        throw new Error(`Cannot cancel payroll run in ${payrollRun.status} status`);
+      }
+      payrollRun.status = PayrollRunStatus.CANCELLED;
+      payrollRun.rejectionReason = reason || 'Cancelled by user';
+      return await payrollRunRepo.save(payrollRun);
     });
-
-    if (!canceller) {
-      throw new Error(`User ${cancelledById} not found in company`);
-    }
-
-    payrollRun.status = PayrollRunStatus.CANCELLED;
-    payrollRun.rejectionReason = reason || 'Cancelled by user';
-
-    return await payrollRunRepo.save(payrollRun);
   }
 
   /**
@@ -385,11 +382,24 @@ export class PayrollRunService {
     payrollItemId: number,
     updates: Record<string, unknown>,
     payrollRunId?: number,
-    authorizedCompanyId?: number
+    actorId?: number
   ): Promise<PayrollItem> {
     return getConnection().transaction(async manager => {
       const payrollItemRepo = manager.getRepository(PayrollItem);
       const payrollRunRepo = manager.getRepository(PayrollRun);
+      if (payrollRunId === undefined || actorId === undefined) {
+        throw new Error('Payroll item update requires a verified run and actor');
+      }
+      const payrollRunForActor = await payrollRunRepo.findOne({
+        where: { id: payrollRunId }
+      });
+      if (!payrollRunForActor) throw new Error(`Payroll run not found`);
+      await resolvePayrollActor(
+        manager,
+        actorId,
+        payrollRunForActor.companyId,
+        Permission.INITIATE_PAYROLL
+      );
       const item = await payrollItemRepo.findOne({
         where: { id: payrollItemId },
         lock: { mode: 'pessimistic_write' }
@@ -397,9 +407,6 @@ export class PayrollRunService {
       if (!item) throw new Error(`Payroll item ${payrollItemId} not found`);
       if (payrollRunId !== undefined && item.payrollRunId !== payrollRunId) {
         throw new Error(`Payroll item ${payrollItemId} does not belong to payroll run ${payrollRunId}`);
-      }
-      if (authorizedCompanyId !== undefined && item.companyId !== authorizedCompanyId) {
-        throw new Error(`Payroll item ${payrollItemId} does not belong to authorized company`);
       }
       const payrollRun = await payrollRunRepo.findOne({
         where: { id: item.payrollRunId },
@@ -411,9 +418,6 @@ export class PayrollRunService {
       }
       if (payrollRun.companyId !== item.companyId) {
         throw new Error(`Payroll item company does not match its payroll run`);
-      }
-      if (authorizedCompanyId !== undefined && payrollRun.companyId !== authorizedCompanyId) {
-        throw new Error(`Payroll run does not belong to authorized company`);
       }
       const allowedFields = ['employeeName','employeeNumber','position','department','bankName','bankAccountNumber','bankAccountName','notes'] as const;
       const forbiddenFields = ['id','companyId','payrollRunId','employeeId','processedById','basicSalary','grossSalary','netSalary','totalAllowances','allowanceBreakdown','totalDeductions','deductionBreakdown','employerContributions','workingDaysInPeriod','daysPresent','daysAbsent','unpaidLeaveDays','proratedSalary','loanDeductions','advanceDeductions','otherDeductions','otherDeductionsDescription','status','approvedBy','approvedById','approvedAt','paidAt','bankPaymentReference'];
@@ -436,19 +440,19 @@ export class PayrollRunService {
   /**
    * Delete a payroll run (only if in DRAFT)
    */
-  static async deletePayrollRun(payrollRunId: number): Promise<void> {
-    const payrollRunRepo = getRepository(PayrollRun);
-
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
-    if (!payrollRun) {
-      throw new Error(`Payroll run ${payrollRunId} not found`);
-    }
-
-    if (payrollRun.status !== PayrollRunStatus.DRAFT) {
-      throw new Error(`Can only delete DRAFT payroll runs`);
-    }
-
-    // Delete payroll run (items will cascade delete due to onDelete: 'CASCADE')
-    await payrollRunRepo.remove(payrollRun);
+  static async deletePayrollRun(payrollRunId: number, actorId: number): Promise<void> {
+    await getConnection().transaction(async manager => {
+      const payrollRunRepo = manager.getRepository(PayrollRun);
+      const payrollRun = await payrollRunRepo.findOne({
+        where: { id: payrollRunId },
+        lock: { mode: 'pessimistic_write' }
+      });
+      if (!payrollRun) throw new Error(`Payroll run ${payrollRunId} not found`);
+      await resolvePayrollActor(manager, actorId, payrollRun.companyId, Permission.INITIATE_PAYROLL);
+      if (payrollRun.status !== PayrollRunStatus.DRAFT) {
+        throw new Error(`Can only delete DRAFT payroll runs`);
+      }
+      await payrollRunRepo.remove(payrollRun);
+    });
   }
 }

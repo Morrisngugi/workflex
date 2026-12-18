@@ -865,7 +865,9 @@ router.post('/runs/generate', authenticateJWT, requirePermission(Permission.INIT
       data: summary
     });
   } catch (error: any) {
-    if (error.message.includes('already exists') || error.message.includes('duplicate')) {
+    if (error.code === '23505' ||
+        error.message?.includes('already exists') ||
+        error.message?.includes('duplicate')) {
       return res.status(409).json({ message: error.message });
     }
     res.status(500).json({ message: 'Error generating payroll run', error: error.message });
@@ -994,14 +996,11 @@ router.put('/runs/:runId/items/:itemId', authenticateJWT, requirePermission(Perm
       return res.status(403).json({ message: 'Payroll item ownership mismatch' });
     }
 
-    const authorizedCompanyId = user.role === 'system_admin'
-      ? payrollRun.companyId
-      : user.companyId;
     const updatedItem = await PayrollRunService.updatePayrollItem(
       itemIdNumber,
       updates,
       runIdNumber,
-      authorizedCompanyId
+      userId
     );
 
     res.json({
@@ -1518,7 +1517,7 @@ router.delete('/runs/:id', authenticateJWT, requirePermission(Permission.INITIAT
       return res.status(403).json({ message: 'Access denied to this payroll run' });
     }
 
-    await PayrollRunService.deletePayrollRun(Number(id));
+    await PayrollRunService.deletePayrollRun(Number(id), userId);
 
     res.json({
       message: 'Payroll run deleted successfully'
