@@ -1,10 +1,49 @@
 import { ConnectionOptions } from 'typeorm';
+import { readFileSync } from 'fs';
+import { isAbsolute } from 'path';
+
+const certificateBegin = '-----BEGIN CERTIFICATE-----';
+const certificateEnd = '-----END CERTIFICATE-----';
+
+function resolveDatabaseCaCertificate(value?: string): string | undefined {
+  if (!value) return undefined;
+
+  const configuredValue = value.trim();
+  const certificate = configuredValue.includes(certificateBegin)
+    ? configuredValue
+    : isAbsolute(configuredValue)
+      ? readFileSync(configuredValue, 'utf8')
+      : undefined;
+
+  if (!certificate) {
+    throw new Error(
+      'DATABASE_CA_CERT must contain PEM certificate contents or an absolute path to a PEM certificate file'
+    );
+  }
+
+  const normalizedCertificate = certificate
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .trim();
+  if (
+    !normalizedCertificate.includes(certificateBegin) ||
+    !normalizedCertificate.includes(certificateEnd)
+  ) {
+    throw new Error('DATABASE_CA_CERT is not a valid PEM certificate');
+  }
+  return normalizedCertificate;
+}
 
 export function createDatabaseConnectionOptions(
   environment: NodeJS.ProcessEnv = process.env
 ): ConnectionOptions {
   const isProduction = environment.NODE_ENV === 'production';
   const isCompiledMode = __filename.includes('dist');
+  const ca = isProduction ? resolveDatabaseCaCertificate(environment.DATABASE_CA_CERT) : undefined;
+  if (isProduction && environment.DATABASE_REQUIRE_TLS_CA === 'true' && !ca) {
+    throw new Error('DATABASE_CA_CERT is required when DATABASE_REQUIRE_TLS_CA=true');
+  }
   const options: any = {
     type: 'postgres',
     synchronize: !isProduction,
@@ -24,13 +63,6 @@ export function createDatabaseConnectionOptions(
     const url = new URL(environment.DATABASE_URL);
     let ssl: any = false;
     if (isProduction) {
-      const ca = environment.DATABASE_CA_CERT;
-      if (environment.DATABASE_REQUIRE_TLS_CA === 'true' && !ca) {
-        throw new Error('DATABASE_CA_CERT is required when DATABASE_REQUIRE_TLS_CA=true');
-      }
-      if (ca && !ca.includes('-----BEGIN CERTIFICATE-----')) {
-        throw new Error('DATABASE_CA_CERT is not a valid PEM certificate');
-      }
       ssl = {
         rejectUnauthorized: true,
         ...(ca ? { ca } : {})
@@ -45,12 +77,6 @@ export function createDatabaseConnectionOptions(
       ssl
     });
   } else {
-    if (isProduction && environment.DATABASE_REQUIRE_TLS_CA === 'true' && !environment.DATABASE_CA_CERT) {
-      throw new Error('DATABASE_CA_CERT is required when DATABASE_REQUIRE_TLS_CA=true');
-    }
-    if (isProduction && environment.DATABASE_CA_CERT && !environment.DATABASE_CA_CERT.includes('-----BEGIN CERTIFICATE-----')) {
-      throw new Error('DATABASE_CA_CERT is not a valid PEM certificate');
-    }
     Object.assign(options, {
       host: environment.DB_HOST || 'localhost',
       port: parseInt(environment.DB_PORT || '5432', 10),
@@ -60,7 +86,7 @@ export function createDatabaseConnectionOptions(
       ssl: isProduction
         ? {
             rejectUnauthorized: true,
-            ...(environment.DATABASE_CA_CERT ? { ca: environment.DATABASE_CA_CERT } : {})
+            ...(ca ? { ca } : {})
           }
         : false
     });

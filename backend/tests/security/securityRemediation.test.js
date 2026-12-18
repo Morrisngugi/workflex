@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const { createDatabaseConnectionOptions } = require('../../dist/database');
@@ -25,19 +26,52 @@ test('PostgreSQL production TLS verifies certificates', () => {
 });
 
 test('PostgreSQL custom CA is applied without insecure fallback', () => {
+  const caPem = '-----BEGIN CERTIFICATE-----test-----END CERTIFICATE-----';
   const options = createDatabaseConnectionOptions({
     NODE_ENV: 'production',
     DATABASE_URL: 'postgres://user:pass@db.example.com:5432/workflex',
-    DATABASE_CA_CERT: '-----BEGIN CERTIFICATE-----test-----END CERTIFICATE-----'
+    DATABASE_CA_CERT: caPem
   });
   assert.equal(options.ssl.rejectUnauthorized, true);
-  assert.equal(options.ssl.ca, '-----BEGIN CERTIFICATE-----test-----END CERTIFICATE-----');
+  assert.equal(options.ssl.ca, caPem);
+
+  const escapedNewlineOptions = createDatabaseConnectionOptions({
+    NODE_ENV: 'production',
+    DATABASE_URL: 'postgres://user:pass@db.example.com:5432/workflex',
+    DATABASE_CA_CERT: '-----BEGIN CERTIFICATE-----\\ntest\\n-----END CERTIFICATE-----'
+  });
+  assert.equal(
+    escapedNewlineOptions.ssl.ca,
+    '-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----'
+  );
+
+  const caDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'workflex-postgres-ca-'));
+  const caPath = path.join(caDirectory, 'postgres-ca.pem');
+  try {
+    fs.writeFileSync(caPath, `${caPem}\n`);
+    const fileOptions = createDatabaseConnectionOptions({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://user:pass@db.example.com:5432/workflex',
+      DATABASE_CA_CERT: caPath
+    });
+    assert.equal(fileOptions.ssl.rejectUnauthorized, true);
+    assert.equal(fileOptions.ssl.ca, caPem);
+  } finally {
+    fs.unlinkSync(caPath);
+    fs.rmdirSync(caDirectory);
+  }
 
   assert.throws(() => createDatabaseConnectionOptions({
     NODE_ENV: 'production',
     DATABASE_URL: 'postgres://user:pass@db.example.com:5432/workflex',
     DATABASE_REQUIRE_TLS_CA: 'true'
   }), /DATABASE_CA_CERT is required/);
+
+  assert.throws(() => createDatabaseConnectionOptions({
+    NODE_ENV: 'production',
+    DATABASE_URL: 'postgres://user:pass@db.example.com:5432/workflex',
+    DATABASE_CA_CERT: 'relative/path/postgres-ca.pem'
+  }), /absolute path to a PEM certificate file/);
 });
 
 test('Department migration fails safely on invalid ownership instead of detaching records', () => {
