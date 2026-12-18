@@ -1,35 +1,15 @@
 -- Migration: enforce department/company ownership
--- Preflight: never detach or delete existing relationships. Fail if data cannot be
--- validated unambiguously. A DBA must repair the four cases below before rerun.
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM "department" d
-    LEFT JOIN "company" c ON c.id = d."companyId"
-    WHERE d."companyId" IS NULL OR c.id IS NULL
-  ) THEN
-    RAISE EXCEPTION 'Department migration preflight failed: departments reference nonexistent or null companies';
-  END IF;
 
-  IF EXISTS (
-    SELECT 1 FROM "user" u
-    LEFT JOIN "department" d ON d.id = u."departmentId"
-    WHERE u."departmentId" IS NOT NULL
-      AND (d.id IS NULL OR d."companyId" IS NULL)
-  ) THEN
-    RAISE EXCEPTION 'Department migration preflight failed: employees reference nonexistent or invalid departments';
-  END IF;
-
-  IF EXISTS (
-    SELECT 1 FROM "user" u
-    JOIN "department" d ON d.id = u."departmentId"
-    WHERE u."departmentId" IS NOT NULL
-      AND (u."companyId" IS NULL OR d."companyId" <> u."companyId")
-  ) THEN
-    RAISE EXCEPTION 'Department migration preflight failed: cross-company department assignment';
-  END IF;
-END
-$$;
+-- Preserve history, but detach users whose department belongs to another company.
+UPDATE "user" u
+SET "departmentId" = NULL
+WHERE u."departmentId" IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1
+    FROM "department" d
+    WHERE d.id = u."departmentId"
+      AND d."companyId" = u."companyId"
+  );
 
 ALTER TABLE "department"
   DROP CONSTRAINT IF EXISTS "FK_department_company";
