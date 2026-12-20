@@ -30,6 +30,24 @@ export function createOpaqueToken(): string {
   return randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
 }
 
+export function getLogoutSessionId(accessToken?: string): string | null {
+  if (!accessToken) return null;
+
+  try {
+    const decoded = jwt.verify(accessToken, getJwtSecret(), {
+      algorithms: ['HS256'],
+      ignoreExpiration: true
+    });
+    if (typeof decoded === 'string' || decoded.type !== 'access' || typeof decoded.sid !== 'string') {
+      return null;
+    }
+    return decoded.sid;
+  } catch (error) {
+    if (error instanceof jwt.JsonWebTokenError) return null;
+    throw error;
+  }
+}
+
 function signAccessToken(userId: number, companyId: number | null, sessionId: string): string {
   return jwt.sign({ id: userId, companyId, sid: sessionId, type: 'access' }, getJwtSecret(), {
     expiresIn: ACCESS_TOKEN_TTL
@@ -236,4 +254,16 @@ export async function revokeCompanySessions(companyId: number): Promise<void> {
 export async function revokeSession(sessionId: string): Promise<void> {
   const connection = getConnection();
   await connection.transaction(manager => revokeSessionInTransaction(manager, sessionId));
+}
+
+export async function revokeSessionByRefreshToken(rawToken: string): Promise<void> {
+  const connection = getConnection();
+  await connection.transaction(async manager => {
+    const refreshToken = await manager.findOne(RefreshToken, {
+      where: { tokenHash: hashOpaqueToken(rawToken) }
+    });
+    if (refreshToken) {
+      await revokeSessionInTransaction(manager, refreshToken.sessionId);
+    }
+  });
 }

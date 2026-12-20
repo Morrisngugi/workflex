@@ -170,11 +170,11 @@ test('Payroll authorization policy separates read, preparation, approval and pay
   assert.equal(authorizePayrollOperation(employee, 'read', 7, 11), false);
 });
 
-test('All 29 payroll routes have explicit route definitions in the matrix source', () => {
+test('All 31 payroll routes have explicit route definitions in the matrix source', () => {
   const payrollPath = path.join(__dirname, '../../src/routes/payroll.ts');
   const source = fs.readFileSync(payrollPath, 'utf8');
   const routeMatches = source.match(/router\.(get|post|put|patch|delete)\(/g) || [];
-  assert.equal(routeMatches.length, 29);
+  assert.equal(routeMatches.length, 31);
 });
 
 test('Payroll item financial and ownership fields are rejected', () => {

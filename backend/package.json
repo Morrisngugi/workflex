@@ -10,8 +10,9 @@
     "migrate:build": "npm run build && node dist/scripts/runMigrations.js",
     "start:with-migrations": "npm run migrate:build && node dist/index.js",
     "test:attendance": "npm run build && node --test tests/attendance/shiftAttendance.test.js tests/attendance/defaultShiftCategories.test.js tests/attendance/attendanceGeofence.test.js",
-    "test:security": "npm run build && node --test tests/security/securityRemediation.test.js"
-    ,"payroll:preflight": "npm run build && node dist/scripts/payrollUniquenessPreflight.js"
+    "test:security": "npm run build && node --test tests/security/securityRemediation.test.js",
+    "test:payroll-outcomes": "npm run build && node --test tests/unit/payrollGenerationPolicy.test.js tests/integration/payrollOutcomes.integration.test.js",
+    "payroll:preflight": "npm run build && node dist/scripts/payrollUniquenessPreflight.js"
   },
   "dependencies": {
     "@types/multer": "^2.0.0",

@@ -1,7 +1,8 @@
-import { EntityManager, getRepository } from 'typeorm';
+import { EntityManager, getRepository, IsNull } from 'typeorm';
 import { PayrollDeductionConfig, DeductionType, DeductionCalculationType } from '../entity/PayrollDeductionConfig';
 import { PayrollSetting } from '../entity/PayrollSetting';
 import { Decimal } from 'decimal.js';
+import { createHash } from 'crypto';
 
 export interface DeductionBreakdown {
   deductionType: DeductionType;
@@ -21,7 +22,73 @@ export interface PayrollDeductionResult {
   breakdown: DeductionBreakdown[];
 }
 
+function stableSerialize(value: unknown): string {
+  if (value instanceof Date) return JSON.stringify(value.toISOString());
+  if (Array.isArray(value)) {
+    return `[${value.map(stableSerialize).join(',')}]`;
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) =>
+      `${JSON.stringify(key)}:${stableSerialize(record[key])}`
+    ).join(',')}}`;
+  }
+  return JSON.stringify(value) || 'null';
+}
+
 export class PayrollDeductionService {
+  static async getCompanyPayrollSetting(
+    companyId: number,
+    manager?: EntityManager
+  ): Promise<PayrollSetting | null> {
+    const settingsRepo = manager
+      ? manager.getRepository(PayrollSetting)
+      : getRepository(PayrollSetting);
+    const settings = await settingsRepo.find({
+      where: { companyId },
+      order: { id: 'ASC' },
+    });
+    if (settings.length > 1) {
+      throw new Error('Multiple payroll settings are configured for this company');
+    }
+    return settings[0] || null;
+  }
+
+  static async getInputFingerprint(companyId: number, manager?: EntityManager): Promise<string> {
+    const deductionRepo = manager
+      ? manager.getRepository(PayrollDeductionConfig)
+      : getRepository(PayrollDeductionConfig);
+    let deductions = await deductionRepo.find({
+      where: { companyId, isActive: true },
+      order: { id: 'ASC' },
+    });
+    if (deductions.length === 0) {
+      deductions = await deductionRepo.find({
+        where: { companyId: IsNull(), isActive: true },
+        order: { id: 'ASC' },
+      });
+    }
+    const deductionInputs = deductions.map((deduction) => ({
+        id: deduction.id,
+        deductionType: deduction.deductionType,
+        name: deduction.name,
+        calculationType: deduction.calculationType,
+        appliedTo: deduction.appliedTo,
+        rate: deduction.rate,
+        fixedAmount: deduction.fixedAmount,
+        maximumDeduction: deduction.maximumDeduction,
+        companyId: deduction.companyId,
+      }));
+    const settings = await this.getCompanyPayrollSetting(companyId, manager);
+    const settingInputs = settings && {
+      payePersonalRelief: settings.payePersonalRelief,
+      payeInsuranceReliefRate: settings.payeInsuranceReliefRate,
+      payeInsuranceReliefCap: settings.payeInsuranceReliefCap,
+    };
+    const serialized = stableSerialize({ deductionInputs, settings: settingInputs || null });
+    return createHash('sha256').update(serialized).digest('hex');
+  }
+
   /**
    * Calculate all deductions for an employee salary
    */
@@ -33,10 +100,6 @@ export class PayrollDeductionService {
     const deductionRepo = manager
       ? manager.getRepository(PayrollDeductionConfig)
       : getRepository(PayrollDeductionConfig);
-    const payrollSettingRepo = manager
-      ? manager.getRepository(PayrollSetting)
-      : getRepository(PayrollSetting);
-
     // STEP 1: Try to load company-specific deductions ONLY
     let deductionsRaw = await deductionRepo
       .createQueryBuilder('deduction')
@@ -72,13 +135,14 @@ export class PayrollDeductionService {
     );
 
     // Fetch payroll settings
-    let payrollSetting = await payrollSettingRepo.findOne({
-      where: { companyId }
-    });
+    let payrollSetting = await this.getCompanyPayrollSetting(companyId, manager);
     if (!payrollSetting) {
       // Create default settings if none exist
       payrollSetting = new PayrollSetting();
       payrollSetting.companyId = companyId;
+      const payrollSettingRepo = manager
+        ? manager.getRepository(PayrollSetting)
+        : getRepository(PayrollSetting);
       await payrollSettingRepo.save(payrollSetting);
     }
 

@@ -11,6 +11,7 @@ const { PasswordResetToken } = require('../../dist/entity/PasswordResetToken');
 const {
   createUserSession,
   hashOpaqueToken,
+  revokeSessionByRefreshToken,
   rotateRefreshToken
 } = require('../../dist/services/authSessionService');
 const {
@@ -153,6 +154,17 @@ test('database-backed auth sessions use current account state and one-use tokens
   assert.ok(revokedSession.revokedAt);
   await assert.rejects(
     rotateRefreshToken(rotated.refreshToken),
+    error => error.code === 'INVALID_REFRESH_TOKEN'
+  );
+
+  const logoutSession = await createUserSession(employee.id, company.id);
+  await revokeSessionByRefreshToken(logoutSession.refreshToken);
+  const loggedOutSession = await getRepository(UserSession).findOne({
+    where: { id: logoutSession.sessionId }
+  });
+  assert.ok(loggedOutSession.revokedAt);
+  await assert.rejects(
+    rotateRefreshToken(logoutSession.refreshToken),
     error => error.code === 'INVALID_REFRESH_TOKEN'
   );
 

@@ -861,7 +861,9 @@ router.post('/runs/generate', authenticateJWT, requirePermission(Permission.INIT
     );
 
     res.status(201).json({
-      message: 'Payroll run generated successfully',
+      message: summary.payrollRun.generationStatus === 'COMPLETE'
+        ? 'Payroll run generated successfully'
+        : 'Payroll run generated with employee calculation failures',
       data: summary
     });
   } catch (error: any) {
@@ -959,6 +961,85 @@ router.get('/runs/:id', authenticateJWT, requirePermission(Permission.VIEW_PAYRO
       return res.status(404).json({ message: error.message });
     }
     res.status(500).json({ message: 'Error fetching payroll run', error: error.message });
+  }
+});
+
+router.post('/runs/:runId/outcomes/:outcomeId/retry', authenticateJWT, requirePermission(Permission.INITIATE_PAYROLL), async (req, res) => {
+  try {
+    const runId = Number(req.params.runId);
+    const outcomeId = Number(req.params.outcomeId);
+    const userId = (req as any).user.id;
+    if (!Number.isInteger(runId) || !Number.isInteger(outcomeId)) {
+      return res.status(400).json({ message: 'Invalid payroll run or employee outcome ID' });
+    }
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) return res.status(401).json({ message: 'User not found' });
+    const run = await getAuthorizedPayrollRun(req as any, res, runId);
+    if (!run) return;
+    if (!authorizePayrollRoute(req as any, res, user, 'prepare', run.companyId)) return;
+
+    const outcome = await PayrollRunService.retryFailedEmployee(runId, outcomeId, userId);
+    res.json({
+      message: outcome.status === 'COMPLETED'
+        ? 'Employee payroll calculation completed'
+        : 'Employee payroll calculation remains incomplete',
+      data: {
+        id: outcome.id,
+        employeeId: outcome.employeeId,
+        status: outcome.status,
+        failureCategory: outcome.failureCategory,
+        diagnosticCode: outcome.diagnosticCode,
+        diagnosticMessage: outcome.diagnosticMessage,
+        retryCount: outcome.retryCount,
+        payrollItemId: outcome.payrollItemId,
+      },
+    });
+  } catch (error: any) {
+    if (error.message?.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    const message = String(error.message || '');
+    const normalizedMessage = message.toLowerCase();
+    if (normalizedMessage.includes('only failed') ||
+        normalizedMessage.includes('already completed') ||
+        normalizedMessage.includes('already processing') ||
+        normalizedMessage.includes('inputs changed') ||
+        normalizedMessage.includes('fingerprint') ||
+        normalizedMessage.includes('regenerate') ||
+        normalizedMessage.includes('manual reconciliation')) {
+      return res.status(409).json({ message });
+    }
+    res.status(500).json({ message: 'Unable to retry employee payroll calculation' });
+  }
+});
+
+router.post('/runs/:runId/resume', authenticateJWT, requirePermission(Permission.INITIATE_PAYROLL), async (req, res) => {
+  try {
+    const runId = Number(req.params.runId);
+    const userId = (req as any).user.id;
+    if (!Number.isInteger(runId)) {
+      return res.status(400).json({ message: 'Invalid payroll run ID' });
+    }
+    const user = await getRepository(User).findOne({ where: { id: userId } });
+    if (!user) return res.status(401).json({ message: 'User not found' });
+    const run = await getAuthorizedPayrollRun(req as any, res, runId);
+    if (!run) return;
+    if (!authorizePayrollRoute(req as any, res, user, 'prepare', run.companyId)) return;
+
+    const summary = await PayrollRunService.resumePayrollRun(runId, userId);
+    res.json({
+      message: `Payroll generation resumed: ${summary.payrollRun.generationStatus.toLowerCase()}`,
+      data: summary,
+    });
+  } catch (error: any) {
+    if (error.message?.includes('not found')) {
+      return res.status(404).json({ message: error.message });
+    }
+    if (error.message?.includes('DRAFT') ||
+        error.message?.includes('manual reconciliation')) {
+      return res.status(409).json({ message: error.message });
+    }
+    res.status(500).json({ message: 'Unable to resume payroll generation' });
   }
 });
 
@@ -1063,8 +1144,10 @@ router.post('/runs/:id/submit-ceo', authenticateJWT, requirePermission(Permissio
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
-    if (error.message.includes('current status')) {
-      return res.status(400).json({ message: error.message });
+    if (error.message.includes('current status') ||
+        error.message.includes('incomplete') ||
+        error.message.includes('reconcile')) {
+      return res.status(409).json({ message: error.message });
     }
     res.status(500).json({ message: 'Error submitting for approval', error: error.message });
   }
@@ -1113,6 +1196,9 @@ router.post('/runs/:id/approve-ceo', authenticateJWT, requirePermission(Permissi
     }
     if (error.message.includes('must be') || error.message.includes('role')) {
       return res.status(403).json({ message: error.message });
+    }
+    if (error.message.includes('incomplete') || error.message.includes('reconcile')) {
+      return res.status(409).json({ message: error.message });
     }
     if (error.message.includes('PENDING_CEO_APPROVAL')) {
       return res.status(400).json({ message: error.message });
@@ -1167,6 +1253,9 @@ router.post('/runs/:id/approve-finance', authenticateJWT, requirePermission(Perm
     }
     if (error.message.includes('must be') || error.message.includes('role')) {
       return res.status(403).json({ message: error.message });
+    }
+    if (error.message.includes('incomplete') || error.message.includes('reconcile')) {
+      return res.status(409).json({ message: error.message });
     }
     if (error.message.includes('PENDING_FINANCE_APPROVAL')) {
       return res.status(400).json({ message: error.message });

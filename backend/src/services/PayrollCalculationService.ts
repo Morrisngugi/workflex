@@ -1,4 +1,4 @@
-import { getRepository, Between } from 'typeorm';
+import { EntityManager, getRepository } from 'typeorm';
 import { User } from '../entity/User';
 import { Company } from '../entity/Company';
 import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
@@ -8,6 +8,139 @@ import { LeaveRequest } from '../entity/LeaveRequest';
 import { PayrollDeductionService, DeductionBreakdown } from './PayrollDeductionService';
 import { Decimal } from 'decimal.js';
 import { countUniqueAttendanceBusinessDates, formatBusinessDate } from './shiftAttendance';
+import { createHash } from 'crypto';
+import { PAYROLL_CALCULATION_RULES_VERSION } from './payrollCalculationRulesVersion';
+
+export { PAYROLL_CALCULATION_RULES_VERSION };
+
+export type PayrollCalculationFailureCategory =
+  | 'MISSING_EMPLOYEE'
+  | 'MISSING_SALARY'
+  | 'AMBIGUOUS_SALARY'
+  | 'STALE_INPUTS'
+  | 'INVALID_CALCULATION'
+  | 'DATABASE_FAILURE'
+  | 'DATABASE_PERMANENT_FAILURE'
+  | 'CALCULATION_FAILURE';
+
+export type DatabaseFailureDisposition = 'TRANSIENT' | 'PERMANENT' | null;
+
+function isErrorRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+export function classifyDatabaseFailure(error: unknown): DatabaseFailureDisposition {
+  const pending: unknown[] = [error];
+  const visited = new Set<object>();
+  const transientCodes = new Set([
+    '40001',
+    '40P01',
+    '55P03',
+    '57P01',
+    '57P02',
+    '57P03',
+    'ECONNABORTED',
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'EHOSTUNREACH',
+    'EPIPE',
+    'ETIMEDOUT',
+    'EAI_AGAIN',
+    'ENETUNREACH',
+  ]);
+  let databaseError = false;
+
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (!isErrorRecord(current) || visited.has(current)) continue;
+    visited.add(current);
+
+    const name = typeof current.name === 'string' ? current.name : '';
+    const code = typeof current.code === 'string'
+      ? current.code
+      : typeof current.sqlState === 'string'
+        ? current.sqlState
+        : '';
+    if (name === 'QueryFailedError' || name === 'DatabaseError' ||
+        name === 'ConnectionError' || name === 'ConnectionNotFoundError') {
+      databaseError = true;
+    }
+    if (transientCodes.has(code) || code.startsWith('08')) return 'TRANSIENT';
+
+    for (const nested of [current.driverError, current.cause, current.originalError]) {
+      if (nested !== undefined) pending.push(nested);
+    }
+  }
+
+  return databaseError ? 'PERMANENT' : null;
+}
+
+export type PayrollEmployeeCalculationOutcome =
+  | {
+      employeeId: number;
+      status: 'COMPLETED';
+      result: PayrollCalculationResult;
+      inputFingerprint: string;
+    }
+  | {
+      employeeId: number;
+      status: 'FAILED';
+      failureCategory: PayrollCalculationFailureCategory;
+      diagnosticCode: string;
+      diagnosticMessage: string;
+      inputFingerprint?: string;
+    };
+
+function stableSerialize(value: unknown): string {
+  if (value instanceof Date) return JSON.stringify(value.toISOString());
+  if (Array.isArray(value)) {
+    return `[${value.map(stableSerialize).join(',')}]`;
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) =>
+      `${JSON.stringify(key)}:${stableSerialize(record[key])}`
+    ).join(',')}}`;
+  }
+  return JSON.stringify(value) || 'null';
+}
+
+export function fingerprintPayrollInputs(
+  snapshot: unknown,
+  rulesVersion: string = PAYROLL_CALCULATION_RULES_VERSION
+): string {
+  return createHash('sha256')
+    .update(stableSerialize({ rulesVersion, snapshot }))
+    .digest('hex');
+}
+
+function classifyCalculationFailure(error: unknown): {
+  category: PayrollCalculationFailureCategory;
+  code: string;
+  message: string;
+} {
+  const databaseDisposition = classifyDatabaseFailure(error);
+  if (databaseDisposition === 'TRANSIENT') {
+    return { category: 'DATABASE_FAILURE', code: 'PAYROLL_DATA_ACCESS_FAILED', message: 'A temporary database availability issue prevented payroll processing. Retry after system health is restored.' };
+  }
+  if (databaseDisposition === 'PERMANENT') {
+    return { category: 'DATABASE_PERMANENT_FAILURE', code: 'PAYROLL_DATA_OPERATION_FAILED', message: 'A database operation prevented payroll processing. Administrator review is required before retrying.' };
+  }
+  const message = error instanceof Error ? error.message : '';
+  if (message.includes('not found or inactive')) {
+    return { category: 'MISSING_EMPLOYEE', code: 'EMPLOYEE_UNAVAILABLE', message: 'Employee is unavailable for this payroll run.' };
+  }
+  if (message.includes('no salary configured')) {
+    return { category: 'MISSING_SALARY', code: 'SALARY_NOT_CONFIGURED', message: 'No applicable salary structure is configured.' };
+  }
+  if (message.includes('Ambiguous overlapping')) {
+    return { category: 'AMBIGUOUS_SALARY', code: 'SALARY_STRUCTURE_AMBIGUOUS', message: 'More than one applicable salary structure conflicts for this period.' };
+  }
+  if (message.includes('invalid') || message.includes('Invalid')) {
+    return { category: 'INVALID_CALCULATION', code: 'PAYROLL_INPUT_INVALID', message: 'Payroll inputs are invalid and require correction.' };
+  }
+  return { category: 'CALCULATION_FAILURE', code: 'PAYROLL_CALCULATION_FAILED', message: 'Payroll calculation failed. Review the employee payroll inputs before retrying.' };
+}
 
 export interface AttendanceSummary {
   totalWorkingDays: number;
@@ -75,26 +208,41 @@ export function selectApplicableSalaryStructure(
     const aDate = a.effectiveFrom ? new Date(a.effectiveFrom).getTime() : 0;
     const bDate = b.effectiveFrom ? new Date(b.effectiveFrom).getTime() : 0;
     if (aDate !== bDate) return bDate - aDate;
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    const createdAtDifference =
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    return createdAtDifference || a.id - b.id;
   });
 
   if (applicable.length === 0) return null;
-  const latestDate = applicable[0].effectiveFrom
-    ? new Date(applicable[0].effectiveFrom).getTime()
+  const latestStructure = applicable[0];
+  const latestDate = latestStructure.effectiveFrom
+    ? new Date(latestStructure.effectiveFrom).getTime()
     : 0;
-  const ambiguous = applicable.filter((structure) => {
+  const latestCreatedAt = new Date(latestStructure.createdAt).getTime();
+  const sameEffectiveDate = applicable.filter((structure) => {
     const date = structure.effectiveFrom
       ? new Date(structure.effectiveFrom).getTime()
       : 0;
     return date === latestDate;
   });
-  if (ambiguous.length > 1 &&
-      ambiguous.some((structure) =>
-        Number(structure.grossSalary) !== Number(ambiguous[0].grossSalary)
-      )) {
+  const signature = (structure: EmployeeSalaryStructure) => stableSerialize({
+    basicSalary: Number(structure.basicSalary),
+    grossSalary: Number(structure.grossSalary),
+    totalAllowances: Number(structure.totalAllowances || 0),
+    allowanceBreakdown: structure.allowanceBreakdown || [],
+  });
+  const exactTie = sameEffectiveDate.filter((structure) =>
+    new Date(structure.createdAt).getTime() === latestCreatedAt
+  );
+  if ((sameEffectiveDate.length > 1 &&
+       sameEffectiveDate.some((structure) =>
+         Number(structure.grossSalary) !== Number(sameEffectiveDate[0].grossSalary)
+       )) ||
+      (exactTie.length > 1 &&
+       exactTie.some((structure) => signature(structure) !== signature(exactTie[0])))) {
     throw new Error('Ambiguous overlapping active salary structures for payroll period');
   }
-  return applicable[0];
+  return latestStructure;
 }
 
 export class PayrollCalculationService {
@@ -107,11 +255,14 @@ export class PayrollCalculationService {
     companyId: number,
     payPeriodStart: Date,
     payPeriodEnd: Date,
-    useAttendance: boolean = false
+    useAttendance: boolean = false,
+    manager?: EntityManager
   ): Promise<PayrollCalculationResult> {
-    const userRepo = getRepository(User);
-    const allowanceRepo = getRepository(EmployeeAllowance);
-    const salaryStructureRepo = getRepository(EmployeeSalaryStructure);
+    const userRepo = manager ? manager.getRepository(User) : getRepository(User);
+    const allowanceRepo = manager ? manager.getRepository(EmployeeAllowance) : getRepository(EmployeeAllowance);
+    const salaryStructureRepo = manager
+      ? manager.getRepository(EmployeeSalaryStructure)
+      : getRepository(EmployeeSalaryStructure);
 
     // Get employee details
     const employee = await userRepo.findOne({
@@ -130,7 +281,7 @@ export class PayrollCalculationService {
 
     const applicableStructures = await salaryStructureRepo.find({
       where: { employeeId, companyId, isActive: true },
-      order: { effectiveFrom: 'DESC', createdAt: 'DESC' },
+      order: { effectiveFrom: 'DESC', createdAt: 'DESC', id: 'ASC' },
     });
     const savedStructure = selectApplicableSalaryStructure(applicableStructures, payPeriodStart);
 
@@ -168,7 +319,8 @@ export class PayrollCalculationService {
       employeeId,
       payPeriodStart,
       payPeriodEnd,
-      useAttendance
+      useAttendance,
+      manager
     );
 
     // Check if salary needs proration due to attendance (only if useAttendance is enabled)
@@ -187,7 +339,8 @@ export class PayrollCalculationService {
     // Calculate deductions on the final gross salary
     const deductionResult = await PayrollDeductionService.calculateDeductions(
       finalGrossSalary,
-      companyId
+      companyId,
+      manager
     );
 
     // Calculate additional deductions (loans, advances)
@@ -238,10 +391,11 @@ export class PayrollCalculationService {
     employeeId: number,
     payPeriodStart: Date,
     payPeriodEnd: Date,
-    useAttendance: boolean = false
+    useAttendance: boolean = false,
+    manager?: EntityManager
   ): Promise<AttendanceSummary> {
-    const attendanceRepo = getRepository(AttendanceRecord);
-    const leaveRepo = getRepository(LeaveRequest);
+    const attendanceRepo = manager ? manager.getRepository(AttendanceRecord) : getRepository(AttendanceRecord);
+    const leaveRepo = manager ? manager.getRepository(LeaveRequest) : getRepository(LeaveRequest);
 
     // Calculate total working days (excluding weekends)
     const totalWorkingDays = this.calculateWorkingDays(payPeriodStart, payPeriodEnd);
@@ -346,26 +500,228 @@ export class PayrollCalculationService {
     companyId: number,
     payPeriodStart: Date,
     payPeriodEnd: Date,
-    useAttendance: boolean = false
-  ): Promise<PayrollCalculationResult[]> {
-    const results: PayrollCalculationResult[] = [];
-
+    useAttendance: boolean = false,
+    manager?: EntityManager
+  ): Promise<PayrollEmployeeCalculationOutcome[]> {
+    const results: PayrollEmployeeCalculationOutcome[] = [];
     for (const employeeId of employeeIds) {
-      try {
-        const result = await this.calculateEmployeePayroll(
+      results.push(await this.calculateEmployeePayrollOutcome(
+        employeeId,
+        companyId,
+        payPeriodStart,
+        payPeriodEnd,
+        useAttendance,
+        manager
+      ));
+    }
+    return results;
+  }
+
+  static async calculateEmployeePayrollOutcome(
+    employeeId: number,
+    companyId: number,
+    payPeriodStart: Date,
+    payPeriodEnd: Date,
+    useAttendance: boolean = false,
+    manager?: EntityManager,
+    expectedInputFingerprint?: string
+  ): Promise<PayrollEmployeeCalculationOutcome> {
+    let inputFingerprint: string | undefined;
+    try {
+      inputFingerprint = await this.getPayrollInputFingerprint(
+        employeeId, companyId, payPeriodStart, payPeriodEnd, useAttendance, manager
+      );
+      if (expectedInputFingerprint && inputFingerprint !== expectedInputFingerprint) {
+        return {
           employeeId,
-          companyId,
-          payPeriodStart,
-          payPeriodEnd,
-          useAttendance
-        );
-        results.push(result);
-      } catch (error) {
-        console.error(`Failed to calculate payroll for employee ${employeeId}:`, error);
-        // Continue with other employees
+          status: 'FAILED',
+          failureCategory: 'STALE_INPUTS',
+          diagnosticCode: 'PAYROLL_INPUTS_CHANGED',
+          diagnosticMessage: 'Payroll inputs changed since this run was generated. Delete and regenerate the draft run to reconcile it.',
+          inputFingerprint,
+        };
+      }
+      const result = await this.calculateEmployeePayroll(
+        employeeId, companyId, payPeriodStart, payPeriodEnd, useAttendance, manager
+      );
+      const calculatedValues = [
+        result.basicSalary,
+        result.grossSalary,
+        result.netSalary,
+        result.totalAllowances,
+        result.totalDeductions,
+        result.employerContributions,
+        ...result.deductionBreakdown.flatMap((item) => [
+          item.employeeDeduction,
+          item.employerDeduction,
+          item.totalDeduction,
+        ]),
+      ];
+      if (calculatedValues.some((value) => !Number.isFinite(value))) {
+        throw new Error('Calculated payroll contains a non-finite value');
+      }
+      return { employeeId, status: 'COMPLETED', result, inputFingerprint };
+    } catch (error) {
+      const failure = classifyCalculationFailure(error);
+      return {
+        employeeId,
+        status: 'FAILED',
+        failureCategory: failure.category,
+        diagnosticCode: failure.code,
+        diagnosticMessage: failure.message,
+        inputFingerprint,
+      };
+    }
+  }
+
+  static async getPayrollInputFingerprint(
+    employeeId: number,
+    companyId: number,
+    payPeriodStart: Date,
+    payPeriodEnd: Date,
+    useAttendance: boolean,
+    manager?: EntityManager,
+    sharedDeductionsFingerprint?: string
+  ): Promise<string> {
+    // This detects changes to period, salary/allowances, attendance/leave, deductions/settings,
+    // eligibility, and fallback pay; it is not a snapshot, though each calculation uses REPEATABLE READ.
+    const userRepo = manager ? manager.getRepository(User) : getRepository(User);
+    const salaryRepo = manager
+      ? manager.getRepository(EmployeeSalaryStructure)
+      : getRepository(EmployeeSalaryStructure);
+    const allowanceRepo = manager ? manager.getRepository(EmployeeAllowance) : getRepository(EmployeeAllowance);
+    const attendanceRepo = manager ? manager.getRepository(AttendanceRecord) : getRepository(AttendanceRecord);
+    const leaveRepo = manager ? manager.getRepository(LeaveRequest) : getRepository(LeaveRequest);
+    const employee = await userRepo.findOne({ where: { id: employeeId, companyId, isActive: true } });
+    const structures = await salaryRepo.find({
+      where: { employeeId, companyId, isActive: true },
+      order: { effectiveFrom: 'DESC', createdAt: 'DESC', id: 'ASC' },
+    });
+    let selectedStructureId: number | null = null;
+    try {
+      selectedStructureId = selectApplicableSalaryStructure(structures, payPeriodStart)?.id || null;
+    } catch (error) {
+      if (!(error instanceof Error) ||
+          !error.message.includes('Ambiguous overlapping active salary structures')) {
+        throw error;
       }
     }
-
-    return results;
+    const hasApplicableStructure = structures.some((structure) => {
+      if (!structure.isActive) return false;
+      if (!structure.effectiveFrom) return true;
+      const effectiveFrom = new Date(structure.effectiveFrom);
+      effectiveFrom.setHours(0, 0, 0, 0);
+      const payrollDate = new Date(payPeriodStart);
+      payrollDate.setHours(0, 0, 0, 0);
+      return effectiveFrom <= payrollDate;
+    });
+    const allowances = !hasApplicableStructure && employee?.grossSalary && employee.grossSalary > 0
+      ? await allowanceRepo.find({ where: { employeeId, companyId }, order: { id: 'ASC' } })
+      : [];
+    let attendanceBusinessDates: string[] = [];
+    let leaves: LeaveRequest[] = [];
+    if (useAttendance) {
+      const attendance = await attendanceRepo
+        .createQueryBuilder('attendance')
+        .innerJoin('attendance.user', 'user')
+        .where('user.id = :employeeId', { employeeId })
+        .andWhere(
+          'COALESCE(attendance.attendanceBusinessDate, DATE(attendance.timestamp_in)) BETWEEN :startBusinessDate AND :endBusinessDate',
+          {
+            startBusinessDate: formatBusinessDate(payPeriodStart),
+            endBusinessDate: formatBusinessDate(payPeriodEnd),
+          }
+        )
+        .orderBy('attendance.id', 'ASC')
+        .getMany();
+      attendanceBusinessDates = Array.from(new Set(
+        attendance.map((record) =>
+          formatBusinessDate(record.attendanceBusinessDate || record.timestamp_in)
+        )
+      )).sort();
+      leaves = await leaveRepo
+        .createQueryBuilder('leave')
+        .innerJoin('leave.employee', 'employee')
+        .where('employee.id = :employeeId', { employeeId })
+        .andWhere('leave.status = :status', { status: 'Approved' })
+        .andWhere(
+          '(leave.start_date BETWEEN :start AND :end OR leave.end_date BETWEEN :start AND :end OR (leave.start_date <= :start AND leave.end_date >= :end))',
+          { start: payPeriodStart, end: payPeriodEnd }
+        )
+        .orderBy('leave.id', 'ASC')
+        .getMany();
+    }
+    const deductionsFingerprint = sharedDeductionsFingerprint ||
+      await PayrollDeductionService.getInputFingerprint(companyId, manager);
+    const payrollDate = new Date(payPeriodStart);
+    payrollDate.setHours(0, 0, 0, 0);
+    const applicableSalaryInputs = structures.filter((structure) => {
+      if (!structure.effectiveFrom) return true;
+      const effectiveFrom = new Date(structure.effectiveFrom);
+      effectiveFrom.setHours(0, 0, 0, 0);
+      return effectiveFrom <= payrollDate;
+    });
+    const latestEffectiveDate = applicableSalaryInputs.reduce((latest, structure) => {
+      const effectiveFrom = structure.effectiveFrom
+        ? new Date(structure.effectiveFrom).getTime()
+        : 0;
+      return Math.max(latest, effectiveFrom);
+    }, -1);
+    const salaryInputs = applicableSalaryInputs
+      .filter((structure) => {
+        const effectiveFrom = structure.effectiveFrom
+          ? new Date(structure.effectiveFrom).getTime()
+          : 0;
+        return effectiveFrom === latestEffectiveDate;
+      })
+      .map((structure) => ({
+      id: structure.id,
+      effectiveFrom: structure.effectiveFrom,
+      createdAt: structure.createdAt,
+      basicSalary: structure.basicSalary,
+      grossSalary: structure.grossSalary,
+      totalAllowances: structure.totalAllowances,
+      allowanceBreakdown: structure.allowanceBreakdown || [],
+    })).sort((a, b) => a.id - b.id);
+    const employeeInput = employee && {
+      id: employee.id,
+      companyId: employee.companyId,
+      isActive: employee.isActive,
+      ...(hasApplicableStructure
+        ? {}
+        : {
+            grossSalary: employee.grossSalary,
+            basicSalary: employee.basicSalary,
+          }),
+    };
+    const allowanceInputs = allowances.map((allowance) => ({
+      id: allowance.id,
+      allowanceType: allowance.allowanceType,
+      amount: allowance.amount,
+      customAllowanceName: allowance.customAllowanceName,
+      description: allowance.description,
+    }));
+    const leaveInputs = leaves.map((leave) => ({
+      type: leave.type,
+      startDate: formatBusinessDate(leave.start_date),
+      endDate: formatBusinessDate(leave.end_date),
+    })).sort((a, b) =>
+      a.startDate.localeCompare(b.startDate) ||
+      a.endDate.localeCompare(b.endDate) ||
+      a.type.localeCompare(b.type)
+    );
+    const snapshot = {
+      payPeriodStart: formatBusinessDate(payPeriodStart),
+      payPeriodEnd: formatBusinessDate(payPeriodEnd),
+      employee: employeeInput || null,
+      structures: salaryInputs,
+      selectedStructureId,
+      allowances: allowanceInputs,
+      useAttendance,
+      attendanceBusinessDates,
+      leaves: leaveInputs,
+      deductionsFingerprint,
+    };
+    return fingerprintPayrollInputs(snapshot);
   }
 }

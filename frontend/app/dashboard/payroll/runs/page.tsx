@@ -12,6 +12,10 @@ interface PayrollRun {
   payrollMonth: number;
   payrollYear: number;
   status: string;
+  generationStatus?: string;
+  expectedEmployeeCount?: number;
+  completedEmployeeCount?: number;
+  failedEmployeeCount?: number;
   employeeCount: number;
   totalNet: number;
   totalGross: number;
@@ -99,14 +103,16 @@ export default function PayrollRunsPage() {
 
     setGenerating(true);
     try {
-      await apiClient.generatePayrollRun({
+      const response = await apiClient.generatePayrollRun({
         companyId,
         month: parseInt(selectedMonth),
         year: parseInt(selectedYear),
         useAttendance,
       });
-      
-      alert("Payroll run generated successfully!");
+      const run = response.data?.payrollRun;
+      alert(run?.generationStatus === "COMPLETE"
+        ? "Payroll run generated successfully!"
+        : `Payroll run is incomplete: ${run?.completedEmployeeCount || 0} of ${run?.expectedEmployeeCount || 0} employees completed; ${run?.failedEmployeeCount || 0} failed.`);
       setShowGenerateModal(false);
       loadPayrollRuns();
     } catch (err: any) {
@@ -221,9 +227,21 @@ export default function PayrollRunsPage() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     {getStatusBadge(run.status)}
+                    {run.generationStatus && (
+                      <div className="mt-1 text-xs text-gray-600">
+                        Generation: {run.generationStatus.toLowerCase()}
+                      </div>
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {run.employeeCount}
+                    {run.expectedEmployeeCount
+                      ? `${run.completedEmployeeCount || 0}/${run.expectedEmployeeCount}`
+                      : run.employeeCount}
+                    {(run.failedEmployeeCount || 0) > 0 && (
+                      <div className="text-xs text-red-600">
+                        {run.failedEmployeeCount} failed
+                      </div>
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                     {formatCurrency(run.totalGross || 0)}

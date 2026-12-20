@@ -8,6 +8,7 @@ import {
   JoinColumn,
   OneToMany,
   Unique,
+  Check,
 } from 'typeorm';
 import { Company } from './Company';
 import { User } from './User';
@@ -15,6 +16,14 @@ import { User } from './User';
 // Forward declarations for circular dependency avoidance
 import type { PayrollItem } from './PayrollItem';
 import type { PayrollApproval } from './PayrollApproval';
+import type { PayrollRunEmployeeOutcome } from './PayrollRunEmployeeOutcome';
+
+export enum PayrollGenerationStatus {
+  GENERATING = 'GENERATING',
+  INCOMPLETE = 'INCOMPLETE',
+  COMPLETE = 'COMPLETE',
+  FAILED = 'FAILED',
+}
 
 export enum PayrollRunStatus {
   DRAFT = 'DRAFT',
@@ -30,6 +39,14 @@ export enum PayrollRunStatus {
 
 @Entity('payroll_run')
 @Unique('uq_payroll_run_company_period', ['companyId', 'payrollMonth', 'payrollYear'])
+@Check(
+  'ck_payroll_run_generation_status',
+  `"generationStatus" IN ('GENERATING', 'INCOMPLETE', 'COMPLETE', 'FAILED')`
+)
+@Check(
+  'ck_payroll_run_generation_counts',
+  `"expectedEmployeeCount" >= 0 AND "completedEmployeeCount" >= 0 AND "failedEmployeeCount" >= 0 AND "completedEmployeeCount" + "failedEmployeeCount" <= "expectedEmployeeCount"`
+)
 export class PayrollRun {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -113,6 +130,27 @@ export class PayrollRun {
   @Column({ default: 0 })
   employeeCount!: number;
 
+  @Column({ type: 'varchar', length: 20, default: PayrollGenerationStatus.COMPLETE })
+  generationStatus!: PayrollGenerationStatus;
+
+  @Column({ type: 'int', default: 0 })
+  expectedEmployeeCount!: number;
+
+  @Column({ type: 'int', default: 0 })
+  completedEmployeeCount!: number;
+
+  @Column({ type: 'int', default: 0 })
+  failedEmployeeCount!: number;
+
+  @Column({ default: false })
+  usesAttendance!: boolean;
+
+  @Column({ type: 'timestamp', nullable: true })
+  generationStartedAt?: Date;
+
+  @Column({ type: 'timestamp', nullable: true })
+  generationCompletedAt?: Date;
+
   // Payment tracking
   @Column({ nullable: true })
   csvFilePath?: string;
@@ -139,6 +177,9 @@ export class PayrollRun {
 
   @OneToMany('PayrollApproval', 'payrollRun')
   approvals!: PayrollApproval[];
+
+  @OneToMany('PayrollRunEmployeeOutcome', 'payrollRun')
+  employeeOutcomes!: PayrollRunEmployeeOutcome[];
 
   @CreateDateColumn()
   createdAt!: Date;

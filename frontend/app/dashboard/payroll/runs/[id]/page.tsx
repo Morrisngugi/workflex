@@ -53,6 +53,10 @@ interface PayrollRunDetail {
     payrollYear: number;
     status: string;
     employeeCount: number;
+    generationStatus: string;
+    expectedEmployeeCount: number;
+    completedEmployeeCount: number;
+    failedEmployeeCount: number;
     totalBasicSalary: number;
     totalGross: number;
     totalNet: number;
@@ -69,6 +73,17 @@ interface PayrollRunDetail {
     createdAt: string;
   };
   items: PayrollItem[];
+  outcomes: Array<{
+    id: number;
+    employeeId: number;
+    employee: { id: number; name?: string; employeeNumber?: string };
+    status: string;
+    failureCategory?: string;
+    diagnosticCode?: string;
+    diagnosticMessage?: string;
+    retryCount: number;
+    retryAllowed: boolean;
+  }>;
 }
 
 interface ApprovalRecord {
@@ -107,6 +122,7 @@ export default function PayrollRunDetailPage() {
   const [actionType, setActionType] = useState<"submit" | "approve-ceo" | "approve-finance" | "reject" | "send-back" | null>(null);
   const [actionComments, setActionComments] = useState("");
   const [processing, setProcessing] = useState(false);
+  const [retryingOutcomeId, setRetryingOutcomeId] = useState<number | null>(null);
   
   // Employee detail modal state
   const [selectedEmployee, setSelectedEmployee] = useState<PayrollItem | null>(null);
@@ -218,9 +234,13 @@ export default function PayrollRunDetailPage() {
     );
   };
 
-  const canSubmit = (userRole === "hr_manager" || userRole === "payroll_officer") && payrollRun?.payrollRun.status === "DRAFT";
-  const canApproveCEO = (userRole === "ceo" || userRole === "managing_director") && payrollRun?.payrollRun.status === "PENDING_CEO_APPROVAL";
-  const canApproveFinance = (userRole === "finance_manager" || userRole === "cfo") && payrollRun?.payrollRun.status === "PENDING_FINANCE_APPROVAL";
+  const generationComplete = payrollRun?.payrollRun.generationStatus === "COMPLETE";
+  const canSubmit = (userRole === "hr_manager" || userRole === "payroll_officer") &&
+    payrollRun?.payrollRun.status === "DRAFT" && generationComplete;
+  const canApproveCEO = (userRole === "ceo" || userRole === "managing_director") &&
+    payrollRun?.payrollRun.status === "PENDING_CEO_APPROVAL" && generationComplete;
+  const canApproveFinance = (userRole === "finance_manager" || userRole === "cfo") &&
+    payrollRun?.payrollRun.status === "PENDING_FINANCE_APPROVAL" && generationComplete;
   const canDownloadCSV = (userRole === "finance_manager" || userRole === "cfo") && 
                          (payrollRun?.payrollRun.status === "APPROVED" || 
                           payrollRun?.payrollRun.status === "PROCESSING_PAYMENT" || 
@@ -229,6 +249,50 @@ export default function PayrollRunDetailPage() {
                     payrollRun?.payrollRun.status?.includes("PENDING") &&
                     !payrollRun?.payrollRun.approvedByCEOAt; // Cannot reject after CEO approval
   const canEditEmployee = (userRole === "hr_manager" || userRole === "payroll_officer") && payrollRun?.payrollRun.status === "DRAFT";
+  const canRetryOutcome = (userRole === "hr_manager" || userRole === "payroll_officer") &&
+    payrollRun?.payrollRun.status === "DRAFT";
+  const canResumeGeneration = canRetryOutcome && (
+    payrollRun?.payrollRun.generationStatus === "FAILED" ||
+    payrollRun?.outcomes.some((outcome) =>
+      outcome.status === "PENDING" ||
+      outcome.status === "PROCESSING" ||
+      (outcome.status === "FAILED" &&
+        ["DATABASE_FAILURE", "PROCESSING_INTERRUPTED"].includes(outcome.failureCategory || ""))
+    )
+  );
+
+  const handleRetryOutcome = async (outcomeId: number) => {
+    if (!payrollRunId) return;
+    setRetryingOutcomeId(outcomeId);
+    try {
+      const response = await apiClient.retryPayrollEmployee(payrollRunId, outcomeId);
+      alert(response.data?.diagnosticMessage || response.message || "Employee payroll retry finished");
+      await loadPayrollRun();
+    } catch (err: any) {
+      alert(err.message || "Failed to retry employee payroll");
+      await loadPayrollRun();
+    } finally {
+      setRetryingOutcomeId(null);
+    }
+  };
+
+  const handleResumeGeneration = async () => {
+    if (!payrollRunId) return;
+    setProcessing(true);
+    try {
+      const response = await apiClient.resumePayrollRun(payrollRunId);
+      const run = response.data?.payrollRun;
+      alert(run
+        ? `Generation ${run.generationStatus.toLowerCase()}: ${run.completedEmployeeCount} of ${run.expectedEmployeeCount} employees completed; ${run.failedEmployeeCount} failed.`
+        : response.message || "Payroll generation resumed");
+      await loadPayrollRun();
+    } catch (err: any) {
+      alert(err.message || "Failed to resume payroll generation");
+      await loadPayrollRun();
+    } finally {
+      setProcessing(false);
+    }
+  };
 
   const openEmployeeModal = (employee: PayrollItem) => {
     setSelectedEmployee(employee);
@@ -332,6 +396,10 @@ export default function PayrollRunDetailPage() {
   }
 
   const run = payrollRun.payrollRun;
+  const expectedEmployeeCount = run.expectedEmployeeCount || run.employeeCount;
+  const completedEmployeeCount = run.expectedEmployeeCount
+    ? run.completedEmployeeCount
+    : run.employeeCount;
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
@@ -353,6 +421,15 @@ export default function PayrollRunDetailPage() {
 
           {/* Action Buttons */}
           <div className="flex gap-2">
+            {canResumeGeneration && (
+              <button
+                onClick={handleResumeGeneration}
+                disabled={processing}
+                className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:bg-gray-400"
+              >
+                {processing ? "Resuming..." : "Resume Generation"}
+              </button>
+            )}
             {canSubmit && (
               <button
                 onClick={() => openActionModal("submit")}
@@ -415,10 +492,25 @@ export default function PayrollRunDetailPage() {
       </div>
 
       {/* Summary Cards */}
+      {run.generationStatus !== "COMPLETE" && (
+        <div className={`rounded-lg p-4 mb-6 border ${
+          run.generationStatus === "FAILED" ? "bg-red-50 border-red-200" : "bg-amber-50 border-amber-200"
+        }`}>
+          <p className="font-semibold text-gray-900">Generation: {run.generationStatus}</p>
+          <p className="text-sm text-gray-700 mt-1">
+            {completedEmployeeCount} of {expectedEmployeeCount} employees completed; {run.failedEmployeeCount} failed.
+            Incomplete payroll runs cannot be submitted or approved.
+          </p>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-white rounded-lg shadow p-4">
-          <p className="text-sm text-gray-600">Employees</p>
-          <p className="text-2xl font-bold text-gray-900">{run.employeeCount}</p>
+          <p className="text-sm text-gray-600">Employees completed / expected</p>
+          <p className="text-2xl font-bold text-gray-900">
+            {completedEmployeeCount}/{expectedEmployeeCount}
+          </p>
+          <p className="text-xs text-red-600">{run.failedEmployeeCount} failed</p>
         </div>
         <div className="bg-white rounded-lg shadow p-4">
           <p className="text-sm text-gray-600">Total Gross</p>
@@ -459,6 +551,39 @@ export default function PayrollRunDetailPage() {
             )}
           </div>
         </div>
+      )}
+
+      {payrollRun.outcomes.some((outcome) => outcome.status === "FAILED") && (
+        <section className="bg-red-50 border border-red-200 rounded-lg mb-6">
+          <div className="px-6 py-4 border-b border-red-200">
+            <h2 className="text-lg font-semibold text-red-900">Employees requiring payroll attention</h2>
+          </div>
+          <ul className="divide-y divide-red-100">
+            {payrollRun.outcomes.filter((outcome) => outcome.status === "FAILED").map((outcome) => (
+              <li key={outcome.id} className="px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="font-medium text-gray-900">
+                    {outcome.employee.name || `Employee ${outcome.employeeId}`}
+                    {outcome.employee.employeeNumber ? ` (${outcome.employee.employeeNumber})` : ""}
+                  </p>
+                  <p className="text-sm text-red-800">{outcome.diagnosticMessage || "Payroll calculation failed."}</p>
+                  <p className="text-xs text-gray-600">
+                    {outcome.failureCategory || outcome.diagnosticCode} · retries: {outcome.retryCount}
+                  </p>
+                </div>
+                {canRetryOutcome && outcome.retryAllowed && (
+                  <button
+                    onClick={() => handleRetryOutcome(outcome.id)}
+                    disabled={retryingOutcomeId !== null}
+                    className="px-3 py-2 bg-red-700 text-white rounded hover:bg-red-800 disabled:bg-gray-400"
+                  >
+                    {retryingOutcomeId === outcome.id ? "Retrying..." : "Retry employee"}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {/* Employee List */}

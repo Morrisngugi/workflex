@@ -15,6 +15,8 @@ import { PayrollItem } from '../entity/PayrollItem';
 import { Payslip } from '../entity/Payslip';
 import { LeavePolicy } from '../entity/LeavePolicy';
 import { PayrollRun } from '../entity/PayrollRun';
+import { PayrollRunEmployeeOutcome } from '../entity/PayrollRunEmployeeOutcome';
+import { PayrollRunEmployeeOutcomeArchive } from '../entity/PayrollRunEmployeeOutcomeArchive';
 import { EmployeeSalaryStructure } from '../entity/EmployeeSalaryStructure';
 import { EmployeeAllowance } from '../entity/EmployeeAllowance';
 import { Notification } from '../entity/Notification';
@@ -868,68 +870,78 @@ router.delete('/companies/:companyId/permanent', authenticateJWT, async (req, re
       return res.status(403).json({ message: 'Access denied. System admin only.' });
     }
     
-    const companyRepo = getRepository(Company);
-    const userRepo = getRepository(User);
-    const payrollSettingRepo = getRepository(PayrollSetting);
-    const holidayRepo = getRepository(Holiday);
-    const payrollDeductionConfigRepo = getRepository(PayrollDeductionConfig);
-    const payrollItemRepo = getRepository(PayrollItem);
-    const payslipRepo = getRepository(Payslip);
-    const leavePolicyRepo = getRepository(LeavePolicy);
-    const payrollRunRepo = getRepository(PayrollRun);
-    const employeeSalaryStructureRepo = getRepository(EmployeeSalaryStructure);
-    const employeeAllowanceRepo = getRepository(EmployeeAllowance);
-    const notificationRepo = getRepository(Notification);
+    const deletionResult = await getConnection().transaction(async (manager) => {
+      const companyRepo = manager.getRepository(Company);
+      const company = await companyRepo.findOne({
+        where: { id: companyId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!company) return { kind: 'not-found' as const };
 
-    const company = await companyRepo.findOne({ 
-      where: { id: companyId },
-      relations: ['users']
+      if (company.isDeleted && company.deletedAt) {
+        const sixMonthsAgo = new Date();
+        sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+        if (company.deletedAt > sixMonthsAgo) {
+          return {
+            kind: 'retention' as const,
+            deletedAt: company.deletedAt,
+            canDeleteAt: new Date(company.deletedAt.getTime() + 6 * 30 * 24 * 60 * 60 * 1000),
+          };
+        }
+      }
+
+      const payrollHistoryCounts = [
+        await manager.getRepository(PayrollRun).count({ where: { companyId } }),
+        await manager.getRepository(PayrollItem).count({ where: { companyId } }),
+        await manager.getRepository(Payslip).count({ where: { companyId } }),
+        await manager.getRepository(PayrollRunEmployeeOutcome).createQueryBuilder('outcome')
+          .innerJoin('outcome.payrollRun', 'run')
+          .where('run.companyId = :companyId', { companyId })
+          .getCount(),
+        await manager.getRepository(PayrollRunEmployeeOutcomeArchive)
+          .count({ where: { companyId } }),
+      ];
+      if (payrollHistoryCounts.some((count) => count > 0)) {
+        return { kind: 'payroll-history' as const };
+      }
+
+      const users = await manager.getRepository(User).find({ where: { companyId } });
+      const userIds = users.map((user) => user.id);
+      if (userIds.length > 0) {
+        await manager.getRepository(Notification).delete({ userId: In(userIds) });
+      }
+
+      await manager.getRepository(PayrollDeductionConfig).delete({ companyId });
+      await manager.getRepository(Holiday).delete({ companyId });
+      await manager.getRepository(LeavePolicy).delete({ companyId });
+      await manager.getRepository(EmployeeAllowance).delete({ companyId });
+      await manager.getRepository(EmployeeSalaryStructure).delete({ companyId });
+      await manager.getRepository(PayrollSetting).delete({ companyId });
+      if (users.length > 0) await manager.getRepository(User).remove(users);
+      await companyRepo.remove(company);
+      return { kind: 'deleted' as const, id: company.id, name: company.name };
     });
 
-    if (!company) {
+    if (deletionResult.kind === 'not-found') {
       return res.status(404).json({ message: 'Company not found' });
     }
-
-    // Check if company has been soft-deleted for less than 6 months
-    if (company.isDeleted && company.deletedAt) {
-      const sixMonthsAgo = new Date();
-      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-      
-      if (company.deletedAt > sixMonthsAgo) {
-        return res.status(403).json({ 
-          message: 'Company can only be permanently deleted 6 months after soft deletion',
-          deletedAt: company.deletedAt,
-          canDeleteAt: new Date(company.deletedAt.getTime() + 6 * 30 * 24 * 60 * 60 * 1000)
-        });
-      }
+    if (deletionResult.kind === 'retention') {
+      return res.status(403).json({
+        message: 'Company can only be permanently deleted 6 months after soft deletion',
+        deletedAt: deletionResult.deletedAt,
+        canDeleteAt: deletionResult.canDeleteAt,
+      });
     }
-
-    // Hard delete: remove all data
-    await payslipRepo.delete({ companyId });
-    await payrollItemRepo.delete({ companyId });
-    await payrollRunRepo.delete({ companyId });
-    await payrollDeductionConfigRepo.delete({ companyId });
-    await holidayRepo.delete({ companyId });
-    await leavePolicyRepo.delete({ companyId });
-    await employeeAllowanceRepo.delete({ companyId });
-    await employeeSalaryStructureRepo.delete({ companyId });
-    await payrollSettingRepo.delete({ companyId });
-
-    if (company.users && company.users.length > 0) {
-      const userIds = company.users.map(u => u.id);
-      await notificationRepo.delete({ userId: In(userIds) });
+    if (deletionResult.kind === 'payroll-history') {
+      return res.status(409).json({
+        message: 'Company payroll audit history must be retained; permanent deletion is blocked',
+      });
     }
-
-    if (company.users && company.users.length > 0) {
-      await userRepo.remove(company.users);
-    }
-
-    await companyRepo.remove(company);
 
     res.json({ 
       message: 'Company permanently deleted with all associated data',
-      companyId: company.id,
-      companyName: company.name
+      companyId: deletionResult.id,
+      companyName: deletionResult.name
     });
   } catch (error) {
     console.error('Error permanently deleting company:', error);

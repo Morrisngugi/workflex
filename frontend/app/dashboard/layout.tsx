@@ -108,7 +108,7 @@ export default function DashboardLayout({
     try {
       await apiClient.logout();
     } catch (error) {
-      window.alert("The server could not confirm logout. Please close this browser window.");
+      window.alert("Your local session was cleared, but the server could not confirm logout. Please check your connection and try again.");
     }
     router.push("/login");
   };

@@ -273,7 +273,19 @@ class ApiClient {
 
   async logout(): Promise<void> {
     try {
-      await this.fetch<void>("/auth/logout", { method: "POST" });
+      const headers: Record<string, string> = {};
+      if (this.token) headers.Authorization = `Bearer ${this.token}`;
+
+      const response = await fetch(`${this.baseUrl}/auth/logout`, {
+        method: "POST",
+        headers,
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.message || `HTTP error ${response.status}`);
+      }
     } finally {
       this.clearToken();
       if (typeof window !== "undefined") localStorage.removeItem("user");
@@ -423,6 +435,18 @@ class ApiClient {
 
   async getPayrollRun(id: number): Promise<any> {
     return this.fetch<any>(`/payroll/runs/${id}`);
+  }
+
+  async retryPayrollEmployee(payrollRunId: number, outcomeId: number): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/outcomes/${outcomeId}/retry`, {
+      method: "POST",
+    });
+  }
+
+  async resumePayrollRun(payrollRunId: number): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/resume`, {
+      method: "POST",
+    });
   }
 
   async submitForCEOApproval(payrollRunId: number, comments?: string): Promise<any> {

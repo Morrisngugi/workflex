@@ -5,7 +5,13 @@ import { getRepository } from 'typeorm';
 import { User } from '../entity/User';
 import { authenticateJWT } from '../middleware/auth';
 import { sendPasswordChangedEmail, sendPasswordResetEmail } from '../services/emailService';
-import { createUserSession, revokeSession, rotateRefreshToken } from '../services/authSessionService';
+import {
+  createUserSession,
+  getLogoutSessionId,
+  revokeSession,
+  revokeSessionByRefreshToken,
+  rotateRefreshToken
+} from '../services/authSessionService';
 import { changeAuthenticatedPassword, consumePasswordResetToken, invalidatePasswordResetToken, issuePasswordResetToken, PasswordChangeError, PasswordResetError } from '../services/passwordResetService';
 import { getPasswordValidationError } from '../services/passwordPolicy';
 
@@ -293,11 +299,20 @@ router.post('/refresh', async (req, res) => {
   }
 });
 
-router.post('/logout', authenticateJWT, async (req, res) => {
-  const sessionId = (req as any).user?.sessionId;
-  if (typeof sessionId !== 'string') return res.status(401).json({ message: 'Unauthorized' });
+router.post('/logout', async (req, res) => {
   try {
-    await revokeSession(sessionId);
+    const authorization = req.headers.authorization;
+    const bearerToken = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
+    const accessToken = bearerToken || getCookie(req, 'token') || getCookie(req, 'jwt');
+    const sessionId = getLogoutSessionId(accessToken);
+
+    if (sessionId) {
+      await revokeSession(sessionId);
+    } else {
+      const refreshToken = getCookie(req, REFRESH_COOKIE);
+      if (refreshToken) await revokeSessionByRefreshToken(refreshToken);
+    }
+
     clearRefreshCookie(res);
     return res.status(204).end();
   } catch (error) {

@@ -39,6 +39,7 @@ export class PayrollApprovalService {
           payrollRun.status !== PayrollRunStatus.PENDING_HR_REVIEW) {
         throw new Error(`Can only submit DRAFT or PENDING_HR_REVIEW payrolls for CEO approval`);
       }
+      await PayrollRunService.assertGenerationComplete(payrollRunId, manager);
       const submitter = await manager.getRepository(User).findOne({
         where: { id: submitterId, companyId: payrollRun.companyId }
       });
@@ -79,6 +80,7 @@ export class PayrollApprovalService {
       if (payrollRun.status !== PayrollRunStatus.PENDING_CEO_APPROVAL) {
         throw new Error(`Payroll run must be in PENDING_CEO_APPROVAL status`);
       }
+      await PayrollRunService.assertGenerationComplete(payrollRunId, manager);
       await resolvePayrollActor(manager, ceoId, payrollRun.companyId, Permission.APPROVE_PAYROLL_EXECUTIVE);
       const ceo = await manager.getRepository(User).findOne({ where: { id: ceoId } });
       if (!ceo || !['ceo', 'managing_director'].includes(ceo.role)) {
@@ -136,6 +138,7 @@ export class PayrollApprovalService {
       if (payrollRun.status !== PayrollRunStatus.PENDING_CEO_APPROVAL) {
         throw new Error(`Payroll run must be in PENDING_CEO_APPROVAL status, current status: ${payrollRun.status}`);
       }
+      await PayrollRunService.assertGenerationComplete(payrollRunId);
 
       // Verify CEO belongs to company and has appropriate role
       console.log(`🔍 Verifying CEO ${ceoId} in company ${payrollRun.companyId}...`);
@@ -283,22 +286,17 @@ export class PayrollApprovalService {
     ceoId: number,
     context?: ApprovalContext
   ): Promise<PayrollRun> {
-    const payrollRunRepo = getRepository(PayrollRun);
-    const userRepo = getRepository(User);
-
-    const payrollRun = await payrollRunRepo.findOne({ where: { id: payrollRunId } });
-    if (!payrollRun) {
-      throw new Error(`Payroll run ${payrollRunId} not found`);
-    }
-
-    // Check if CEO has approved
-    if (payrollRun.status !== PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
-      throw new Error(`Payroll run must be in PENDING_FINANCE_APPROVAL status`);
-    }
-
-    // This is essentially a no-op as the status is already set by CEO approval
-    // But we keep this method for workflow clarity
-    return payrollRun;
+    return getConnection().transaction(async (manager) => {
+      const payrollRun = await manager.getRepository(PayrollRun).findOne({
+        where: { id: payrollRunId },
+      });
+      if (!payrollRun) throw new Error(`Payroll run ${payrollRunId} not found`);
+      if (payrollRun.status !== PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
+        throw new Error(`Payroll run must be in PENDING_FINANCE_APPROVAL status`);
+      }
+      await PayrollRunService.assertGenerationComplete(payrollRunId, manager);
+      return payrollRun;
+    });
   }
 
   /**
@@ -321,6 +319,7 @@ export class PayrollApprovalService {
       if (payrollRun.status !== PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
         throw new Error(`Payroll run must be in PENDING_FINANCE_APPROVAL status`);
       }
+      await PayrollRunService.assertGenerationComplete(payrollRunId, manager);
       await resolvePayrollActor(manager, financeManagerId, payrollRun.companyId, Permission.APPROVE_PAYROLL_FINANCE);
       const financeManager = await manager.getRepository(User).findOne({ where: { id: financeManagerId } });
       if (!financeManager || !['finance_manager', 'cfo'].includes(financeManager.role)) {
@@ -377,6 +376,7 @@ export class PayrollApprovalService {
       if (payrollRun.status !== PayrollRunStatus.PENDING_FINANCE_APPROVAL) {
         throw new Error(`Payroll run must be in PENDING_FINANCE_APPROVAL status, current status: ${payrollRun.status}`);
       }
+      await PayrollRunService.assertGenerationComplete(payrollRunId);
 
       // Verify Finance Manager belongs to company and has appropriate role
       const financeManager = await userRepo.findOne({
@@ -587,6 +587,7 @@ export class PayrollApprovalService {
       if (payrollRun.status !== PayrollRunStatus.APPROVED) {
         throw new Error(`Can only process payment for APPROVED payroll runs`);
       }
+      await PayrollRunService.assertGenerationComplete(payrollRunId, manager);
       await resolvePayrollActor(manager, userId, payrollRun.companyId, Permission.PROCESS_BANK_PAYMENT);
       const processor = await userRepo.findOne({ where: { id: userId, companyId: payrollRun.companyId } });
       if (!processor || processor.role !== 'finance_manager') {
@@ -616,6 +617,7 @@ export class PayrollApprovalService {
         lock: { mode: 'pessimistic_write' }
       });
       if (!payrollRun) throw new Error(`Payroll run ${payrollRunId} not found`);
+      await PayrollRunService.assertGenerationComplete(payrollRunId, manager);
       await resolvePayrollActor(manager, userId, payrollRun.companyId, Permission.PROCESS_BANK_PAYMENT);
       const processor = await userRepo.findOne({ where: { id: userId, companyId: payrollRun.companyId } });
       if (!processor || processor.role !== 'finance_manager') {
