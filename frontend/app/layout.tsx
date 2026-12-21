@@ -4,6 +4,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "WorkFlex - HR & Payroll Management",
   description: "Comprehensive HR and payroll management system",
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export default function RootLayout({
