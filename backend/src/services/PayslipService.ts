@@ -12,6 +12,10 @@ import http from 'http';
 import { PayrollCalculationService } from './PayrollCalculationService';
 import { Permission } from '../middleware/permissions';
 import { resolvePayrollActor } from './payrollActor';
+import {
+  ensurePrivateFileDirectory,
+  getPrivateRelativePath,
+} from './privateFileAccess';
 
 export class PayslipService {
   private payrollDeductionService: PayrollDeductionService;
@@ -194,10 +198,7 @@ export class PayslipService {
   private async generatePayslipPDF(payslip: Payslip, employee: User): Promise<string> {
     return new Promise(async (resolve, reject) => {
       // Create uploads/payslips directory if it doesn't exist
-      const uploadsDir = path.join(process.cwd(), 'uploads', 'payslips');
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
-      }
+      const uploadsDir = ensurePrivateFileDirectory('payslips');
 
       const filename = `payslip_${employee.id}_${payslip.id}_${Date.now()}.pdf`;
       const filePath = path.join(uploadsDir, filename);
@@ -430,7 +431,7 @@ export class PayslipService {
       doc.end();
 
       stream.on('finish', () => {
-        resolve(`uploads/payslips/${filename}`);
+        resolve(getPrivateRelativePath('payslips', filename));
       });
 
       stream.on('error', (error) => {

@@ -573,8 +573,7 @@ export class PayrollApprovalService {
    */
   static async markAsProcessingPayment(
     payrollRunId: number,
-    userId: number,
-    csvFilePath?: string
+    userId: number
   ): Promise<PayrollRun> {
     return getConnection().transaction(async manager => {
       const payrollRunRepo = manager.getRepository(PayrollRun);
@@ -594,7 +593,6 @@ export class PayrollApprovalService {
         throw new Error(`User is not authorized to process payroll payment`);
       }
       payrollRun.status = PayrollRunStatus.PROCESSING_PAYMENT;
-      if (csvFilePath) payrollRun.csvFilePath = csvFilePath;
       return await payrollRunRepo.save(payrollRun);
     });
   }

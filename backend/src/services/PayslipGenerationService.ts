@@ -11,6 +11,11 @@ import { PayrollRun } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
 import { Payslip } from '../entity/Payslip';
 import { Company } from '../entity/Company';
+import {
+  ensurePrivateFileDirectory,
+  getPrivateRelativePath,
+  resolvePrivateFilePath,
+} from './privateFileAccess';
 
 export class PayslipGenerationService {
   /**
@@ -163,16 +168,12 @@ export class PayslipGenerationService {
     const failedPayslips: { employeeId: number; employeeName: string; error: string }[] = [];
 
     // Create payslips directory if it doesn't exist
-    const payslipsDir = path.join(__dirname, '../../uploads/payslips');
-    if (!fs.existsSync(payslipsDir)) {
-
-      try {
-        fs.mkdirSync(payslipsDir, { recursive: true, mode: 0o777 });
-
-      } catch (error) {
-        console.error(`âœ— Failed to create directory:`, error);
-        throw new Error(`Cannot create payslips directory: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      }
+    let payslipsDir: string;
+    try {
+      payslipsDir = ensurePrivateFileDirectory('payslips');
+    } catch (error) {
+      console.error(`âœ— Failed to create directory:`, error);
+      throw new Error(`Cannot create payslips directory: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
     
     // Test write permissions
@@ -200,7 +201,7 @@ export class PayslipGenerationService {
         );
 
         // Encrypt the PDF with the password
-        const fullPdfPath = path.join(__dirname, '../../', pdfPath);
+        const fullPdfPath = resolvePrivateFilePath(pdfPath, 'payslips');
         await this.encryptPDF(fullPdfPath, pdfPassword);
 
 
@@ -292,7 +293,7 @@ export class PayslipGenerationService {
   ): Promise<string> {
     const fileName = `payslip-${item.employeeId}-${payrollRun.payrollMonth}-${payrollRun.payrollYear}.pdf`;
     const filePath = path.join(outputDir, fileName);
-    const relativePath = `/uploads/payslips/${fileName}`;
+    const relativePath = getPrivateRelativePath('payslips', fileName);
 
     // Load company logo BEFORE creating PDF
     let logoBuffer: Buffer | null = null;

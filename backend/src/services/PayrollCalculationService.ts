@@ -478,8 +478,9 @@ export class PayrollCalculationService {
   static calculateWorkingDays(startDate: Date, endDate: Date): number {
     let count = 0;
     const current = new Date(startDate);
+    const finalDate = new Date(endDate);
     
-    while (current <= endDate) {
+    while (current <= finalDate) {
       const day = current.getDay();
       // Exclude Saturday (6) and Sunday (0)
       if (day !== 0 && day !== 6) {

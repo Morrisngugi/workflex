@@ -6,6 +6,7 @@ import { Company } from '../entity/Company';
 import {
   classifyDatabaseFailure,
   PayrollCalculationService,
+  PAYROLL_CALCULATION_RULES_VERSION,
 } from './PayrollCalculationService';
 import { PayrollSetting } from '../entity/PayrollSetting';
 import { PayrollDeductionService } from './PayrollDeductionService';
@@ -42,10 +43,10 @@ export interface PayrollEmployeeOutcomeSummary {
   employeeId: number;
   employee: { id: number; name?: string; employeeNumber?: string };
   status: PayrollEmployeeOutcomeStatus;
-  payrollItemId?: number;
-  failureCategory?: PayrollEmployeeFailureCategory;
-  diagnosticCode?: string;
-  diagnosticMessage?: string;
+  payrollItemId?: number | null;
+  failureCategory?: PayrollEmployeeFailureCategory | null;
+  diagnosticCode?: string | null;
+  diagnosticMessage?: string | null;
   retryCount: number;
   retryAllowed: boolean;
   lastAttemptAt?: Date;
@@ -105,6 +106,9 @@ export class PayrollRunService {
     });
     if (!company) {
       throw new Error(`Company ${companyId} not found`);
+    }
+    if (!company.isActive || company.isDeleted) {
+      throw new Error(`Company ${companyId} is inactive`);
     }
 
     // Check if generator user exists and belongs to company
@@ -381,7 +385,8 @@ export class PayrollRunService {
         const attempt = await attemptRepo.findOne({
           where: { outcomeId: outcome.id, attemptNumber: outcome.retryCount + 1 },
         });
-        if (attempt && attempt.claimGeneration !== outcome.claimGeneration) {
+        if (attempt && (attempt.claimGeneration !== outcome.claimGeneration ||
+            attempt.status !== 'PROCESSING')) {
           throw new Error('Processing outcome claim history is inconsistent; manual reconciliation is required');
         }
         if (items.length === 1 &&
@@ -393,13 +398,13 @@ export class PayrollRunService {
           }
           outcome.status = PayrollEmployeeOutcomeStatus.COMPLETED;
           outcome.payrollItemId = items[0].id;
-          outcome.failureCategory = undefined;
-          outcome.diagnosticCode = undefined;
-          outcome.diagnosticMessage = undefined;
+          outcome.failureCategory = null;
+          outcome.diagnosticCode = null;
+          outcome.diagnosticMessage = null;
           attempt.status = 'COMPLETED';
-          attempt.failureCategory = undefined;
-          attempt.diagnosticCode = undefined;
-          attempt.diagnosticMessage = undefined;
+          attempt.failureCategory = null;
+          attempt.diagnosticCode = null;
+          attempt.diagnosticMessage = null;
           attempt.completedAt = new Date();
           await attemptRepo.save(attempt);
           await outcomeRepo.save(outcome);
@@ -466,13 +471,13 @@ export class PayrollRunService {
       attempt.completedAt = null;
       await attemptRepo.save(attempt);
       outcome.status = PayrollEmployeeOutcomeStatus.PROCESSING;
-      outcome.payrollItemId = undefined;
+      outcome.payrollItemId = null;
       outcome.retryCount = Math.max(0, attemptNumber - 1);
       outcome.claimGeneration = claimGeneration;
       outcome.lastAttemptAt = new Date();
-      outcome.failureCategory = undefined;
-      outcome.diagnosticCode = undefined;
-      outcome.diagnosticMessage = undefined;
+      outcome.failureCategory = null;
+      outcome.diagnosticCode = null;
+      outcome.diagnosticMessage = null;
       await outcomeRepo.save(outcome);
       run.generationStatus = PayrollGenerationStatus.GENERATING;
       run.generationCompletedAt = undefined;
@@ -513,6 +518,7 @@ export class PayrollRunService {
         }
         const attempt = await attemptRepo.findOne({
           where: { outcomeId: outcome.id, attemptNumber: claim.attemptNumber },
+          lock: { mode: 'pessimistic_write' },
         });
         if (!attempt ||
             attempt.status !== 'PROCESSING' ||
@@ -603,9 +609,9 @@ export class PayrollRunService {
         const savedItem = await manager.getRepository(PayrollItem).save(item);
         outcome.payrollItemId = savedItem.id;
         outcome.status = PayrollEmployeeOutcomeStatus.COMPLETED;
-        outcome.failureCategory = undefined;
-        outcome.diagnosticCode = undefined;
-        outcome.diagnosticMessage = undefined;
+        outcome.failureCategory = null;
+        outcome.diagnosticCode = null;
+        outcome.diagnosticMessage = null;
         attempt.status = 'COMPLETED';
         attempt.inputFingerprint = calculation.inputFingerprint;
         attempt.completedAt = new Date();
@@ -630,16 +636,28 @@ export class PayrollRunService {
     if (claim.attemptNumber === undefined || claim.claimGeneration === undefined) return false;
     return getConnection().transaction(async (manager) => {
         const outcomeRepo = manager.getRepository(PayrollRunEmployeeOutcome);
+        const runRepo = manager.getRepository(PayrollRun);
         const attemptRepo = manager.getRepository(PayrollRunEmployeeOutcomeAttempt);
+        const candidate = await outcomeRepo.findOne({
+          where: { id: claim.outcome.id },
+        });
+        if (!candidate) return false;
+        const run = await runRepo.findOne({
+          where: { id: candidate.payrollRunId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!run) return false;
         const outcome = await outcomeRepo.findOne({
           where: { id: claim.outcome.id },
           lock: { mode: 'pessimistic_write' },
         });
         if (!outcome ||
+            outcome.payrollRunId !== run.id ||
             outcome.status !== PayrollEmployeeOutcomeStatus.PROCESSING ||
             outcome.claimGeneration !== claim.claimGeneration) return false;
         const attempt = await attemptRepo.findOne({
           where: { outcomeId: outcome.id, attemptNumber: claim.attemptNumber },
+          lock: { mode: 'pessimistic_write' },
         });
         if (!attempt ||
             attempt.status !== 'PROCESSING' ||
@@ -766,9 +784,14 @@ export class PayrollRunService {
       where: { id: outcomeId, payrollRunId },
     });
     if (!outcome) throw new Error('Payroll employee outcome not found in the specified run');
-    if (outcome.status !== PayrollEmployeeOutcomeStatus.FAILED &&
-        outcome.status !== PayrollEmployeeOutcomeStatus.PROCESSING) {
+    if (outcome.status !== PayrollEmployeeOutcomeStatus.FAILED) {
       throw new Error('Only failed payroll employee outcomes can be retried');
+    }
+    if (outcome.failureCategory === PayrollEmployeeFailureCategory.DATABASE_PERMANENT_FAILURE) {
+      throw new Error('Permanent database failures require administrator review and cannot be retried');
+    }
+    if (outcome.failureCategory === PayrollEmployeeFailureCategory.STALE_INPUTS) {
+      throw new Error('Payroll inputs changed; delete and regenerate this draft run instead of retrying.');
     }
     const retried = await this.processOutcome(outcomeId, actorId, {
       expectedClaimGeneration: outcome.claimGeneration,
@@ -801,6 +824,23 @@ export class PayrollRunService {
     if (historicalRun) {
       if (items.length !== run.employeeCount || items.length === 0) {
         throw new Error('Payroll generation is incomplete; approval is blocked');
+      }
+      const itemEmployeeIds = items.map((item) => item.employeeId);
+      const uniqueEmployeeIds = new Set(itemEmployeeIds);
+      if (uniqueEmployeeIds.size !== itemEmployeeIds.length) {
+        throw new Error('Historical payroll item employee IDs are not distinct');
+      }
+      const historicalEmployees = itemEmployeeIds.length === 0
+        ? []
+        : await (manager
+          ? manager.getRepository(User)
+          : getRepository(User)
+        ).find({
+          where: { id: In(itemEmployeeIds) },
+        });
+      if (historicalEmployees.length !== itemEmployeeIds.length ||
+          historicalEmployees.some((employee) => employee.companyId !== run.companyId)) {
+        throw new Error('Historical payroll item employee ownership does not reconcile with the payroll run');
       }
     } else {
       const outcomeEmployeeIds = outcomes.map((outcome) => outcome.employeeId);
@@ -1128,20 +1168,52 @@ export class PayrollRunService {
       if (payrollRun.status !== PayrollRunStatus.DRAFT) {
         throw new Error(`Can only delete DRAFT payroll runs`);
       }
+      const items = await manager.getRepository(PayrollItem).find({
+        where: { payrollRunId },
+        order: { id: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
+      });
       const outcomes = await manager.getRepository(PayrollRunEmployeeOutcome).find({
         where: { payrollRunId },
+        order: { id: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
       });
       if (outcomes.length > 0) {
         const outcomeIds = outcomes.map((outcome) => outcome.id);
         const attemptRepo = manager.getRepository(PayrollRunEmployeeOutcomeAttempt);
         const attempts = await attemptRepo.find({
           where: { outcomeId: In(outcomeIds) },
+          order: { outcomeId: 'ASC', attemptNumber: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
         });
+        const now = new Date();
         const attemptsByOutcome = new Map<number, PayrollRunEmployeeOutcomeAttempt[]>();
         for (const attempt of attempts) {
           const current = attemptsByOutcome.get(attempt.outcomeId) || [];
           current.push(attempt);
           attemptsByOutcome.set(attempt.outcomeId, current);
+        }
+        for (const outcome of outcomes) {
+          if (outcome.status !== PayrollEmployeeOutcomeStatus.PROCESSING) continue;
+          const currentAttempts = attemptsByOutcome.get(outcome.id) || [];
+          const currentAttempt = currentAttempts.find(
+            (attempt) => attempt.attemptNumber === outcome.retryCount + 1
+          );
+          if (!currentAttempt || currentAttempt.status !== 'PROCESSING' ||
+              currentAttempt.claimGeneration !== outcome.claimGeneration) {
+            throw new Error('Processing outcome claim history is inconsistent; manual reconciliation is required');
+          }
+          outcome.status = PayrollEmployeeOutcomeStatus.FAILED;
+          outcome.failureCategory = PayrollEmployeeFailureCategory.PROCESSING_INTERRUPTED;
+          outcome.diagnosticCode = 'PROCESSING_INTERRUPTED';
+          outcome.diagnosticMessage = 'Payroll run was deleted while employee processing was incomplete.';
+          currentAttempt.status = 'FAILED';
+          currentAttempt.failureCategory = PayrollEmployeeFailureCategory.PROCESSING_INTERRUPTED;
+          currentAttempt.diagnosticCode = 'PROCESSING_INTERRUPTED';
+          currentAttempt.diagnosticMessage = 'Payroll run was deleted while employee processing was incomplete.';
+          currentAttempt.completedAt = now;
+          await attemptRepo.save(currentAttempt);
+          await manager.getRepository(PayrollRunEmployeeOutcome).save(outcome);
         }
         const archiveRepo = manager.getRepository(PayrollRunEmployeeOutcomeArchive);
         await archiveRepo.save(outcomes.map((outcome) => {
@@ -1150,6 +1222,60 @@ export class PayrollRunService {
           archive.payrollRunId = payrollRun.id;
           archive.companyId = payrollRun.companyId;
           archive.employeeId = outcome.employeeId;
+          archive.runData = {
+            id: payrollRun.id,
+            payrollRunId: payrollRun.id,
+            companyId: payrollRun.companyId,
+            payrollMonth: payrollRun.payrollMonth,
+            payrollYear: payrollRun.payrollYear,
+            payPeriodStart: payrollRun.payPeriodStart,
+            payPeriodEnd: payrollRun.payPeriodEnd,
+            status: payrollRun.status,
+            generationStatus: payrollRun.generationStatus,
+            expectedEmployeeCount: payrollRun.expectedEmployeeCount,
+            completedEmployeeCount: payrollRun.completedEmployeeCount,
+            failedEmployeeCount: payrollRun.failedEmployeeCount,
+            employeeCount: payrollRun.employeeCount,
+            usesAttendance: payrollRun.usesAttendance,
+            generatedById: payrollRun.generatedById,
+            generationStartedAt: payrollRun.generationStartedAt ?? null,
+            generationCompletedAt: payrollRun.generationCompletedAt ?? null,
+            totalBasicSalary: payrollRun.totalBasicSalary,
+            totalGross: payrollRun.totalGross,
+            totalNet: payrollRun.totalNet,
+            totalAllowances: payrollRun.totalAllowances,
+            totalDeductions: payrollRun.totalDeductions,
+            totalEmployerContributions: payrollRun.totalEmployerContributions,
+            currency: payrollRun.currency,
+            createdAt: payrollRun.createdAt,
+            updatedAt: payrollRun.updatedAt,
+          };
+          archive.itemData = items.map((item) => ({
+            id: item.id,
+            payrollRunId: item.payrollRunId,
+            employeeId: item.employeeId,
+            companyId: item.companyId,
+            basicSalary: item.basicSalary,
+            grossSalary: item.grossSalary,
+            netSalary: item.netSalary,
+            totalAllowances: item.totalAllowances,
+            allowanceBreakdown: item.allowanceBreakdown ?? null,
+            totalDeductions: item.totalDeductions,
+            deductionBreakdown: item.deductionBreakdown ?? null,
+            employerContributions: item.employerContributions,
+            workingDaysInPeriod: item.workingDaysInPeriod,
+            daysPresent: item.daysPresent,
+            daysAbsent: item.daysAbsent,
+            unpaidLeaveDays: item.unpaidLeaveDays,
+            proratedSalary: item.proratedSalary ?? null,
+            loanDeductions: item.loanDeductions,
+            advanceDeductions: item.advanceDeductions,
+            otherDeductions: item.otherDeductions,
+            status: item.status,
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt,
+          }));
+          archive.calculationRulesVersion = PAYROLL_CALCULATION_RULES_VERSION;
           archive.outcomeData = {
             id: outcome.id,
             payrollRunId: outcome.payrollRunId,

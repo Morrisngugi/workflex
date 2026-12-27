@@ -115,8 +115,9 @@ app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-// Serve uploaded files
-app.use('/uploads', express.static('uploads'));
+// Public assets only. Sensitive files use authenticated download endpoints.
+app.use('/uploads/profiles', express.static('uploads/profiles'));
+app.use('/uploads/logos', express.static('uploads/logos'));
 
 // Serve frontend static files (Next.js build output)
 app.use('/frontend/.next', express.static('frontend/.next'));

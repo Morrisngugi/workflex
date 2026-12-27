@@ -12,6 +12,17 @@ IN ACCESS EXCLUSIVE MODE;
 
 DO $$
 BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM "migrations_run"
+    WHERE "filename" IN (
+      '2026-12-21-add-payroll-claim-generation-checks.sql',
+      '2026-12-21-add-payroll-archive-snapshot.sql'
+    )
+  ) THEN
+    RAISE EXCEPTION 'Cannot roll back the original Phase 3A migration while later Phase 3A migrations remain applied; roll back the later migrations first';
+  END IF;
+
   IF EXISTS (SELECT 1 FROM "payroll_run_employee_outcome")
      OR EXISTS (SELECT 1 FROM "payroll_run_employee_outcome_attempt")
      OR EXISTS (SELECT 1 FROM "payroll_run_employee_outcome_archive") THEN

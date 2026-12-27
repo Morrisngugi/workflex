@@ -4,7 +4,7 @@ import { PayrollEmployeeOutcomeStatus } from '../entity/PayrollRunEmployeeOutcom
 export interface PayrollOutcomeRecord {
   employeeId: number;
   status: PayrollEmployeeOutcomeStatus;
-  payrollItemId?: number;
+  payrollItemId?: number | null;
 }
 
 export interface PayrollItemRecord {

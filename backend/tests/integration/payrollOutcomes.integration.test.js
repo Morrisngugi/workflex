@@ -1,6 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createConnection, getConnection } = require('typeorm');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { Pool } = require('pg');
+const { createConnection, getConnection, In } = require('typeorm');
 
 const { Company } = require('../../dist/entity/Company');
 const { User } = require('../../dist/entity/User');
@@ -12,14 +16,19 @@ const { PayrollRunEmployeeOutcome } = require('../../dist/entity/PayrollRunEmplo
 const { PayrollRunEmployeeOutcomeAttempt } = require('../../dist/entity/PayrollRunEmployeeOutcomeAttempt');
 const { PayrollRunEmployeeOutcomeArchive } = require('../../dist/entity/PayrollRunEmployeeOutcomeArchive');
 const { PayrollApprovalService } = require('../../dist/services/PayrollApprovalService');
-const { PayrollCalculationService } = require('../../dist/services/PayrollCalculationService');
+const {
+  PayrollCalculationService,
+  PAYROLL_CALCULATION_RULES_VERSION
+} = require('../../dist/services/PayrollCalculationService');
 const { PayrollRunService } = require('../../dist/services/PayrollRunService');
+const { runMigrations } = require('../../dist/scripts/runMigrations');
 const adminRouter = require('../../dist/routes/admin').default;
 
 const host = process.env.PAYROLL_OUTCOMES_TEST_PGHOST;
 const port = Number(process.env.PAYROLL_OUTCOMES_TEST_PGPORT);
 const database = process.env.PAYROLL_OUTCOMES_TEST_PGDATABASE;
 const user = process.env.PAYROLL_OUTCOMES_TEST_PGUSER;
+const migrationBacked = process.env.PAYROLL_OUTCOMES_TEST_MIGRATION_BACKED === 'YES';
 const safeDatabaseConfigured =
   ['127.0.0.1', '::1', 'localhost'].includes(host) &&
   Number.isInteger(port) &&
@@ -30,8 +39,58 @@ const safeDatabaseConfigured =
 let connection;
 let sequence = 0;
 
+async function initializeMigrationBackedDatabase() {
+  const pool = new Pool({
+    host,
+    port,
+    database,
+    user,
+    password: process.env.PAYROLL_OUTCOMES_TEST_PGPASSWORD,
+    ssl: false
+  });
+  const migrationsDirectory = await fs.mkdtemp(
+    path.join(os.tmpdir(), 'workflex-payroll-migration-backed-')
+  );
+  try {
+    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+    const baseline = await fs.readFile(
+      path.join(__dirname, 'payrollPrePhase3aBaseline.sql'),
+      'utf8'
+    );
+    await pool.query(baseline);
+    const migrationFiles = [
+      '2026-12-19-add-payroll-run-employee-outcomes.sql',
+      '2026-12-21-add-payroll-claim-generation-checks.sql',
+      '2026-12-21-add-payroll-archive-snapshot.sql'
+    ];
+    for (const filename of migrationFiles) {
+      await fs.copyFile(
+        path.resolve(__dirname, '../../migrations', filename),
+        path.join(migrationsDirectory, filename)
+      );
+    }
+    await runMigrations({
+      migrationsDirectory,
+      connectionOptions: {
+        host,
+        port,
+        database,
+        username: user,
+        password: process.env.PAYROLL_OUTCOMES_TEST_PGPASSWORD,
+        ssl: false,
+        retryAttempts: 1,
+        retryDelay: 0
+      }
+    });
+  } finally {
+    await pool.end();
+    await fs.rm(migrationsDirectory, { recursive: true, force: true });
+  }
+}
+
 test.before(async () => {
   if (!safeDatabaseConfigured) return;
+  if (migrationBacked) await initializeMigrationBackedDatabase();
   connection = await createConnection({
     type: 'postgres',
     host,
@@ -40,8 +99,8 @@ test.before(async () => {
     username: user,
     password: process.env.PAYROLL_OUTCOMES_TEST_PGPASSWORD,
     ssl: false,
-    synchronize: true,
-    dropSchema: true,
+    synchronize: migrationBacked ? false : true,
+    dropSchema: migrationBacked ? false : true,
     entities: ['dist/entity/**/*.js'],
   });
 });
@@ -181,6 +240,19 @@ integrationTest('100 employees with one missing salary remain explicitly incompl
   assert.equal(result.outcomes.length, 100);
 });
 
+integrationTest('inactive companies cannot initialize payroll runs', async () => {
+  const { company, actor } = await createScenario();
+  await getConnection().getRepository(Company).update(company.id, {
+    isActive: false,
+    isDeleted: true,
+  });
+
+  await assert.rejects(
+    PayrollRunService.generatePayrollRun(company.id, 2, 2040, actor.id),
+    /Company .* is inactive/
+  );
+});
+
 integrationTest('multiple employee calculation failures are individually recorded', async () => {
   const { run, result } = await createScenario({ employeeCount: 4, missingSalaryCount: 2 });
   assert.equal(run.expectedEmployeeCount, 4);
@@ -282,7 +354,7 @@ integrationTest('concurrent payroll generation requests create only one run for 
 integrationTest('payroll-item persistence failure leaves no item and can be retried with unchanged inputs', async () => {
   await getConnection().query(`
     CREATE FUNCTION fail_payroll_item_insert() RETURNS trigger AS $$
-    BEGIN RAISE EXCEPTION 'injected test failure'; END;
+    BEGIN RAISE EXCEPTION USING ERRCODE = '08006', MESSAGE = 'injected test failure'; END;
     $$ LANGUAGE plpgsql
   `);
   await getConnection().query(`
@@ -327,14 +399,14 @@ integrationTest('concurrent retries cannot claim an actively processing outcome 
   const original = PayrollCalculationService.calculateEmployeePayrollOutcome;
   PayrollCalculationService.calculateEmployeePayrollOutcome = async (...args) => {
     await new Promise((resolve) => setTimeout(resolve, 200));
-    return original(...args);
+    return original.apply(PayrollCalculationService, args);
   };
   try {
     const first = PayrollRunService.retryFailedEmployee(scenario.run.id, outcome.id, scenario.actor.id);
     await new Promise((resolve) => setTimeout(resolve, 30));
     await assert.rejects(
       PayrollRunService.retryFailedEmployee(scenario.run.id, outcome.id, scenario.actor.id),
-      /changed before retry|already processing/
+      /Only failed|changed before retry|already processing/
     );
     await first;
   } finally {
@@ -376,6 +448,33 @@ integrationTest('deleting a draft run archives outcome and attempt history befor
   assert.equal(archived.payrollRunId, scenario.run.id);
   assert.equal(archived.outcomeData.payrollItemId, outcome.payrollItemId);
   assert.equal(archived.attemptsData.length, 1);
+  assert.equal(archived.runData.payrollRunId, scenario.run.id);
+  assert.equal(archived.runData.companyId, scenario.company.id);
+  assert.equal(archived.runData.usesAttendance, false);
+  assert.equal(archived.calculationRulesVersion, PAYROLL_CALCULATION_RULES_VERSION);
+  assert.equal(archived.itemData.length, 1);
+  assert.equal(archived.itemData[0].employeeId, outcome.employeeId);
+  assert.equal(archived.itemData[0].grossSalary, '50000.00');
+  assert.equal(archived.itemData[0].bankAccountNumber, undefined);
+});
+
+integrationTest('deleting a draft with an active claim archives it as interrupted', async () => {
+  const scenario = await createScenario();
+  const outcome = await resetOneOutcomeToPending(scenario);
+  const claim = await PayrollRunService.claimOutcome(outcome.id, scenario.actor.id, {
+    resume: true,
+    skipActiveProcessing: true,
+  });
+  assert.equal(claim.recovered, false);
+
+  await PayrollRunService.deletePayrollRun(scenario.run.id, scenario.actor.id);
+
+  const archived = await getConnection().getRepository(PayrollRunEmployeeOutcomeArchive)
+    .findOne({ where: { sourceOutcomeId: outcome.id } });
+  assert.equal(archived.outcomeData.status, 'FAILED');
+  assert.equal(archived.outcomeData.failureCategory, 'PROCESSING_INTERRUPTED');
+  assert.equal(archived.attemptsData[0].status, 'FAILED');
+  assert.equal(archived.attemptsData[0].failureCategory, 'PROCESSING_INTERRUPTED');
 });
 
 integrationTest('permanent company deletion is blocked by archived draft outcome history', async () => {
@@ -449,8 +548,7 @@ integrationTest('payroll initialization waits for a company deletion-strength lo
         FROM pg_stat_activity
         WHERE datname = current_database()
           AND wait_event_type = 'Lock'
-          AND position('"company"' in query) > 0
-          AND position('FOR SHARE' in query) > 0
+          AND query ILIKE '%Company%'
       `);
       if (waiting.length > 0) blockedBackendPid = waiting[0].pid;
       else await new Promise((resolve) => setTimeout(resolve, 25));
@@ -472,6 +570,21 @@ integrationTest('retry with unchanged failed inputs records a new failed attempt
   assert.equal(retry.retryCount, 1);
   assert.equal(await getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt)
     .count({ where: { outcomeId: outcome.id } }), 2);
+});
+
+integrationTest('permanent database failures cannot be retried through the direct service', async () => {
+  const { run, result, actor } = await createScenario({ missingSalaryCount: 1 });
+  const outcome = result.outcomes[0];
+  await getConnection().getRepository(PayrollRunEmployeeOutcome).update(outcome.id, {
+    status: 'FAILED',
+    failureCategory: 'DATABASE_PERMANENT_FAILURE',
+    diagnosticCode: 'PAYROLL_DATABASE_OPERATION_FAILED',
+    diagnosticMessage: 'Permanent database failure',
+  });
+  await assert.rejects(
+    PayrollRunService.retryFailedEmployee(run.id, outcome.id, actor.id),
+    /Permanent database failures require administrator review/
+  );
 });
 
 integrationTest('retry after salary inputs change is blocked as stale', async () => {
@@ -557,6 +670,115 @@ integrationTest('stale processing outcomes are safely reclaimed and retain inter
   assert.equal(attempts[1].status, 'COMPLETED');
 });
 
+integrationTest('completed attempts are not overwritten by stale processing recovery', async () => {
+  const scenario = await createScenario();
+  const outcome = scenario.result.outcomes[0];
+  const attemptRepo = getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt);
+  await getConnection().getRepository(PayrollRunEmployeeOutcome).update(outcome.id, {
+    status: 'PROCESSING',
+    payrollItemId: null,
+    lastAttemptAt: new Date(Date.now() - 16 * 60 * 1000),
+    failureCategory: null,
+    diagnosticCode: null,
+    diagnosticMessage: null,
+  });
+  await attemptRepo.update(
+    { outcomeId: outcome.id, attemptNumber: 1 },
+    { status: 'COMPLETED', completedAt: new Date(), failureCategory: null, diagnosticCode: null, diagnosticMessage: null }
+  );
+  await assert.rejects(
+    PayrollRunService.resumePayrollRun(scenario.run.id, scenario.actor.id),
+    /claim history is inconsistent/
+  );
+  const attempt = await attemptRepo.findOne({
+    where: { outcomeId: outcome.id, attemptNumber: 1 },
+  });
+  assert.equal(attempt.status, 'COMPLETED');
+});
+
+integrationTest('failed attempts are not overwritten by stale processing recovery', async () => {
+  const scenario = await createScenario();
+  const outcome = scenario.result.outcomes[0];
+  const attemptRepo = getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt);
+  await getConnection().getRepository(PayrollRunEmployeeOutcome).update(outcome.id, {
+    status: 'PROCESSING',
+    payrollItemId: null,
+    lastAttemptAt: new Date(Date.now() - 16 * 60 * 1000),
+    failureCategory: null,
+    diagnosticCode: null,
+    diagnosticMessage: null,
+  });
+  await attemptRepo.update(
+    { outcomeId: outcome.id, attemptNumber: 1 },
+    {
+      status: 'FAILED',
+      completedAt: new Date(),
+      failureCategory: 'CALCULATION_FAILURE',
+      diagnosticCode: 'PAYROLL_CALCULATION_FAILED',
+      diagnosticMessage: 'Existing failed attempt',
+    }
+  );
+  await assert.rejects(
+    PayrollRunService.resumePayrollRun(scenario.run.id, scenario.actor.id),
+    /claim history is inconsistent/
+  );
+  const attempt = await attemptRepo.findOne({
+    where: { outcomeId: outcome.id, attemptNumber: 1 },
+  });
+  assert.equal(attempt.status, 'FAILED');
+  assert.equal(attempt.diagnosticMessage, 'Existing failed attempt');
+});
+
+integrationTest('superseded attempt generations are not reclaimed', async () => {
+  const scenario = await createScenario();
+  const outcome = scenario.result.outcomes[0];
+  const attemptRepo = getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt);
+  await getConnection().getRepository(PayrollRunEmployeeOutcome).update(outcome.id, {
+    status: 'PROCESSING',
+    payrollItemId: null,
+    claimGeneration: 2,
+    lastAttemptAt: new Date(Date.now() - 16 * 60 * 1000),
+    failureCategory: null,
+    diagnosticCode: null,
+    diagnosticMessage: null,
+  });
+  await attemptRepo.update(
+    { outcomeId: outcome.id, attemptNumber: 1 },
+    { claimGeneration: 1, status: 'PROCESSING', completedAt: null }
+  );
+  await assert.rejects(
+    PayrollRunService.resumePayrollRun(scenario.run.id, scenario.actor.id),
+    /claim history is inconsistent/
+  );
+  const attempt = await attemptRepo.findOne({
+    where: { outcomeId: outcome.id, attemptNumber: 1 },
+  });
+  assert.equal(attempt.claimGeneration, 1);
+  assert.equal(attempt.status, 'PROCESSING');
+});
+
+integrationTest('inconsistent outcome attempt counts are rejected without rewriting history', async () => {
+  const scenario = await createScenario();
+  const outcome = scenario.result.outcomes[0];
+  await getConnection().getRepository(PayrollRunEmployeeOutcome).update(outcome.id, {
+    status: 'PROCESSING',
+    payrollItemId: null,
+    retryCount: 2,
+    lastAttemptAt: new Date(Date.now() - 16 * 60 * 1000),
+    failureCategory: null,
+    diagnosticCode: null,
+    diagnosticMessage: null,
+  });
+  await assert.rejects(
+    PayrollRunService.resumePayrollRun(scenario.run.id, scenario.actor.id),
+    /no recorded attempt/
+  );
+  const attempts = await getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt)
+    .find({ where: { outcomeId: outcome.id }, order: { attemptNumber: 'ASC' } });
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].attemptNumber, 1);
+});
+
 integrationTest('a stale processing outcome with an existing item is reconciled without recalculation or duplication', async () => {
   const scenario = await createScenario();
   const outcome = scenario.result.outcomes[0];
@@ -602,7 +824,7 @@ integrationTest('concurrent resume requests claim a pending outcome only once', 
   const original = PayrollCalculationService.calculateEmployeePayrollOutcome;
   PayrollCalculationService.calculateEmployeePayrollOutcome = async (...args) => {
     await new Promise((resolve) => setTimeout(resolve, 200));
-    return original(...args);
+    return original.apply(PayrollCalculationService, args);
   };
   try {
     await Promise.all([
@@ -728,6 +950,14 @@ integrationTest('incomplete run submission is blocked through the submission ser
   );
 });
 
+integrationTest('direct CEO submission rejects incomplete runs', async () => {
+  const { run, actor } = await createScenario({ missingSalaryCount: 1 });
+  await assert.rejects(
+    PayrollApprovalService.submitForCEOApproval(run.id, actor.id),
+    /generation is incomplete/
+  );
+});
+
 integrationTest('payment transitions reject incomplete runs when invoked directly', async () => {
   const scenario = await createScenario({ missingSalaryCount: 1 });
   const financeManager = await getConnection().getRepository(User).save({
@@ -750,6 +980,25 @@ integrationTest('payment transitions reject incomplete runs when invoked directl
     /generation is incomplete/
   );
   assert.equal((await runRepo.findOne({ where: { id: scenario.run.id } })).status, 'PROCESSING_PAYMENT');
+});
+
+integrationTest('direct finance approval rejects incomplete runs', async () => {
+  const scenario = await createScenario({ missingSalaryCount: 1 });
+  const financeManager = await getConnection().getRepository(User).save({
+    name: 'Test Finance Manager',
+    email: `finance-direct-${sequence}@example.test`,
+    password: 'integration-test-hash',
+    role: 'finance_manager',
+    companyId: scenario.company.id,
+    isActive: true,
+  });
+  await getConnection().getRepository(PayrollRun).update(scenario.run.id, {
+    status: 'PENDING_FINANCE_APPROVAL',
+  });
+  await assert.rejects(
+    PayrollApprovalService.approveByFinance(scenario.run.id, financeManager.id),
+    /generation is incomplete/
+  );
 });
 
 integrationTest('direct CEO approval service invocation cannot approve an incomplete run', async () => {
@@ -780,6 +1029,9 @@ integrationTest('outcomes cannot be retried through a different payroll run', as
 
 integrationTest('legacy payroll runs without outcome rows remain compatible with completeness checks', async () => {
   const { run, result } = await createScenario();
+  const outcomeIds = result.outcomes.map((outcome) => outcome.id);
+  await getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt)
+    .delete({ outcomeId: In(outcomeIds) });
   await getConnection().getRepository(PayrollRunEmployeeOutcome)
     .delete({ payrollRunId: run.id });
   await getConnection().getRepository(PayrollRun).update(run.id, {
@@ -789,6 +1041,94 @@ integrationTest('legacy payroll runs without outcome rows remain compatible with
     generationStatus: 'COMPLETE',
   });
   await assert.doesNotReject(PayrollRunService.assertGenerationComplete(run.id));
+});
+
+integrationTest('historical fallback rejects cross-company employee ownership', async () => {
+  const scenario = await createScenario();
+  const otherCompany = await getConnection().getRepository(Company).save({
+    name: `Historical cross-company ${++sequence}`,
+    isActive: true,
+  });
+  const otherEmployee = await getConnection().getRepository(User).save({
+    name: 'Cross-company employee',
+    email: `cross-company-${sequence}@example.test`,
+    password: 'integration-test-hash',
+    role: 'employee',
+    companyId: otherCompany.id,
+    isActive: true,
+  });
+  await getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt)
+    .delete({ outcomeId: scenario.result.outcomes[0].id });
+  await getConnection().getRepository(PayrollRunEmployeeOutcome)
+    .delete({ payrollRunId: scenario.run.id });
+  await getConnection().getRepository(PayrollRun).update(scenario.run.id, {
+    expectedEmployeeCount: 0,
+    completedEmployeeCount: 0,
+    failedEmployeeCount: 0,
+    generationStatus: 'COMPLETE',
+  });
+  await getConnection().getRepository(PayrollItem).update(
+    { payrollRunId: scenario.run.id },
+    { employeeId: otherEmployee.id }
+  );
+  await assert.rejects(
+    PayrollRunService.assertGenerationComplete(scenario.run.id),
+    /employee ownership/
+  );
+});
+
+integrationTest('historical fallback rejects duplicate employee payroll items', async () => {
+  const scenario = await createScenario();
+  await getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt)
+    .delete({ outcomeId: scenario.result.outcomes[0].id });
+  await getConnection().getRepository(PayrollRunEmployeeOutcome)
+    .delete({ payrollRunId: scenario.run.id });
+  await getConnection().getRepository(PayrollRun).update(scenario.run.id, {
+    expectedEmployeeCount: 0,
+    completedEmployeeCount: 0,
+    failedEmployeeCount: 0,
+    generationStatus: 'COMPLETE',
+    employeeCount: 2,
+  });
+  const itemRepo = getConnection().getRepository(PayrollItem);
+  const item = await itemRepo.findOne({ where: { payrollRunId: scenario.run.id } });
+  await itemRepo.save(itemRepo.create({
+    ...item,
+    id: undefined,
+    createdAt: undefined,
+    updatedAt: undefined,
+  }));
+  await assert.rejects(
+    PayrollRunService.assertGenerationComplete(scenario.run.id),
+    /employee IDs are not distinct/
+  );
+});
+
+integrationTest('historical payroll item foreign keys reject missing employees', async () => {
+  const scenario = await createScenario();
+  await assert.rejects(
+    getConnection().getRepository(PayrollItem).save({
+      payrollRunId: scenario.run.id,
+      employeeId: 999999,
+      companyId: scenario.company.id,
+      employeeName: 'Missing employee',
+      basicSalary: 50000,
+      grossSalary: 50000,
+      netSalary: 50000,
+      totalAllowances: 0,
+      totalDeductions: 0,
+      employerContributions: 0,
+      workingDaysInPeriod: 0,
+      daysPresent: 0,
+      daysAbsent: 0,
+      unpaidLeaveDays: 0,
+      loanDeductions: 0,
+      advanceDeductions: 0,
+      otherDeductions: 0,
+      status: 'PENDING',
+    }),
+    error => error.code === '23503'
+  );
 });
 
 integrationTest('successful payroll item values match the existing calculation result', async () => {

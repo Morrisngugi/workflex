@@ -28,6 +28,10 @@ import { PayrollRunEmployeeOutcome } from './PayrollRunEmployeeOutcome';
   'ck_payroll_outcome_attempt_failure_details',
   `("status" = 'FAILED' AND "failureCategory" IS NOT NULL AND "diagnosticCode" IS NOT NULL AND "diagnosticMessage" IS NOT NULL) OR ("status" IN ('PROCESSING', 'COMPLETED') AND "failureCategory" IS NULL AND "diagnosticCode" IS NULL AND "diagnosticMessage" IS NULL)`
 )
+@Check(
+  'ck_payroll_outcome_attempt_claim_generation',
+  `"claimGeneration" >= 0`
+)
 export class PayrollRunEmployeeOutcomeAttempt {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -49,13 +53,13 @@ export class PayrollRunEmployeeOutcomeAttempt {
   status!: 'PROCESSING' | 'FAILED' | 'COMPLETED';
 
   @Column({ type: 'varchar', length: 40, nullable: true })
-  failureCategory?: string;
+  failureCategory?: string | null;
 
   @Column({ type: 'varchar', length: 60, nullable: true })
-  diagnosticCode?: string;
+  diagnosticCode?: string | null;
 
   @Column({ type: 'varchar', length: 240, nullable: true })
-  diagnosticMessage?: string;
+  diagnosticMessage?: string | null;
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   inputFingerprint?: string;

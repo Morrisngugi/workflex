@@ -55,6 +55,10 @@ export enum PayrollEmployeeFailureCategory {
   'ck_payroll_outcome_failure_details',
   `("status" = 'FAILED' AND "failureCategory" IS NOT NULL AND "diagnosticCode" IS NOT NULL AND "diagnosticMessage" IS NOT NULL) OR ("status" <> 'FAILED' AND "failureCategory" IS NULL AND "diagnosticCode" IS NULL AND "diagnosticMessage" IS NULL)`
 )
+@Check(
+  'ck_payroll_outcome_claim_generation',
+  `"claimGeneration" >= 0`
+)
 export class PayrollRunEmployeeOutcome {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -81,16 +85,16 @@ export class PayrollRunEmployeeOutcome {
   payrollItem?: PayrollItem;
 
   @Column({ type: 'int', nullable: true })
-  payrollItemId?: number;
+  payrollItemId?: number | null;
 
   @Column({ type: 'varchar', length: 40, nullable: true })
-  failureCategory?: PayrollEmployeeFailureCategory;
+  failureCategory?: PayrollEmployeeFailureCategory | null;
 
   @Column({ type: 'varchar', length: 60, nullable: true })
-  diagnosticCode?: string;
+  diagnosticCode?: string | null;
 
   @Column({ type: 'varchar', length: 240, nullable: true })
-  diagnosticMessage?: string;
+  diagnosticMessage?: string | null;
 
   @Column({ type: 'int', default: 0 })
   retryCount!: number;

@@ -8,18 +8,13 @@ import { User } from '../../../entity/User';
 
 // Extend Express Request type to include user
 interface AuthRequest extends Request {
-  user?: { companyId: number };
+  user?: { companyId: number | null };
 }
 
 export async function getFinanceOverview(req: AuthRequest, res: Response) {
-  let companyId: number | undefined;
-  if (req.user?.companyId) {
-    companyId = req.user.companyId;
-  } else if (req.query.companyId) {
-    companyId = parseInt(req.query.companyId as string, 10);
-  }
-  if (!companyId || isNaN(companyId)) {
-    return res.status(400).json({ error: "No companyId found in user context or query" });
+  const companyId = req.user?.companyId;
+  if (!Number.isInteger(companyId) || !companyId || companyId <= 0) {
+    return res.status(400).json({ error: 'No companyId found in authenticated user context' });
   }
 
   // Get current month range

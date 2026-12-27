@@ -15,7 +15,8 @@ import { PayslipService } from '../services/PayslipService';
 import { PayrollRunService } from '../services/PayrollRunService';
 import { PayrollApprovalService } from '../services/PayrollApprovalService';
 import { CSVExportService } from '../services/CSVExportService';
-import path from 'path';
+import { resolvePrivateFilePath } from '../services/privateFileAccess';
+import { serializePayslip, serializePayslips } from '../services/payslipSerialization';
 import fs from 'fs';
 
 const router = Router();
@@ -586,7 +587,7 @@ router.post('/process-bulk/:companyId', authenticateJWT, async (req, res) => {
 
     res.json({
       message: `Processed payroll for ${payslips.length} employees`,
-      payslips,
+      payslips: serializePayslips(payslips),
       count: payslips.length,
     });
   } catch (error) {
@@ -650,7 +651,7 @@ router.post('/process-single/:employeeId', authenticateJWT, async (req, res) => 
 
     res.json({
       message: 'Payroll processed successfully',
-      payslip,
+      payslip: serializePayslip(payslip),
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
@@ -698,7 +699,7 @@ router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) =>
       return res.status(404).json({ message: 'PDF not generated yet' });
     }
 
-    const filePath = path.join(process.cwd(), payslip.pdfPath);
+    const filePath = resolvePrivateFilePath(payslip.pdfPath, 'payslips');
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ message: 'PDF file not found' });
     }
@@ -745,7 +746,7 @@ router.get('/payslips/:companyId', authenticateJWT, async (req, res) => {
 
     const payslips = await query.getMany();
 
-    res.json({ payslips, count: payslips.length });
+    res.json({ payslips: serializePayslips(payslips), count: payslips.length });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -762,7 +763,7 @@ router.get('/my-payslips', authenticateJWT, async (req, res) => {
       order: { createdAt: 'DESC' },
     });
 
-    res.json({ payslips, count: payslips.length });
+    res.json({ payslips: serializePayslips(payslips), count: payslips.length });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -793,7 +794,7 @@ router.post('/generate-single', authenticateJWT, async (req, res) => {
       userId
     );
 
-    res.json(payslip);
+    res.json(serializePayslip(payslip));
   } catch (error) {
     res.status(500).json({ message: 'Error generating payslip', error: String(error) });
   }
@@ -817,7 +818,7 @@ router.post('/generate-bulk', authenticateJWT, async (req, res) => {
       userId
     );
 
-    res.json(payslips);
+    res.json(serializePayslips(payslips));
   } catch (error) {
     res.status(500).json({ message: 'Error generating payslips', error: String(error) });
   }
@@ -1404,7 +1405,6 @@ router.post('/runs/:id/process-payment', authenticateJWT, requirePermission(Perm
   try {
     const { id } = req.params;
     const userId = (req as any).user.id;
-    const { csvFilePath } = req.body;
 
     const user = await getRepository(User).findOne({ where: { id: userId } });
     if (!user) {
@@ -1415,8 +1415,7 @@ router.post('/runs/:id/process-payment', authenticateJWT, requirePermission(Perm
     if (!payrollRun) return;
     const updatedRun = await PayrollApprovalService.markAsProcessingPayment(
       Number(id),
-      userId,
-      csvFilePath
+      userId
     );
 
     res.json({

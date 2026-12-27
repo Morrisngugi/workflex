@@ -18,6 +18,7 @@ import {
 } from '../services/emailService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
+import { serializePayslips } from '../services/payslipSerialization';
 import axios from 'axios';
 import { existsSync, readFileSync } from 'fs';
 import PDFDocument from 'pdfkit';
@@ -1778,7 +1779,7 @@ router.get('/my-payslips', authenticateJWT, async (req, res) => {
       order: { createdAt: 'DESC' },
     });
 
-    res.json({ payslips, count: payslips.length });
+    res.json({ payslips: serializePayslips(payslips), count: payslips.length });
   } catch (error) {
     console.error('Error fetching employee payslips:', error);
     res.status(500).json({ message: 'Server error' });

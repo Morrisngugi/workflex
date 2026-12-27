@@ -5,8 +5,27 @@ import { PayrollRun, PayrollRunStatus } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
 import { Payslip, PayslipStatus } from '../entity/Payslip';
 import { User } from '../entity/User';
+import {
+  ensurePrivateFileDirectory,
+  getPrivateFilePath,
+  getPrivateRelativePath,
+  resolvePrivateFilePath,
+} from './privateFileAccess';
 
 export class CSVExportService {
+  private static cleanupPrivateExportFiles(): void {
+    const exportsDir = ensurePrivateFileDirectory('exports');
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    for (const entry of fs.readdirSync(exportsDir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const filePath = path.join(exportsDir, entry.name);
+      const stats = fs.statSync(filePath);
+      if (stats.mtimeMs < cutoff) {
+        fs.unlinkSync(filePath);
+      }
+    }
+  }
+
   /**
    * Generate CSV file for bank payment processing
    * Called after Finance approval
@@ -57,16 +76,12 @@ export class CSVExportService {
     }
 
     // Create exports directory if it doesn't exist
-    const exportsDir = path.join(__dirname, '../../uploads/exports');
-    if (!fs.existsSync(exportsDir)) {
-      console.log(`Creating exports directory: ${exportsDir}`);
-      fs.mkdirSync(exportsDir, { recursive: true });
-    }
+    this.cleanupPrivateExportFiles();
 
     // Generate filename
     const fileName = `bank-payment-${payrollRun.payrollMonth}-${payrollRun.payrollYear}-${Date.now()}.csv`;
-    const filePath = path.join(exportsDir, fileName);
-    const relativePath = `/uploads/exports/${fileName}`;
+    const filePath = getPrivateFilePath('exports', fileName);
+    const relativePath = getPrivateRelativePath('exports', fileName);
 
     console.log(`Generating CSV file: ${fileName}`);
 
@@ -172,17 +187,13 @@ export class CSVExportService {
     }
 
     // Create exports directory if it doesn't exist
-    const exportsDir = path.join(__dirname, '../../uploads/exports');
-    if (!fs.existsSync(exportsDir)) {
-      console.log(`📁 Creating exports directory: ${exportsDir}`);
-      fs.mkdirSync(exportsDir, { recursive: true });
-    }
+    this.cleanupPrivateExportFiles();
 
     // Generate filename
     const monthName = new Date(payrollRun.payrollYear, payrollRun.payrollMonth - 1).toLocaleString('default', { month: 'short' }).toUpperCase();
     const fileName = `bank-payment-${monthName}-${payrollRun.payrollYear}-${Date.now()}.csv`;
-    const filePath = path.join(exportsDir, fileName);
-    const relativePath = `/uploads/exports/${fileName}`;
+    const filePath = getPrivateFilePath('exports', fileName);
+    const relativePath = getPrivateRelativePath('exports', fileName);
 
     console.log(`📄 Generating CSV: ${fileName}`);
 
@@ -254,7 +265,7 @@ export class CSVExportService {
       throw new Error('CSV file has not been generated yet');
     }
 
-    const fullPath = path.join(__dirname, '../..', payrollRun.csvFilePath);
+    const fullPath = resolvePrivateFilePath(payrollRun.csvFilePath, 'exports');
     const fileName = path.basename(payrollRun.csvFilePath);
 
     if (!fs.existsSync(fullPath)) {
