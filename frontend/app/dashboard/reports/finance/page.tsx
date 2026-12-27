@@ -1,5 +1,6 @@
 "use client";
 import React, { useEffect, useState } from "react";
+import { apiClient } from "../../../../lib/api";
 
 export default function FinanceReportsPage() {
   const [metrics, setMetrics] = useState<any>(null);
@@ -10,35 +11,15 @@ export default function FinanceReportsPage() {
     async function fetchData() {
       setLoading(true);
       setError(null);
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
       try {
-        // Fetch user profile to get companyId
-        const profileRes = await fetch(`${apiBase}/auth/profile`, { credentials: 'include' });
-        if (!profileRes.ok) {
-          const text = await profileRes.text();
-          setError(text || `Failed to load user profile (status ${profileRes.status})`);
-          setLoading(false);
-          return;
-        }
-        const profile = await profileRes.json();
+        const profile = await apiClient.getProfile();
         const companyId = profile.companyId || (profile.company && profile.company.id);
         if (!companyId) {
           setError('No companyId found in user profile.');
           setLoading(false);
           return;
         }
-        // Now fetch Finance reports with the real companyId
-        const res = await fetch(`${apiBase}/reports/finance/overview?companyId=${companyId}`, {
-          credentials: 'include',
-        });
-        if (!res.ok) {
-          const text = await res.text();
-          setMetrics(null);
-          setError(text || `Request failed with status ${res.status}`);
-          setLoading(false);
-          return;
-        }
-        const data = await res.json();
+        const data = await apiClient.getFinanceOverview();
         setMetrics(data);
       } catch (err: any) {
         setMetrics(null);

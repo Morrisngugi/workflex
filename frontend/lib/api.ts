@@ -296,6 +296,10 @@ class ApiClient {
     return this.fetch<User>("/auth/profile");
   }
 
+  async getFinanceOverview(): Promise<any> {
+    return this.fetch<any>("/reports/finance/overview");
+  }
+
   // Employee endpoints (HR)
   async getEmployees(): Promise<User[]> {
     const response = await this.fetch<{ employees: User[] }>("/hr/employees");
