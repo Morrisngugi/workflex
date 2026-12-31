@@ -5,7 +5,10 @@ import { apiClient } from "@/lib/api";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatCurrency } from "@/lib/currencyUtils";
-import { PayrollRunWorkflowSnapshot } from "@/lib/types";
+import {
+  PayrollRunWorkflowSnapshot,
+  PayrollWorkflowExecutionView,
+} from "@/lib/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
 
@@ -66,6 +69,7 @@ interface PayrollRunDetail {
     totalEmployerContributions: number;
     csvFilePath?: string;
     generatedBy?: { name: string };
+    generatedById?: number;
     approvedByCEO?: { name: string };
     approvedByCEOAt?: string;
     approvedByFinance?: { name: string };
@@ -125,9 +129,11 @@ export default function PayrollRunDetailPage() {
   const payrollRunId = params?.id ? parseInt(params.id as string) : null;
 
   const [payrollRun, setPayrollRun] = useState<PayrollRunDetail | null>(null);
+  const [workflowExecution, setWorkflowExecution] = useState<PayrollWorkflowExecutionView | null>(null);
   const [approvalHistory, setApprovalHistory] = useState<ApprovalRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState("");
+  const [userId, setUserId] = useState<number | null>(null);
   const [showActionModal, setShowActionModal] = useState(false);
   const [actionType, setActionType] = useState<"submit" | "approve-ceo" | "approve-finance" | "reject" | "send-back" | null>(null);
   const [actionComments, setActionComments] = useState("");
@@ -152,6 +158,7 @@ export default function PayrollRunDetailPage() {
     try {
       const profile = await apiClient.getProfile();
       setUserRole(profile.role);
+      setUserId(profile.id ?? null);
     } catch (err) {
     }
   };
@@ -163,6 +170,12 @@ export default function PayrollRunDetailPage() {
       setLoading(true);
       const data = await apiClient.getPayrollRun(payrollRunId);
       setPayrollRun(data);
+      try {
+        const executionResponse = await apiClient.getPayrollWorkflowExecution(payrollRunId);
+        setWorkflowExecution(executionResponse.execution);
+      } catch {
+        setWorkflowExecution(null);
+      }
     } catch (err: any) {
       alert(err.message || "Failed to load payroll run");
     } finally {
@@ -192,23 +205,53 @@ export default function PayrollRunDetailPage() {
     try {
       switch (actionType) {
         case "submit":
-          await apiClient.submitForCEOApproval(payrollRunId, actionComments);
-          alert("Payroll submitted for CEO approval");
+          await apiClient.startPayrollWorkflowExecution(payrollRunId, crypto.randomUUID());
+          alert("Payroll workflow execution started");
           break;
         case "approve-ceo":
-          await apiClient.approveByCEO(payrollRunId, actionComments);
-          alert("Payroll approved by CEO");
+          if (!workflowExecution) throw new Error("Workflow execution is not available");
+          await apiClient.submitPayrollWorkflowDecision(
+            payrollRunId,
+            "APPROVE",
+            workflowExecution.stageVersion,
+            crypto.randomUUID(),
+            undefined,
+            actionComments || undefined
+          );
+          alert("Approval recorded");
           break;
         case "approve-finance":
-          await apiClient.approveByFinance(payrollRunId, actionComments);
-          alert("Payroll approved by Finance");
+          if (!workflowExecution) throw new Error("Workflow execution is not available");
+          await apiClient.submitPayrollWorkflowDecision(
+            payrollRunId,
+            "APPROVE",
+            workflowExecution.stageVersion,
+            crypto.randomUUID(),
+            undefined,
+            actionComments || undefined
+          );
+          alert("Approval recorded");
           break;
         case "reject":
-          await apiClient.rejectPayrollRun(payrollRunId, actionComments);
+          if (!workflowExecution) throw new Error("Workflow execution is not available");
+          await apiClient.submitPayrollWorkflowDecision(
+            payrollRunId,
+            "REJECT",
+            workflowExecution.stageVersion,
+            crypto.randomUUID(),
+            actionComments
+          );
           alert("Payroll rejected");
           break;
         case "send-back":
-          await apiClient.sendBackForCorrection(payrollRunId, actionComments);
+          if (!workflowExecution) throw new Error("Workflow execution is not available");
+          await apiClient.submitPayrollWorkflowDecision(
+            payrollRunId,
+            "RETURN_FOR_CORRECTION",
+            workflowExecution.stageVersion,
+            crypto.randomUUID(),
+            actionComments
+          );
           alert("Payroll sent back for correction");
           break;
       }
@@ -246,18 +289,24 @@ export default function PayrollRunDetailPage() {
 
   const generationComplete = payrollRun?.payrollRun.generationStatus === "COMPLETE";
   const canSubmit = (userRole === "hr_manager" || userRole === "payroll_officer") &&
-    payrollRun?.payrollRun.status === "DRAFT" && generationComplete;
-  const canApproveCEO = (userRole === "ceo" || userRole === "managing_director") &&
-    payrollRun?.payrollRun.status === "PENDING_CEO_APPROVAL" && generationComplete;
-  const canApproveFinance = (userRole === "finance_manager" || userRole === "cfo") &&
-    payrollRun?.payrollRun.status === "PENDING_FINANCE_APPROVAL" && generationComplete;
+    payrollRun?.payrollRun.status === "DRAFT" && generationComplete &&
+    !workflowExecution;
+  const currentExecutionStage = workflowExecution?.stages.find(
+    (stage) => stage.stageOrder === workflowExecution.currentStageOrder
+  );
+  const canUseExecutionAction =
+    workflowExecution?.state === "IN_PROGRESS" &&
+    !!currentExecutionStage &&
+    !!userId &&
+    userId !== payrollRun?.payrollRun.generatedById &&
+    currentExecutionStage.effectiveAssignees.includes(userId);
+  const canApproveCEO = canUseExecutionAction;
+  const canApproveFinance = canUseExecutionAction;
   const canDownloadCSV = (userRole === "finance_manager" || userRole === "cfo") && 
                          (payrollRun?.payrollRun.status === "APPROVED" || 
                           payrollRun?.payrollRun.status === "PROCESSING_PAYMENT" || 
                           payrollRun?.payrollRun.status === "PAID");
-  const canReject = (userRole === "ceo" || userRole === "managing_director" || userRole === "cfo" || userRole === "finance_manager") && 
-                    payrollRun?.payrollRun.status?.includes("PENDING") &&
-                    !payrollRun?.payrollRun.approvedByCEOAt; // Cannot reject after CEO approval
+  const canReject = canUseExecutionAction;
   const canEditEmployee = (userRole === "hr_manager" || userRole === "payroll_officer") && payrollRun?.payrollRun.status === "DRAFT";
   const canRetryOutcome = (userRole === "hr_manager" || userRole === "payroll_officer") &&
     payrollRun?.payrollRun.status === "DRAFT";
@@ -537,6 +586,144 @@ export default function PayrollRunDetailPage() {
             Incomplete payroll runs cannot be submitted or approved.
           </p>
         </div>
+      )}
+
+      {workflowExecution && (
+        <section className="mb-6 rounded-lg border border-indigo-200 bg-white p-5 shadow">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">
+                Approval execution · {workflowExecution.state.replaceAll("_", " ").toLowerCase()}
+              </h2>
+              <p className="mt-1 text-sm text-gray-600">
+                Cycle {workflowExecution.cycleVersion} · stage version {workflowExecution.stageVersion}
+              </p>
+            </div>
+            {workflowExecution.state === "RETURNED" &&
+              (userId === payrollRun.payrollRun.generatedById ||
+                userRole === "hr_manager" ||
+                userRole === "payroll_officer") && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const reason = window.prompt("Describe the correction submitted:");
+                  if (!reason?.trim()) return;
+                  setProcessing(true);
+                  try {
+                    await apiClient.submitPayrollWorkflowCorrection(
+                      payrollRun.payrollRun.id,
+                      reason.trim(),
+                      crypto.randomUUID()
+                    );
+                    await loadPayrollRun();
+                  } catch (err: any) {
+                    alert(err.message || "Unable to submit correction");
+                  } finally {
+                    setProcessing(false);
+                  }
+                }}
+                disabled={processing}
+                className="rounded bg-amber-600 px-3 py-2 text-sm text-white disabled:bg-gray-400"
+              >
+                Submit corrected payroll
+              </button>
+            )}
+            {canUseExecutionAction && workflowExecution.state === "IN_PROGRESS" && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => openActionModal("approve-ceo")}
+                  disabled={processing}
+                  className="rounded bg-green-700 px-3 py-2 text-sm text-white disabled:bg-gray-400"
+                >
+                  Approve stage
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openActionModal("send-back")}
+                  disabled={processing}
+                  className="rounded bg-amber-600 px-3 py-2 text-sm text-white disabled:bg-gray-400"
+                >
+                  Return for correction
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openActionModal("reject")}
+                  disabled={processing}
+                  className="rounded bg-red-700 px-3 py-2 text-sm text-white disabled:bg-gray-400"
+                >
+                  Reject payroll
+                </button>
+              </div>
+            )}
+          </div>
+          <ol className="mt-4 space-y-3">
+            {workflowExecution.stages.map((stage) => (
+              <li
+                key={stage.stageOrder}
+                className={`rounded border p-3 ${
+                  stage.stageOrder === workflowExecution.currentStageOrder
+                    ? "border-indigo-400 bg-indigo-50"
+                    : "border-gray-200"
+                }`}
+              >
+                <div className="flex flex-wrap justify-between gap-2">
+                  <p className="font-medium text-gray-900">
+                    {stage.stageOrder}. {stage.name}
+                  </p>
+                  <span className="text-sm text-gray-600">
+                    {stage.decisionRule}
+                    {stage.decisionRule === "QUORUM" ? ` (${stage.quorumThreshold})` : ""} · {stage.state}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-gray-600">
+                  Required authority: {stage.requiredPermission.replaceAll("_", " ").toLowerCase()}
+                </p>
+                <p className="text-sm text-gray-600">
+                  Effective assignees: {stage.effectiveAssignees.join(", ") || "None"}
+                </p>
+              </li>
+            ))}
+          </ol>
+          {workflowExecution.decisions.length > 0 && (
+            <div className="mt-4">
+              <h3 className="font-medium text-gray-900">Recorded decisions</h3>
+              <ul className="mt-2 space-y-2 text-sm text-gray-700">
+                {workflowExecution.decisions.map((decision) => (
+                  <li key={decision.id} className="rounded border border-gray-100 p-2">
+                    Stage {decision.snapshotStageOrder} · {decision.decision}
+                    {decision.reason ? ` · ${decision.reason}` : ""}
+                    {decision.comment ? ` · ${decision.comment}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {workflowExecution.corrections.length > 0 && (
+            <div className="mt-4">
+              <h3 className="font-medium text-gray-900">Correction history</h3>
+              <ul className="mt-2 space-y-2 text-sm text-gray-700">
+                {workflowExecution.corrections.map((correction) => (
+                  <li key={correction.id} className="rounded border border-gray-100 p-2">
+                    Cycle {correction.fromCycleVersion} to {correction.toCycleVersion} · {correction.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {workflowExecution.reassignments.length > 0 && (
+            <div className="mt-4">
+              <h3 className="font-medium text-gray-900">Reassignment history</h3>
+              <ul className="mt-2 space-y-2 text-sm text-gray-700">
+                {workflowExecution.reassignments.map((reassignment) => (
+                  <li key={reassignment.id} className="rounded border border-gray-100 p-2">
+                    Stage {reassignment.snapshotStageOrder}: User {reassignment.oldAssigneeUserId} replaced by User {reassignment.newAssigneeUserId} · {reassignment.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
       )}
 
       {run.workflowSnapshot && (

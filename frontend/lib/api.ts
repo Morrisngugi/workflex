@@ -19,6 +19,7 @@ import {
   PayrollWorkflowDefinition,
   PayrollWorkflowStageInput,
   PayrollRunWorkflowSnapshot,
+  PayrollWorkflowExecutionView,
 } from "./types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
@@ -532,6 +533,59 @@ class ApiClient {
     payrollRunId: number
   ): Promise<{ snapshot: PayrollRunWorkflowSnapshot }> {
     return this.fetch(`/payroll-workflows/runs/${payrollRunId}/workflow-snapshot`);
+  }
+
+  async getPayrollWorkflowExecution(payrollRunId: number): Promise<{ execution: PayrollWorkflowExecutionView }> {
+    return this.fetch(`/payroll-workflow-execution/runs/${payrollRunId}/execution`);
+  }
+
+  async startPayrollWorkflowExecution(payrollRunId: number, idempotencyKey: string): Promise<{ execution: PayrollWorkflowExecutionView }> {
+    return this.fetch(`/payroll-workflow-execution/runs/${payrollRunId}/execution/start`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+    });
+  }
+
+  async submitPayrollWorkflowDecision(
+    payrollRunId: number,
+    decision: "APPROVE" | "REJECT" | "RETURN_FOR_CORRECTION",
+    expectedStageVersion: number,
+    idempotencyKey: string,
+    reason?: string,
+    comment?: string
+  ): Promise<{ execution: PayrollWorkflowExecutionView }> {
+    return this.fetch(`/payroll-workflow-execution/runs/${payrollRunId}/execution/decisions`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ decision, expectedStageVersion, reason, comment }),
+    });
+  }
+
+  async submitPayrollWorkflowCorrection(
+    payrollRunId: number,
+    reason: string,
+    idempotencyKey: string
+  ): Promise<{ execution: PayrollWorkflowExecutionView }> {
+    return this.fetch(`/payroll-workflow-execution/runs/${payrollRunId}/execution/corrections`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  async reassignPayrollWorkflowStage(
+    payrollRunId: number,
+    stageOrder: number,
+    oldAssigneeUserId: number,
+    newAssigneeUserId: number,
+    reason: string,
+    idempotencyKey: string
+  ): Promise<{ execution: PayrollWorkflowExecutionView }> {
+    return this.fetch(`/payroll-workflow-execution/runs/${payrollRunId}/execution/stages/${stageOrder}/reassign`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify({ oldAssigneeUserId, newAssigneeUserId, reason }),
+    });
   }
 
   async reconcilePayrollPopulation(

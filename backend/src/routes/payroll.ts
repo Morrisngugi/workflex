@@ -19,6 +19,12 @@ import { PayslipPeriodConflictError } from '../services/PayslipGenerationService
 import { CSVExportService } from '../services/CSVExportService';
 import { resolvePrivateFilePath } from '../services/privateFileAccess';
 import { serializePayslip, serializePayslips } from '../services/payslipSerialization';
+import {
+  startPayrollWorkflowExecution,
+  submitPayrollWorkflowDecision,
+  submitPayrollWorkflowCorrection,
+} from '../services/payrollWorkflowExecution';
+import { PayrollWorkflowDecisionType } from '../entity/PayrollWorkflowExecutionDecision';
 import fs from 'fs';
 
 const router = Router();
@@ -957,7 +963,7 @@ router.put('/runs/:runId/items/:itemId', authenticateJWT, requirePermission(Perm
 });
 
 // Submit payroll run for CEO approval
-router.post('/runs/:id/submit-ceo', authenticateJWT, requirePermission(Permission.INITIATE_PAYROLL), async (req, res) => {
+router.post('/runs/:id/submit-ceo', authenticateJWT, async (req, res) => {
   try {
     const { id } = req.params;
     const userId = (req as any).user.id;
@@ -984,11 +990,12 @@ router.post('/runs/:id/submit-ceo', authenticateJWT, requirePermission(Permissio
       userAgent: req.get('user-agent')
     };
 
-    const updatedRun = await PayrollApprovalService.submitForCEOApproval(
-      Number(id),
-      userId,
-      context
-    );
+    const keyHeader = req.header('Idempotency-Key');
+    const key = typeof keyHeader === 'string' && keyHeader.trim()
+      ? keyHeader.trim()
+      : `legacy-submit-${id}-${userId}`;
+    await startPayrollWorkflowExecution(userId, Number(id), key);
+    const updatedRun = await getRepository(PayrollRun).findOne({ where: { id: Number(id) } });
 
     res.json({
       message: 'Payroll submitted for CEO approval',
@@ -1008,7 +1015,7 @@ router.post('/runs/:id/submit-ceo', authenticateJWT, requirePermission(Permissio
 });
 
 // CEO/Managing Director approves payroll
-router.post('/runs/:id/approve-ceo', authenticateJWT, requirePermission(Permission.APPROVE_PAYROLL_EXECUTIVE), async (req, res) => {
+router.post('/runs/:id/approve-ceo', authenticateJWT, async (req, res) => {
   try {
     const { id } = req.params;
     const userId = (req as any).user.id;
@@ -1027,12 +1034,20 @@ router.post('/runs/:id/approve-ceo', authenticateJWT, requirePermission(Permissi
     const payrollRun = await getAuthorizedPayrollRun(req as any, res, Number(id));
     if (!payrollRun) return;
 
-    const updatedRun = await PayrollApprovalService.approveByCEO(
-      Number(id),
+    const keyHeader = req.header('Idempotency-Key');
+    const key = typeof keyHeader === 'string' && keyHeader.trim()
+      ? keyHeader.trim()
+      : `legacy-ceo-approve-${id}-${userId}`;
+    const execution = await submitPayrollWorkflowDecision(
       userId,
-      comments,
-      context
+      Number(id),
+      PayrollWorkflowDecisionType.APPROVE,
+      null,
+      typeof comments === 'string' ? comments : null,
+      0,
+      key,
     );
+    const updatedRun = await getRepository(PayrollRun).findOne({ where: { id: Number(id) } });
 
     res.json({
       message: 'Payroll approved by CEO',
@@ -1069,7 +1084,7 @@ router.post('/runs/:id/approve-ceo', authenticateJWT, requirePermission(Permissi
 });
 
 // Finance Manager/CFO provides final approval
-router.post('/runs/:id/approve-finance', authenticateJWT, requirePermission(Permission.APPROVE_PAYROLL_FINANCE), async (req, res) => {
+router.post('/runs/:id/approve-finance', authenticateJWT, async (req, res) => {
   try {
     const { id } = req.params;
     const userId = (req as any).user.id;
@@ -1087,12 +1102,20 @@ router.post('/runs/:id/approve-finance', authenticateJWT, requirePermission(Perm
 
     const payrollRun = await getAuthorizedPayrollRun(req as any, res, Number(id));
     if (!payrollRun) return;
-    const updatedRun = await PayrollApprovalService.approveByFinance(
-      Number(id),
+    const keyHeader = req.header('Idempotency-Key');
+    const key = typeof keyHeader === 'string' && keyHeader.trim()
+      ? keyHeader.trim()
+      : `legacy-finance-approve-${id}-${userId}`;
+    await submitPayrollWorkflowDecision(
       userId,
-      comments,
-      context
+      Number(id),
+      PayrollWorkflowDecisionType.APPROVE,
+      null,
+      typeof comments === 'string' ? comments : null,
+      0,
+      key,
     );
+    const updatedRun = await getRepository(PayrollRun).findOne({ where: { id: Number(id) } });
 
     res.json({
       message: 'Payroll approved by Finance',
@@ -1152,12 +1175,20 @@ router.post('/runs/:id/reject', authenticateJWT, async (req, res) => {
     if (!canRejectOrSendBackPayroll(user, payrollRun.companyId)) {
       return res.status(403).json({ message: 'Payroll rejection permission required' });
     }
-    const updatedRun = await PayrollApprovalService.rejectPayroll(
-      Number(id),
+    const keyHeader = req.header('Idempotency-Key');
+    const key = typeof keyHeader === 'string' && keyHeader.trim()
+      ? keyHeader.trim()
+      : `legacy-reject-${id}-${userId}-${reason.trim()}`;
+    await submitPayrollWorkflowDecision(
       userId,
+      Number(id),
+      PayrollWorkflowDecisionType.REJECT,
       reason,
-      context
+      null,
+      0,
+      key,
     );
+    const updatedRun = await getRepository(PayrollRun).findOne({ where: { id: Number(id) } });
 
     res.json({
       message: 'Payroll rejected',
@@ -1200,12 +1231,20 @@ router.post('/runs/:id/send-back', authenticateJWT, async (req, res) => {
     if (!canRejectOrSendBackPayroll(user, payrollRun.companyId)) {
       return res.status(403).json({ message: 'Payroll send-back permission required' });
     }
-    const updatedRun = await PayrollApprovalService.sendBackForCorrection(
-      Number(id),
+    const keyHeader = req.header('Idempotency-Key');
+    const key = typeof keyHeader === 'string' && keyHeader.trim()
+      ? keyHeader.trim()
+      : `legacy-return-${id}-${userId}-${reason.trim()}`;
+    await submitPayrollWorkflowDecision(
       userId,
+      Number(id),
+      PayrollWorkflowDecisionType.RETURN_FOR_CORRECTION,
       reason,
-      context
+      null,
+      0,
+      key,
     );
+    const updatedRun = await getRepository(PayrollRun).findOne({ where: { id: Number(id) } });
 
     res.json({
       message: 'Payroll sent back for correction',

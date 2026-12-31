@@ -275,6 +275,89 @@ export interface PayrollWorkflowAssigneeOption extends PayrollWorkflowAssignee {
   permissions: PayrollWorkflowApprovalPermission[];
 }
 
+export type PayrollWorkflowExecutionState =
+  | "PENDING"
+  | "IN_PROGRESS"
+  | "APPROVED"
+  | "REJECTED"
+  | "RETURNED";
+
+export interface PayrollWorkflowExecutionStageView {
+  stageOrder: number;
+  name: string;
+  decisionRule: "ANY" | "ALL" | "QUORUM";
+  quorumThreshold: number | null;
+  requiredPermission: PayrollWorkflowApprovalPermission;
+  state: "PENDING" | "IN_PROGRESS" | "APPROVED" | "REJECTED" | "RETURNED";
+  cycleVersion: number;
+  stageVersion: number;
+  version: number;
+  effectiveAssignees: number[];
+}
+
+export interface PayrollWorkflowExecutionDecisionView {
+  id: number;
+  snapshotStageOrder: number;
+  cycleVersion: number;
+  stageVersion: number;
+  actorUserId: number;
+  decision: "APPROVE" | "REJECT" | "RETURN_FOR_CORRECTION";
+  reason: string | null;
+  comment: string | null;
+  idempotencyKey: string;
+  createdAt: string;
+}
+
+export interface PayrollWorkflowExecutionReassignmentView {
+  id: number;
+  snapshotStageOrder: number;
+  cycleVersion: number;
+  oldAssigneeUserId: number;
+  newAssigneeUserId: number;
+  actorUserId: number;
+  reason: string;
+  createdAt: string;
+}
+
+export interface PayrollWorkflowExecutionCorrectionView {
+  id: number;
+  fromCycleVersion: number;
+  toCycleVersion: number;
+  actorUserId: number;
+  reason: string;
+  createdAt: string;
+}
+
+export interface PayrollWorkflowExecutionAuditView {
+  id: number;
+  actorUserId: number | null;
+  action: string;
+  reason: string | null;
+  cycleVersion: number;
+  stageVersion: number;
+  stageOrder: number | null;
+  createdAt: string;
+}
+
+export interface PayrollWorkflowExecutionView {
+  id: number;
+  companyId: number;
+  payrollRunId: number;
+  snapshotId: number;
+  state: PayrollWorkflowExecutionState;
+  currentStageOrder: number | null;
+  cycleVersion: number;
+  stageVersion: number;
+  openedByUserId: number;
+  openedAt: string;
+  updatedAt: string;
+  stages: PayrollWorkflowExecutionStageView[];
+  decisions: PayrollWorkflowExecutionDecisionView[];
+  reassignments: PayrollWorkflowExecutionReassignmentView[];
+  corrections: PayrollWorkflowExecutionCorrectionView[];
+  audit: PayrollWorkflowExecutionAuditView[];
+}
+
 export interface DeductionTier {
   id: number;
   deductionConfigId: number;
