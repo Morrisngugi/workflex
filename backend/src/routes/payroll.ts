@@ -11,15 +11,19 @@ import { Payslip } from '../entity/Payslip';
 import { PayrollRun } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
-import { PayslipService } from '../services/PayslipService';
 import { PayrollRunService } from '../services/PayrollRunService';
 import { PayrollApprovalService } from '../services/PayrollApprovalService';
+import { PayslipPeriodConflictError } from '../services/PayslipGenerationService';
 import { CSVExportService } from '../services/CSVExportService';
 import { resolvePrivateFilePath } from '../services/privateFileAccess';
 import { serializePayslip, serializePayslips } from '../services/payslipSerialization';
 import fs from 'fs';
 
 const router = Router();
+const legacyPayrollProcessingRetired = (_req: any, res: any) =>
+  res.status(410).json({
+    message: 'Legacy payslip processing is retired. Use the payroll-run workflow instead.',
+  });
 
 function getAuthenticatedCompanyId(req: any): number | null {
   return req.user?.role === 'system_admin' ? null : (req.user?.companyId ?? null);
@@ -536,127 +540,8 @@ router.post('/init-defaults/:companyId', authenticateJWT, async (req, res) => {
   }
 });
 
-// Process payroll for all employees in a company
-router.post('/process-bulk/:companyId', authenticateJWT, async (req, res) => {
-  try {
-    const { companyId } = req.params;
-    const { payPeriodStart, payPeriodEnd } = req.body;
-    const userId = (req as any).user.id;
-
-    // Verify user access
-    const user = await getRepository(User).findOne({ where: { id: userId } });
-    if (!user) {
-      return res.status(401).json({ message: 'User not found' });
-    }
-
-    if (!authorizePayrollRoute(req as any, res, user, 'prepare', Number(companyId))) return;
-
-    if (!payPeriodStart || !payPeriodEnd) {
-      return res.status(400).json({ message: 'Pay period start and end dates are required' });
-    }
-
-    const startInput = new Date(payPeriodStart);
-    const endInput = new Date(payPeriodEnd);
-    if (
-      isNaN(startInput.getTime()) ||
-      isNaN(endInput.getTime())
-    ) {
-      return res.status(400).json({ message: 'Invalid pay period dates' });
-    }
-
-    // Enforce single-month period and normalize to month boundaries
-    if (
-      startInput.getFullYear() !== endInput.getFullYear() ||
-      startInput.getMonth() !== endInput.getMonth()
-    ) {
-      return res.status(400).json({ message: 'Pay period must be within a single calendar month' });
-    }
-
-    const normalizedStart = new Date(startInput.getFullYear(), startInput.getMonth(), 1);
-    normalizedStart.setHours(0, 0, 0, 0);
-    const normalizedEnd = new Date(startInput.getFullYear(), startInput.getMonth() + 1, 0);
-    normalizedEnd.setHours(23, 59, 59, 999);
-
-    const payslipService = new PayslipService();
-    const payslips = await payslipService.processPayrollForCompany(
-      Number(companyId),
-      normalizedStart,
-      normalizedEnd,
-      userId
-    );
-
-    res.json({
-      message: `Processed payroll for ${payslips.length} employees`,
-      payslips: serializePayslips(payslips),
-      count: payslips.length,
-    });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error' });
-  }
-});
-
-// Process payroll for a single employee
-router.post('/process-single/:employeeId', authenticateJWT, async (req, res) => {
-  try {
-    const { employeeId } = req.params;
-    const { payPeriodStart, payPeriodEnd } = req.body;
-    const userId = (req as any).user.id;
-
-    // Verify user access
-    const user = await getRepository(User).findOne({ where: { id: userId } });
-    if (!user) {
-      return res.status(401).json({ message: 'User not found' });
-    }
-
-    const employee = await getRepository(User).findOne({ where: { id: Number(employeeId) } });
-    if (!employee) {
-      return res.status(404).json({ message: 'Employee not found' });
-    }
-
-    if (!authorizePayrollRoute(req as any, res, user, 'prepare', Number(employee.companyId), Number(employeeId))) return;
-
-    if (!payPeriodStart || !payPeriodEnd) {
-      return res.status(400).json({ message: 'Pay period start and end dates are required' });
-    }
-
-    const startInput = new Date(payPeriodStart);
-    const endInput = new Date(payPeriodEnd);
-    if (
-      isNaN(startInput.getTime()) ||
-      isNaN(endInput.getTime())
-    ) {
-      return res.status(400).json({ message: 'Invalid pay period dates' });
-    }
-
-    // Enforce single-month period and normalize to month boundaries
-    if (
-      startInput.getFullYear() !== endInput.getFullYear() ||
-      startInput.getMonth() !== endInput.getMonth()
-    ) {
-      return res.status(400).json({ message: 'Pay period must be within a single calendar month' });
-    }
-
-    const normalizedStart = new Date(startInput.getFullYear(), startInput.getMonth(), 1);
-    normalizedStart.setHours(0, 0, 0, 0);
-    const normalizedEnd = new Date(startInput.getFullYear(), startInput.getMonth() + 1, 0);
-    normalizedEnd.setHours(23, 59, 59, 999);
-
-    const payslipService = new PayslipService();
-    const payslip = await payslipService.processPayrollForEmployee(
-      Number(employeeId),
-      normalizedStart,
-      normalizedEnd,
-      userId
-    );
-
-    res.json({
-      message: 'Payroll processed successfully',
-      payslip: serializePayslip(payslip),
-    });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error' });
-  }
-});
+router.post('/process-bulk/:companyId', authenticateJWT, legacyPayrollProcessingRetired);
+router.post('/process-single/:employeeId', authenticateJWT, legacyPayrollProcessingRetired);
 
 // Download payslip PDF - Match /payslips/:payslipId/download BEFORE /payslips/:companyId
 router.get('/payslips/:payslipId/download', authenticateJWT, async (req, res) => {
@@ -771,58 +656,8 @@ router.get('/my-payslips', authenticateJWT, async (req, res) => {
 
 // Removed duplicate - keeping only /payslips/:payslipId/download as standard
 
-// Generate payslip for a single employee
-router.post('/generate-single', authenticateJWT, async (req, res) => {
-  try {
-    const { employeeId, payPeriodStart, payPeriodEnd } = req.body;
-    const userId = (req as any).user.id;
-
-    const user = await getRepository(User).findOne({ where: { id: userId } });
-    if (!user) {
-      return res.status(403).json({ message: 'User not found' });
-    }
-
-    const employee = await getRepository(User).findOne({ where: { id: Number(employeeId) } });
-    if (!employee) return res.status(404).json({ message: 'Employee not found' });
-    if (!authorizePayrollRoute(req as any, res, user, 'prepare', Number(employee.companyId), Number(employeeId))) return;
-
-    const payslipService = new PayslipService();
-    const payslip = await payslipService.processPayrollForEmployee(
-      employeeId,
-      new Date(payPeriodStart),
-      new Date(payPeriodEnd),
-      userId
-    );
-
-    res.json(serializePayslip(payslip));
-  } catch (error) {
-    res.status(500).json({ message: 'Error generating payslip', error: String(error) });
-  }
-});
-
-// Generate payslips for all employees in a company
-router.post('/generate-bulk', authenticateJWT, async (req, res) => {
-  try {
-    const { companyId, payPeriodStart, payPeriodEnd } = req.body;
-    const userId = (req as any).user.id;
-
-    const user = await getRepository(User).findOne({ where: { id: userId } });
-    if (!user) return res.status(403).json({ message: 'User not found' });
-    if (!authorizePayrollRoute(req as any, res, user, 'prepare', Number(companyId))) return;
-
-    const payslipService = new PayslipService();
-    const payslips = await payslipService.processPayrollForCompany(
-      companyId,
-      new Date(payPeriodStart),
-      new Date(payPeriodEnd),
-      userId
-    );
-
-    res.json(serializePayslips(payslips));
-  } catch (error) {
-    res.status(500).json({ message: 'Error generating payslips', error: String(error) });
-  }
-});
+router.post('/generate-single', authenticateJWT, legacyPayrollProcessingRetired);
+router.post('/generate-bulk', authenticateJWT, legacyPayrollProcessingRetired);
 
 // ===========================
 // PAYROLL RUN ENDPOINTS
@@ -1192,6 +1027,9 @@ router.post('/runs/:id/approve-ceo', authenticateJWT, requirePermission(Permissi
       name: error.name
     });
 
+    if (error instanceof PayslipPeriodConflictError) {
+      return res.status(409).json({ message: error.message });
+    }
     if (error.message.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }

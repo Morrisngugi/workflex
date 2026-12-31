@@ -18,15 +18,6 @@ export default function PayrollPage() {
   const [totalPayroll, setTotalPayroll] = useState(0);
   const [activeEmployeeCount, setActiveEmployeeCount] = useState(0);
   const [nextPaymentDate, setNextPaymentDate] = useState<string>("");
-  const [showProcessModal, setShowProcessModal] = useState(false);
-  const [processing, setProcessing] = useState(false);
-  const [payPeriodStart, setPayPeriodStart] = useState<string>("");
-  const [payPeriodEnd, setPayPeriodEnd] = useState<string>("");
-  const [processMonth, setProcessMonth] = useState<string>("");
-  const [processResult, setProcessResult] = useState<{count: number} | null>(null);
-  const [showProcessSingleModal, setShowProcessSingleModal] = useState(false);
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
-  const [processingSingle, setProcessingSingle] = useState(false);
   const [payslips, setPayslips] = useState<any[]>([]);
   const [payslipCount, setPayslipCount] = useState<number>(0);
   const [filterStartDate, setFilterStartDate] = useState<string>("");
@@ -39,13 +30,6 @@ export default function PayrollPage() {
   const [togglingDeduction, setTogglingDeduction] = useState<number | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [canManageDeductions, setCanManageDeductions] = useState(false);
-
-  const getCurrentMonthRange = () => {
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0));
-    const end = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999));
-    return { startISO: start.toISOString(), endISO: end.toISOString() };
-  };
 
   const getRangeFromMonthValue = (monthValue: string) => {
     if (!monthValue) return { startISO: "", endISO: "" };
@@ -162,67 +146,6 @@ export default function PayrollPage() {
   const handleCancelEdit = () => {
     setEditingSettings(false);
     setEditedSettings(null);
-  };
-
-  const openProcessModal = () => {
-    // Default to current month
-    const now = new Date();
-    const monthVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    setProcessMonth(monthVal);
-    const { startISO, endISO } = getRangeFromMonthValue(monthVal);
-    setPayPeriodStart(startISO);
-    setPayPeriodEnd(endISO);
-    setProcessResult(null);
-    setShowProcessModal(true);
-  };
-
-  const handleProcessPayroll = async () => {
-    if (!companyId || !payPeriodStart || !payPeriodEnd) return;
-    try {
-      setProcessing(true);
-      const res = await apiClient.processPayrollBulk(companyId, {
-        payPeriodStart,
-        payPeriodEnd,
-      });
-      setProcessResult({ count: res.count });
-      alert(`Processed payroll for ${res.count} employees`);
-      setShowProcessModal(false);
-      await loadPayslips();
-    } catch (err: any) {
-      alert(err?.message || 'Failed to process payroll');
-    } finally {
-      setProcessing(false);
-    }
-  };
-
-  const openProcessSingleModal = () => {
-    const now = new Date();
-    const monthVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    setProcessMonth(monthVal);
-    const { startISO, endISO } = getRangeFromMonthValue(monthVal);
-    setPayPeriodStart(startISO);
-    setPayPeriodEnd(endISO);
-    setSelectedEmployeeId(null);
-    setShowProcessSingleModal(true);
-  };
-
-  const handleProcessPayrollSingle = async () => {
-    if (!selectedEmployeeId || !payPeriodStart || !payPeriodEnd) return;
-    try {
-      setProcessingSingle(true);
-      const res = await apiClient.processPayrollSingle(selectedEmployeeId, {
-        payPeriodStart,
-        payPeriodEnd,
-      });
-      const selectedEmp = employees.find((e:any) => e.id === selectedEmployeeId);
-      alert(`Payslip generated for employee ${selectedEmp?.employeeNumber} - ${selectedEmp?.name}`);
-      setShowProcessSingleModal(false);
-      await loadPayslips();
-    } catch (err: any) {
-      alert(err?.message || 'Failed to process payroll for employee');
-    } finally {
-      setProcessingSingle(false);
-    }
   };
 
   const loadPayslips = async (overrides?: { startDate?: string; endDate?: string; employeeId?: number | null }) => {
@@ -1144,113 +1067,6 @@ export default function PayrollPage() {
               <div className="mt-3 text-xs md:text-sm text-gray-600">Total: {payslipCount}</div>
             </div>
           )}
-        </div>
-      )}
-
-      {showProcessModal && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-lg w-full max-w-lg p-6">
-            <h3 className="text-xl font-semibold text-gray-900 mb-4">Process Payroll</h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm text-gray-600 mb-1">Pay Month</label>
-                <input
-                  type="month"
-                  value={processMonth}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setProcessMonth(value);
-                    const { startISO, endISO } = getRangeFromMonthValue(value);
-                    setPayPeriodStart(startISO);
-                    setPayPeriodEnd(endISO);
-                  }}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2"
-                />
-              </div>
-            </div>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                onClick={() => setShowProcessModal(false)}
-                className="px-4 py-2 bg-gray-200 rounded-lg text-gray-700"
-                disabled={processing}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleProcessPayroll}
-                className="px-4 py-2 bg-gradient-to-r from-[#9d6a0d] to-[#e6b42b] text-white rounded-lg"
-                disabled={processing}
-              >
-                {processing ? 'Processing…' : 'Process Payroll'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showProcessSingleModal && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-lg w-full max-w-lg p-6">
-            <h3 className="text-xl font-semibold text-gray-900 mb-4">Process Payroll (Single Employee)</h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm text-gray-600 mb-1">Select Employee</label>
-                <select
-                  value={selectedEmployeeId ?? ''}
-                  onChange={(e) => setSelectedEmployeeId(e.target.value ? parseInt(e.target.value) : null)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2"
-                >
-                  <option value="">-- Choose employee --</option>
-                  {employees.filter((emp: any) => emp.grossSalary && emp.grossSalary > 0).map((emp: any) => (
-                    <option key={emp.id} value={emp.id}>{emp.name ?? `Employee ${emp.employeeNumber || emp.id}`} {emp.employeeNumber && `(${emp.employeeNumber})`}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm text-gray-600 mb-1">Pay Month</label>
-                <input
-                  type="month"
-                  value={processMonth}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setProcessMonth(value);
-                    const { startISO, endISO } = getRangeFromMonthValue(value);
-                    setPayPeriodStart(startISO);
-                    setPayPeriodEnd(endISO);
-                  }}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm text-gray-600 mb-1">Configured Gross Salary</label>
-                  <div className="w-full border border-gray-200 bg-gray-50 rounded-lg px-3 py-2 text-gray-800">
-                    {(() => {
-                      const emp = employees.find((e:any) => e.id === selectedEmployeeId);
-                      const salary = emp?.grossSalary ? Number(emp.grossSalary) : 0;
-                      return salary ? (settings?.currency || 'KES') + ' ' + formatNumberWithCommas(salary) : 'Not set';
-                    })()}
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                onClick={() => setShowProcessSingleModal(false)}
-                className="px-4 py-2 bg-gray-200 rounded-lg text-gray-700"
-                disabled={processingSingle}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleProcessPayrollSingle}
-                className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-400 text-white rounded-lg"
-                disabled={processingSingle || !selectedEmployeeId}
-              >
-                {processingSingle ? 'Processing…' : 'Process Payroll'}
-              </button>
-            </div>
-          </div>
         </div>
       )}
 

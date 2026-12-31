@@ -14,6 +14,7 @@
     "test:payroll-outcomes": "npm run build && node --test tests/unit/payrollGenerationPolicy.test.js tests/integration/payrollOutcomes.integration.test.js",
     "test:payroll-outcomes:migrated": "npm run build && node --test tests/unit/payrollGenerationPolicy.test.js tests/integration/payrollOutcomesMigration.integration.test.js",
     "test:payroll-migration": "npm run build && node --test tests/integration/payrollMigration.integration.test.js",
+    "test:payslip-integrity": "npm run build && node --test tests/unit/legacyPayrollRetirement.test.js tests/unit/payrollGenerationPolicy.test.js tests/integration/payslipUniqueness.integration.test.js",
     "payroll:preflight": "npm run build && node dist/scripts/payrollUniquenessPreflight.js"
   },
   "dependencies": {

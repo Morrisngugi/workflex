@@ -352,12 +352,3 @@ export interface PayslipDeduction {
   amount: number;
   appliedTo: string;
 }
-
-export interface ProcessPayrollRequest {
-  payPeriodStart: string;
-  payPeriodEnd: string;
-}
-
-export interface ProcessSinglePayrollRequest extends ProcessPayrollRequest {
-  grossSalaryOverride?: number;
-}

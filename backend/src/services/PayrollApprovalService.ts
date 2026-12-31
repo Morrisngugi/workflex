@@ -8,7 +8,10 @@ import { User } from '../entity/User';
 import { Payslip } from '../entity/Payslip';
 import { Notification } from '../entity/Notification';
 import { PayrollRunService } from './PayrollRunService';
-import { PayslipGenerationService } from './PayslipGenerationService';
+import {
+  PayslipGenerationService,
+  PayslipPeriodConflictError,
+} from './PayslipGenerationService';
 import { CSVExportService } from './CSVExportService';
 import { sendPayslipNotificationEmail } from './emailService';
 
@@ -112,6 +115,7 @@ export class PayrollApprovalService {
       await PayslipGenerationService.generatePayslipsForRun(payrollRunId);
     } catch (error) {
       console.error(`Failed to generate payslips after CEO approval:`, error);
+      if (error instanceof PayslipPeriodConflictError) throw error;
       throw new Error(`CEO approval completed but payslip generation failed`);
     }
     return savedRun;

@@ -12,8 +12,6 @@ import {
   UpdateEmployeeRequest,
   AttendanceStats,
   Payslip,
-  ProcessPayrollRequest,
-  ProcessSinglePayrollRequest,
 } from "./types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
@@ -355,20 +353,6 @@ class ApiClient {
   async toggleDeduction(companyId: number, deductionId: number): Promise<PayrollDeductionConfig> {
     return this.fetch<PayrollDeductionConfig>(`/payroll/deductions/${companyId}/${deductionId}/toggle`, {
       method: "PATCH",
-    });
-  }
-
-  async processPayrollBulk(companyId: number, data: ProcessPayrollRequest): Promise<{ message: string; payslips: Payslip[]; count: number }> {
-    return this.fetch<{ message: string; payslips: Payslip[]; count: number }>(`/payroll/process-bulk/${companyId}`, {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-  }
-
-  async processPayrollSingle(employeeId: number, data: ProcessSinglePayrollRequest): Promise<{ message: string; payslip: Payslip }> {
-    return this.fetch<{ message: string; payslip: Payslip }>(`/payroll/process-single/${employeeId}`, {
-      method: "POST",
-      body: JSON.stringify(data),
     });
   }
 

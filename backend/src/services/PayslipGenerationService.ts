@@ -17,6 +17,31 @@ import {
   resolvePrivateFilePath,
 } from './privateFileAccess';
 
+const payslipPeriodUniqueIndex = 'uq_payslip_company_employee_period';
+
+export class PayslipPeriodConflictError extends Error {
+  constructor(companyId: number, employeeId: number, periodStart: Date, periodEnd: Date) {
+    super(
+      `A payslip already exists for employee ${employeeId} in company ${companyId} ` +
+      `for ${periodStart.toISOString().slice(0, 10)} through ${periodEnd.toISOString().slice(0, 10)}.`
+    );
+    this.name = 'PayslipPeriodConflictError';
+  }
+}
+
+function isPayslipPeriodUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+
+  const queryError = error as {
+    code?: string;
+    constraint?: string;
+    driverError?: { code?: string; constraint?: string };
+  };
+  const driverError = queryError.driverError || queryError;
+  return driverError.code === '23505' &&
+    driverError.constraint === payslipPeriodUniqueIndex;
+}
+
 export class PayslipGenerationService {
   /**
    * Generate a secure password for payslip PDF
@@ -189,9 +214,10 @@ export class PayslipGenerationService {
 
     // Generate PDF for each employee
     for (const item of payrollItems) {
+      let pdfPath: string | null = null;
       try {
 
-        const pdfPath = await this.generatePayslipPDF(payrollRun, item, company, payslipsDir);
+        pdfPath = await this.generatePayslipPDF(payrollRun, item, company, payslipsDir);
         generatedPaths.push(pdfPath);
 
         // Generate password for the PDF (last 5 digits of bank account)
@@ -254,6 +280,25 @@ export class PayslipGenerationService {
         await payslipRepo.save(payslip);
 
       } catch (error) {
+        if (isPayslipPeriodUniqueViolation(error)) {
+          if (pdfPath) {
+            const fullPdfPath = resolvePrivateFilePath(pdfPath, 'payslips');
+            try {
+              await fs.promises.unlink(fullPdfPath);
+            } catch (cleanupError) {
+              if ((cleanupError as NodeJS.ErrnoException).code !== 'ENOENT') {
+                console.error(`Failed to remove unreferenced payslip PDF ${pdfPath}:`, cleanupError);
+              }
+            }
+          }
+          throw new PayslipPeriodConflictError(
+            payrollRun.companyId,
+            item.employeeId,
+            new Date(payrollRun.payrollYear, payrollRun.payrollMonth - 1, 1),
+            new Date(payrollRun.payrollYear, payrollRun.payrollMonth, 0)
+          );
+        }
+
         console.error(`âœ— Failed to generate payslip for employee ${item.employeeId} (${item.employeeName}):`, error);
         if (error instanceof Error) {
           console.error(`  Error message: ${error.message}`);
