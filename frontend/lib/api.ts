@@ -579,12 +579,13 @@ class ApiClient {
     oldAssigneeUserId: number,
     newAssigneeUserId: number,
     reason: string,
+    expectedStageVersion: number,
     idempotencyKey: string
   ): Promise<{ execution: PayrollWorkflowExecutionView }> {
     return this.fetch(`/payroll-workflow-execution/runs/${payrollRunId}/execution/stages/${stageOrder}/reassign`, {
       method: "POST",
       headers: { "Idempotency-Key": idempotencyKey },
-      body: JSON.stringify({ oldAssigneeUserId, newAssigneeUserId, reason }),
+      body: JSON.stringify({ oldAssigneeUserId, newAssigneeUserId, reason, expectedStageVersion }),
     });
   }
 

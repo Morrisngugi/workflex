@@ -705,6 +705,7 @@ export async function reassignPayrollWorkflowStage(
   oldAssigneeUserId: number,
   newAssigneeUserId: number,
   reasonValue: string,
+  expectedStageVersion: number,
   idempotencyKey: string,
 ): Promise<PayrollWorkflowExecutionView> {
   positive(actorUserId, 'actor user ID');
@@ -714,6 +715,13 @@ export async function reassignPayrollWorkflowStage(
   positive(newAssigneeUserId, 'new assignee user ID');
   const normalizedReason = reason(reasonValue);
   const key = idempotency(idempotencyKey);
+  if (!Number.isSafeInteger(expectedStageVersion) || expectedStageVersion <= 0) {
+    throw new PayrollWorkflowExecutionError(
+      'A valid expected stage version is required',
+      400,
+      'STALE_STAGE_VERSION',
+    );
+  }
   const initial = await getConnection().getRepository(PayrollRun).findOne({
     where: { id: payrollRunId },
     select: ['id', 'companyId'],
@@ -732,6 +740,13 @@ export async function reassignPayrollWorkflowStage(
         'Reassignment is not allowed outside an active or returned workflow',
         409,
         'INVALID_EXECUTION_STATE',
+      );
+    }
+    if (execution.stageVersion !== expectedStageVersion) {
+      throw new PayrollWorkflowExecutionError(
+        'The submitted stage version is stale; reload workflow execution',
+        409,
+        'STALE_STAGE_VERSION',
       );
     }
     await requirePayrollPermission(

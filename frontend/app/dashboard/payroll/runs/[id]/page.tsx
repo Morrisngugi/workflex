@@ -6,8 +6,10 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatCurrency } from "@/lib/currencyUtils";
 import {
+  PayrollWorkflowAssigneeOption,
   PayrollRunWorkflowSnapshot,
   PayrollWorkflowExecutionView,
+  PayrollWorkflowExecutionStageView,
 } from "@/lib/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
@@ -134,10 +136,22 @@ export default function PayrollRunDetailPage() {
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState("");
   const [userId, setUserId] = useState<number | null>(null);
+  const [companyId, setCompanyId] = useState<number | null>(null);
   const [showActionModal, setShowActionModal] = useState(false);
   const [actionType, setActionType] = useState<"submit" | "approve-ceo" | "approve-finance" | "reject" | "send-back" | null>(null);
   const [actionComments, setActionComments] = useState("");
   const [processing, setProcessing] = useState(false);
+  const [showReassignmentModal, setShowReassignmentModal] = useState(false);
+  const [reassignmentStage, setReassignmentStage] = useState<PayrollWorkflowExecutionStageView | null>(null);
+  const [reassignmentOldAssignee, setReassignmentOldAssignee] = useState<number | null>(null);
+  const [reassignmentNewAssignee, setReassignmentNewAssignee] = useState<number | null>(null);
+  const [reassignmentReason, setReassignmentReason] = useState("");
+  const [reassignmentReview, setReassignmentReview] = useState(false);
+  const [reassignmentOptions, setReassignmentOptions] = useState<PayrollWorkflowAssigneeOption[]>([]);
+  const [reassignmentLoading, setReassignmentLoading] = useState(false);
+  const [reassignmentError, setReassignmentError] = useState("");
+  const [reassignmentIdempotencyKey, setReassignmentIdempotencyKey] = useState("");
+  const [reassignmentAuthorized, setReassignmentAuthorized] = useState(false);
   const [retryingOutcomeId, setRetryingOutcomeId] = useState<number | null>(null);
   
   // Employee detail modal state
@@ -159,6 +173,7 @@ export default function PayrollRunDetailPage() {
       const profile = await apiClient.getProfile();
       setUserRole(profile.role);
       setUserId(profile.id ?? null);
+      setCompanyId(profile.companyId ?? null);
     } catch (err) {
     }
   };
@@ -173,6 +188,12 @@ export default function PayrollRunDetailPage() {
       try {
         const executionResponse = await apiClient.getPayrollWorkflowExecution(payrollRunId);
         setWorkflowExecution(executionResponse.execution);
+        try {
+          await apiClient.getPayrollWorkflowAssignees(data.payrollRun.companyId);
+          setReassignmentAuthorized(true);
+        } catch {
+          setReassignmentAuthorized(false);
+        }
       } catch {
         setWorkflowExecution(null);
       }
@@ -271,6 +292,90 @@ export default function PayrollRunDetailPage() {
     setActionType(type);
     setActionComments("");
     setShowActionModal(true);
+  };
+
+  const openReassignmentModal = async (stage: PayrollWorkflowExecutionStageView) => {
+    if (!companyId || !payrollRun) return;
+    setReassignmentStage(stage);
+    setReassignmentOldAssignee(stage.effectiveAssignees[0] ?? null);
+    setReassignmentNewAssignee(null);
+    setReassignmentReason("");
+    setReassignmentReview(false);
+    setReassignmentError("");
+    setReassignmentOptions([]);
+    setReassignmentIdempotencyKey(crypto.randomUUID());
+    setShowReassignmentModal(true);
+    setReassignmentLoading(true);
+    try {
+      const response = await apiClient.getPayrollWorkflowAssignees(companyId);
+      setReassignmentOptions(
+        response.assignees.filter((option) =>
+          option.permissions.includes(stage.requiredPermission) &&
+          option.userId !== payrollRun.payrollRun.generatedById
+        )
+      );
+      setReassignmentAuthorized(true);
+    } catch (err: any) {
+      setReassignmentAuthorized(false);
+      setReassignmentError(
+        err.message?.includes("permission")
+          ? "You do not have current workflow-management authority."
+          : err.message || "Unable to load eligible replacement approvers."
+      );
+    } finally {
+      setReassignmentLoading(false);
+    }
+  };
+
+  const closeReassignmentModal = () => {
+    if (processing) return;
+    setShowReassignmentModal(false);
+    setReassignmentStage(null);
+    setReassignmentReview(false);
+    setReassignmentError("");
+  };
+
+  const submitReassignment = async () => {
+    if (!payrollRunId || !reassignmentStage || !reassignmentOldAssignee ||
+        !reassignmentNewAssignee || !reassignmentReason.trim()) {
+      setReassignmentError("Select an old assignee, replacement approver, and meaningful reason.");
+      return;
+    }
+    setProcessing(true);
+    setReassignmentError("");
+    try {
+      await apiClient.reassignPayrollWorkflowStage(
+        payrollRunId,
+        reassignmentStage.stageOrder,
+        reassignmentOldAssignee,
+        reassignmentNewAssignee,
+        reassignmentReason.trim(),
+        reassignmentStage.stageVersion,
+        reassignmentIdempotencyKey
+      );
+      setShowReassignmentModal(false);
+      setReassignmentReview(false);
+      setReassignmentStage(null);
+      await loadPayrollRun();
+      alert("Approver reassignment recorded.");
+    } catch (err: any) {
+      const message = err.message || "Unable to submit reassignment.";
+      if (message.toLowerCase().includes("stale")) {
+        setReassignmentError("This stage changed or was advanced. Reload the run and review the reassignment again.");
+      } else if (message.toLowerCase().includes("permission") ||
+                 message.toLowerLowerCase().includes("membership") ||
+                 message.toLowerLowerCase().includes("unauthorized")) {
+        setReassignmentError("Authorization is no longer valid. Reload your session and verify the workflow grant.");
+      } else if (message.toLowerCase().includes("idempotency")) {
+        setReassignmentError("This submission conflicts with a previous reassignment using the same request.");
+      } else if (message.toLowerLower.includes("already") || message.toLower.includes("decision")) {
+        setReassignmentError("Concurrent workflow activity changed this stage. Reload before retrying.");
+      } else {
+        setReassignmentError(message);
+      }
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const formatMonthYear = (month: number, year: number) => {
@@ -682,6 +787,21 @@ export default function PayrollRunDetailPage() {
                 <p className="text-sm text-gray-600">
                   Effective assignees: {stage.effectiveAssignees.join(", ") || "None"}
                 </p>
+                {reassignmentAuthorized &&
+                  (workflowExecution.state === "IN_PROGRESS" ||
+                    workflowExecution.state === "RETURNED") &&
+                  stage.state !== "APPROVED" &&
+                  stage.state !== "REJECTED" &&
+                  stage.effectiveAssignees.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void openReassignmentModal(stage)}
+                    disabled={processing}
+                    className="mt-3 rounded border border-indigo-300 px-3 py-1.5 text-sm text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+                  >
+                    Reassign stage approver
+                  </button>
+                )}
               </li>
             ))}
           </ol>
@@ -1051,6 +1171,169 @@ export default function PayrollRunDetailPage() {
                 {processing ? "Processing..." : "Confirm"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Workflow reassignment modal */}
+      {showReassignmentModal && reassignmentStage && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+          <div className="w-full max-w-lg rounded-lg bg-white p-6">
+            <h2 className="mb-1 text-xl font-bold text-gray-900">Reassign stage approver</h2>
+            <p className="mb-4 text-sm text-gray-600">
+              Stage {reassignmentStage.stageOrder}: {reassignmentStage.name}
+            </p>
+
+            {reassignmentLoading ? (
+              <p className="text-sm text-gray-600">Loading eligible replacement approvers…</p>
+            ) : reassignmentReview ? (
+              <div className="space-y-4">
+                <div className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-gray-800">
+                  <p className="font-semibold text-gray-900">Review reassignment</p>
+                  <p className="mt-2">
+                    Replace{" "}
+                    <strong>
+                      {reassignmentOptions.find((option) => option.userId === reassignmentOldAssignee)?.displayName ||
+                        `User ${reassignmentOldAssignee}`}
+                    </strong>{" "}
+                    with{" "}
+                    <strong>
+                      {reassignmentOptions.find((option) => option.userId === reassignmentNewAssignee)?.displayName ||
+                        `User ${reassignmentNewAssignee}`}
+                    </strong>
+                    {" "}for stage {reassignmentStage.stageOrder}.
+                  </p>
+                  <p className="mt-2">
+                    <span className="font-medium">Reason:</span> {reassignmentReason.trim()}
+                  </p>
+                </div>
+                {reassignmentError && (
+                  <div role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                    {reassignmentError}
+                    {reassignmentError.toLowerCase().includes("reload") && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await loadPayrollRun();
+                          closeReassignmentModal();
+                        }}
+                        className="ml-2 font-semibold underline"
+                      >
+                        Reload run
+                      </button>
+                    )}
+                  </div>
+                )}
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setReassignmentReview(false)}
+                    disabled={processing}
+                    className="flex-1 rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void submitReassignment()}
+                    disabled={processing}
+                    className="flex-1 rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 disabled:bg-gray-400"
+                  >
+                    {processing ? "Submitting..." : "Confirm reassignment"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {reassignmentError && (
+                  <div role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                    {reassignmentError}
+                  </div>
+                )}
+                <label className="block text-sm font-medium text-gray-700">
+                  Current effective assignee
+                  <select
+                    value={reassignmentOldAssignee ?? ""}
+                    onChange={(event) => setReassignmentOldAssignee(event.target.value ? Number(event.target.value) : null)}
+                    className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+                  >
+                    <option value="">Select an effective assignee</option>
+                    {reassignmentStage.effectiveAssignees.map((assigneeId) => {
+                      const option = reassignmentOptions.find((item) => item.userId === assigneeId);
+                      return (
+                        <option key={assigneeId} value={assigneeId}>
+                          {option?.displayName || `User ${assigneeId}`}
+                          {option?.employeeNumber ? ` (${option.employeeNumber})` : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  Replacement approver
+                  <select
+                    value={reassignmentNewAssignee ?? ""}
+                    onChange={(event) => setReassignmentNewAssignee(event.target.value ? Number(event.target.value) : null)}
+                    className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+                  >
+                    <option value="">Select an eligible replacement</option>
+                    {reassignmentOptions
+                      .filter((option) => option.userId !== reassignmentOldAssignee)
+                      .map((option) => (
+                        <option key={option.userId} value={option.userId}>
+                          {option.displayName || `User ${option.userId}`}
+                          {option.employeeNumber ? ` (${option.employeeNumber})` : ""}
+                        </option>
+                      ))}
+                  </select>
+                  {reassignmentOptions.filter((option) =>
+                    option.userId !== reassignmentOldAssignee &&
+                    option.userId !== payrollRun.payrollRun.generatedById
+                  ).length === 0 && (
+                    <span className="mt-1 block text-sm text-amber-700">
+                      No eligible replacement is available for this stage.
+                    </span>
+                  )}
+                </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  Reassignment reason (required)
+                  <textarea
+                    value={reassignmentReason}
+                    onChange={(event) => setReassignmentReason(event.target.value)}
+                    rows={4}
+                    maxLength={2000}
+                    className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+                    placeholder="Explain why the current approver must be replaced."
+                  />
+                </label>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={closeReassignmentModal}
+                    disabled={processing}
+                    className="flex-1 rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!reassignmentOldAssignee || !reassignmentNewAssignee ||
+                          !reassignmentReason.trim()) {
+                        setReassignmentError("Select an old assignee, replacement approver, and meaningful reason.");
+                        return;
+                      }
+                      setReassignmentError("");
+                      setReassignmentReview(true);
+                    }}
+                    disabled={processing}
+                    className="flex-1 rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 disabled:bg-gray-400"
+                  >
+                    Review change
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

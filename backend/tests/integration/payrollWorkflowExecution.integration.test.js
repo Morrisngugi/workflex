@@ -331,6 +331,7 @@ test('PostgreSQL payroll workflow execution, snapshot integrity, authorization, 
         tenant.approverOne.id,
         tenant.preparer.id,
         'Invalid replacement',
+        1,
         'phase4-bad-reassignment',
       ),
       (error) => error.code === 'SELF_APPROVAL_DENIED',
@@ -363,6 +364,19 @@ test('PostgreSQL payroll workflow execution, snapshot integrity, authorization, 
         'phase4-revoked-approve',
       ),
       (error) => error.code === 'PAYROLL_PERMISSION_REQUIRED',
+    );
+    await assert.rejects(
+      reassignPayrollWorkflowStage(
+        tenant.preparer.id,
+        tenant.generated.payrollRun.id,
+        1,
+        tenant.approverOne.id,
+        tenant.approverTwo.id,
+        'Stale reassignment attempt',
+        999,
+        'phase4-reassign-stale',
+      ),
+      (error) => error.code === 'STALE_STAGE_VERSION',
     );
   });
 
@@ -418,6 +432,7 @@ test('PostgreSQL payroll workflow execution, snapshot integrity, authorization, 
       tenant.approverOne.id,
       tenant.approverTwo.id,
       'Original approver unavailable',
+      1,
       'phase4-reassign',
     );
     assert.equal(view.reassignments.length, 1);
@@ -429,6 +444,7 @@ test('PostgreSQL payroll workflow execution, snapshot integrity, authorization, 
         tenant.approverTwo.id,
         tenant.approverOne.id,
         'Unauthorized reassignment',
+        1,
         'phase4-reassign-denied',
       ),
       (error) => error.code === 'PAYROLL_PERMISSION_REQUIRED',

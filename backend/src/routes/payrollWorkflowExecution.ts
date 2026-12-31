@@ -137,7 +137,13 @@ router.post('/runs/:payrollRunId/execution/stages/:stageOrder/reassign', authent
   const actorUserId = actorId(req);
   const key = idempotencyKey(req);
   if (!payrollRunId || !stageOrder || !actorUserId || !key ||
-      typeof req.body?.reason !== 'string') {
+      typeof req.body?.reason !== 'string' ||
+      !Number.isSafeInteger(Number(req.body?.oldAssigneeUserId)) ||
+      Number(req.body?.oldAssigneeUserId) <= 0 ||
+      !Number.isSafeInteger(Number(req.body?.newAssigneeUserId)) ||
+      Number(req.body?.newAssigneeUserId) <= 0 ||
+      !Number.isSafeInteger(Number(req.body?.expectedStageVersion)) ||
+      Number(req.body?.expectedStageVersion) <= 0) {
     return res.status(400).json({
       message: 'Valid payroll run, stage, reassignment reason, and Idempotency-Key are required',
     });
@@ -151,6 +157,7 @@ router.post('/runs/:payrollRunId/execution/stages/:stageOrder/reassign', authent
         Number(req.body?.oldAssigneeUserId),
         Number(req.body?.newAssigneeUserId),
         req.body.reason,
+          Number(req.body?.expectedStageVersion),
         key,
       ),
     });
