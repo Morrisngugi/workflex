@@ -1052,9 +1052,6 @@ function EmployeeDetailModal({
       nssfNumber: employee.nssfNumber || '',
       nhifNumber: employee.nhifNumber || '',
       grossSalary: employee.grossSalary || 0,
-      bankName: employee.bankName || '',
-      bankAccountNumber: employee.bankAccountNumber || '',
-      bankAccountName: employee.bankAccountName || '',
       dateOfJoining: formatDateForInput(employee.dateOfJoining),
       department: employee.department || '',
       departmentId: employee.departmentId || undefined,
@@ -1336,24 +1333,6 @@ function EmployeeDetailModal({
               </div>
             </div>
 
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Bank Details</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Bank Name</label>
-                  <input type="text" {...register("bankName")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Account Number</label>
-                  <input type="text" {...register("bankAccountNumber")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Account Name</label>
-                  <input type="text" {...register("bankAccountName")} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#e6b42b] focus:border-transparent" />
-                </div>
-              </div>
-            </div>
-
             {/* Allowances Section */}
             <div>
               <h3 className="text-lg font-semibold text-gray-900 mb-3">Allowances</h3>
@@ -1585,21 +1564,6 @@ function EmployeeDetailModal({
                 )}
               </div>
             )}
-
-            {/* Bank Details */}
-            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-              <div className="flex items-center gap-2 mb-4">
-                <svg className="w-5 h-5 text-[#e6b42b]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-                </svg>
-                <h3 className="text-lg font-bold text-gray-900">Bank Details</h3>
-              </div>
-              <div className="grid grid-cols-2 gap-6">
-                <FancyInfoItem label="Bank Name" value={employee.bankName} icon="🏛️" />
-                <FancyInfoItem label="Account Number" value={employee.bankAccountNumber} icon="🔢" />
-                <FancyInfoItem label="Account Name" value={employee.bankAccountName} icon="👤" />
-              </div>
-            </div>
 
             {/* Leave Balance */}
             <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">

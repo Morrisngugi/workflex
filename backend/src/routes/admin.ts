@@ -30,6 +30,7 @@ import { revokeCompanySessions } from '../services/authSessionService';
 import { changeAuthenticatedPassword, PasswordChangeError } from '../services/passwordResetService';
 import { sendPasswordChangedEmail, sendPasswordResetEmail } from '../services/emailService';
 import { invalidatePasswordResetToken, issuePasswordResetToken } from '../services/passwordResetService';
+import { bootstrapCompanyPayrollAuthority, PayrollAuthorizationError } from '../services/payrollAuthorization';
 
 const router = Router();
 
@@ -1161,6 +1162,44 @@ router.post('/change-password', authenticateJWT, async (req, res) => {
     if (error instanceof PasswordChangeError) return res.status(error.statusCode).json({ message: error.message });
     console.error('[AUTH] Password change failed');
     return res.status(500).json({ message: 'Password change failed' });
+  }
+});
+
+router.post('/companies/:companyId/payroll-authority-bootstrap', authenticateJWT, async (req, res) => {
+  const companyParam = req.params.companyId;
+  const companyId = typeof companyParam === 'string' ? Number(companyParam) : NaN;
+  const nominatedUserId = Number(req.body?.nominatedUserId);
+  const initiatorUserId = Number((req as any).user?.id);
+  const idempotencyKey = req.get('Idempotency-Key');
+  if (!Number.isSafeInteger(companyId) || companyId <= 0 ||
+      !Number.isSafeInteger(nominatedUserId) || nominatedUserId <= 0 ||
+      !Number.isSafeInteger(initiatorUserId) || initiatorUserId <= 0 ||
+      !idempotencyKey) {
+    return res.status(400).json({ message: 'Valid company, nominee, and Idempotency-Key are required' });
+  }
+
+  try {
+    const result = await bootstrapCompanyPayrollAuthority(
+      initiatorUserId,
+      companyId,
+      nominatedUserId,
+      req.body?.provisioningReference,
+      idempotencyKey,
+    );
+    return res.status(result.created ? 201 : 200).json({
+      bootstrapId: result.bootstrap.id,
+      companyId: result.bootstrap.companyId,
+      initiatedByUserId: result.bootstrap.initiatedByUserId,
+      nominatedUserId: result.bootstrap.nominatedUserId,
+      initiatedAt: result.bootstrap.initiatedAt,
+      permissions: result.grants.map(grant => grant.permission),
+    });
+  } catch (error) {
+    if (error instanceof PayrollAuthorizationError) {
+      return res.status(error.statusCode).json({ message: error.message, code: error.code });
+    }
+    console.error('[PAYROLL_AUTH] Company authority bootstrap failed', error);
+    return res.status(500).json({ message: 'Payroll authority bootstrap failed' });
   }
 });
 

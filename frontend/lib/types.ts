@@ -11,9 +11,6 @@ export interface User {
   kraPin?: string;
   nssfNumber?: string;
   nhifNumber?: string;
-  bankAccountNumber?: string;
-  bankAccountName?: string;
-  bankName?: string;
   basicSalary?: number;
   grossSalary?: number;
   netSalary?: number;

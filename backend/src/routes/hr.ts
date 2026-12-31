@@ -37,6 +37,7 @@ import {
 } from '../services/emailService';
 import { invalidatePasswordResetToken, issuePasswordResetToken, PasswordChangeError, changeAuthenticatedPassword } from '../services/passwordResetService';
 import { revokeUserSessions } from '../services/authSessionService';
+import { serializeEmployee, serializeEmployeeDetails } from '../services/employeeSerialization';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayslipPDFService } from '../services/PayslipPDFService';
 import { PayslipService } from '../services/PayslipService';
@@ -891,13 +892,7 @@ router.get('/employees/inactive', authenticateJWT, async (req, res) => {
       .orderBy('user.updatedAt', 'DESC')
       .getMany();
     
-    // Remove password and other sensitive fields from response
-    const sanitizedEmployees = employees.map(emp => {
-      const { password, isTemporaryPassword, requirePasswordChange, ...rest } = emp as any;
-      return rest;
-    });
-    
-    res.json({ employees: sanitizedEmployees });
+    res.json({ employees: employees.map(serializeEmployee) });
   } catch (error) {
     console.error('Error fetching inactive employees:', error);
     res.status(500).json({ message: 'Server error' });
@@ -984,17 +979,14 @@ router.get('/employees/:id', authenticateJWT, async (req, res) => {
       order: { createdAt: 'DESC' }
     });
 
-    // Sanitize response - remove sensitive fields
-    const { password, ...sanitizedEmployee } = employee as any;
-    
     res.json({ 
-      employee: {
-        ...sanitizedEmployee,
+      employee: serializeEmployeeDetails(
+        employee,
         annualLeaveTaken,
         sickLeaveTaken,
         allowances,
-        salaryStructure: currentSalaryStructure
-      }
+        currentSalaryStructure,
+      ),
     });
   } catch (error) {
     console.error('Error fetching employee details:', error);
@@ -1194,9 +1186,6 @@ router.put('/employees/:id', authenticateJWT, async (req, res) => {
         netSalary: employee.netSalary,
         salaryType: employee.salaryType,
         nhifNumber: employee.nhifNumber,
-        bankAccountNumber: employee.bankAccountNumber,
-        bankAccountName: employee.bankAccountName,
-        bankName: employee.bankName,
         position: employee.position,
         role: employee.role
       }
@@ -1395,13 +1384,7 @@ router.get('/employees', authenticateJWT, async (req, res) => {
       .orderBy('user.createdAt', 'DESC')
       .getMany();
     
-    // Remove password and other sensitive fields from response
-    const sanitizedEmployees = employees.map(emp => {
-      const { password, isTemporaryPassword, requirePasswordChange, ...rest } = emp as any;
-      return rest;
-    });
-    
-    res.json({ employees: sanitizedEmployees });
+    res.json({ employees: employees.map(serializeEmployee) });
   } catch (error) {
     console.error('Error fetching employees:', error);
     res.status(500).json({ message: 'Server error' });

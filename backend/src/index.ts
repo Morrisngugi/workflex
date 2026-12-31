@@ -11,6 +11,7 @@ import reportsRoutes from './routes/reports';
 import employeeRoutes from './routes/employee';
 import shiftManagementRoutes from './routes/shiftManagement';
 import payrollRoutes from './routes/payroll';
+import payrollAuthorizationRoutes from './routes/payrollAuthorization';
 import imagingRoutes from './routes/imaging';
 import { authenticateJWT } from './middleware/auth';
 import { validateJwtSecret } from './middleware/jwtConfig';
@@ -133,6 +134,7 @@ app.use('/api/reports', reportsRoutes);
 app.use('/api/employee', employeeRoutes);
 app.use('/api/shifts', shiftManagementRoutes);
 app.use('/api/payroll', payrollRoutes);
+app.use('/api/payroll-authorization', payrollAuthorizationRoutes);
 app.use('/api/images', imagingRoutes);
 
 // Serve frontend for all non-API routes (SPA routing)

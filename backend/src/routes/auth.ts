@@ -3,6 +3,7 @@ import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import { getRepository } from 'typeorm';
 import { User } from '../entity/User';
+import { serializeEmployeeProfile } from '../services/employeeSerialization';
 import { authenticateJWT } from '../middleware/auth';
 import { sendPasswordChangedEmail, sendPasswordResetEmail } from '../services/emailService';
 import {
@@ -329,11 +330,7 @@ router.get('/profile', authenticateJWT, async (req, res) => {
     const userRepo = getRepository(User);
     const user = await userRepo.findOne({ where: { id: claims.id }, relations: ['company'] });
     if (!user) return res.status(404).json({ message: 'User not found' });
-    const {
-      password: _pw,
-      ...safe
-    } = user as any;
-    return res.json(safe);
+    return res.json(serializeEmployeeProfile(user));
   } catch (err) {
     return res.status(500).json({ message: 'Failed to load profile' });
   }
