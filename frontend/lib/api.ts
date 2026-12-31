@@ -12,6 +12,9 @@ import {
   UpdateEmployeeRequest,
   AttendanceStats,
   Payslip,
+  PayrollEligibilityEmployee,
+  PayrollEligibilityState,
+  PayrollEligiblePopulationPreview,
 } from "./types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
@@ -423,6 +426,44 @@ class ApiClient {
 
   async getPayrollRun(id: number): Promise<any> {
     return this.fetch<any>(`/payroll/runs/${id}`);
+  }
+
+  async getPayrollEligibility(companyId: number): Promise<{ employees: PayrollEligibilityEmployee[]; count: number }> {
+    return this.fetch<{ employees: PayrollEligibilityEmployee[]; count: number }>(
+      `/payroll/companies/${companyId}/eligibility`
+    );
+  }
+
+  async previewEligiblePayrollPopulation(companyId: number): Promise<PayrollEligiblePopulationPreview> {
+    return this.fetch<PayrollEligiblePopulationPreview>(
+      `/payroll/companies/${companyId}/eligibility/preview`
+    );
+  }
+
+  async updatePayrollEligibility(
+    companyId: number,
+    employeeId: number,
+    data: { state: PayrollEligibilityState; expectedVersion: number; reason: string },
+    idempotencyKey: string
+  ): Promise<any> {
+    return this.fetch<any>(`/payroll/companies/${companyId}/eligibility/${employeeId}`, {
+      method: "PUT",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(data),
+    });
+  }
+
+  async reconcilePayrollPopulation(
+    payrollRunId: number,
+    employeeId: number,
+    data: { expectedVersion: number; reason: string },
+    idempotencyKey: string
+  ): Promise<any> {
+    return this.fetch<any>(`/payroll/runs/${payrollRunId}/population/${employeeId}/reconcile`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(data),
+    });
   }
 
   async retryPayrollEmployee(payrollRunId: number, outcomeId: number): Promise<any> {

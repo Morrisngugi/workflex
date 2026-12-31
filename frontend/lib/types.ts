@@ -183,6 +183,32 @@ export interface PayrollSetting {
   updatedAt: string;
 }
 
+export type PayrollEligibilityState = "UNSET" | "ELIGIBLE" | "INELIGIBLE";
+
+export interface PayrollEligibilityEmployee {
+  employeeId: number;
+  name: string | null;
+  employeeNumber: string | null;
+  isActive: boolean;
+  state: PayrollEligibilityState;
+  version: number;
+  effectiveAt: string | null;
+}
+
+export interface PayrollEligiblePopulationPreview {
+  companyId: number;
+  cutoff: string;
+  employeeCount: number;
+  employees: Array<{
+    employeeId: number;
+    name: string | null;
+    employeeNumber: string | null;
+    eligibilityHistoryId: number;
+    eligibilityVersion: number;
+    frozenAt: string;
+  }>;
+}
+
 export interface DeductionTier {
   id: number;
   deductionConfigId: number;

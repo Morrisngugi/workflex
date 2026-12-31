@@ -12,6 +12,7 @@ import { PayrollRun } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayrollRunService } from '../services/PayrollRunService';
+import { PayrollEligibilityError } from '../services/payrollEligibility';
 import { PayrollApprovalService } from '../services/PayrollApprovalService';
 import { PayslipPeriodConflictError } from '../services/PayslipGenerationService';
 import { CSVExportService } from '../services/CSVExportService';
@@ -703,6 +704,9 @@ router.post('/runs/generate', authenticateJWT, requirePermission(Permission.INIT
       data: summary
     });
   } catch (error: any) {
+    if (error instanceof PayrollEligibilityError) {
+      return res.status(error.statusCode).json({ message: error.message, code: error.code });
+    }
     if (error.code === '23505' ||
         error.message?.includes('already exists') ||
         error.message?.includes('duplicate')) {
@@ -831,6 +835,9 @@ router.post('/runs/:runId/outcomes/:outcomeId/retry', authenticateJWT, requirePe
       },
     });
   } catch (error: any) {
+    if (error instanceof PayrollEligibilityError) {
+      return res.status(error.statusCode).json({ message: error.message, code: error.code });
+    }
     if (error.message?.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }
@@ -868,6 +875,9 @@ router.post('/runs/:runId/resume', authenticateJWT, requirePermission(Permission
       data: summary,
     });
   } catch (error: any) {
+    if (error instanceof PayrollEligibilityError) {
+      return res.status(error.statusCode).json({ message: error.message, code: error.code });
+    }
     if (error.message?.includes('not found')) {
       return res.status(404).json({ message: error.message });
     }

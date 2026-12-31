@@ -15,13 +15,16 @@ const { PayrollSetting } = require('../../dist/entity/PayrollSetting');
 const { PayrollRunEmployeeOutcome } = require('../../dist/entity/PayrollRunEmployeeOutcome');
 const { PayrollRunEmployeeOutcomeAttempt } = require('../../dist/entity/PayrollRunEmployeeOutcomeAttempt');
 const { PayrollRunEmployeeOutcomeArchive } = require('../../dist/entity/PayrollRunEmployeeOutcomeArchive');
+const { PayrollEmployeeEligibilityHistory, PayrollEligibilityState } = require('../../dist/entity/PayrollEmployeeEligibilityHistory');
+const { PayrollRunEmployeePopulation } = require('../../dist/entity/PayrollRunEmployeePopulation');
+const { PayrollRunEmployeePopulationReconciliation } = require('../../dist/entity/PayrollRunEmployeePopulationReconciliation');
+const { runMigrations } = require('../../dist/scripts/runMigrations');
 const { PayrollApprovalService } = require('../../dist/services/PayrollApprovalService');
 const {
   PayrollCalculationService,
   PAYROLL_CALCULATION_RULES_VERSION
 } = require('../../dist/services/PayrollCalculationService');
 const { PayrollRunService } = require('../../dist/services/PayrollRunService');
-const { runMigrations } = require('../../dist/scripts/runMigrations');
 const adminRouter = require('../../dist/routes/admin').default;
 
 const host = process.env.PAYROLL_OUTCOMES_TEST_PGHOST;
@@ -61,7 +64,8 @@ async function initializeMigrationBackedDatabase() {
     const migrationFiles = [
       '2026-12-19-add-payroll-run-employee-outcomes.sql',
       '2026-12-21-add-payroll-claim-generation-checks.sql',
-      '2026-12-21-add-payroll-archive-snapshot.sql'
+      '2026-12-21-add-payroll-archive-snapshot.sql',
+      '2026-12-31-payroll-eligibility-and-frozen-population.sql'
     ];
     for (const filename of migrationFiles) {
       await fs.copyFile(
@@ -88,9 +92,67 @@ async function initializeMigrationBackedDatabase() {
   }
 }
 
+async function applyEligibilityMigration() {
+  const migrationsDirectory = await fs.mkdtemp(
+    path.join(os.tmpdir(), 'workflex-payroll-eligibility-test-')
+  );
+  try {
+    const filename = '2026-12-31-payroll-eligibility-and-frozen-population.sql';
+    await fs.copyFile(
+      path.resolve(__dirname, '../../migrations', filename),
+      path.join(migrationsDirectory, filename)
+    );
+    await runMigrations({
+      migrationsDirectory,
+      connectionOptions: {
+        host,
+        port,
+        database,
+        username: user,
+        password: process.env.PAYROLL_OUTCOMES_TEST_PGPASSWORD,
+        ssl: false,
+        retryAttempts: 1,
+        retryDelay: 0
+      }
+    });
+  } finally {
+    await fs.rm(migrationsDirectory, { recursive: true, force: true });
+  }
+}
+
 test.before(async () => {
   if (!safeDatabaseConfigured) return;
-  if (migrationBacked) await initializeMigrationBackedDatabase();
+  if (migrationBacked) {
+    await initializeMigrationBackedDatabase();
+  } else {
+    const resetPool = new Pool({
+      host,
+      port,
+      database,
+      user,
+      password: process.env.PAYROLL_OUTCOMES_TEST_PGPASSWORD,
+      ssl: false,
+    });
+    try {
+      await resetPool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+    } finally {
+      await resetPool.end();
+    }
+    const bootstrapConnection = await createConnection({
+      type: 'postgres',
+      host,
+      port,
+      database,
+      username: user,
+      password: process.env.PAYROLL_OUTCOMES_TEST_PGPASSWORD,
+      ssl: false,
+      synchronize: true,
+      dropSchema: true,
+      entities: ['dist/entity/**/*.js'],
+    });
+    await bootstrapConnection.close();
+    await applyEligibilityMigration();
+  }
   connection = await createConnection({
     type: 'postgres',
     host,
@@ -99,8 +161,8 @@ test.before(async () => {
     username: user,
     password: process.env.PAYROLL_OUTCOMES_TEST_PGPASSWORD,
     ssl: false,
-    synchronize: migrationBacked ? false : true,
-    dropSchema: migrationBacked ? false : true,
+    synchronize: false,
+    dropSchema: false,
     entities: ['dist/entity/**/*.js'],
   });
 });
@@ -153,6 +215,7 @@ async function createScenario({
       effectiveFrom: new Date('2020-01-01'),
     }));
   }
+  await seedEligibleEmployees(company, employees[0], employees);
   if (ambiguousSalary) {
     for (const amount of [50000, 60000]) {
       await salaryRepo.save(salaryRepo.create({
@@ -177,6 +240,76 @@ async function createScenario({
   return { company, employees, actor: employees[0], run: result.payrollRun, result };
 }
 
+async function seedEligibleEmployees(company, actor, employees) {
+  const historyRepo = getConnection().getRepository(PayrollEmployeeEligibilityHistory);
+  await historyRepo.save(employees.map((employee, index) =>
+    historyRepo.create({
+      companyId: company.id,
+      employeeId: employee.id,
+      version: 1,
+      previousState: PayrollEligibilityState.UNSET,
+      newState: PayrollEligibilityState.ELIGIBLE,
+      effectiveAt: new Date('2020-01-01T00:00:00.000Z'),
+      changedByUserId: actor.id,
+      reason: 'Payroll outcome integration fixture',
+      idempotencyKey: `outcome-fixture-${sequence}-${index}`,
+    })
+  ));
+}
+
+async function createLegacyRunScenario({ employeeCount = 0 } = {}) {
+  const company = await getConnection().getRepository(Company).save({
+    name: `Legacy payroll company ${++sequence}`,
+    isActive: true,
+  });
+  const actor = await getConnection().getRepository(User).save({
+    name: 'Legacy payroll actor',
+    email: `legacy-payroll-${sequence}@example.test`,
+    password: 'integration-test-hash',
+    role: 'hr_manager',
+    companyId: company.id,
+    isActive: true,
+  });
+  const year = 1900 + sequence;
+  const run = await getConnection().getRepository(PayrollRun).save({
+    companyId: company.id,
+    payrollMonth: 12,
+    payrollYear: year,
+    payPeriodStart: new Date(`${year}-12-01T00:00:00.000Z`),
+    payPeriodEnd: new Date(`${year}-12-31T00:00:00.000Z`),
+    generatedById: actor.id,
+    expectedEmployeeCount: 0,
+    completedEmployeeCount: 0,
+    failedEmployeeCount: 0,
+    employeeCount,
+    generationStatus: 'COMPLETE',
+  });
+  return { company, actor, run };
+}
+
+async function createLegacyPayrollItem(run, employee) {
+  return getConnection().getRepository(PayrollItem).save({
+    payrollRunId: run.id,
+    employeeId: employee.id,
+    companyId: run.companyId,
+    employeeName: employee.name,
+    basicSalary: 0,
+    grossSalary: 0,
+    netSalary: 0,
+    totalAllowances: 0,
+    totalDeductions: 0,
+    employerContributions: 0,
+    workingDaysInPeriod: 0,
+    daysPresent: 0,
+    daysAbsent: 0,
+    unpaidLeaveDays: 0,
+    loanDeductions: 0,
+    advanceDeductions: 0,
+    otherDeductions: 0,
+    status: 'PENDING',
+  });
+}
+
 async function resetOneOutcomeToPending(scenario) {
   const outcome = scenario.result.outcomes[0];
   const itemId = outcome.payrollItemId;
@@ -186,6 +319,9 @@ async function resetOneOutcomeToPending(scenario) {
     failureCategory: null,
     diagnosticCode: null,
     diagnosticMessage: null,
+    retryCount: 0,
+    claimGeneration: 0,
+    lastAttemptAt: null,
   });
   await getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt)
     .delete({ outcomeId: outcome.id });
@@ -302,6 +438,7 @@ integrationTest('outcome initialization failure rolls back the payroll run', asy
       companyId: company.id,
       isActive: true,
     }));
+    await seedEligibleEmployees(company, actor, [actor]);
     await assert.rejects(
       PayrollRunService.generatePayrollRun(company.id, 1, 2040 + sequence, actor.id),
       /injected test failure/
@@ -329,6 +466,7 @@ integrationTest('concurrent payroll generation requests create only one run for 
     companyId: company.id,
     isActive: true,
   }));
+  await seedEligibleEmployees(company, actor, [actor]);
   await salaryRepo.save(salaryRepo.create({
     employeeId: actor.id,
     companyId: company.id,
@@ -511,6 +649,7 @@ integrationTest('payroll initialization waits for a company deletion-strength lo
     companyId: company.id,
     isActive: true,
   }));
+  await seedEligibleEmployees(company, actor, [actor]);
   await salaryRepo.save(salaryRepo.create({
     employeeId: actor.id,
     companyId: company.id,
@@ -694,6 +833,138 @@ integrationTest('completed attempts are not overwritten by stale processing reco
     where: { outcomeId: outcome.id, attemptNumber: 1 },
   });
   assert.equal(attempt.status, 'COMPLETED');
+});
+
+integrationTest('a consistent completed run resumes as a no-op without changing frozen records', async () => {
+  const scenario = await createScenario();
+  const attemptRepo = getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt);
+  const populationRepo = getConnection().getRepository(PayrollRunEmployeePopulation);
+  const reconciliationRepo = getConnection().getRepository(PayrollRunEmployeePopulationReconciliation);
+  const attemptsBefore = await attemptRepo.find({
+    where: { outcomeId: In(scenario.result.outcomes.map((outcome) => outcome.id)) },
+    order: { outcomeId: 'ASC', attemptNumber: 'ASC' },
+  });
+  const populationBefore = await populationRepo.find({
+    where: { payrollRunId: scenario.run.id },
+    order: { employeeId: 'ASC' },
+  });
+  const reconciliationsBefore = await reconciliationRepo.find({
+    where: { payrollRunId: scenario.run.id },
+    order: { employeeId: 'ASC', reconciliationVersion: 'ASC' },
+  });
+  const itemIdsBefore = scenario.result.items.map((item) => item.id);
+  const originalCalculate = PayrollCalculationService.calculateEmployeePayrollOutcome;
+  let calculationCount = 0;
+  PayrollCalculationService.calculateEmployeePayrollOutcome = async () => {
+    calculationCount += 1;
+    throw new Error('A consistent completed run must not recalculate payroll');
+  };
+  let resumed;
+  try {
+    resumed = await PayrollRunService.resumePayrollRun(scenario.run.id, scenario.actor.id);
+  } finally {
+    PayrollCalculationService.calculateEmployeePayrollOutcome = originalCalculate;
+  }
+
+  assert.equal(calculationCount, 0);
+  assert.equal(resumed.payrollRun.generationStatus, 'COMPLETE');
+  assert.deepEqual(resumed.items.map((item) => item.id), itemIdsBefore);
+  assert.deepEqual(
+    (await attemptRepo.find({
+      where: { outcomeId: In(scenario.result.outcomes.map((outcome) => outcome.id)) },
+      order: { outcomeId: 'ASC', attemptNumber: 'ASC' },
+    })).map((attempt) => [attempt.id, attempt.outcomeId, attempt.attemptNumber, attempt.claimGeneration, attempt.status]),
+    attemptsBefore.map((attempt) => [attempt.id, attempt.outcomeId, attempt.attemptNumber, attempt.claimGeneration, attempt.status])
+  );
+  assert.deepEqual(
+    (await populationRepo.find({
+      where: { payrollRunId: scenario.run.id },
+      order: { employeeId: 'ASC' },
+    })).map((member) => [
+      member.employeeId,
+      member.eligibilityHistoryId,
+      member.eligibilityVersion,
+      member.reconciliationRequired,
+      member.reconciliationVersion,
+    ]),
+    populationBefore.map((member) => [
+      member.employeeId,
+      member.eligibilityHistoryId,
+      member.eligibilityVersion,
+      member.reconciliationRequired,
+      member.reconciliationVersion,
+    ])
+  );
+  assert.deepEqual(
+    await reconciliationRepo.find({
+      where: { payrollRunId: scenario.run.id },
+      order: { employeeId: 'ASC', reconciliationVersion: 'ASC' },
+    }),
+    reconciliationsBefore
+  );
+});
+
+integrationTest('a corrupt completed run is rejected without rewriting outcome or frozen history', async () => {
+  const scenario = await createScenario();
+  const outcome = scenario.result.outcomes[0];
+  const attemptRepo = getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt);
+  const populationRepo = getConnection().getRepository(PayrollRunEmployeePopulation);
+  const reconciliationRepo = getConnection().getRepository(PayrollRunEmployeePopulationReconciliation);
+  const attempt = await attemptRepo.findOne({
+    where: { outcomeId: outcome.id, attemptNumber: 1 },
+  });
+  await attemptRepo.update(attempt.id, {
+    status: 'FAILED',
+    completedAt: new Date(),
+    failureCategory: 'CALCULATION_FAILURE',
+    diagnosticCode: 'PAYROLL_CALCULATION_FAILED',
+    diagnosticMessage: 'Corrupt completed attempt fixture',
+  });
+  const frozenPopulationBefore = await populationRepo.find({
+    where: { payrollRunId: scenario.run.id },
+    order: { employeeId: 'ASC' },
+  });
+  const reconciliationsBefore = await reconciliationRepo.find({
+    where: { payrollRunId: scenario.run.id },
+    order: { employeeId: 'ASC', reconciliationVersion: 'ASC' },
+  });
+
+  await assert.rejects(
+    PayrollRunService.resumePayrollRun(scenario.run.id, scenario.actor.id),
+    /claim history is inconsistent/
+  );
+
+  const unchangedAttempt = await attemptRepo.findOne({ where: { id: attempt.id } });
+  assert.equal(unchangedAttempt.status, 'FAILED');
+  assert.equal(unchangedAttempt.diagnosticMessage, 'Corrupt completed attempt fixture');
+  assert.equal((await getConnection().getRepository(PayrollRun)
+    .findOne({ where: { id: scenario.run.id } })).generationStatus, 'COMPLETE');
+  assert.deepEqual(
+    (await populationRepo.find({
+      where: { payrollRunId: scenario.run.id },
+      order: { employeeId: 'ASC' },
+    })).map((member) => [
+      member.employeeId,
+      member.eligibilityHistoryId,
+      member.eligibilityVersion,
+      member.reconciliationRequired,
+      member.reconciliationVersion,
+    ]),
+    frozenPopulationBefore.map((member) => [
+      member.employeeId,
+      member.eligibilityHistoryId,
+      member.eligibilityVersion,
+      member.reconciliationRequired,
+      member.reconciliationVersion,
+    ])
+  );
+  assert.deepEqual(
+    await reconciliationRepo.find({
+      where: { payrollRunId: scenario.run.id },
+      order: { employeeId: 'ASC', reconciliationVersion: 'ASC' },
+    }),
+    reconciliationsBefore
+  );
 });
 
 integrationTest('failed attempts are not overwritten by stale processing recovery', async () => {
@@ -1028,23 +1299,21 @@ integrationTest('outcomes cannot be retried through a different payroll run', as
 });
 
 integrationTest('legacy payroll runs without outcome rows remain compatible with completeness checks', async () => {
-  const { run, result } = await createScenario();
-  const outcomeIds = result.outcomes.map((outcome) => outcome.id);
-  await getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt)
-    .delete({ outcomeId: In(outcomeIds) });
-  await getConnection().getRepository(PayrollRunEmployeeOutcome)
-    .delete({ payrollRunId: run.id });
-  await getConnection().getRepository(PayrollRun).update(run.id, {
-    expectedEmployeeCount: 0,
-    completedEmployeeCount: 0,
-    failedEmployeeCount: 0,
-    generationStatus: 'COMPLETE',
+  const { company, run } = await createLegacyRunScenario({ employeeCount: 1 });
+  const employee = await getConnection().getRepository(User).save({
+    name: 'Legacy payroll employee',
+    email: `legacy-employee-${++sequence}@example.test`,
+    password: 'integration-test-hash',
+    role: 'employee',
+    companyId: company.id,
+    isActive: true,
   });
+  await createLegacyPayrollItem(run, employee);
   await assert.doesNotReject(PayrollRunService.assertGenerationComplete(run.id));
 });
 
 integrationTest('historical fallback rejects cross-company employee ownership', async () => {
-  const scenario = await createScenario();
+  const scenario = await createLegacyRunScenario({ employeeCount: 1 });
   const otherCompany = await getConnection().getRepository(Company).save({
     name: `Historical cross-company ${++sequence}`,
     isActive: true,
@@ -1057,20 +1326,7 @@ integrationTest('historical fallback rejects cross-company employee ownership', 
     companyId: otherCompany.id,
     isActive: true,
   });
-  await getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt)
-    .delete({ outcomeId: scenario.result.outcomes[0].id });
-  await getConnection().getRepository(PayrollRunEmployeeOutcome)
-    .delete({ payrollRunId: scenario.run.id });
-  await getConnection().getRepository(PayrollRun).update(scenario.run.id, {
-    expectedEmployeeCount: 0,
-    completedEmployeeCount: 0,
-    failedEmployeeCount: 0,
-    generationStatus: 'COMPLETE',
-  });
-  await getConnection().getRepository(PayrollItem).update(
-    { payrollRunId: scenario.run.id },
-    { employeeId: otherEmployee.id }
-  );
+  await createLegacyPayrollItem(scenario.run, otherEmployee);
   await assert.rejects(
     PayrollRunService.assertGenerationComplete(scenario.run.id),
     /employee ownership/
@@ -1078,26 +1334,17 @@ integrationTest('historical fallback rejects cross-company employee ownership', 
 });
 
 integrationTest('historical fallback rejects duplicate employee payroll items', async () => {
-  const scenario = await createScenario();
-  await getConnection().getRepository(PayrollRunEmployeeOutcomeAttempt)
-    .delete({ outcomeId: scenario.result.outcomes[0].id });
-  await getConnection().getRepository(PayrollRunEmployeeOutcome)
-    .delete({ payrollRunId: scenario.run.id });
-  await getConnection().getRepository(PayrollRun).update(scenario.run.id, {
-    expectedEmployeeCount: 0,
-    completedEmployeeCount: 0,
-    failedEmployeeCount: 0,
-    generationStatus: 'COMPLETE',
-    employeeCount: 2,
+  const scenario = await createLegacyRunScenario({ employeeCount: 2 });
+  const employee = await getConnection().getRepository(User).save({
+    name: 'Legacy duplicate employee',
+    email: `legacy-duplicate-${++sequence}@example.test`,
+    password: 'integration-test-hash',
+    role: 'employee',
+    companyId: scenario.company.id,
+    isActive: true,
   });
-  const itemRepo = getConnection().getRepository(PayrollItem);
-  const item = await itemRepo.findOne({ where: { payrollRunId: scenario.run.id } });
-  await itemRepo.save(itemRepo.create({
-    ...item,
-    id: undefined,
-    createdAt: undefined,
-    updatedAt: undefined,
-  }));
+  await createLegacyPayrollItem(scenario.run, employee);
+  await createLegacyPayrollItem(scenario.run, employee);
   await assert.rejects(
     PayrollRunService.assertGenerationComplete(scenario.run.id),
     /employee IDs are not distinct/

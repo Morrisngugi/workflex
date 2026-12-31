@@ -84,6 +84,14 @@ interface PayrollRunDetail {
     retryCount: number;
     retryAllowed: boolean;
   }>;
+  population?: Array<{
+    employeeId: number;
+    employee: { id: number; name?: string; employeeNumber?: string };
+    eligibilityVersion: number;
+    frozenAt: string;
+    reconciliationRequired: boolean;
+    reconciliationVersion: number;
+  }>;
 }
 
 interface ApprovalRecord {
@@ -288,6 +296,31 @@ export default function PayrollRunDetailPage() {
       await loadPayrollRun();
     } catch (err: any) {
       alert(err.message || "Failed to resume payroll generation");
+      await loadPayrollRun();
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleReconcileFrozenEmployee = async (member: NonNullable<PayrollRunDetail["population"]>[number]) => {
+    if (!payrollRunId) return;
+    const reason = window.prompt(
+      `Confirm that ${member.employee.name || `employee ${member.employeeId}`} remains included in this frozen payroll run. Enter a reason:`
+    );
+    if (!reason?.trim()) return;
+
+    setProcessing(true);
+    try {
+      await apiClient.reconcilePayrollPopulation(
+        payrollRunId,
+        member.employeeId,
+        { expectedVersion: member.reconciliationVersion, reason: reason.trim() },
+        crypto.randomUUID()
+      );
+      alert("Frozen inclusion confirmed and recorded.");
+      await loadPayrollRun();
+    } catch (err: any) {
+      alert(err.message || "Unable to reconcile the frozen employee population");
       await loadPayrollRun();
     } finally {
       setProcessing(false);
@@ -502,6 +535,46 @@ export default function PayrollRunDetailPage() {
             Incomplete payroll runs cannot be submitted or approved.
           </p>
         </div>
+      )}
+
+      {payrollRun.population && payrollRun.population.length > 0 && (
+        <section className="mb-6 rounded-lg border border-slate-200 bg-white p-5 shadow">
+          <h2 className="text-lg font-semibold text-gray-900">
+            Frozen employee population ({payrollRun.population.length})
+          </h2>
+          <p className="mt-1 text-sm text-gray-600">
+            This run retains the exact eligible employee set captured at initialization. Later eligibility changes do not alter it.
+          </p>
+          <ul className="mt-3 divide-y divide-gray-100">
+            {payrollRun.population.map((member) => (
+              <li key={member.employeeId} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="font-medium text-gray-900">
+                    {member.employee.name || `Employee ${member.employeeId}`}
+                    {member.employee.employeeNumber ? ` (${member.employee.employeeNumber})` : ""}
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    Eligibility version {member.eligibilityVersion} · frozen {new Date(member.frozenAt).toLocaleString()}
+                  </p>
+                  {member.reconciliationRequired && (
+                    <p className="mt-1 text-sm font-medium text-amber-700">
+                      Inactive after initialization — explicit reconciliation required.
+                    </p>
+                  )}
+                </div>
+                {member.reconciliationRequired && !["PAID", "REJECTED", "CANCELLED"].includes(run.status) && (
+                  <button
+                    onClick={() => handleReconcileFrozenEmployee(member)}
+                    disabled={processing}
+                    className="rounded bg-amber-600 px-3 py-2 text-sm text-white hover:bg-amber-700 disabled:bg-gray-400"
+                  >
+                    Confirm frozen inclusion
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">

@@ -21,11 +21,15 @@ import {
 import { PayrollRunEmployeeOutcomeAttempt } from '../entity/PayrollRunEmployeeOutcomeAttempt';
 import { PayrollRunEmployeeOutcomeArchive } from '../entity/PayrollRunEmployeeOutcomeArchive';
 import { payrollInputsHaveChanged, reconcilePayrollGeneration } from './payrollGenerationPolicy';
+import { PayrollRunEmployeePopulation } from '../entity/PayrollRunEmployeePopulation';
+import { PayrollEligibilityError, getPayrollPopulationReconciliations } from './payrollEligibility';
+import { withPayrollPopulationLock } from './payrollPopulationLock';
 
 export interface PayrollRunSummary {
   payrollRun: PayrollRun;
   items: PayrollItem[];
   outcomes: PayrollEmployeeOutcomeSummary[];
+  population: PayrollPopulationSummary[];
   totals: {
     employeeCount: number;
     totalBasicSalary: number;
@@ -35,6 +39,17 @@ export interface PayrollRunSummary {
     totalDeductions: number;
     totalEmployerContributions: number;
   };
+}
+
+export interface PayrollPopulationSummary {
+  employeeId: number;
+  employee: { id: number; name?: string; employeeNumber?: string };
+  eligibilityHistoryId: number;
+  eligibilityVersion: number;
+  frozenAt: Date;
+  reconciliationRequired: boolean;
+  reconciliationVersion: number;
+  reconciliationRequiredAt?: Date | null;
 }
 
 export interface PayrollEmployeeOutcomeSummary {
@@ -72,7 +87,7 @@ export class PayrollRunService {
   private static readonly PROCESSING_RECOVERY_AFTER_MS = 15 * 60 * 1000;
 
   /**
-   * Generate a new payroll run for all active employees in a company
+   * Generate a new payroll run for the explicitly eligible active employees in a company
    * @param useAttendance - If false (default), assumes all employees worked all days. If true, uses actual attendance records.
    */
   static async generatePayrollRun(
@@ -82,7 +97,10 @@ export class PayrollRunService {
     generatedById: number,
     useAttendance: boolean = false
   ): Promise<PayrollRunSummary> {
-    const savedRun = await getConnection().transaction('REPEATABLE READ', async manager => {
+    const savedRun = await withPayrollPopulationLock(
+      companyId,
+      'REPEATABLE READ',
+      async manager => {
       const payrollRunRepo = manager.getRepository(PayrollRun);
       const userRepo = manager.getRepository(User);
       const companyRepo = manager.getRepository(Company);
@@ -151,18 +169,71 @@ export class PayrollRunService {
     payrollRun.usesAttendance = useAttendance;
     payrollRun.generationStatus = PayrollGenerationStatus.GENERATING;
 
-      const employees = await userRepo.find({
+      const activeEmployees = await userRepo.find({
         where: { companyId, isActive: true },
-        order: { name: 'ASC' },
+        order: { id: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
+        loadEagerRelations: false,
       });
+      const frozenAt = await manager.query('SELECT clock_timestamp() AS "frozenAt"')
+        .then((rows: Array<{ frozenAt: Date | string }>) => new Date(rows[0].frozenAt));
+      const activeEmployeeIds = activeEmployees.map((employee) => employee.id);
+      const eligibleDecisions = activeEmployeeIds.length === 0
+        ? []
+        : await manager.query(`
+            SELECT DISTINCT ON (history."employeeId")
+              history.id AS "eligibilityHistoryId",
+              history."employeeId" AS "employeeId",
+              history.version AS "eligibilityVersion",
+              history."newState" AS state
+            FROM "employee_payroll_eligibility_history" history
+            WHERE history."companyId" = $1
+              AND history."employeeId" = ANY($2::integer[])
+              AND history."effectiveAt" <= $3
+            ORDER BY history."employeeId", history.version DESC
+          `, [companyId, activeEmployeeIds, frozenAt]) as Array<{
+            eligibilityHistoryId: number;
+            employeeId: number;
+            eligibilityVersion: number;
+            state: string;
+          }>;
+      const decisionByEmployeeId = new Map(
+        eligibleDecisions.map((decision) => [Number(decision.employeeId), decision])
+      );
+      const employees = activeEmployees.filter(
+        (employee) => decisionByEmployeeId.get(employee.id)?.state === 'ELIGIBLE'
+      );
       if (employees.length === 0) {
-        throw new Error('No active employees found in company');
+        throw new PayrollEligibilityError(
+          'No active employees are explicitly eligible for payroll',
+          409,
+          'NO_ELIGIBLE_EMPLOYEES',
+        );
       }
 
       payrollRun.expectedEmployeeCount = employees.length;
       payrollRun.generationStatus = PayrollGenerationStatus.GENERATING;
       payrollRun.generationStartedAt = new Date();
       const initializedRun = await payrollRunRepo.save(payrollRun);
+      const populationRepo = manager.getRepository(PayrollRunEmployeePopulation);
+      const population = employees.map((employee) => {
+        const decision = decisionByEmployeeId.get(employee.id);
+        if (!decision) {
+          throw new Error(`Eligible employee ${employee.id} has no eligibility decision`);
+        }
+        return populationRepo.create({
+          companyId,
+          payrollRunId: initializedRun.id,
+          employeeId: employee.id,
+          eligibilityHistoryId: Number(decision.eligibilityHistoryId),
+          eligibilityVersion: Number(decision.eligibilityVersion),
+          frozenAt,
+          reconciliationRequired: false,
+          reconciliationVersion: 0,
+          reconciliationRequiredAt: null,
+        });
+      });
+      await populationRepo.save(population);
       const settingsRepo = manager.getRepository(PayrollSetting);
       const settings = await settingsRepo.find({
         where: { companyId },
@@ -198,8 +269,13 @@ export class PayrollRunService {
           );
       }
       await manager.getRepository(PayrollRunEmployeeOutcome).save(outcomes);
+      if (population.length !== initializedRun.expectedEmployeeCount ||
+          outcomes.length !== population.length) {
+        throw new Error('Frozen payroll population does not match the initialized outcome set');
+      }
       return initializedRun;
-    });
+      },
+    );
 
     try {
       const outcomes = await getRepository(PayrollRunEmployeeOutcome).find({
@@ -216,6 +292,11 @@ export class PayrollRunService {
       return this.getPayrollRunWithItems(savedRun.id);
     } catch (error) {
       if (error instanceof StalePayrollOutcomeClaimError) throw error;
+      if (error instanceof PayrollEligibilityError &&
+          error.code === 'POPULATION_RECONCILIATION_REQUIRED') {
+        await this.pauseForPopulationReconciliation(savedRun.id);
+        return this.getPayrollRunWithItems(savedRun.id);
+      }
       await getConnection().transaction(async (manager) => {
         const runRepo = manager.getRepository(PayrollRun);
         const run = await runRepo.findOne({ where: { id: savedRun.id }, lock: { mode: 'pessimistic_write' } });
@@ -250,14 +331,61 @@ export class PayrollRunService {
         order: { id: 'ASC' },
       });
       if (run.expectedEmployeeCount <= 0 || outcomes.length !== run.expectedEmployeeCount) {
-        run.generationStatus = PayrollGenerationStatus.FAILED;
-        run.generationCompletedAt = new Date();
-        await runRepo.save(run);
-        return { outcomeIds: [], unrecoverable: true, alreadyComplete: false };
+        throw new Error(
+          'Payroll run employee outcomes do not match the expected employee count; manual reconciliation is required'
+        );
+      }
+      const population = await manager.getRepository(PayrollRunEmployeePopulation).find({
+        where: { payrollRunId },
+        order: { employeeId: 'ASC' },
+      });
+      let reconciliationRequired = false;
+      if (population.length > 0) {
+        const populationEmployeeIds = population.map((member) => member.employeeId).sort((a, b) => a - b);
+        const outcomeEmployeeIds = outcomes.map((outcome) => outcome.employeeId).sort((a, b) => a - b);
+        if (population.length !== run.expectedEmployeeCount ||
+            populationEmployeeIds.some((employeeId, index) => employeeId !== outcomeEmployeeIds[index])) {
+          throw new Error(
+            'Payroll run outcomes do not match the frozen employee population; manual reconciliation is required'
+          );
+        }
+        reconciliationRequired = population.some((member) => member.reconciliationRequired);
+      }
+
+      const outcomeIds = outcomes.map((outcome) => outcome.id);
+      const attempts = outcomeIds.length === 0
+        ? []
+        : await manager.getRepository(PayrollRunEmployeeOutcomeAttempt).find({
+          where: { outcomeId: In(outcomeIds) },
+          order: { outcomeId: 'ASC', attemptNumber: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
+      const items = await manager.getRepository(PayrollItem).find({
+        where: { payrollRunId },
+        order: { id: 'ASC' },
+      });
+      this.validateOutcomeAttemptHistory(outcomes, attempts, items);
+      if (reconciliationRequired) {
+        return { outcomeIds: [], unrecoverable: false, alreadyComplete: true, reconciliationRequired: true };
       }
 
       if (run.generationStatus === PayrollGenerationStatus.COMPLETE) {
-        return { outcomeIds: [], unrecoverable: false, alreadyComplete: true };
+        const reconciliation = reconcilePayrollGeneration(
+          run.expectedEmployeeCount,
+          run.id,
+          run.companyId,
+          outcomes,
+          items
+        );
+        if (!reconciliation.complete ||
+            run.completedEmployeeCount !== run.expectedEmployeeCount ||
+            run.failedEmployeeCount !== 0 ||
+            run.employeeCount !== run.expectedEmployeeCount) {
+          throw new Error(
+            'Completed payroll run has inconsistent outcomes or payroll items; manual reconciliation is required'
+          );
+        }
+        return { outcomeIds: [], unrecoverable: false, alreadyComplete: true, reconciliationRequired: false };
       }
 
       run.generationStatus = PayrollGenerationStatus.GENERATING;
@@ -279,11 +407,16 @@ export class PayrollRunService {
           .map((outcome) => outcome.id),
         unrecoverable: false,
         alreadyComplete: false,
+        reconciliationRequired: false,
       };
     });
 
-    if (setup.unrecoverable) {
-      throw new Error('Payroll run employee outcomes do not match the frozen employee count; manual reconciliation is required');
+    if (setup.reconciliationRequired) {
+      throw new PayrollEligibilityError(
+        'An inactive employee in the frozen payroll population requires explicit reconciliation',
+        409,
+        'POPULATION_RECONCILIATION_REQUIRED',
+      );
     }
     if (setup.alreadyComplete) {
       return this.getPayrollRunWithItems(payrollRunId);
@@ -300,6 +433,11 @@ export class PayrollRunService {
       return this.getPayrollRunWithItems(payrollRunId);
     } catch (error) {
       if (error instanceof StalePayrollOutcomeClaimError) throw error;
+      if (error instanceof PayrollEligibilityError &&
+          error.code === 'POPULATION_RECONCILIATION_REQUIRED') {
+        await this.pauseForPopulationReconciliation(payrollRunId);
+        return this.getPayrollRunWithItems(payrollRunId);
+      }
       await getConnection().transaction(async (manager) => {
         const runRepo = manager.getRepository(PayrollRun);
         const run = await runRepo.findOne({
@@ -313,6 +451,88 @@ export class PayrollRunService {
         }
       });
       throw error;
+    }
+  }
+
+  private static validateOutcomeAttemptHistory(
+    outcomes: PayrollRunEmployeeOutcome[],
+    attempts: PayrollRunEmployeeOutcomeAttempt[],
+    items: PayrollItem[]
+  ): void {
+    const attemptsByOutcome = new Map<number, PayrollRunEmployeeOutcomeAttempt[]>();
+    for (const attempt of attempts) {
+      const current = attemptsByOutcome.get(attempt.outcomeId) || [];
+      current.push(attempt);
+      attemptsByOutcome.set(attempt.outcomeId, current);
+    }
+
+    const itemsByEmployee = new Map<number, PayrollItem[]>();
+    for (const item of items) {
+      const current = itemsByEmployee.get(item.employeeId) || [];
+      current.push(item);
+      itemsByEmployee.set(item.employeeId, current);
+    }
+
+    for (const outcome of outcomes) {
+      const history = attemptsByOutcome.get(outcome.id) || [];
+      if (outcome.retryCount < 0 || outcome.claimGeneration < 0) {
+        throw new Error('Payroll employee outcome counters are invalid; manual reconciliation is required');
+      }
+
+      if (outcome.status === PayrollEmployeeOutcomeStatus.PENDING && history.length === 0) {
+        if (outcome.retryCount !== 0 || outcome.claimGeneration !== 0 ||
+            outcome.lastAttemptAt || outcome.payrollItemId ||
+            (itemsByEmployee.get(outcome.employeeId) || []).length > 0) {
+          throw new Error('Pending payroll employee outcome has inconsistent claim history; manual reconciliation is required');
+        }
+        continue;
+      }
+
+      if (history.length !== outcome.retryCount + 1) {
+        if (outcome.status === PayrollEmployeeOutcomeStatus.PROCESSING &&
+            history.length <= outcome.retryCount) {
+          throw new Error('Processing outcome has no recorded attempt for its current claim; manual reconciliation is required');
+        }
+        throw new Error('Payroll employee outcome attempt count is inconsistent; manual reconciliation is required');
+      }
+
+      for (let index = 0; index < history.length; index += 1) {
+        const attempt = history[index];
+        const expectedAttemptNumber = index + 1;
+        if (attempt.attemptNumber !== expectedAttemptNumber ||
+            attempt.claimGeneration !== expectedAttemptNumber ||
+            (index < history.length - 1 && attempt.status !== 'FAILED')) {
+          throw new Error('Payroll employee outcome claim history is inconsistent; manual reconciliation is required');
+        }
+      }
+
+      const currentAttempt = history[history.length - 1];
+      const employeeItems = itemsByEmployee.get(outcome.employeeId) || [];
+      if (outcome.claimGeneration !== currentAttempt.claimGeneration ||
+          !outcome.lastAttemptAt) {
+        throw new Error('Payroll employee outcome claim history is inconsistent; manual reconciliation is required');
+      }
+
+      if (outcome.status === PayrollEmployeeOutcomeStatus.PROCESSING) {
+        if (currentAttempt.status !== 'PROCESSING' || outcome.payrollItemId) {
+          throw new Error('Processing outcome claim history is inconsistent; manual reconciliation is required');
+        }
+      } else if (outcome.status === PayrollEmployeeOutcomeStatus.COMPLETED) {
+        if (currentAttempt.status !== 'COMPLETED' ||
+            !outcome.payrollItemId ||
+            employeeItems.length !== 1 ||
+            employeeItems[0].id !== outcome.payrollItemId) {
+          throw new Error('Completed outcome claim history is inconsistent; manual reconciliation is required');
+        }
+      } else if (outcome.status === PayrollEmployeeOutcomeStatus.FAILED) {
+        if (currentAttempt.status !== 'FAILED' ||
+            outcome.payrollItemId ||
+            employeeItems.length > 0) {
+          throw new Error('Failed outcome claim history is inconsistent; manual reconciliation is required');
+        }
+      } else {
+        throw new Error('Payroll employee outcome status has inconsistent claim history; manual reconciliation is required');
+      }
     }
   }
 
@@ -448,9 +668,26 @@ export class PayrollRunService {
       }
 
       const employee = await manager.getRepository(User).findOne({
-        where: { id: outcome.employeeId, companyId: run.companyId, isActive: true },
+        where: { id: outcome.employeeId, companyId: run.companyId },
+        lock: { mode: 'pessimistic_read' },
+        loadEagerRelations: false,
       });
       if (!employee) {
+        throw new Error('Employee does not belong to this payroll run company');
+      }
+      const population = await manager.getRepository(PayrollRunEmployeePopulation).findOne({
+        where: { payrollRunId: run.id, companyId: run.companyId, employeeId: outcome.employeeId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (population?.reconciliationRequired ||
+          (!employee.isActive && population?.reconciliationVersion === 0)) {
+        throw new PayrollEligibilityError(
+          'An inactive employee in the frozen payroll population requires explicit reconciliation',
+          409,
+          'POPULATION_RECONCILIATION_REQUIRED',
+        );
+      }
+      if (!employee.isActive && !population) {
         throw new Error('Employee does not belong to this payroll run company or is no longer active');
       }
       const existingItems = await manager.getRepository(PayrollItem).find({
@@ -516,6 +753,24 @@ export class PayrollRunService {
             outcome.claimGeneration !== claim.claimGeneration) {
           throw new StalePayrollOutcomeClaimError();
         }
+            const employee = await manager.getRepository(User).findOne({
+              where: { id: outcome.employeeId, companyId: run.companyId },
+              lock: { mode: 'pessimistic_read' },
+              loadEagerRelations: false,
+            });
+            if (!employee) throw new Error('Frozen payroll employee no longer belongs to the run company');
+            const population = await manager.getRepository(PayrollRunEmployeePopulation).findOne({
+              where: { payrollRunId: run.id, companyId: run.companyId, employeeId: outcome.employeeId },
+              lock: { mode: 'pessimistic_write' },
+            });
+            if (population?.reconciliationRequired ||
+                (!employee.isActive && population?.reconciliationVersion === 0)) {
+              throw new PayrollEligibilityError(
+                'An inactive employee in the frozen payroll population requires explicit reconciliation',
+                409,
+                'POPULATION_RECONCILIATION_REQUIRED',
+              );
+            }
         const attempt = await attemptRepo.findOne({
           where: { outcomeId: outcome.id, attemptNumber: claim.attemptNumber },
           lock: { mode: 'pessimistic_write' },
@@ -662,24 +917,33 @@ export class PayrollRunService {
         if (!attempt ||
             attempt.status !== 'PROCESSING' ||
             attempt.claimGeneration !== claim.claimGeneration) return false;
+        const populationReconciliationRequired =
+          error instanceof PayrollEligibilityError &&
+          error.code === 'POPULATION_RECONCILIATION_REQUIRED';
         const disposition = classifyDatabaseFailure(error);
-        const failureCategory = disposition === 'TRANSIENT'
-          ? PayrollEmployeeFailureCategory.DATABASE_FAILURE
-          : disposition === 'PERMANENT'
-            ? PayrollEmployeeFailureCategory.DATABASE_PERMANENT_FAILURE
-            : PayrollEmployeeFailureCategory.CALCULATION_FAILURE;
+        const failureCategory = populationReconciliationRequired
+          ? PayrollEmployeeFailureCategory.PROCESSING_INTERRUPTED
+          : disposition === 'TRANSIENT'
+            ? PayrollEmployeeFailureCategory.DATABASE_FAILURE
+            : disposition === 'PERMANENT'
+              ? PayrollEmployeeFailureCategory.DATABASE_PERMANENT_FAILURE
+              : PayrollEmployeeFailureCategory.CALCULATION_FAILURE;
         outcome.status = PayrollEmployeeOutcomeStatus.FAILED;
         outcome.failureCategory = failureCategory;
-        outcome.diagnosticCode = disposition === 'TRANSIENT'
-          ? 'PAYROLL_DATABASE_UNAVAILABLE'
-          : disposition === 'PERMANENT'
-            ? 'PAYROLL_DATABASE_OPERATION_FAILED'
-            : 'PAYROLL_PROCESSING_FAILED';
-        outcome.diagnosticMessage = disposition === 'TRANSIENT'
-          ? 'A temporary database availability issue prevented payroll processing. Retry after system health is restored.'
-          : disposition === 'PERMANENT'
-            ? 'A database operation prevented payroll processing. Administrator review is required before retrying.'
-            : 'Payroll processing stopped unexpectedly. Review the run and employee inputs before retrying.';
+        outcome.diagnosticCode = populationReconciliationRequired
+          ? 'POPULATION_RECONCILIATION_REQUIRED'
+          : disposition === 'TRANSIENT'
+            ? 'PAYROLL_DATABASE_UNAVAILABLE'
+            : disposition === 'PERMANENT'
+              ? 'PAYROLL_DATABASE_OPERATION_FAILED'
+              : 'PAYROLL_PROCESSING_FAILED';
+        outcome.diagnosticMessage = populationReconciliationRequired
+          ? 'The employee became inactive after payroll initialization. Resolve the frozen population issue before retrying.'
+          : disposition === 'TRANSIENT'
+            ? 'A temporary database availability issue prevented payroll processing. Retry after system health is restored.'
+            : disposition === 'PERMANENT'
+              ? 'A database operation prevented payroll processing. Administrator review is required before retrying.'
+              : 'Payroll processing stopped unexpectedly. Review the run and employee inputs before retrying.';
         if (!outcome.initialInputFingerprint && calculatedFingerprint) {
           outcome.initialInputFingerprint = calculatedFingerprint;
         }
@@ -775,6 +1039,32 @@ export class PayrollRunService {
     });
   }
 
+  private static async pauseForPopulationReconciliation(payrollRunId: number): Promise<void> {
+    await this.refreshGenerationState(payrollRunId);
+    await getConnection().transaction(async (manager) => {
+      const runRepo = manager.getRepository(PayrollRun);
+      const run = await runRepo.findOne({
+        where: { id: payrollRunId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!run || run.status !== PayrollRunStatus.DRAFT) return;
+      const outcomes = await manager.getRepository(PayrollRunEmployeeOutcome).find({
+        where: { payrollRunId },
+      });
+      const items = await manager.getRepository(PayrollItem).find({ where: { payrollRunId } });
+      run.completedEmployeeCount = outcomes.filter(
+        (outcome) => outcome.status === PayrollEmployeeOutcomeStatus.COMPLETED
+      ).length;
+      run.failedEmployeeCount = outcomes.filter(
+        (outcome) => outcome.status === PayrollEmployeeOutcomeStatus.FAILED
+      ).length;
+      run.employeeCount = items.length;
+      run.generationStatus = PayrollGenerationStatus.INCOMPLETE;
+      run.generationCompletedAt = new Date();
+      await runRepo.save(run);
+    });
+  }
+
   static async retryFailedEmployee(
     payrollRunId: number,
     outcomeId: number,
@@ -813,6 +1103,27 @@ export class PayrollRunService {
     if (!run) throw new Error(`Payroll run ${payrollRunId} not found`);
     const outcomes = await outcomeRepo.find({ where: { payrollRunId } });
     const items = await itemRepo.find({ where: { payrollRunId } });
+    const population = await (manager
+      ? manager.getRepository(PayrollRunEmployeePopulation)
+      : getRepository(PayrollRunEmployeePopulation)
+    ).find({ where: { payrollRunId } });
+
+    if (population.length > 0) {
+      const populationEmployeeIds = population.map((member) => member.employeeId).sort((a, b) => a - b);
+      const outcomeEmployeeIds = outcomes.map((outcome) => outcome.employeeId).sort((a, b) => a - b);
+      if (population.length !== run.expectedEmployeeCount ||
+          populationEmployeeIds.length !== outcomeEmployeeIds.length ||
+          populationEmployeeIds.some((employeeId, index) => employeeId !== outcomeEmployeeIds[index])) {
+        throw new Error('Frozen payroll population does not reconcile with payroll outcomes; approval is blocked');
+      }
+      if (population.some((member) => member.reconciliationRequired)) {
+        throw new PayrollEligibilityError(
+          'An inactive employee in the frozen payroll population requires explicit reconciliation',
+          409,
+          'POPULATION_RECONCILIATION_REQUIRED',
+        );
+      }
+    }
 
     const historicalRun = run.expectedEmployeeCount === 0 && outcomes.length === 0;
     if (items.some((item) =>
@@ -1051,7 +1362,22 @@ export class PayrollRunService {
       relations: ['employee'],
       order: { employeeId: 'ASC' },
     });
-
+    const populationRows = await getRepository(PayrollRunEmployeePopulation).find({
+      where: { payrollRunId },
+      order: { employeeId: 'ASC' },
+    });
+    const populationEmployees = populationRows.length === 0
+      ? []
+      : await getRepository(User).find({
+          where: {
+            id: In(populationRows.map((member) => member.employeeId)),
+            companyId: payrollRun.companyId,
+          },
+          loadEagerRelations: false,
+        });
+    const populationEmployeeById = new Map(
+      populationEmployees.map((employee) => [employee.id, employee])
+    );
     return {
       payrollRun,
       items,
@@ -1079,6 +1405,23 @@ export class PayrollRunService {
         createdAt: outcome.createdAt,
         updatedAt: outcome.updatedAt,
       })),
+      population: populationRows.map((member) => {
+        const employee = populationEmployeeById.get(member.employeeId);
+        return {
+          employeeId: member.employeeId,
+          employee: {
+            id: member.employeeId,
+            name: employee?.name,
+            employeeNumber: employee?.employeeNumber,
+          },
+          eligibilityHistoryId: member.eligibilityHistoryId,
+          eligibilityVersion: member.eligibilityVersion,
+          frozenAt: member.frozenAt,
+          reconciliationRequired: member.reconciliationRequired,
+          reconciliationVersion: member.reconciliationVersion,
+          reconciliationRequiredAt: member.reconciliationRequiredAt,
+        };
+      }),
       totals: {
         employeeCount: Number(payrollRun.employeeCount),
         totalBasicSalary: Number(payrollRun.totalBasicSalary),
@@ -1178,6 +1521,26 @@ export class PayrollRunService {
         order: { id: 'ASC' },
         lock: { mode: 'pessimistic_write' },
       });
+      const populationRows = await manager.getRepository(PayrollRunEmployeePopulation).find({
+        where: { payrollRunId },
+        order: { employeeId: 'ASC' },
+      });
+      const populationReconciliations = populationRows.length === 0
+        ? []
+        : await getPayrollPopulationReconciliations(
+            manager,
+            payrollRun.companyId,
+            payrollRunId,
+          );
+      const reconciliationsByEmployee = new Map<number, typeof populationReconciliations>();
+      for (const reconciliation of populationReconciliations) {
+        const current = reconciliationsByEmployee.get(reconciliation.employeeId) || [];
+        current.push(reconciliation);
+        reconciliationsByEmployee.set(reconciliation.employeeId, current);
+      }
+      const populationByEmployee = new Map(
+        populationRows.map((member) => [member.employeeId, member])
+      );
       if (outcomes.length > 0) {
         const outcomeIds = outcomes.map((outcome) => outcome.id);
         const attemptRepo = manager.getRepository(PayrollRunEmployeeOutcomeAttempt);
@@ -1289,6 +1652,17 @@ export class PayrollRunService {
             claimGeneration: outcome.claimGeneration,
             lastAttemptAt: outcome.lastAttemptAt ?? null,
             initialInputFingerprint: outcome.initialInputFingerprint ?? null,
+            populationSnapshot: populationByEmployee.has(outcome.employeeId)
+              ? {
+                  eligibilityHistoryId: populationByEmployee.get(outcome.employeeId)!.eligibilityHistoryId,
+                  eligibilityVersion: populationByEmployee.get(outcome.employeeId)!.eligibilityVersion,
+                  frozenAt: populationByEmployee.get(outcome.employeeId)!.frozenAt,
+                  reconciliationRequired: populationByEmployee.get(outcome.employeeId)!.reconciliationRequired,
+                  reconciliationVersion: populationByEmployee.get(outcome.employeeId)!.reconciliationVersion,
+                  reconciliationRequiredAt: populationByEmployee.get(outcome.employeeId)!.reconciliationRequiredAt ?? null,
+                  reconciliations: reconciliationsByEmployee.get(outcome.employeeId) || [],
+                }
+              : null,
             createdAt: outcome.createdAt,
             updatedAt: outcome.updatedAt,
           };
