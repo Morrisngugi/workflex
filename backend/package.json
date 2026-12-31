@@ -13,6 +13,7 @@
     "test:security": "npm run build && node --test tests/security/securityRemediation.test.js",
     "test:payroll-authorization": "npm run build && node --test tests/unit/payrollAuthorization.test.js tests/integration/payrollAuthorization.integration.test.js",
     "test:payroll-eligibility": "npm run build && node --test tests/integration/payrollEligibility.integration.test.js",
+    "test:payroll-workflow": "npm run build && node --test tests/integration/payrollWorkflow.integration.test.js",
     "test:payroll-outcomes": "npm run build && node --test tests/unit/payrollGenerationPolicy.test.js tests/integration/payrollOutcomes.integration.test.js",
     "test:payroll-outcomes:migrated": "npm run build && node --test tests/unit/payrollGenerationPolicy.test.js tests/integration/payrollOutcomesMigration.integration.test.js",
     "test:payroll-migration": "npm run build && node --test tests/integration/payrollMigration.integration.test.js",

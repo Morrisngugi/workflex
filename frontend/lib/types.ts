@@ -209,6 +209,72 @@ export interface PayrollEligiblePopulationPreview {
   }>;
 }
 
+export type PayrollWorkflowLifecycleState = "DRAFT" | "ACTIVE" | "ARCHIVED";
+export type PayrollWorkflowDecisionRule = "ANY" | "ALL" | "QUORUM";
+export type PayrollWorkflowApprovalPermission =
+  | "PAYROLL_REVIEW"
+  | "PAYROLL_APPROVE"
+  | "PAYROLL_FINANCIAL_APPROVAL";
+
+export interface PayrollWorkflowStageInput {
+  name: string;
+  decisionRule: PayrollWorkflowDecisionRule;
+  quorumThreshold?: number | null;
+  requiredPermission: PayrollWorkflowApprovalPermission;
+  assigneeUserIds: number[];
+}
+
+export interface PayrollWorkflowAssignee {
+  userId: number;
+  displayName: string | null;
+  employeeNumber: string | null;
+}
+
+export interface PayrollWorkflowStage {
+  id?: number;
+  stageOrder: number;
+  name: string;
+  decisionRule: PayrollWorkflowDecisionRule;
+  quorumThreshold: number | null;
+  requiredPermission: PayrollWorkflowApprovalPermission;
+  assignees: PayrollWorkflowAssignee[];
+}
+
+export interface PayrollWorkflowDefinition {
+  id: number;
+  companyId: number;
+  workflowId: number;
+  version: number;
+  revision: number;
+  name: string;
+  description: string | null;
+  state: PayrollWorkflowLifecycleState;
+  createdByUserId: number;
+  updatedByUserId: number;
+  createdAt: string;
+  updatedAt: string;
+  activatedAt: string | null;
+  archivedAt: string | null;
+  stages: PayrollWorkflowStage[];
+}
+
+export interface PayrollRunWorkflowSnapshot {
+  companyId: number;
+  payrollRunId: number;
+  workflowId: number;
+  workflowDefinitionId: number;
+  workflowVersion: number;
+  workflowName: string;
+  workflowDescription: string | null;
+  capturedByUserId: number;
+  capturedAt: string;
+  stages: PayrollWorkflowStage[];
+}
+
+export interface PayrollWorkflowAssigneeOption extends PayrollWorkflowAssignee {
+  permissions: PayrollWorkflowApprovalPermission[];
+}
+
 export interface DeductionTier {
   id: number;
   deductionConfigId: number;

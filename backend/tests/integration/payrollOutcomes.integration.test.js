@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { Pool } = require('pg');
-const { createConnection, getConnection, In } = require('typeorm');
+const { createConnection, getConnection, In, IsNull } = require('typeorm');
 
 const { Company } = require('../../dist/entity/Company');
 const { User } = require('../../dist/entity/User');
@@ -18,6 +18,8 @@ const { PayrollRunEmployeeOutcomeArchive } = require('../../dist/entity/PayrollR
 const { PayrollEmployeeEligibilityHistory, PayrollEligibilityState } = require('../../dist/entity/PayrollEmployeeEligibilityHistory');
 const { PayrollRunEmployeePopulation } = require('../../dist/entity/PayrollRunEmployeePopulation');
 const { PayrollRunEmployeePopulationReconciliation } = require('../../dist/entity/PayrollRunEmployeePopulationReconciliation');
+const { PayrollPermissionGrant, PayrollPermission } = require('../../dist/entity/PayrollPermissionGrant');
+const { PayrollWorkflowDecisionRule } = require('../../dist/entity/PayrollWorkflowStage');
 const { runMigrations } = require('../../dist/scripts/runMigrations');
 const { PayrollApprovalService } = require('../../dist/services/PayrollApprovalService');
 const {
@@ -25,6 +27,10 @@ const {
   PAYROLL_CALCULATION_RULES_VERSION
 } = require('../../dist/services/PayrollCalculationService');
 const { PayrollRunService } = require('../../dist/services/PayrollRunService');
+const {
+  activatePayrollWorkflowDefinition,
+  createPayrollWorkflowDefinition,
+} = require('../../dist/services/PayrollWorkflowService');
 const adminRouter = require('../../dist/routes/admin').default;
 
 const host = process.env.PAYROLL_OUTCOMES_TEST_PGHOST;
@@ -86,6 +92,29 @@ async function initializeMigrationBackedDatabase() {
         retryDelay: 0
       }
     });
+    for (const filename of [
+      '2026-12-31-payroll-authorization-foundation.sql',
+      '2026-12-31-payroll-eligibility-and-frozen-population.sql',
+      '2026-12-31-payroll-workflow-definitions.sql',
+    ]) {
+      await fs.copyFile(
+        path.resolve(__dirname, '../../migrations', filename),
+        path.join(migrationsDirectory, filename)
+      );
+    }
+    await runMigrations({
+      migrationsDirectory,
+      connectionOptions: {
+        host,
+        port,
+        database,
+        username: user,
+        password: process.env.PAYROLL_OUTCOMES_TEST_PGPASSWORD,
+        ssl: false,
+        retryAttempts: 1,
+        retryDelay: 0
+      }
+    });
   } finally {
     await pool.end();
     await fs.rm(migrationsDirectory, { recursive: true, force: true });
@@ -102,6 +131,40 @@ async function applyEligibilityMigration() {
       path.resolve(__dirname, '../../migrations', filename),
       path.join(migrationsDirectory, filename)
     );
+    await runMigrations({
+      migrationsDirectory,
+      connectionOptions: {
+        host,
+        port,
+        database,
+        username: user,
+        password: process.env.PAYROLL_OUTCOMES_TEST_PGPASSWORD,
+        ssl: false,
+        retryAttempts: 1,
+        retryDelay: 0
+      }
+    });
+  } finally {
+    await fs.rm(migrationsDirectory, { recursive: true, force: true });
+  }
+  await applyWorkflowMigrations();
+}
+
+async function applyWorkflowMigrations() {
+  const migrationsDirectory = await fs.mkdtemp(
+    path.join(os.tmpdir(), 'workflex-payroll-workflow-test-')
+  );
+  try {
+    for (const filename of [
+      '2026-12-31-payroll-authorization-foundation.sql',
+      '2026-12-31-payroll-eligibility-and-frozen-population.sql',
+      '2026-12-31-payroll-workflow-definitions.sql',
+    ]) {
+      await fs.copyFile(
+        path.resolve(__dirname, '../../migrations', filename),
+        path.join(migrationsDirectory, filename)
+      );
+    }
     await runMigrations({
       migrationsDirectory,
       connectionOptions: {
@@ -216,6 +279,7 @@ async function createScenario({
     }));
   }
   await seedEligibleEmployees(company, employees[0], employees);
+  await seedActivePayrollWorkflow(company, employees[0]);
   if (ambiguousSalary) {
     for (const amount of [50000, 60000]) {
       await salaryRepo.save(salaryRepo.create({
@@ -238,6 +302,44 @@ async function createScenario({
     company.id, 1, period, employees[0].id, useAttendance
   );
   return { company, employees, actor: employees[0], run: result.payrollRun, result };
+}
+
+async function seedActivePayrollWorkflow(company, actor) {
+  const grantRepo = getConnection().getRepository(PayrollPermissionGrant);
+  for (const permission of [
+    PayrollPermission.MANAGE_PAYROLL_WORKFLOW,
+    PayrollPermission.PAYROLL_REVIEW,
+  ]) {
+    const active = await grantRepo.findOne({
+      where: { companyId: company.id, userId: actor.id, permission, revokedAt: IsNull() },
+    });
+    if (!active) {
+      await grantRepo.save(grantRepo.create({
+        companyId: company.id,
+        userId: actor.id,
+        permission,
+        grantedByUserId: actor.id,
+        idempotencyKey: `outcome-workflow-${sequence}-${permission}`,
+        grantReason: 'Payroll outcome integration workflow fixture',
+        version: 1,
+      }));
+    }
+  }
+  const definition = await createPayrollWorkflowDefinition(actor.id, company.id, {
+    name: `Outcome test workflow ${sequence}`,
+    stages: [{
+      name: 'Payroll review',
+      decisionRule: PayrollWorkflowDecisionRule.ANY,
+      requiredPermission: PayrollPermission.PAYROLL_REVIEW,
+      assigneeUserIds: [actor.id],
+    }],
+  });
+  await activatePayrollWorkflowDefinition(
+    actor.id,
+    company.id,
+    definition.id,
+    definition.revision,
+  );
 }
 
 async function seedEligibleEmployees(company, actor, employees) {
@@ -439,6 +541,7 @@ integrationTest('outcome initialization failure rolls back the payroll run', asy
       isActive: true,
     }));
     await seedEligibleEmployees(company, actor, [actor]);
+    await seedActivePayrollWorkflow(company, actor);
     await assert.rejects(
       PayrollRunService.generatePayrollRun(company.id, 1, 2040 + sequence, actor.id),
       /injected test failure/
@@ -467,6 +570,7 @@ integrationTest('concurrent payroll generation requests create only one run for 
     isActive: true,
   }));
   await seedEligibleEmployees(company, actor, [actor]);
+  await seedActivePayrollWorkflow(company, actor);
   await salaryRepo.save(salaryRepo.create({
     employeeId: actor.id,
     companyId: company.id,
@@ -650,6 +754,7 @@ integrationTest('payroll initialization waits for a company deletion-strength lo
     isActive: true,
   }));
   await seedEligibleEmployees(company, actor, [actor]);
+  await seedActivePayrollWorkflow(company, actor);
   await salaryRepo.save(salaryRepo.create({
     employeeId: actor.id,
     companyId: company.id,

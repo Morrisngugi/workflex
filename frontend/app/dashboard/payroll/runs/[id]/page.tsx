@@ -5,6 +5,7 @@ import { apiClient } from "@/lib/api";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatCurrency } from "@/lib/currencyUtils";
+import { PayrollRunWorkflowSnapshot } from "@/lib/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
 
@@ -71,6 +72,7 @@ interface PayrollRunDetail {
     approvedByFinanceAt?: string;
     rejectionReason?: string;
     createdAt: string;
+    workflowSnapshot?: PayrollRunWorkflowSnapshot | null;
   };
   items: PayrollItem[];
   outcomes: Array<{
@@ -535,6 +537,35 @@ export default function PayrollRunDetailPage() {
             Incomplete payroll runs cannot be submitted or approved.
           </p>
         </div>
+      )}
+
+      {run.workflowSnapshot && (
+        <section className="mb-6 rounded-lg border border-indigo-200 bg-white p-5 shadow">
+          <h2 className="text-lg font-semibold text-gray-900">
+            Workflow snapshot · {run.workflowSnapshot.workflowName} v{run.workflowSnapshot.workflowVersion}
+          </h2>
+          <p className="mt-1 text-sm text-gray-600">
+            Immutable workflow configuration captured {new Date(run.workflowSnapshot.capturedAt).toLocaleString()}.
+          </p>
+          <ol className="mt-3 list-decimal space-y-3 pl-5">
+            {run.workflowSnapshot.stages.map((stage) => (
+              <li key={`${stage.stageOrder}-${stage.name}`}>
+                <p className="font-medium text-gray-900">
+                  {stage.stageOrder}. {stage.name} · {stage.decisionRule}
+                  {stage.decisionRule === "QUORUM" ? ` (${stage.quorumThreshold} required)` : ""}
+                </p>
+                <p className="text-sm text-gray-600">
+                  Required authority: {stage.requiredPermission.replaceAll("_", " ").toLowerCase()}
+                </p>
+                <p className="text-sm text-gray-600">
+                  Assigned approvers: {stage.assignees.map((assignee) =>
+                    assignee.displayName || `User ${assignee.userId}`
+                  ).join(", ")}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
 
       {payrollRun.population && payrollRun.population.length > 0 && (

@@ -15,6 +15,10 @@ import {
   PayrollEligibilityEmployee,
   PayrollEligibilityState,
   PayrollEligiblePopulationPreview,
+  PayrollWorkflowAssigneeOption,
+  PayrollWorkflowDefinition,
+  PayrollWorkflowStageInput,
+  PayrollRunWorkflowSnapshot,
 } from "./types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
@@ -451,6 +455,83 @@ class ApiClient {
       headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(data),
     });
+  }
+
+  async getPayrollWorkflowDefinitions(companyId: number): Promise<{
+    definitions: PayrollWorkflowDefinition[];
+    count: number;
+  }> {
+    return this.fetch(`/payroll-workflows/companies/${companyId}/workflows`);
+  }
+
+  async getPayrollWorkflowAssignees(companyId: number): Promise<{
+    assignees: PayrollWorkflowAssigneeOption[];
+    count: number;
+  }> {
+    return this.fetch(`/payroll-workflows/companies/${companyId}/workflow-assignees`);
+  }
+
+  async createPayrollWorkflow(
+    companyId: number,
+    data: { name: string; description?: string | null; stages: PayrollWorkflowStageInput[] }
+  ): Promise<{ definition: PayrollWorkflowDefinition }> {
+    return this.fetch(`/payroll-workflows/companies/${companyId}/workflows`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async createPayrollWorkflowVersion(
+    companyId: number,
+    workflowId: number
+  ): Promise<{ definition: PayrollWorkflowDefinition }> {
+    return this.fetch(`/payroll-workflows/companies/${companyId}/workflows/${workflowId}/versions`, {
+      method: "POST",
+    });
+  }
+
+  async updatePayrollWorkflowDraft(
+    companyId: number,
+    definitionId: number,
+    data: {
+      expectedRevision: number;
+      name: string;
+      description?: string | null;
+      stages: PayrollWorkflowStageInput[];
+    }
+  ): Promise<{ definition: PayrollWorkflowDefinition }> {
+    return this.fetch(`/payroll-workflows/companies/${companyId}/workflow-definitions/${definitionId}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async activatePayrollWorkflow(
+    companyId: number,
+    definitionId: number,
+    expectedRevision: number
+  ): Promise<{ definition: PayrollWorkflowDefinition }> {
+    return this.fetch(`/payroll-workflows/companies/${companyId}/workflow-definitions/${definitionId}/activate`, {
+      method: "POST",
+      body: JSON.stringify({ expectedRevision }),
+    });
+  }
+
+  async archivePayrollWorkflow(
+    companyId: number,
+    definitionId: number,
+    expectedRevision: number
+  ): Promise<{ definition: PayrollWorkflowDefinition }> {
+    return this.fetch(`/payroll-workflows/companies/${companyId}/workflow-definitions/${definitionId}/archive`, {
+      method: "POST",
+      body: JSON.stringify({ expectedRevision }),
+    });
+  }
+
+  async getPayrollRunWorkflowSnapshot(
+    payrollRunId: number
+  ): Promise<{ snapshot: PayrollRunWorkflowSnapshot }> {
+    return this.fetch(`/payroll-workflows/runs/${payrollRunId}/workflow-snapshot`);
   }
 
   async reconcilePayrollPopulation(

@@ -15,6 +15,7 @@ const { PayrollEmployeeEligibilityHistory, PayrollEligibilityState } = require('
 const { PayrollRunEmployeePopulation } = require('../../dist/entity/PayrollRunEmployeePopulation');
 const { PayrollRunEmployeePopulationReconciliation } = require('../../dist/entity/PayrollRunEmployeePopulationReconciliation');
 const { PayrollPermissionGrant, PayrollPermission } = require('../../dist/entity/PayrollPermissionGrant');
+const { PayrollWorkflowDecisionRule } = require('../../dist/entity/PayrollWorkflowStage');
 const {
   bootstrapCompanyPayrollAuthority,
   grantPayrollPermission,
@@ -27,6 +28,10 @@ const {
   PayrollEligibilityError,
 } = require('../../dist/services/payrollEligibility');
 const { PayrollRunService } = require('../../dist/services/PayrollRunService');
+const {
+  activatePayrollWorkflowDefinition,
+  createPayrollWorkflowDefinition,
+} = require('../../dist/services/PayrollWorkflowService');
 const { runMigrations } = require('../../dist/scripts/runMigrations');
 
 const host = process.env.PAYROLL_ELIGIBILITY_TEST_PGHOST;
@@ -63,6 +68,7 @@ async function applyMigrations(directory) {
   for (const filename of [
     '2026-12-31-payroll-authorization-foundation.sql',
     '2026-12-31-payroll-eligibility-and-frozen-population.sql',
+    '2026-12-31-payroll-workflow-definitions.sql',
   ]) {
     await fs.copyFile(
       path.resolve(__dirname, '../../migrations', filename),
@@ -243,6 +249,30 @@ test('PostgreSQL payroll eligibility migration, tenant isolation, frozen populat
       PayrollPermission.PAYMENT_CONFIRM,
     ].includes(grant.permission)),
     false,
+  );
+  await getConnection().getRepository(PayrollPermissionGrant).save({
+    companyId: company.id,
+    userId: payrollAdmin.id,
+    permission: PayrollPermission.PAYROLL_REVIEW,
+    grantedByUserId: platformAdmin.id,
+    idempotencyKey: 'eligibility-workflow-review-grant',
+    grantReason: 'Eligibility integration workflow fixture',
+    version: 1,
+  });
+  const workflow = await createPayrollWorkflowDefinition(payrollAdmin.id, company.id, {
+    name: 'Eligibility integration workflow',
+    stages: [{
+      name: 'Payroll review',
+      decisionRule: PayrollWorkflowDecisionRule.ANY,
+      requiredPermission: PayrollPermission.PAYROLL_REVIEW,
+      assigneeUserIds: [payrollAdmin.id],
+    }],
+  });
+  await activatePayrollWorkflowDefinition(
+    payrollAdmin.id,
+    company.id,
+    workflow.id,
+    workflow.revision,
   );
 
   const eligible = await createUser(company.id);

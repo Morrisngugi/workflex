@@ -218,7 +218,7 @@ export default function PayrollRunsPage() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Payroll Runs</h1>
           <p className="text-gray-600 mt-1">Manage monthly payroll with multi-level approval workflow</p>
@@ -232,12 +232,20 @@ export default function PayrollRunsPage() {
           </button>
         )}
         {companyId && (
-          <button
-            onClick={openEligibilityModal}
-            className="px-4 py-2 border border-blue-600 text-blue-700 rounded-lg hover:bg-blue-50 font-medium"
-          >
-            Payroll Eligibility
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/dashboard/payroll/workflows"
+              className="px-4 py-2 border border-indigo-600 text-indigo-700 rounded-lg hover:bg-indigo-50 font-medium"
+            >
+              Payroll Workflows
+            </Link>
+            <button
+              onClick={openEligibilityModal}
+              className="px-4 py-2 border border-blue-600 text-blue-700 rounded-lg hover:bg-blue-50 font-medium"
+            >
+              Payroll Eligibility
+            </button>
+          </div>
         )}
       </div>
 

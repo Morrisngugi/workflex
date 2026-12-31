@@ -12,6 +12,7 @@ import { PayrollRun } from '../entity/PayrollRun';
 import { PayrollItem } from '../entity/PayrollItem';
 import { PayrollDeductionService } from '../services/PayrollDeductionService';
 import { PayrollRunService } from '../services/PayrollRunService';
+import { PayrollWorkflowError } from '../services/PayrollWorkflowService';
 import { PayrollEligibilityError } from '../services/payrollEligibility';
 import { PayrollApprovalService } from '../services/PayrollApprovalService';
 import { PayslipPeriodConflictError } from '../services/PayslipGenerationService';
@@ -706,6 +707,13 @@ router.post('/runs/generate', authenticateJWT, requirePermission(Permission.INIT
   } catch (error: any) {
     if (error instanceof PayrollEligibilityError) {
       return res.status(error.statusCode).json({ message: error.message, code: error.code });
+    }
+    if (error instanceof PayrollWorkflowError) {
+      return res.status(error.statusCode).json({
+        message: error.message,
+        code: error.code,
+        ...(error.details ? { details: error.details } : {}),
+      });
     }
     if (error.code === '23505' ||
         error.message?.includes('already exists') ||

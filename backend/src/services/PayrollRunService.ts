@@ -24,12 +24,18 @@ import { payrollInputsHaveChanged, reconcilePayrollGeneration } from './payrollG
 import { PayrollRunEmployeePopulation } from '../entity/PayrollRunEmployeePopulation';
 import { PayrollEligibilityError, getPayrollPopulationReconciliations } from './payrollEligibility';
 import { withPayrollPopulationLock } from './payrollPopulationLock';
+import {
+  captureActivePayrollWorkflowSnapshot,
+  loadPayrollRunWorkflowSnapshot,
+  PayrollRunWorkflowSnapshotView,
+} from './PayrollWorkflowService';
 
 export interface PayrollRunSummary {
   payrollRun: PayrollRun;
   items: PayrollItem[];
   outcomes: PayrollEmployeeOutcomeSummary[];
   population: PayrollPopulationSummary[];
+  workflowSnapshot: PayrollRunWorkflowSnapshotView | null;
   totals: {
     employeeCount: number;
     totalBasicSalary: number;
@@ -215,6 +221,12 @@ export class PayrollRunService {
       payrollRun.generationStatus = PayrollGenerationStatus.GENERATING;
       payrollRun.generationStartedAt = new Date();
       const initializedRun = await payrollRunRepo.save(payrollRun);
+      await captureActivePayrollWorkflowSnapshot(
+        manager,
+        companyId,
+        initializedRun.id,
+        generatedById,
+      );
       const populationRepo = manager.getRepository(PayrollRunEmployeePopulation);
       const population = employees.map((employee) => {
         const decision = decisionByEmployeeId.get(employee.id);
@@ -1366,6 +1378,11 @@ export class PayrollRunService {
       where: { payrollRunId },
       order: { employeeId: 'ASC' },
     });
+    const workflowSnapshot = await loadPayrollRunWorkflowSnapshot(
+      getConnection().manager,
+      payrollRun.companyId,
+      payrollRunId,
+    );
     const populationEmployees = populationRows.length === 0
       ? []
       : await getRepository(User).find({
@@ -1381,6 +1398,7 @@ export class PayrollRunService {
     return {
       payrollRun,
       items,
+      workflowSnapshot,
       outcomes: outcomes.map((outcome) => ({
         id: outcome.id,
         payrollRunId: outcome.payrollRunId,
